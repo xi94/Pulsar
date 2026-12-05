@@ -168,12 +168,17 @@ auto AccountStats::shown_icon() const -> u32
 	return icon_id != 0 ? icon_id : K_DEFAULT_PROFILE_ICON;
 }
 
-auto AccountStats::main_rank() const -> const QueueRank&
+auto AccountStats::covers(RankedGame t_game) const -> bool
 {
-	return ranks[ranked_game == RankedGame::TFT ? RankedQueue::TFT : RankedQueue::SOLO];
+	return was_fetched() && (t_game == RankedGame::LEAGUE || has_tft_ranks);
 }
 
-auto AccountStats::second_rank() const -> const QueueRank&
+auto AccountStats::main_rank(RankedGame t_game) const -> const QueueRank&
 {
-	return ranks[ranked_game == RankedGame::TFT ? RankedQueue::DOUBLE_UP : RankedQueue::FLEX];
+	return ranks[t_game == RankedGame::TFT ? RankedQueue::TFT : RankedQueue::SOLO];
+}
+
+auto AccountStats::second_rank(RankedGame t_game) const -> const QueueRank&
+{
+	return ranks[t_game == RankedGame::TFT ? RankedQueue::DOUBLE_UP : RankedQueue::FLEX];
 }

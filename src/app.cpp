@@ -172,6 +172,24 @@ auto log_startup_phase(const char* t_phase) -> void
 	return "";
 }
 
+[[nodiscard]] auto wanted_ranks(const Library& t_library, u32 t_owner, const Account& t_account) -> RankedGame
+{
+	const u16  shown_in = t_account.visible_games(t_owner);
+	const auto is_tft   = [&](u32 t_game) { return (shown_in & (1u << t_game)) != 0 && account_badges::ranked_game(t_library.games[t_game]) == RankedGame::TFT; };
+
+	return std::ranges::any_of(std::views::iota(0u, t_library.game_count), is_tft) ? RankedGame::TFT : RankedGame::LEAGUE;
+}
+
+[[nodiscard]] auto stats_lookup(const Library& t_library, u32 t_owner, const Account& t_account) -> StatsLookup
+{
+	return StatsLookup{.riot_id = t_account.riot_id, .region = t_account.region, .game = wanted_ranks(t_library, t_owner, t_account)};
+}
+
+[[nodiscard]] auto has_lookup(const Account& t_account) -> bool
+{
+	return t_account.riot_id[0] != '\0' && t_account.region[0] != '\0';
+}
+
 // An update that failed to install or was cancelled is still there to get, so the tray offers it again.
 auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAccount* t_item) -> void
 {
@@ -179,8 +197,9 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAcc
 
 	if (!account_badges::has_profile(t_game)) return;
 
-	const Standing state = account_badges::standing(t_account);
-	const bool     known = state == Standing::RANKED || state == Standing::UNRANKED;
+	const RankedGame ranked = account_badges::ranked_game(t_game);
+	const Standing   state  = account_badges::standing(t_account, ranked);
+	const bool       known  = state == Standing::RANKED || state == Standing::UNRANKED;
 
 	t_item->show_profile = true;
 	t_item->blank_icon   = !known;
@@ -189,7 +208,7 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAcc
 
 	if (!known || !account_badges::has_ranks(t_game)) return;
 
-	const QueueRank&       rank = t_account.stats.main_rank();
+	const QueueRank&       rank = t_account.stats.main_rank(ranked);
 	char                   tier_text[32];
 	const std::string_view tier = account_badges::tier_label(rank, tier_text);
 
@@ -597,15 +616,15 @@ auto App::request_stale_stats() -> void
 {
 	const i64 now = std::time(nullptr);
 
-	for (const Game& game : std::span{m_library.games, m_library.game_count}) {
-		const RankedGame ranked = account_badges::ranked_game(game);
+	for (const u32 owner : std::views::iota(0u, m_library.game_count)) {
+		const Game& game = m_library.games[owner];
 
 		for (const Account& account : std::span{game.accounts, game.account_count}) {
-			const bool has_lookup = account.riot_id[0] != '\0' && account.region[0] != '\0';
-			const bool fresh      = account.stats.was_fetched() && account.stats.ranked_game == ranked && now - account.stats.fetched_at < K_STATS_MAX_AGE_SECONDS;
+			const StatsLookup lookup = stats_lookup(m_library, owner, account);
+			const bool        fresh  = account.stats.covers(lookup.game) && now - account.stats.fetched_at < K_STATS_MAX_AGE_SECONDS;
 
-			if (has_lookup && !fresh) {
-				m_stats_fetcher.request(StatsLookup{.riot_id = account.riot_id, .region = account.region, .game = ranked});
+			if (has_lookup(account) && !fresh) {
+				m_stats_fetcher.request(lookup);
 			}
 		}
 	}
@@ -613,12 +632,11 @@ auto App::request_stale_stats() -> void
 
 auto App::refresh_game_stats(u32 t_game) -> void
 {
-	const Game&      game   = m_library.games[t_game];
-	const RankedGame ranked = account_badges::ranked_game(game);
+	for (const AccountRef ref : m_library.visible_accounts(t_game).view()) {
+		const Account& account = *m_library.account(ref);
 
-	for (const Account& account : std::span{game.accounts, game.account_count}) {
-		if (account.riot_id[0] != '\0' && account.region[0] != '\0') {
-			m_stats_fetcher.request(StatsLookup{.riot_id = account.riot_id, .region = account.region, .game = ranked});
+		if (has_lookup(account)) {
+			m_stats_fetcher.request(stats_lookup(m_library, ref.game, account));
 		}
 	}
 }
@@ -628,14 +646,16 @@ auto App::apply_account_stats(const StatsResult& t_result) -> bool
 	const bool unknown = !t_result.stats && t_result.stats.error() == StatsProblem::NOT_FOUND;
 	if (!t_result.stats && !unknown) return false;
 
-	const AccountStats stats   = t_result.stats ? *t_result.stats : AccountStats{.fetched_at = std::time(nullptr), .unknown_riot_id = true, .ranked_game = t_result.lookup.game};
+	const bool         has_tft = t_result.lookup.game == RankedGame::TFT;
+	const AccountStats stats   = t_result.stats ? *t_result.stats : AccountStats{.fetched_at = std::time(nullptr), .unknown_riot_id = true, .has_tft_ranks = has_tft};
 	bool               changed = false;
 
-	for (Game& game : std::span{m_library.games, m_library.game_count}) {
-		if (account_badges::ranked_game(game) != t_result.lookup.game) continue;
+	for (const u32 owner : std::views::iota(0u, m_library.game_count)) {
+		Game& game = m_library.games[owner];
 
 		for (Account& account : std::span{game.accounts, game.account_count}) {
 			if (t_result.lookup.riot_id != account.riot_id || t_result.lookup.region != account.region) continue;
+			if (!has_tft && wanted_ranks(m_library, owner, account) == RankedGame::TFT) continue;
 
 			account.stats = stats;
 			changed       = true;

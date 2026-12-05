@@ -22,8 +22,6 @@ namespace {
 constexpr int         K_FORMAT_VERSION     = 1;
 constexpr const char* K_ACCOUNTS_FILE_NAME = "accounts.vault";
 constexpr const char* K_SETTINGS_FILE_NAME = "settings.json";
-constexpr const char* K_LEAGUE_RANKS       = "league";
-constexpr const char* K_TFT_RANKS          = "tft";
 
 struct BoolSetting {
 	const char* key;
@@ -379,7 +377,7 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 		{"flex", rank_to_json(t_stats.ranks[RankedQueue::FLEX])},
 		{"tft", rank_to_json(t_stats.ranks[RankedQueue::TFT])},
 		{"double_up", rank_to_json(t_stats.ranks[RankedQueue::DOUBLE_UP])},
-		{"ranked_game", t_stats.ranked_game == RankedGame::TFT ? K_TFT_RANKS : K_LEAGUE_RANKS},
+		{"has_tft_ranks", t_stats.has_tft_ranks},
 	};
 }
 
@@ -408,6 +406,7 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 		.icon_id         = t_json.value("icon", u32{0}),
 		.fetched_at      = t_json.value("fetched_at", i64{0}),
 		.unknown_riot_id = t_json.value("unknown_riot_id", false),
+		.has_tft_ranks   = t_json.value("has_tft_ranks", false),
 	};
 
 	copy_to(t_json.value("puuid", std::string{}), stats.puuid);
@@ -415,7 +414,6 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 	stats.ranks[RankedQueue::FLEX]      = read_rank(t_json.value("flex", json{}));
 	stats.ranks[RankedQueue::TFT]       = read_rank(t_json.value("tft", json{}));
 	stats.ranks[RankedQueue::DOUBLE_UP] = read_rank(t_json.value("double_up", json{}));
-	stats.ranked_game                   = t_json.value("ranked_game", std::string{}) == K_TFT_RANKS ? RankedGame::TFT : RankedGame::LEAGUE;
 
 	return stats;
 }

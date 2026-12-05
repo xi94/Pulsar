@@ -256,10 +256,10 @@ auto LibraryView::show_game(std::optional<u32> t_game) -> void
 	m_list.set_query("");
 	m_filter.set_value("");
 
-	m_appear     = 0.0f;
-	m_scroll     = Scrollable{};
-	m_pressed    = Hit{};
-	m_hovered    = Hit{};
+	m_appear  = 0.0f;
+	m_scroll  = Scrollable{};
+	m_pressed = Hit{};
+	m_hovered = Hit{};
 	m_flash_account.reset();
 }
 
@@ -282,6 +282,11 @@ auto LibraryView::set_arrangement(AccountArrangement t_arrangement) -> void
 auto LibraryView::shown_game() const -> const Game*
 {
 	return m_list.has_game() ? &m_library->games[*m_list.m_game] : nullptr;
+}
+
+auto LibraryView::ranked_game() const -> RankedGame
+{
+	return account_badges::ranked_game(*shown_game());
 }
 
 auto LibraryView::shows_profiles() const -> bool
@@ -463,7 +468,7 @@ auto LibraryView::lifted_position(const Layout& t_layout) const -> Vec2
 
 auto LibraryView::riot_id_link_rect(const Layout& t_layout, Rect t_slot, const Account& t_account) const -> Rect
 {
-	if (!shows_profiles() || account_badges::standing(t_account) != account_badges::Standing::NO_RIOT_ID) return Rect{};
+	if (!shows_profiles() || account_badges::standing(t_account, ranked_game()) != account_badges::Standing::NO_RIOT_ID) return Rect{};
 
 	const Font& body      = m_fonts->body;
 	const Font& secondary = m_fonts->secondary;
@@ -1271,7 +1276,7 @@ auto LibraryView::update(float t_delta_seconds) -> void
 	m_hovered       = busy ? Hit{} : hit_at(m_mouse);
 
 	const bool add_lit = m_hovered.target == Target::ADD && layout.add.contains(m_mouse);
-	m_add_hover       = animation::ease_toward(m_add_hover, hover_target(add_lit), K_HOVER_EASE_RATE, t_delta_seconds);
+	m_add_hover        = animation::ease_toward(m_add_hover, hover_target(add_lit), K_HOVER_EASE_RATE, t_delta_seconds);
 
 	const std::optional<u32> hovered_row = is_row_target(m_hovered.target) ? std::optional{m_hovered.index} : std::nullopt;
 	m_list.ease_hover(hovered_row, accounts.count, t_delta_seconds);
@@ -1842,12 +1847,12 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 
 	if (columns.show_rank) {
 		const Rect cell{t_row.x + columns.rank, t_row.y, columns.rank_width, t_row.h};
-		account_badges::draw_rank_cell(t_draw_list, m_assets, m_fonts, cell, account, t_alpha);
+		account_badges::draw_rank_cell(t_draw_list, m_assets, m_fonts, cell, account, ranked_game(), t_alpha);
 	}
 
 	if (columns.show_win_rate) {
 		const Rect cell{t_row.x + columns.win_rate, t_row.y, columns.win_rate_width, t_row.h};
-		account_badges::draw_win_rate_cell(t_draw_list, m_fonts, cell, account, t_alpha);
+		account_badges::draw_win_rate_cell(t_draw_list, m_fonts, cell, account, ranked_game(), t_alpha);
 	}
 
 	if (columns.show_region && account.region[0] != '\0') {
@@ -1916,7 +1921,7 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	}
 
 	const Rect  names       = parts.names;
-	const bool  riot_line   = shows_profiles() && account_badges::standing(account) != account_badges::Standing::NO_RIOT_ID;
+	const bool  riot_line   = shows_profiles() && account_badges::standing(account, ranked_game()) != account_badges::Standing::NO_RIOT_ID;
 	const bool  second_line = riot_line || account.note[0] != '\0';
 	const float username_y  = second_line ? names.y + body.ascent : body.centered_baseline(names);
 	const Vec2  details_baseline{names.x, names.y + body.line_height() + K_ROW_LINE_GAP + secondary.ascent};
@@ -1956,8 +1961,8 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 	const Font&     body      = m_fonts->body;
 	const Font&     secondary = m_fonts->secondary;
 	const Font&     caption   = m_fonts->caption;
-	const Standing  state     = account_badges::standing(t_account);
-	const QueueRank rank      = t_account.stats.main_rank();
+	const Standing  state     = account_badges::standing(t_account, ranked_game());
+	const QueueRank rank      = t_account.stats.main_rank(ranked_game());
 	const Color     tint      = with_alpha(g_theme.text, to_alpha(K_STANDING_TINT));
 
 	t_draw_list->add_rounded_rect(t_area, rounded(K_STANDING_RADIUS), faded(tint, t_alpha));
@@ -2042,7 +2047,7 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 
 			if (percent) {
 				const std::string_view rate         = format_into(rate_text, "{}%", *percent);
-				const std::string_view record       = account_badges::record_label(t_account.stats, rank, record_text);
+				const std::string_view record       = account_badges::record_label(ranked_game(), rank, record_text);
 				const float            right        = t_area.right() - K_STANDING_PADDING_X;
 				const float            rate_width   = text_width(body, rate);
 				const float            record_width = text_width(caption, record);
@@ -2092,14 +2097,14 @@ auto LibraryView::draw_card_footer(DrawList* t_draw_list, Rect t_card, Rect t_fo
 	const float played_width = text_width(secondary, played);
 	float       played_room  = t_footer.right() - x;
 
-	const QueueRank flex      = account.stats.second_rank();
-	const bool      has_flex  = shows_ranks() && account.stats.was_fetched() && !account.stats.unknown_riot_id && flex.tier != RankTier::UNRANKED;
+	const QueueRank flex      = account.stats.second_rank(ranked_game());
+	const bool      has_flex  = shows_ranks() && account.stats.covers(ranked_game()) && !account.stats.unknown_riot_id && flex.tier != RankTier::UNRANKED;
 	const u8        flex_fade = scaled_alpha(t_alpha, 1.0f - t_hover);
 
 	if (has_flex && flex_fade > 0) {
 		char                   tier_text[32];
 		char                   flex_text[48];
-		const std::string_view label      = format_into(flex_text, "{} {}", account_badges::tier_label(flex, tier_text), account_badges::second_queue_name(account.stats));
+		const std::string_view label      = format_into(flex_text, "{} {}", account_badges::tier_label(flex, tier_text), account_badges::second_queue_name(ranked_game()));
 		const float            label_w    = text_width(secondary, label);
 		const float            flex_width = K_FLEX_CREST_SIZE + K_FLEX_CREST_GAP + label_w;
 		const float            flex_x     = snapped_to_pixel(t_footer.right() - flex_width);

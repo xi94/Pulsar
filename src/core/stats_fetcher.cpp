@@ -154,7 +154,7 @@ auto StatsFetcher::look_up(const StatsLookup& t_lookup) -> std::expected<Account
 			return std::unexpected(StatsProblem::OFFLINE);
 		}
 
-		profile->ranked_game = RankedGame::TFT;
+		profile->has_tft_ranks = true;
 
 		if (!opgg::read_tft_ranks(std::string_view{reinterpret_cast<const char*>(page.data()), page.size()}, &*profile)) {
 			debug_log::write(K_LOG_CATEGORY, "OP.GG TFT page had no ranks");

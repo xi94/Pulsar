@@ -75,10 +75,11 @@ struct AccountStats {
 	char                              puuid[K_PUUID_CAPACITY]{};
 	i64                               fetched_at      = 0;
 	bool                              unknown_riot_id = false;
-	RankedGame                        ranked_game     = RankedGame::LEAGUE;
+	bool                              has_tft_ranks   = false;
 
 	[[nodiscard]] auto was_fetched() const -> bool;
 	[[nodiscard]] auto shown_icon() const -> u32;
-	[[nodiscard]] auto main_rank() const -> const QueueRank&;
-	[[nodiscard]] auto second_rank() const -> const QueueRank&;
+	[[nodiscard]] auto covers(RankedGame t_game) const -> bool;
+	[[nodiscard]] auto main_rank(RankedGame t_game) const -> const QueueRank&;
+	[[nodiscard]] auto second_rank(RankedGame t_game) const -> const QueueRank&;
 };

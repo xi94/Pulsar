@@ -143,6 +143,7 @@ class LibraryView {
 	[[nodiscard]] static auto is_row_target(Target t_target) -> bool;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto shown_game() const -> const Game*;
+	[[nodiscard]] auto ranked_game() const -> RankedGame;
 	[[nodiscard]] auto shows_profiles() const -> bool;
 	[[nodiscard]] auto shows_ranks() const -> bool;
 	[[nodiscard]] auto shows_cards() const -> bool;
@@ -231,7 +232,7 @@ class LibraryView {
 	float m_appear = 0.0f;
 	Hit   m_pressed;
 	Hit   m_hovered;
-	float m_add_hover  = 0.0f;
+	float m_add_hover = 0.0f;
 
 	std::optional<AccountRef> m_flash_account;
 	float                     m_flash = 0.0f;

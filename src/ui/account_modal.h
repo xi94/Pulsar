@@ -113,6 +113,7 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto footer_height() const -> float;
 	[[nodiscard]] auto shows_profiles() const -> bool;
 	[[nodiscard]] auto shows_ranks() const -> bool;
+	[[nodiscard]] auto ranked_game() const -> RankedGame;
 	[[nodiscard]] auto close_button_rect(Rect t_header) const -> Rect;
 	[[nodiscard]] auto back_button_rect(Rect t_header) const -> Rect;
 

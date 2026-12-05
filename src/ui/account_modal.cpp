@@ -431,6 +431,11 @@ auto AccountModal::shows_ranks() const -> bool
 	return m_list.has_game() && account_badges::has_ranks(m_library->games[*m_list.m_game]);
 }
 
+auto AccountModal::ranked_game() const -> RankedGame
+{
+	return account_badges::ranked_game(m_library->games[*m_list.m_game]);
+}
+
 auto AccountModal::close_button_rect(Rect t_header) const -> Rect
 {
 	return Rect{t_header.right() - K_CLOSE_INSET - K_CLOSE_SIZE, t_header.y + K_CLOSE_INSET, K_CLOSE_SIZE, K_CLOSE_SIZE};
@@ -549,7 +554,7 @@ auto AccountModal::row_text(Rect t_row, const Account& t_account) const -> Accou
 
 auto AccountModal::riot_id_link_rect(Rect t_row, const Account& t_account) const -> Rect
 {
-	if (!shows_profiles() || account_badges::standing(t_account) != account_badges::Standing::NO_RIOT_ID) return Rect{};
+	if (!shows_profiles() || account_badges::standing(t_account, ranked_game()) != account_badges::Standing::NO_RIOT_ID) return Rect{};
 
 	return account_badges::add_riot_id_rect(m_fonts->secondary, row_text(t_row, t_account).details);
 }
@@ -1790,7 +1795,7 @@ auto AccountModal::draw_header_title(DrawList* t_draw_list, Rect t_header, float
 		const std::string_view noun     = accounts.count == 1 ? "account" : "accounts";
 
 		if (shows_ranks()) {
-			const u32 ranked = account_badges::ranked_count(*m_library, accounts);
+			const u32 ranked = account_badges::ranked_count(*m_library, accounts, ranked_game());
 			detail           = format_into(summary, "{} {} \xC2\xB7 {} ranked", accounts.count, noun, ranked);
 		} else {
 			detail = format_into(summary, "{} {}", accounts.count, noun);
@@ -1879,7 +1884,7 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 	}
 
 	if (shows_ranks()) {
-		account_badges::draw_rank_cell(t_draw_list, m_assets, m_fonts, rank_cell_rect(t_row), t_account, t_alpha);
+		account_badges::draw_rank_cell(t_draw_list, m_assets, m_fonts, rank_cell_rect(t_row), t_account, ranked_game(), t_alpha);
 	}
 
 	if (t_account.region[0] != '\0') {
@@ -1996,7 +2001,8 @@ auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, f
 	const Game&    game    = m_library->games[m_session->m_shown_game];
 	if (account == nullptr || !account_badges::has_profile(game)) return;
 
-	const Standing state = account_badges::standing(*account);
+	const RankedGame ranked = account_badges::ranked_game(game);
+	const Standing   state  = account_badges::standing(*account, ranked);
 	if (state != Standing::RANKED && state != Standing::UNRANKED) return;
 
 	const Font&                 body      = m_fonts->body;
@@ -2022,10 +2028,10 @@ auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, f
 
 	if (!ranks) return;
 
-	const QueueRank&       rank      = account->stats.main_rank();
+	const QueueRank&       rank      = account->stats.main_rank(ranked);
 	const bool             unranked  = rank.tier == RankTier::UNRANKED;
 	const auto             rate      = rank.win_rate_percent();
-	const char*            rate_name = account->stats.ranked_game == RankedGame::TFT ? "top 4" : "win rate";
+	const char*            rate_name = ranked == RankedGame::TFT ? "top 4" : "win rate";
 	char                   tier_text[32];
 	char                   line_text[96];
 	const std::string_view tier     = account_badges::tier_label(rank, tier_text);

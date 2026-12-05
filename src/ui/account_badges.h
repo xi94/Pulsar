@@ -28,11 +28,11 @@ constexpr std::string_view K_NOT_FOUND_LABEL   = "Riot ID not found";
 [[nodiscard]] auto has_ranks(const Game& t_game) -> bool;
 [[nodiscard]] auto ranked_game(const Game& t_game) -> RankedGame;
 [[nodiscard]] auto win_rate_title(const Game& t_game) -> std::string_view;
-[[nodiscard]] auto second_queue_name(const AccountStats& t_stats) -> std::string_view;
-[[nodiscard]] auto record_label(const AccountStats& t_stats, const QueueRank& t_rank, char (&t_buffer)[32]) -> std::string_view;
-[[nodiscard]] auto standing(const Account& t_account) -> Standing;
+[[nodiscard]] auto second_queue_name(RankedGame t_game) -> std::string_view;
+[[nodiscard]] auto record_label(RankedGame t_game, const QueueRank& t_rank, char (&t_buffer)[32]) -> std::string_view;
+[[nodiscard]] auto standing(const Account& t_account, RankedGame t_game) -> Standing;
 [[nodiscard]] auto tier_label(const QueueRank& t_rank, char (&t_buffer)[32]) -> std::string_view;
-[[nodiscard]] auto ranked_count(const Library& t_library, const VisibleAccounts& t_accounts) -> u32;
+[[nodiscard]] auto ranked_count(const Library& t_library, const VisibleAccounts& t_accounts, RankedGame t_game) -> u32;
 [[nodiscard]] auto newest_fetch(const Library& t_library, const VisibleAccounts& t_accounts) -> i64;
 
 [[nodiscard]] auto rank_cell_width(const Fonts* t_fonts) -> float;
@@ -41,8 +41,8 @@ constexpr std::string_view K_NOT_FOUND_LABEL   = "Riot ID not found";
 
 auto draw_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, Color t_level_fill, u8 t_alpha) -> void;
 auto draw_subline(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_link, u8 t_alpha) -> void;
-auto draw_rank_cell(DrawList* t_draw_list, const Assets* t_assets, const Fonts* t_fonts, Rect t_cell, const Account& t_account, u8 t_alpha) -> void;
-auto draw_win_rate_cell(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_cell, const Account& t_account, u8 t_alpha) -> void;
+auto draw_rank_cell(DrawList* t_draw_list, const Assets* t_assets, const Fonts* t_fonts, Rect t_cell, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void;
+auto draw_win_rate_cell(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_cell, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void;
 auto draw_placeholder(DrawList* t_draw_list, Rect t_rect, u8 t_alpha) -> void;
 
 }
