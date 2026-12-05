@@ -126,4 +126,42 @@ TEST_CASE("profile pages are linked with the Riot ID encoded")
 	CHECK(opgg::league_page_url(riot_id, "EUW") == "https://op.gg/lol/summoners/euw/Side%20Note-T%20%E3%81%B8%20T");
 	CHECK(opgg::tft_page_url(riot_id, "EUW") == "https://op.gg/tft/summoners/euw/Side%20Note-T%20%E3%81%B8%20T");
 	CHECK(opgg::dpm_page_url(riot_id) == "https://dpm.lol/Side%20Note-T%20%E3%81%B8%20T");
+	CHECK(opgg::valorant_page_url(riot_id) == "https://op.gg/valorant/profile/Side%20Note-T%20%E3%81%B8%20T");
+}
+
+TEST_CASE("an OP.GG Valorant page gives the competitive tier and division")
+{
+	const auto page_with_tier = [](std::string_view t_tier) {
+		return std::string{R"page(<script>self.__next_f.push([1,"{\"profile\":{\"puuid\":\"abc\",\"gameName\":\"Side Note\",\"level\":196,\"playerCardId\":\"BDC68933-49E4-E183-7AC0-39AE82A29581\",\"competitiveTier\":)page"} + std::string{t_tier} + R"page(,\"tierHistories\":[{\"id\":1,\"tierId\":3}]}}"])</script>)page";
+	};
+
+	const std::optional<ValorantStats> gold = opgg::read_valorant_profile(page_with_tier("14"));
+	REQUIRE(gold);
+	CHECK(gold->rank.tier == RankTier::GOLD);
+	CHECK(gold->rank.division == 3);
+	CHECK(gold->level == 196);
+	CHECK(std::string_view{gold->card_id} == "BDC68933-49E4-E183-7AC0-39AE82A29581");
+	CHECK(opgg::valorant_card_url(gold->card_id) == "https://c-valorant-api.op.gg/Assets/PlayerCards/BDC68933-49E4-E183-7AC0-39AE82A29581_small.png");
+	CHECK(valorant_card_key(gold->card_id) != K_DEFAULT_PROFILE_ICON);
+
+	const std::optional<ValorantStats> iron = opgg::read_valorant_profile(page_with_tier("3"));
+	REQUIRE(iron);
+	CHECK(iron->rank.tier == RankTier::IRON);
+	CHECK(iron->rank.division == 1);
+
+	const std::optional<ValorantStats> immortal = opgg::read_valorant_profile(page_with_tier("26"));
+	REQUIRE(immortal);
+	CHECK(immortal->rank.tier == RankTier::IMMORTAL);
+	CHECK(immortal->rank.division == 3);
+
+	const std::optional<ValorantStats> radiant = opgg::read_valorant_profile(page_with_tier("27"));
+	REQUIRE(radiant);
+	CHECK(radiant->rank.tier == RankTier::RADIANT);
+	CHECK(radiant->rank.division == 0);
+
+	const std::optional<ValorantStats> unranked = opgg::read_valorant_profile(page_with_tier("0"));
+	REQUIRE(unranked);
+	CHECK(unranked->rank.tier == RankTier::UNRANKED);
+
+	CHECK(!opgg::read_valorant_profile(R"page(<script>{\"rankTiers\":[]}</script>)page"));
 }

@@ -115,6 +115,7 @@ auto StatsFetcher::work(std::stop_token t_stop) -> void
 
 		if (stats) {
 			keep_icon(stats->icon_id);
+			keep_card(stats->valorant.card_id);
 		}
 
 		finish(lookup, std::move(stats));
@@ -124,6 +125,7 @@ auto StatsFetcher::work(std::stop_token t_stop) -> void
 auto StatsFetcher::look_up(const StatsLookup& t_lookup) -> std::expected<AccountStats, StatsProblem>
 {
 	const std::optional<RiotId> riot_id = parse_riot_id(t_lookup.riot_id);
+	if (riot_id && t_lookup.game == RankedGame::VALORANT) return look_up_valorant(*riot_id);
 	if (!riot_id || !opgg::supports_region(t_lookup.region)) return std::unexpected(StatsProblem::NOT_FOUND);
 
 	const std::string     body = opgg::profile_request(*riot_id, t_lookup.region);
@@ -166,25 +168,63 @@ auto StatsFetcher::look_up(const StatsLookup& t_lookup) -> std::expected<Account
 	return *profile;
 }
 
+auto StatsFetcher::look_up_valorant(RiotId t_riot_id) -> std::expected<AccountStats, StatsProblem>
+{
+	std::vector<u8> page;
+	std::string     failure;
+
+	if (os::http_get(opgg::valorant_page_url(t_riot_id), K_MAX_PAGE_BYTES, &page, os::HttpProgress{}, &failure) != os::HttpResult::OK) {
+		debug_log::write(K_LOG_CATEGORY, "OP.GG Valorant page failed: %s", failure.c_str());
+		return std::unexpected(StatsProblem::OFFLINE);
+	}
+
+	std::optional<ValorantStats> valorant = opgg::read_valorant_profile(std::string_view{reinterpret_cast<const char*>(page.data()), page.size()});
+	if (!valorant) return std::unexpected(StatsProblem::NOT_FOUND);
+
+	valorant->fetched_at = std::time(nullptr);
+
+	return AccountStats{.valorant = *valorant};
+}
+
 auto StatsFetcher::keep_icon(u32 t_icon) -> void
 {
-	const std::string path = t_icon != 0 ? profile_icon_path(t_icon) : std::string{};
-	if (path.empty()) return;
+	if (t_icon == 0) return;
 
-	std::error_code error;
-	if (std::filesystem::exists(to_path(path), error)) return;
+	std::vector<std::string> urls;
 
 	for (const std::string_view source : K_ICON_SOURCES) {
-		std::vector<u8>   bytes;
-		std::string       failure;
-		const std::string url = std::vformat(source, std::make_format_args(t_icon));
+		urls.push_back(std::vformat(source, std::make_format_args(t_icon)));
+	}
+
+	keep_image(profile_icon_path(t_icon), urls);
+}
+
+auto StatsFetcher::keep_card(std::string_view t_card_id) -> void
+{
+	if (t_card_id.empty()) return;
+
+	const std::string urls[]{opgg::valorant_card_url(t_card_id)};
+
+	keep_image(profile_icon_path(valorant_card_key(t_card_id)), urls);
+}
+
+auto StatsFetcher::keep_image(const std::string& t_path, std::span<const std::string> t_urls) -> void
+{
+	if (t_path.empty()) return;
+
+	std::error_code error;
+	if (std::filesystem::exists(to_path(t_path), error)) return;
+
+	for (const std::string& url : t_urls) {
+		std::vector<u8> bytes;
+		std::string     failure;
 
 		if (os::http_get(url, K_MAX_ICON_BYTES, &bytes, os::HttpProgress{}, &failure) == os::HttpResult::OK && !bytes.empty()) {
-			std::ignore = write_file_atomic(path, std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+			std::ignore = write_file_atomic(t_path, std::string_view{reinterpret_cast<const char*>(bytes.data()), bytes.size()});
 			return;
 		}
 
-		debug_log::write(K_LOG_CATEGORY, "profile icon %u was not at one source: %s", t_icon, failure.c_str());
+		debug_log::write(K_LOG_CATEGORY, "profile image was not at one source: %s", failure.c_str());
 	}
 }
 

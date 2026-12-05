@@ -91,6 +91,7 @@ class App {
 	auto request_stale_stats() -> void;
 	auto refresh_game_stats(u32 t_game) -> void;
 	auto apply_account_stats(const StatsResult& t_result) -> bool;
+	auto apply_valorant_stats(const StatsResult& t_result) -> bool;
 	auto load_profile_icons() -> void;
 	auto commit_new_vault_key() -> void;
 	auto reset_everything() -> void;

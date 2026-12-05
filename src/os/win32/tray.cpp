@@ -111,11 +111,11 @@ constexpr float K_ROW_BUTTON_SIZE       = 24.0f;
 constexpr float K_ROW_BUTTON_GLYPH_SIZE = 14.0f;
 constexpr float K_ROW_BUTTON_HOVER      = 0.08f;
 constexpr float K_NOTE_GAP              = 6.0f;
-constexpr float K_AVATAR_SIZE           = 30.0f;
+constexpr float K_AVATAR_SIZE           = 34.0f;
 constexpr float K_AVATAR_INSET          = 10.0f;
 constexpr float K_AVATAR_GAP            = 10.0f;
 constexpr float K_BLANK_AVATAR_OPACITY  = 0.55f;
-constexpr float K_CREST_SIZE            = 16.0f;
+constexpr float K_CREST_SIZE            = 18.0f;
 constexpr float K_CREST_GAP             = 4.0f;
 constexpr float K_UNRANKED_OPACITY      = 0.55f;
 constexpr float K_SKELETON_WIDTH        = 70.0f;
@@ -362,7 +362,8 @@ struct Row {
 	bool               blank_avatar = false;
 	bool               looking_up   = false;
 	std::optional<u32> avatar;
-	RankTier           tier = RankTier::UNRANKED;
+	std::optional<u32> crest;
+	bool               unranked = false;
 	std::wstring       rank;
 	float              turn         = 0.0f;
 	u64                id           = 0;
@@ -518,10 +519,10 @@ auto step_scroll(Scroll* t_scroll, float t_seconds) -> bool
 }
 
 struct MenuImages {
-	ComPtr<ID2D1Bitmap> logo;
-	ComPtr<ID2D1Bitmap> game_icons[os::K_TRAY_MAX_GAMES];
-	std::unordered_map<u32, ComPtr<ID2D1Bitmap>>  avatars;
-	EnumArray<RankTier, ComPtr<ID2D1Bitmap>> crests{};
+	ComPtr<ID2D1Bitmap>                          logo;
+	ComPtr<ID2D1Bitmap>                          game_icons[os::K_TRAY_MAX_GAMES];
+	std::unordered_map<u32, ComPtr<ID2D1Bitmap>> avatars;
+	std::unordered_map<u32, ComPtr<ID2D1Bitmap>> crests;
 };
 
 enum class SideView : u8 {
@@ -2081,8 +2082,10 @@ auto paint_account_rank(ID2D1RenderTarget* t_target, const Painter& t_painter, c
 		return;
 	}
 
-	const bool   unranked = t_row.tier == RankTier::UNRANKED;
-	ID2D1Bitmap* crest    = t_painter.images->crests[t_row.tier].Get();
+	const bool   unranked = t_row.unranked;
+	const auto&  crests   = t_painter.images->crests;
+	const auto   found    = t_row.crest ? crests.find(*t_row.crest) : crests.end();
+	ID2D1Bitmap* crest    = found != crests.end() ? found->second.Get() : nullptr;
 	float        left     = t_line.left;
 
 	if (crest != nullptr) {
@@ -3042,10 +3045,10 @@ struct Tray::Native {
 		.error         = {220, 90, 80, 255},
 	};
 
-	std::span<const u8> game_icon_sources[K_TRAY_MAX_GAMES]{};
-	std::span<const u8> logo_source;
+	std::span<const u8>                          game_icon_sources[K_TRAY_MAX_GAMES]{};
+	std::span<const u8>                          logo_source;
 	std::unordered_map<u32, std::vector<u8>>     avatar_sources;
-	EnumArray<RankTier, std::span<const u8>>     crest_sources{};
+	std::unordered_map<u32, std::span<const u8>> crest_sources;
 	float                                        shimmer = 0.0f;
 
 	TrayEvent pending_event{};
@@ -3066,14 +3069,14 @@ struct Tray::Native {
 	MenuImages         images;
 	Panel              games;
 	Panel              side;
-	bool               open             = false;
-	bool               activated        = false;
-	bool               tracking_leave   = false;
-	bool               side_left        = false;
-	bool               side_focused     = false;
-	float              scale            = 1.0f;
-	float              appear           = 0.0f;
-	float              slide            = 0.0f;
+	bool               open           = false;
+	bool               activated      = false;
+	bool               tracking_leave = false;
+	bool               side_left      = false;
+	bool               side_focused   = false;
+	float              scale          = 1.0f;
+	float              appear         = 0.0f;
+	float              slide          = 0.0f;
 	RECT               work{};
 	RECT               games_screen{};
 	POINT              menu_origin{};
@@ -3449,10 +3452,10 @@ auto Tray::set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void
 	m_native->images.avatars.erase(t_icon);
 }
 
-auto Tray::set_rank_crest(RankTier t_tier, std::span<const u8> t_png) -> void
+auto Tray::set_rank_crest(u32 t_crest, std::span<const u8> t_png) -> void
 {
-	m_native->crest_sources[t_tier] = t_png;
-	m_native->images.crests[t_tier].Reset();
+	m_native->crest_sources[t_crest] = t_png;
+	m_native->images.crests.erase(t_crest);
 }
 
 auto Tray::Native::shown_icon() const -> HICON
@@ -3679,16 +3682,17 @@ auto Tray::Native::build_side(u32 t_game_row) -> void
 		const TrayAccount& account = menu.accounts[index];
 
 		side.rows.push_back(Row{
-			.kind     = RowKind::ACCOUNT,
-			.label    = win32::to_wide(account.username),
-			.detail   = win32::to_wide(account.region),
-			.note     = win32::to_wide(account.note),
-			.item     = index,
+			.kind         = RowKind::ACCOUNT,
+			.label        = win32::to_wide(account.username),
+			.detail       = win32::to_wide(account.region),
+			.note         = win32::to_wide(account.note),
+			.item         = index,
 			.favorite     = account.favorite,
 			.blank_avatar = account.blank_icon,
 			.looking_up   = account.looking_up,
 			.avatar       = account.show_profile ? std::optional{account.icon} : std::nullopt,
-			.tier         = account.tier,
+			.crest        = account.crest,
+			.unranked     = account.unranked,
 			.rank         = win32::to_wide(account.rank),
 			.id           = account.id,
 		});
@@ -4712,8 +4716,11 @@ auto Tray::Native::render_menu() -> void
 			}
 		}
 
-		if (!row.rank.empty() && !images.crests[row.tier]) {
-			images.crests[row.tier] = make_bitmap(target, crest_sources[row.tier], K_CREST_SIZE, 0.0f, scale);
+		if (row.crest && !images.crests.contains(*row.crest)) {
+			const auto source = crest_sources.find(*row.crest);
+			if (source != crest_sources.end()) {
+				images.crests[*row.crest] = make_bitmap(target, source->second, K_CREST_SIZE, 0.0f, scale);
+			}
 		}
 	}
 

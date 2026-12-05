@@ -365,6 +365,17 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 	};
 }
 
+[[nodiscard]] auto valorant_to_json(const ValorantStats& t_valorant) -> json
+{
+	return json{
+		{"rank", rank_to_json(t_valorant.rank)},
+		{"level", t_valorant.level},
+		{"card", std::string{t_valorant.card_id}},
+		{"fetched_at", t_valorant.fetched_at},
+		{"unknown_riot_id", t_valorant.unknown_riot_id},
+	};
+}
+
 [[nodiscard]] auto stats_to_json(const AccountStats& t_stats) -> json
 {
 	return json{
@@ -378,6 +389,7 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 		{"tft", rank_to_json(t_stats.ranks[RankedQueue::TFT])},
 		{"double_up", rank_to_json(t_stats.ranks[RankedQueue::DOUBLE_UP])},
 		{"has_tft_ranks", t_stats.has_tft_ranks},
+		{"valorant", valorant_to_json(t_stats.valorant)},
 	};
 }
 
@@ -397,6 +409,22 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 	};
 }
 
+[[nodiscard]] auto read_valorant(const json& t_json) -> ValorantStats
+{
+	if (!t_json.is_object()) return ValorantStats{};
+
+	ValorantStats valorant{
+		.rank            = read_rank(t_json.value("rank", json{})),
+		.level           = t_json.value("level", u32{0}),
+		.fetched_at      = t_json.value("fetched_at", i64{0}),
+		.unknown_riot_id = t_json.value("unknown_riot_id", false),
+	};
+
+	copy_to(t_json.value("card", std::string{}), valorant.card_id);
+
+	return valorant;
+}
+
 [[nodiscard]] auto read_stats(const json& t_json) -> AccountStats
 {
 	if (!t_json.is_object()) return AccountStats{};
@@ -414,6 +442,7 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 	stats.ranks[RankedQueue::FLEX]      = read_rank(t_json.value("flex", json{}));
 	stats.ranks[RankedQueue::TFT]       = read_rank(t_json.value("tft", json{}));
 	stats.ranks[RankedQueue::DOUBLE_UP] = read_rank(t_json.value("double_up", json{}));
+	stats.valorant                      = read_valorant(t_json.value("valorant", json{}));
 
 	return stats;
 }

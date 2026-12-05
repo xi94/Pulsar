@@ -87,7 +87,7 @@ constexpr float K_ROW_PADDING_Y       = 10.0f;
 constexpr float K_ROW_LINE_GAP        = 3.0f;
 constexpr float K_ROW_COLUMN_GAP      = 16.0f;
 constexpr float K_REGION_COLUMN_WIDTH = 44.0f;
-constexpr float K_AVATAR_SIZE         = 34.0f;
+constexpr float K_AVATAR_SIZE         = 40.0f;
 constexpr float K_AVATAR_GAP          = 12.0f;
 constexpr float K_ROW_ICON_INSET      = 5.0f;
 constexpr float K_ROW_RADIUS          = 8.0f;
@@ -171,10 +171,10 @@ constexpr float K_PROGRESS_BAR_HEIGHT     = 6.0f;
 constexpr float K_PROGRESS_TEXT_GAP       = 18.0f;
 constexpr float K_CAP_HEIGHT_SHARE        = 0.66f;
 constexpr float K_PROGRESS_TEXT_RISE      = 8.0f;
-constexpr float K_LOGIN_AVATAR_SIZE       = 64.0f;
+constexpr float K_LOGIN_AVATAR_SIZE       = 72.0f;
 constexpr float K_LOGIN_NAME_GAP          = 12.0f;
 constexpr float K_LOGIN_LINE_GAP          = 4.0f;
-constexpr float K_LOGIN_CREST_SIZE        = 18.0f;
+constexpr float K_LOGIN_CREST_SIZE        = 22.0f;
 constexpr float K_LOGIN_CREST_GAP         = 6.0f;
 constexpr float K_LOGIN_PROFILE_GAP       = 26.0f;
 constexpr float K_LOGIN_UNRANKED_OPACITY  = 0.55f;
@@ -1870,7 +1870,7 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 	if (shows_profiles()) {
 		const float avatar_y = snapped_to_pixel(t_row.center().y - K_AVATAR_SIZE * 0.5f);
 		const Rect  avatar{t_row.x + K_ROW_PADDING_X, avatar_y, K_AVATAR_SIZE, K_AVATAR_SIZE};
-		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, t_account, g_theme.popup, t_alpha);
+		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, t_account, ranked_game(), g_theme.popup, t_alpha);
 	}
 
 	draw_text_truncated(t_draw_list, body, text.name, t_account.username, text.room, faded(g_theme.text, t_alpha));
@@ -1878,7 +1878,7 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 	if (shows_profiles()) {
 		const bool  on_link = interactive && riot_id_link_rect(t_row, t_account).contains(m_mouse);
 		const Color link    = on_link ? hovered(accent) : accent;
-		account_badges::draw_subline(t_draw_list, secondary, text.details, text.room, t_account, link, t_alpha);
+		account_badges::draw_subline(t_draw_list, secondary, text.details, text.room, t_account, ranked_game(), link, t_alpha);
 	} else if (t_account.note[0] != '\0' || t_account.last_used != 0) {
 		controls::draw_account_details(t_draw_list, secondary, text.details, text.room, t_account, t_alpha);
 	}
@@ -2013,7 +2013,7 @@ auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, f
 	const float                 name_top  = snapped_to_pixel(t_bottom - rank_room - body.line_height());
 	const Rect                  avatar{snapped_to_pixel(t_center_x - K_LOGIN_AVATAR_SIZE * 0.5f), name_top - K_LOGIN_NAME_GAP - K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE};
 
-	account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, g_theme.popup, t_alpha);
+	account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, g_theme.popup, t_alpha);
 
 	if (riot_id) {
 		char                   tag_text[16];
@@ -2034,7 +2034,7 @@ auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, f
 	const char*            rate_name = ranked == RankedGame::TFT ? "top 4" : "win rate";
 	char                   tier_text[32];
 	char                   line_text[96];
-	const std::string_view tier     = account_badges::tier_label(rank, tier_text);
+	const std::string_view tier     = account_badges::tier_label(ranked, rank, tier_text);
 	const std::string_view line     = unranked || !rate ? tier : format_into(line_text, "{} \xC2\xB7 {} LP \xC2\xB7 {}% {}", tier, rank.lp, *rate, rate_name);
 	const float            width    = K_LOGIN_CREST_SIZE + K_LOGIN_CREST_GAP + text_width(secondary, line);
 	const float            left     = snapped_to_pixel(t_center_x - width * 0.5f);
@@ -2042,7 +2042,7 @@ auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, f
 	const Rect             crest{left, snapped_to_pixel(line_top + (secondary.line_height() - K_LOGIN_CREST_SIZE) * 0.5f), K_LOGIN_CREST_SIZE, K_LOGIN_CREST_SIZE};
 	const u8               crest_alpha = unranked ? static_cast<u8>(t_alpha * K_LOGIN_UNRANKED_OPACITY) : t_alpha;
 
-	t_draw_list->add_image(crest, m_assets->texture(rank_crest(rank.tier)), faded(Color{255, 255, 255, 255}, crest_alpha));
+	account_badges::draw_rank_image(t_draw_list, m_assets, crest, account_badges::crest_image(ranked, rank), crest_alpha);
 	draw_text(t_draw_list, secondary, Vec2{crest.right() + K_LOGIN_CREST_GAP, line_top + secondary.ascent}, line, faded(unranked ? g_theme.text_faint : g_theme.text_dim, t_alpha));
 }
 
@@ -2464,7 +2464,7 @@ auto AccountModal::draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_a
 	std::string_view updated = K_UPDATING_RANKS;
 
 	if (!m_refreshing) {
-		const i64 fetched = account_badges::newest_fetch(*m_library, m_library->visible_accounts(*m_list.m_game));
+		const i64 fetched = account_badges::newest_fetch(*m_library, m_library->visible_accounts(*m_list.m_game), ranked_game());
 		if (fetched == 0) return;
 
 		updated = format_into(label, "Ranks updated {}", relative_time(fetched, std::time(nullptr), relative));

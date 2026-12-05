@@ -15,25 +15,32 @@
 using nlohmann::json;
 
 namespace {
-constexpr std::string_view K_PROFILE_TOOL      = "lol_get_summoner_profile";
-constexpr std::string_view K_SOLO_QUEUE        = "SOLORANKED";
-constexpr std::string_view K_FLEX_QUEUE        = "FLEXRANKED";
-constexpr std::string_view K_ICON_NAME_PREFIX  = "profileIcon";
-constexpr std::string_view K_NOT_FOUND_MESSAGE = "not found";
-constexpr std::string_view K_CLASS_PREFIX      = "class ";
-constexpr u8               K_LOWEST_DIVISION   = 4;
-constexpr u32              K_MAX_LP            = 0xFFFF;
+constexpr std::string_view K_PROFILE_TOOL       = "lol_get_summoner_profile";
+constexpr std::string_view K_SOLO_QUEUE         = "SOLORANKED";
+constexpr std::string_view K_FLEX_QUEUE         = "FLEXRANKED";
+constexpr std::string_view K_ICON_NAME_PREFIX   = "profileIcon";
+constexpr std::string_view K_NOT_FOUND_MESSAGE  = "not found";
+constexpr std::string_view K_CLASS_PREFIX       = "class ";
+constexpr u8               K_LOWEST_DIVISION    = 4;
+constexpr u32              K_MAX_LP             = 0xFFFF;
 constexpr u32              K_BITS_PER_HEX_DIGIT = 4;
 constexpr u8               K_LOW_HEX_DIGIT      = 0x0F;
 constexpr std::string_view K_HEX_DIGITS         = "0123456789ABCDEF";
 
-constexpr std::string_view K_LEAGUE_PAGE_URL  = "https://op.gg/lol/summoners/{}/{}-{}";
-constexpr std::string_view K_TFT_PAGE_URL     = "https://op.gg/tft/summoners/{}/{}-{}";
-constexpr std::string_view K_DPM_PAGE_URL     = "https://dpm.lol/{}-{}";
-constexpr std::string_view K_TFT_PROFILE_KEY  = R"(\"profile\":{)";
-constexpr std::string_view K_TFT_RANKED_QUEUE = "RANKED_TFT";
-constexpr std::string_view K_DOUBLE_UP_QUEUE  = "RANKED_TFT_DOUBLE_UP";
+constexpr std::string_view K_LEAGUE_PAGE_URL   = "https://op.gg/lol/summoners/{}/{}-{}";
+constexpr std::string_view K_TFT_PAGE_URL      = "https://op.gg/tft/summoners/{}/{}-{}";
+constexpr std::string_view K_DPM_PAGE_URL      = "https://dpm.lol/{}-{}";
+constexpr std::string_view K_VALORANT_PAGE_URL = "https://op.gg/valorant/profile/{}-{}";
+constexpr std::string_view K_VALORANT_CARD_URL = "https://c-valorant-api.op.gg/Assets/PlayerCards/{}_small.png";
+constexpr std::string_view K_PAGE_PROFILE_KEY  = R"(\"profile\":{)";
+constexpr std::string_view K_TFT_RANKED_QUEUE  = "RANKED_TFT";
+constexpr std::string_view K_DOUBLE_UP_QUEUE   = "RANKED_TFT_DOUBLE_UP";
 constexpr std::string_view K_ROMAN_DIVISIONS[]{"I", "II", "III", "IV"};
+
+constexpr u32      K_FIRST_RANKED_TIER_ID = 3;
+constexpr u32      K_RADIANT_TIER_ID      = 27;
+constexpr u32      K_VALORANT_DIVISIONS   = 3;
+constexpr RankTier K_VALORANT_TIERS[]{RankTier::IRON, RankTier::BRONZE, RankTier::SILVER, RankTier::GOLD, RankTier::PLATINUM, RankTier::DIAMOND, RankTier::ASCENDANT, RankTier::IMMORTAL};
 
 constexpr std::string_view K_REGIONS[]{"NA", "EUW", "EUNE", "KR", "JP", "BR", "LAN", "LAS", "OCE", "TR", "RU", "ME", "SG", "PH", "TH", "TW", "VN"};
 
@@ -369,6 +376,19 @@ class NotationReader {
 		.losses   = static_cast<u32>(games - top4),
 	};
 }
+
+[[nodiscard]] auto valorant_rank(u64 t_tier_id) -> QueueRank
+{
+	if (t_tier_id == K_RADIANT_TIER_ID) return QueueRank{.tier = RankTier::RADIANT};
+	if (t_tier_id < K_FIRST_RANKED_TIER_ID || t_tier_id > K_RADIANT_TIER_ID) return QueueRank{};
+
+	const u64 step = t_tier_id - K_FIRST_RANKED_TIER_ID;
+
+	return QueueRank{
+		.tier     = K_VALORANT_TIERS[step / K_VALORANT_DIVISIONS],
+		.division = static_cast<u8>(step % K_VALORANT_DIVISIONS + 1),
+	};
+}
 }
 
 namespace opgg {
@@ -452,7 +472,6 @@ auto read_profile(std::string_view t_reply) -> std::expected<AccountStats, Profi
 	return stats;
 }
 
-
 auto tft_page_url(RiotId t_riot_id, std::string_view t_region) -> std::string
 {
 	return std::format(K_TFT_PAGE_URL, lowercase(t_region), url_encoded(t_riot_id.game_name), url_encoded(t_riot_id.tag_line));
@@ -470,7 +489,7 @@ auto dpm_page_url(RiotId t_riot_id) -> std::string
 
 auto read_tft_ranks(std::string_view t_page, AccountStats* t_stats) -> bool
 {
-	const json  profile = json::parse(embedded_object(t_page, K_TFT_PROFILE_KEY), nullptr, false);
+	const json  profile = json::parse(embedded_object(t_page, K_PAGE_PROFILE_KEY), nullptr, false);
 	const json& ranks   = field(profile, "ranks");
 	if (!ranks.is_array()) return false;
 
@@ -485,6 +504,33 @@ auto read_tft_ranks(std::string_view t_page, AccountStats* t_stats) -> bool
 	}
 
 	return true;
+}
+
+auto valorant_page_url(RiotId t_riot_id) -> std::string
+{
+	return std::format(K_VALORANT_PAGE_URL, url_encoded(t_riot_id.game_name), url_encoded(t_riot_id.tag_line));
+}
+
+auto valorant_card_url(std::string_view t_card_id) -> std::string
+{
+	return std::format(K_VALORANT_CARD_URL, t_card_id);
+}
+
+auto read_valorant_profile(std::string_view t_page) -> std::optional<ValorantStats>
+{
+	const json profile = json::parse(embedded_object(t_page, K_PAGE_PROFILE_KEY), nullptr, false);
+	if (!field(profile, "puuid").is_string()) return std::nullopt;
+
+	ValorantStats valorant{
+		.rank  = valorant_rank(number_or_zero(field(profile, "competitiveTier"))),
+		.level = static_cast<u32>(number_or_zero(field(profile, "level"))),
+	};
+
+	if (const json& card = field(profile, "playerCardId"); card.is_string()) {
+		copy_to(card.get<std::string>(), valorant.card_id);
+	}
+
+	return valorant;
 }
 
 auto icon_id_from_url(std::string_view t_url) -> u32

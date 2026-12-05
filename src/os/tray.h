@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -52,20 +53,21 @@ struct TrayGame {
 };
 
 struct TrayAccount {
-	char username[64];
-	char note[32];
-	char region[8];
-	bool favorite;
-	u32  game;
-	u32  row;
-	u64  id;
-	bool has_profile_page;
-	bool show_profile;
-	bool blank_icon;
-	bool looking_up;
-	u32  icon;
-	RankTier tier;
-	char rank[32];
+	char               username[64];
+	char               note[32];
+	char               region[8];
+	bool               favorite;
+	u32                game;
+	u32                row;
+	u64                id;
+	bool               has_profile_page;
+	bool               show_profile;
+	bool               blank_icon;
+	bool               looking_up;
+	u32                icon;
+	std::optional<u32> crest;
+	bool               unranked;
+	char               rank[32];
 };
 
 struct TrayAccountForm {
@@ -161,7 +163,7 @@ class Tray {
 	auto set_game_icon(u32 t_game, std::span<const u8> t_png) -> void;
 	auto set_logo(std::span<const u8> t_png) -> void;
 	auto set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void;
-	auto set_rank_crest(RankTier t_tier, std::span<const u8> t_png) -> void;
+	auto set_rank_crest(u32 t_crest, std::span<const u8> t_png) -> void;
 	auto set_colors(const TrayColors& t_colors) -> void;
 	auto set_locked(bool t_locked) -> void;
 	auto set_update(TrayUpdate t_update) -> void;

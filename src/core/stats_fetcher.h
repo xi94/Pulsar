@@ -5,6 +5,7 @@
 #include <deque>
 #include <expected>
 #include <mutex>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -51,7 +52,10 @@ class StatsFetcher {
 
 	auto work(std::stop_token t_stop) -> void;
 	[[nodiscard]] auto look_up(const StatsLookup& t_lookup) -> std::expected<AccountStats, StatsProblem>;
+	[[nodiscard]] auto look_up_valorant(RiotId t_riot_id) -> std::expected<AccountStats, StatsProblem>;
 	auto keep_icon(u32 t_icon) -> void;
+	auto keep_card(std::string_view t_card_id) -> void;
+	auto keep_image(const std::string& t_path, std::span<const std::string> t_urls) -> void;
 	auto finish(const StatsLookup& t_lookup, std::expected<AccountStats, StatsProblem> t_stats) -> void;
 
 	std::mutex                  m_lock;

@@ -76,6 +76,31 @@
 #include "embeds/ranks/RankPlatinum.hpp"
 #include "embeds/ranks/RankSilver.hpp"
 #include "embeds/ranks/RankUnranked.hpp"
+#include "embeds/ranks/ValorantIron1.hpp"
+#include "embeds/ranks/ValorantIron2.hpp"
+#include "embeds/ranks/ValorantIron3.hpp"
+#include "embeds/ranks/ValorantBronze1.hpp"
+#include "embeds/ranks/ValorantBronze2.hpp"
+#include "embeds/ranks/ValorantBronze3.hpp"
+#include "embeds/ranks/ValorantSilver1.hpp"
+#include "embeds/ranks/ValorantSilver2.hpp"
+#include "embeds/ranks/ValorantSilver3.hpp"
+#include "embeds/ranks/ValorantGold1.hpp"
+#include "embeds/ranks/ValorantGold2.hpp"
+#include "embeds/ranks/ValorantGold3.hpp"
+#include "embeds/ranks/ValorantPlatinum1.hpp"
+#include "embeds/ranks/ValorantPlatinum2.hpp"
+#include "embeds/ranks/ValorantPlatinum3.hpp"
+#include "embeds/ranks/ValorantDiamond1.hpp"
+#include "embeds/ranks/ValorantDiamond2.hpp"
+#include "embeds/ranks/ValorantDiamond3.hpp"
+#include "embeds/ranks/ValorantAscendant1.hpp"
+#include "embeds/ranks/ValorantAscendant2.hpp"
+#include "embeds/ranks/ValorantAscendant3.hpp"
+#include "embeds/ranks/ValorantImmortal1.hpp"
+#include "embeds/ranks/ValorantImmortal2.hpp"
+#include "embeds/ranks/ValorantImmortal3.hpp"
+#include "embeds/ranks/ValorantRadiant.hpp"
 
 #include "stb/stb_image.h"
 
@@ -187,6 +212,31 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::CREST_MASTER, rank::master_crest, "CrestMaster"},
 	{Asset::CREST_GRANDMASTER, rank::grandmaster_crest, "CrestGrandmaster"},
 	{Asset::CREST_CHALLENGER, rank::challenger_crest, "CrestChallenger"},
+	{Asset::VALORANT_IRON_1, rank::valorant_iron_1, "ValorantIron1"},
+	{Asset::VALORANT_IRON_2, rank::valorant_iron_2, "ValorantIron2"},
+	{Asset::VALORANT_IRON_3, rank::valorant_iron_3, "ValorantIron3"},
+	{Asset::VALORANT_BRONZE_1, rank::valorant_bronze_1, "ValorantBronze1"},
+	{Asset::VALORANT_BRONZE_2, rank::valorant_bronze_2, "ValorantBronze2"},
+	{Asset::VALORANT_BRONZE_3, rank::valorant_bronze_3, "ValorantBronze3"},
+	{Asset::VALORANT_SILVER_1, rank::valorant_silver_1, "ValorantSilver1"},
+	{Asset::VALORANT_SILVER_2, rank::valorant_silver_2, "ValorantSilver2"},
+	{Asset::VALORANT_SILVER_3, rank::valorant_silver_3, "ValorantSilver3"},
+	{Asset::VALORANT_GOLD_1, rank::valorant_gold_1, "ValorantGold1"},
+	{Asset::VALORANT_GOLD_2, rank::valorant_gold_2, "ValorantGold2"},
+	{Asset::VALORANT_GOLD_3, rank::valorant_gold_3, "ValorantGold3"},
+	{Asset::VALORANT_PLATINUM_1, rank::valorant_platinum_1, "ValorantPlatinum1"},
+	{Asset::VALORANT_PLATINUM_2, rank::valorant_platinum_2, "ValorantPlatinum2"},
+	{Asset::VALORANT_PLATINUM_3, rank::valorant_platinum_3, "ValorantPlatinum3"},
+	{Asset::VALORANT_DIAMOND_1, rank::valorant_diamond_1, "ValorantDiamond1"},
+	{Asset::VALORANT_DIAMOND_2, rank::valorant_diamond_2, "ValorantDiamond2"},
+	{Asset::VALORANT_DIAMOND_3, rank::valorant_diamond_3, "ValorantDiamond3"},
+	{Asset::VALORANT_ASCENDANT_1, rank::valorant_ascendant_1, "ValorantAscendant1"},
+	{Asset::VALORANT_ASCENDANT_2, rank::valorant_ascendant_2, "ValorantAscendant2"},
+	{Asset::VALORANT_ASCENDANT_3, rank::valorant_ascendant_3, "ValorantAscendant3"},
+	{Asset::VALORANT_IMMORTAL_1, rank::valorant_immortal_1, "ValorantImmortal1"},
+	{Asset::VALORANT_IMMORTAL_2, rank::valorant_immortal_2, "ValorantImmortal2"},
+	{Asset::VALORANT_IMMORTAL_3, rank::valorant_immortal_3, "ValorantImmortal3"},
+	{Asset::VALORANT_RADIANT, rank::valorant_radiant, "ValorantRadiant"},
 }};
 
 static_assert(
@@ -377,7 +427,7 @@ auto Assets::profile_icon(u32 t_icon) const -> const Texture*
 
 auto rank_emblem(RankTier t_tier) -> Asset
 {
-	constexpr EnumArray<RankTier, Asset> EMBLEMS{{
+	constexpr Asset EMBLEMS[]{
 		Asset::RANK_UNRANKED,
 		Asset::RANK_IRON,
 		Asset::RANK_BRONZE,
@@ -389,14 +439,16 @@ auto rank_emblem(RankTier t_tier) -> Asset
 		Asset::RANK_MASTER,
 		Asset::RANK_GRANDMASTER,
 		Asset::RANK_CHALLENGER,
-	}};
+	};
 
-	return EMBLEMS[t_tier];
+	const auto index = static_cast<usize>(t_tier);
+
+	return index < std::size(EMBLEMS) ? EMBLEMS[index] : Asset::RANK_UNRANKED;
 }
 
 auto rank_crest(RankTier t_tier) -> Asset
 {
-	constexpr EnumArray<RankTier, Asset> CRESTS{{
+	constexpr Asset CRESTS[]{
 		Asset::CREST_UNRANKED,
 		Asset::CREST_IRON,
 		Asset::CREST_BRONZE,
@@ -408,7 +460,57 @@ auto rank_crest(RankTier t_tier) -> Asset
 		Asset::CREST_MASTER,
 		Asset::CREST_GRANDMASTER,
 		Asset::CREST_CHALLENGER,
-	}};
+	};
 
-	return CRESTS[t_tier];
+	const auto index = static_cast<usize>(t_tier);
+
+	return index < std::size(CRESTS) ? CRESTS[index] : Asset::CREST_UNRANKED;
+}
+
+namespace {
+struct ValorantTierImages {
+	RankTier tier;
+	Asset    divisions[3];
+};
+
+constexpr ValorantTierImages K_VALORANT_TIER_IMAGES[]{
+	{RankTier::IRON, {Asset::VALORANT_IRON_1, Asset::VALORANT_IRON_2, Asset::VALORANT_IRON_3}},
+	{RankTier::BRONZE, {Asset::VALORANT_BRONZE_1, Asset::VALORANT_BRONZE_2, Asset::VALORANT_BRONZE_3}},
+	{RankTier::SILVER, {Asset::VALORANT_SILVER_1, Asset::VALORANT_SILVER_2, Asset::VALORANT_SILVER_3}},
+	{RankTier::GOLD, {Asset::VALORANT_GOLD_1, Asset::VALORANT_GOLD_2, Asset::VALORANT_GOLD_3}},
+	{RankTier::PLATINUM, {Asset::VALORANT_PLATINUM_1, Asset::VALORANT_PLATINUM_2, Asset::VALORANT_PLATINUM_3}},
+	{RankTier::DIAMOND, {Asset::VALORANT_DIAMOND_1, Asset::VALORANT_DIAMOND_2, Asset::VALORANT_DIAMOND_3}},
+	{RankTier::ASCENDANT, {Asset::VALORANT_ASCENDANT_1, Asset::VALORANT_ASCENDANT_2, Asset::VALORANT_ASCENDANT_3}},
+	{RankTier::IMMORTAL, {Asset::VALORANT_IMMORTAL_1, Asset::VALORANT_IMMORTAL_2, Asset::VALORANT_IMMORTAL_3}},
+};
+}
+
+auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>
+{
+	if (t_rank.tier == RankTier::RADIANT) return Asset::VALORANT_RADIANT;
+
+	const auto found = std::ranges::find(K_VALORANT_TIER_IMAGES, t_rank.tier, &ValorantTierImages::tier);
+	if (found == std::end(K_VALORANT_TIER_IMAGES) || t_rank.division == 0 || t_rank.division > std::size(found->divisions)) return std::nullopt;
+
+	return found->divisions[t_rank.division - 1];
+}
+
+auto rank_badge_images() -> std::vector<Asset>
+{
+	std::vector<Asset> badges;
+
+	for (const RankTier tier : each<RankTier>()) {
+		badges.push_back(rank_crest(tier));
+	}
+
+	for (const ValorantTierImages& images : K_VALORANT_TIER_IMAGES) {
+		badges.append_range(images.divisions);
+	}
+
+	badges.push_back(Asset::VALORANT_RADIANT);
+	std::ranges::sort(badges);
+	const auto repeated = std::ranges::unique(badges);
+	badges.erase(repeated.begin(), repeated.end());
+
+	return badges;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -26,5 +27,8 @@ enum class ProfileProblem : u8 {
 [[nodiscard]] auto league_page_url(RiotId t_riot_id, std::string_view t_region) -> std::string;
 [[nodiscard]] auto dpm_page_url(RiotId t_riot_id) -> std::string;
 [[nodiscard]] auto read_tft_ranks(std::string_view t_page, AccountStats* t_stats) -> bool;
+[[nodiscard]] auto valorant_page_url(RiotId t_riot_id) -> std::string;
+[[nodiscard]] auto valorant_card_url(std::string_view t_card_id) -> std::string;
+[[nodiscard]] auto read_valorant_profile(std::string_view t_page) -> std::optional<ValorantStats>;
 
 }

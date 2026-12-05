@@ -13,11 +13,18 @@ constexpr usize K_MAX_TAG_LINE_CHARACTERS  = 5;
 constexpr u32   K_PERCENT                  = 100;
 constexpr u8    K_FIRST_HEX_LETTER_VALUE   = 10;
 constexpr u32   K_BITS_PER_HEX_DIGIT       = 4;
+constexpr u32   K_FNV_OFFSET               = 2166136261u;
+constexpr u32   K_FNV_PRIME                = 16777619u;
+constexpr u32   K_CARD_KEY_FLAG            = 1u << 31;
 
 constexpr std::string_view K_OPGG_PROFILE_PATH = "summoners/";
 
-constexpr EnumArray<RankTier, std::string_view> K_TIER_KEYS{{"UNRANKED", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER"}};
-constexpr EnumArray<RankTier, std::string_view> K_TIER_NAMES{{"Unranked", "Iron", "Bronze", "Silver", "Gold", "Platinum", "Emerald", "Diamond", "Master", "Grandmaster", "Challenger"}};
+constexpr EnumArray<RankTier, std::string_view> K_TIER_KEYS{{"UNRANKED", "IRON", "BRONZE", "SILVER", "GOLD", "PLATINUM", "EMERALD", "DIAMOND", "MASTER", "GRANDMASTER", "CHALLENGER", "ASCENDANT", "IMMORTAL", "RADIANT"}};
+constexpr EnumArray<RankTier, std::string_view> K_TIER_NAMES{{"Unranked", "Iron", "Bronze", "Silver", "Gold", "Platinum", "Emerald", "Diamond", "Master", "Grandmaster", "Challenger", "Ascendant", "Immortal", "Radiant"}};
+
+constexpr RankTier K_UNDIVIDED_TIERS[]{RankTier::UNRANKED, RankTier::MASTER, RankTier::GRANDMASTER, RankTier::CHALLENGER, RankTier::RADIANT};
+
+constexpr QueueRank K_NO_RANK{};
 
 [[nodiscard]] auto same_ignoring_case(std::string_view t_a, std::string_view t_b) -> bool
 {
@@ -143,7 +150,18 @@ auto tier_name(RankTier t_tier) -> std::string_view
 
 auto has_divisions(RankTier t_tier) -> bool
 {
-	return t_tier != RankTier::UNRANKED && t_tier < RankTier::MASTER;
+	return !std::ranges::contains(K_UNDIVIDED_TIERS, t_tier);
+}
+
+auto valorant_card_key(std::string_view t_card_id) -> u32
+{
+	u32 hash = K_FNV_OFFSET;
+
+	for (const char character : t_card_id) {
+		hash = (hash ^ static_cast<u8>(character)) * K_FNV_PRIME;
+	}
+
+	return hash | K_CARD_KEY_FLAG;
 }
 
 auto QueueRank::games() const -> u32
@@ -168,17 +186,81 @@ auto AccountStats::shown_icon() const -> u32
 	return icon_id != 0 ? icon_id : K_DEFAULT_PROFILE_ICON;
 }
 
+auto AccountStats::icon_in(RankedGame t_game) const -> u32
+{
+	if (t_game != RankedGame::VALORANT) return shown_icon();
+
+	return valorant.card_id[0] != '\0' ? valorant_card_key(valorant.card_id) : K_DEFAULT_PROFILE_ICON;
+}
+
+auto AccountStats::level_in(RankedGame t_game) const -> u32
+{
+	return t_game == RankedGame::VALORANT ? valorant.level : level;
+}
+
+auto AccountStats::fetched_time(RankedGame t_game) const -> i64
+{
+	return t_game == RankedGame::VALORANT ? valorant.fetched_at : fetched_at;
+}
+
+auto AccountStats::is_unknown(RankedGame t_game) const -> bool
+{
+	return t_game == RankedGame::VALORANT ? valorant.unknown_riot_id : unknown_riot_id;
+}
+
 auto AccountStats::covers(RankedGame t_game) const -> bool
 {
-	return was_fetched() && (t_game == RankedGame::LEAGUE || has_tft_ranks);
+	switch (t_game) {
+		case RankedGame::LEAGUE: {
+			return was_fetched();
+		}
+
+		case RankedGame::TFT: {
+			return was_fetched() && has_tft_ranks;
+		}
+
+		case RankedGame::VALORANT: {
+			return valorant.fetched_at != 0;
+		}
+	}
+
+	return false;
 }
 
 auto AccountStats::main_rank(RankedGame t_game) const -> const QueueRank&
 {
-	return ranks[t_game == RankedGame::TFT ? RankedQueue::TFT : RankedQueue::SOLO];
+	switch (t_game) {
+		case RankedGame::LEAGUE: {
+			return ranks[RankedQueue::SOLO];
+		}
+
+		case RankedGame::TFT: {
+			return ranks[RankedQueue::TFT];
+		}
+
+		case RankedGame::VALORANT: {
+			return valorant.rank;
+		}
+	}
+
+	return ranks[RankedQueue::SOLO];
 }
 
 auto AccountStats::second_rank(RankedGame t_game) const -> const QueueRank&
 {
-	return ranks[t_game == RankedGame::TFT ? RankedQueue::DOUBLE_UP : RankedQueue::FLEX];
+	switch (t_game) {
+		case RankedGame::LEAGUE: {
+			return ranks[RankedQueue::FLEX];
+		}
+
+		case RankedGame::TFT: {
+			return ranks[RankedQueue::DOUBLE_UP];
+		}
+
+		case RankedGame::VALORANT: {
+			return K_NO_RANK;
+		}
+	}
+
+	return K_NO_RANK;
 }

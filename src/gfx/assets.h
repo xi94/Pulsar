@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <thread>
 #include <vector>
@@ -77,10 +78,37 @@ enum class Asset : u8 {
 	CREST_MASTER,
 	CREST_GRANDMASTER,
 	CREST_CHALLENGER,
+	VALORANT_IRON_1,
+	VALORANT_IRON_2,
+	VALORANT_IRON_3,
+	VALORANT_BRONZE_1,
+	VALORANT_BRONZE_2,
+	VALORANT_BRONZE_3,
+	VALORANT_SILVER_1,
+	VALORANT_SILVER_2,
+	VALORANT_SILVER_3,
+	VALORANT_GOLD_1,
+	VALORANT_GOLD_2,
+	VALORANT_GOLD_3,
+	VALORANT_PLATINUM_1,
+	VALORANT_PLATINUM_2,
+	VALORANT_PLATINUM_3,
+	VALORANT_DIAMOND_1,
+	VALORANT_DIAMOND_2,
+	VALORANT_DIAMOND_3,
+	VALORANT_ASCENDANT_1,
+	VALORANT_ASCENDANT_2,
+	VALORANT_ASCENDANT_3,
+	VALORANT_IMMORTAL_1,
+	VALORANT_IMMORTAL_2,
+	VALORANT_IMMORTAL_3,
+	VALORANT_RADIANT,
 	COUNT,
 };
 [[nodiscard]] auto rank_emblem(RankTier t_tier) -> Asset;
 [[nodiscard]] auto rank_crest(RankTier t_tier) -> Asset;
+[[nodiscard]] auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>;
+[[nodiscard]] auto rank_badge_images() -> std::vector<Asset>;
 
 class Assets {
   public:

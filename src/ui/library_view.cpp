@@ -41,7 +41,7 @@ constexpr float K_ADD_ICON_SIZE      = 14.0f;
 constexpr float K_ADD_ICON_GAP       = 6.0f;
 constexpr float K_ROW_PADDING_Y      = 10.0f;
 constexpr float K_ROW_LINE_GAP       = 3.0f;
-constexpr float K_AVATAR_SIZE        = 36.0f;
+constexpr float K_AVATAR_SIZE        = 42.0f;
 constexpr float K_AVATAR_GAP         = 12.0f;
 constexpr float K_CARDS_TOP_GAP      = 16.0f;
 constexpr float K_CARD_MIN_WIDTH     = 240.0f;
@@ -49,7 +49,7 @@ constexpr float K_CARD_MAX_WIDTH     = 320.0f;
 constexpr float K_CARD_GAP           = 12.0f;
 constexpr float K_CARD_PADDING       = 14.0f;
 constexpr float K_CARD_RADIUS        = 12.0f;
-constexpr float K_CARD_AVATAR_SIZE   = 40.0f;
+constexpr float K_CARD_AVATAR_SIZE   = 46.0f;
 constexpr float K_CARD_AVATAR_GAP    = 11.0f;
 constexpr float K_CARD_ICON_RADIUS   = 10.0f;
 constexpr float K_CARD_SECTION_GAP   = 12.0f;
@@ -61,7 +61,7 @@ constexpr float K_STANDING_PADDING_X = 12.0f;
 constexpr float K_STANDING_PADDING_Y = 10.0f;
 constexpr float K_STANDING_RADIUS    = 10.0f;
 constexpr float K_STANDING_TINT      = 0.04f;
-constexpr Vec2  K_EMBLEM_SIZE{52.0f, 40.0f};
+constexpr Vec2  K_EMBLEM_SIZE{60.0f, 46.0f};
 constexpr float K_EMBLEM_GAP       = 12.0f;
 constexpr float K_UNRANKED_EMBLEM  = 0.6f;
 constexpr float K_BLANK_EMBLEM     = 0.35f;
@@ -170,15 +170,6 @@ constexpr EditField K_FIELD_ORDER[]{EditField::USERNAME, EditField::PASSWORD, Ed
 [[nodiscard]] auto hover_target(bool t_lit) -> float
 {
 	return t_lit ? 1.0f : 0.0f;
-}
-
-[[nodiscard]] auto contained(Rect t_box, float t_aspect) -> Rect
-{
-	const float box_aspect = t_box.w / t_box.h;
-	const float width      = t_aspect > box_aspect ? t_box.w : t_box.h * t_aspect;
-	const float height     = t_aspect > box_aspect ? t_box.w / t_aspect : t_box.h;
-
-	return t_box.centered(width, height);
 }
 
 auto draw_input_box(DrawList* t_draw_list, Rect t_rect, Color t_border, bool t_focused, Color t_accent, u8 t_alpha) -> void
@@ -384,7 +375,7 @@ auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 	columns.rank_width     = account_badges::rank_cell_width(m_fonts);
 	columns.win_rate_width = account_badges::win_rate_cell_width(m_fonts);
 	columns.show_rank      = ranked;
-	columns.show_win_rate  = ranked;
+	columns.show_win_rate  = ranked && ranked_game() != RankedGame::VALORANT;
 	columns.show_region    = true;
 	columns.show_played    = true;
 
@@ -468,13 +459,12 @@ auto LibraryView::lifted_position(const Layout& t_layout) const -> Vec2
 
 auto LibraryView::riot_id_link_rect(const Layout& t_layout, Rect t_slot, const Account& t_account) const -> Rect
 {
-	if (!shows_profiles() || account_badges::standing(t_account, ranked_game()) != account_badges::Standing::NO_RIOT_ID) return Rect{};
+	if (!shows_ranks() || account_badges::standing(t_account, ranked_game()) != account_badges::Standing::NO_RIOT_ID) return Rect{};
 
 	const Font& body      = m_fonts->body;
 	const Font& secondary = m_fonts->secondary;
 
 	if (shows_cards()) {
-		if (!shows_ranks()) return Rect{};
 
 		const Rect  standing = card_parts(t_slot).standing;
 		const float text_x   = standing.x + K_STANDING_PADDING_X + K_EMBLEM_SIZE.x + K_EMBLEM_GAP;
@@ -483,6 +473,8 @@ auto LibraryView::riot_id_link_rect(const Layout& t_layout, Rect t_slot, const A
 
 		return account_badges::add_riot_id_rect(secondary, baseline);
 	}
+
+	if (!shows_profiles()) return Rect{};
 
 	const float block   = body.line_height() + K_ROW_LINE_GAP + secondary.line_height();
 	const float block_y = t_slot.y + (t_slot.h - block) * 0.5f;
@@ -1823,7 +1815,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		const Rect  avatar{t_row.x + columns.avatar, avatar_y, K_AVATAR_SIZE, K_AVATAR_SIZE};
 		const Color behind = t_raised ? g_theme.popup : g_theme.window;
 
-		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, account, behind, t_alpha);
+		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, account, ranked_game(), behind, t_alpha);
 	}
 
 	const float x           = t_row.x + columns.account;
@@ -1840,7 +1832,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		draw_login_status(t_draw_list, details_baseline, columns.account_width, t_alpha);
 	} else if (columns.show_avatar) {
 		const Color link = m_hovered == Hit{Target::ADD_RIOT_ID, t_index} ? hovered(accent) : accent;
-		account_badges::draw_subline(t_draw_list, secondary, details_baseline, columns.account_width, account, link, t_alpha);
+		account_badges::draw_subline(t_draw_list, secondary, details_baseline, columns.account_width, account, ranked_game(), link, t_alpha);
 	} else if (account.note[0] != '\0') {
 		draw_text_truncated(t_draw_list, secondary, details_baseline, account.note, columns.account_width, faded(g_theme.text_dim, t_alpha));
 	}
@@ -1913,7 +1905,7 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	draw_slot_highlights(t_draw_list, t_card, K_CARD_RADIUS, t_account, t_index, t_raised, t_alpha);
 
 	if (shows_profiles()) {
-		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, parts.avatar, account, fill, t_alpha);
+		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, parts.avatar, account, ranked_game(), fill, t_alpha);
 	} else if (game.icon != nullptr) {
 		t_draw_list->add_image(parts.avatar, game.icon, faded(K_COLOR_IMAGE, t_alpha), rounded(K_CARD_ICON_RADIUS));
 	} else {
@@ -1929,7 +1921,7 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	draw_text_truncated(t_draw_list, body, Vec2{names.x, username_y}, account.username, names.w, faded(g_theme.text, t_alpha));
 
 	if (riot_line) {
-		account_badges::draw_subline(t_draw_list, secondary, details_baseline, names.w, account, accent, t_alpha);
+		account_badges::draw_subline(t_draw_list, secondary, details_baseline, names.w, account, ranked_game(), accent, t_alpha);
 	} else if (account.note[0] != '\0') {
 		draw_text_truncated(t_draw_list, secondary, details_baseline, account.note, names.w, faded(g_theme.text_dim, t_alpha));
 	}
@@ -1976,10 +1968,10 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 	const Vec2  second_baseline{text_x, top + body.line_height() + K_ROW_LINE_GAP + secondary.ascent};
 	const float room = std::max(0.0f, t_area.right() - K_STANDING_PADDING_X - text_x);
 
-	const auto draw_emblem = [&](RankTier t_tier, float t_opacity) {
-		const Texture* emblem = m_assets->texture(rank_emblem(t_tier));
-		const Rect     fitted = contained(emblem_box, emblem->aspect());
-		t_draw_list->add_image(fitted, emblem, faded(K_COLOR_IMAGE, scaled_alpha(t_alpha, t_opacity)));
+	const std::optional<Asset> unranked_emblem = account_badges::emblem_image(ranked_game(), QueueRank{});
+
+	const auto draw_emblem = [&](std::optional<Asset> t_emblem, float t_opacity) {
+		account_badges::draw_rank_image(t_draw_list, m_assets, emblem_box, t_emblem, scaled_alpha(t_alpha, t_opacity));
 	};
 
 	const auto draw_lines = [&](std::string_view t_first, Color t_first_color, std::string_view t_second, Color t_second_color, float t_room) {
@@ -1995,14 +1987,14 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 			const Color link    = on_link ? hovered(m_settings->accent) : m_settings->accent;
 			const Rect  target  = riot_id_link_rect(t_layout, t_card, t_account);
 
-			draw_emblem(RankTier::UNRANKED, K_BLANK_EMBLEM);
+			draw_emblem(unranked_emblem, K_BLANK_EMBLEM);
 			draw_text_truncated(t_draw_list, body, first_baseline, "No Riot ID", room, faded(g_theme.text_dim, t_alpha));
 			draw_text(t_draw_list, secondary, Vec2{target.x, second_baseline.y}, account_badges::K_ADD_RIOT_ID_LABEL, faded(link, t_alpha));
 			break;
 		}
 
 		case NO_REGION: {
-			draw_emblem(RankTier::UNRANKED, K_BLANK_EMBLEM);
+			draw_emblem(unranked_emblem, K_BLANK_EMBLEM);
 			draw_lines("Rank unknown", g_theme.text_dim, "Pick a region to look it up", g_theme.text_faint, room);
 			break;
 		}
@@ -2010,7 +2002,7 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 		case NOT_FOUND: {
 			const Vec2 notice_at{text_x, snapped_to_pixel(t_area.center().y - secondary.line_height() * 0.5f)};
 
-			draw_emblem(RankTier::UNRANKED, K_BLANK_EMBLEM);
+			draw_emblem(unranked_emblem, K_BLANK_EMBLEM);
 			controls::draw_notice(t_draw_list, secondary, notice_at, controls::NoticeKind::ALERT, account_badges::K_NOT_FOUND_LABEL, faded(controls::caution_color(), t_alpha));
 			break;
 		}
@@ -2027,9 +2019,10 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 
 		case UNRANKED: {
 			char                   level_text[32];
-			const std::string_view level = t_account.stats.level > 0 ? format_into(level_text, "Level {}", t_account.stats.level) : std::string_view{};
+			const u32              level_number = t_account.stats.level_in(ranked_game());
+			const std::string_view level        = level_number > 0 ? format_into(level_text, "Level {}", level_number) : std::string_view{};
 
-			draw_emblem(RankTier::UNRANKED, K_UNRANKED_EMBLEM);
+			draw_emblem(unranked_emblem, K_UNRANKED_EMBLEM);
 			draw_lines("Unranked", g_theme.text_dim, level, g_theme.text_dim, room);
 			break;
 		}
@@ -2039,11 +2032,11 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 			char                   lp_text[32];
 			char                   rate_text[16];
 			char                   record_text[32];
-			const std::string_view lp        = format_into(lp_text, "{} LP", rank.lp);
+			const std::string_view lp        = account_badges::rank_detail(ranked_game(), rank, lp_text);
 			const auto             percent   = rank.win_rate_percent();
 			float                  text_room = room;
 
-			draw_emblem(rank.tier, 1.0f);
+			draw_emblem(account_badges::emblem_image(ranked_game(), rank), 1.0f);
 
 			if (percent) {
 				const std::string_view rate         = format_into(rate_text, "{}%", *percent);
@@ -2059,7 +2052,7 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 				text_room = std::max(0.0f, right - std::max(rate_width, record_width) - K_EMBLEM_GAP - text_x);
 			}
 
-			draw_lines(account_badges::tier_label(rank, tier_text), g_theme.text, lp, g_theme.text_dim, text_room);
+			draw_lines(account_badges::tier_label(ranked_game(), rank, tier_text), g_theme.text, lp, g_theme.text_dim, text_room);
 			break;
 		}
 	}
@@ -2104,7 +2097,7 @@ auto LibraryView::draw_card_footer(DrawList* t_draw_list, Rect t_card, Rect t_fo
 	if (has_flex && flex_fade > 0) {
 		char                   tier_text[32];
 		char                   flex_text[48];
-		const std::string_view label      = format_into(flex_text, "{} {}", account_badges::tier_label(flex, tier_text), account_badges::second_queue_name(ranked_game()));
+		const std::string_view label      = format_into(flex_text, "{} {}", account_badges::tier_label(ranked_game(), flex, tier_text), account_badges::second_queue_name(ranked_game()));
 		const float            label_w    = text_width(secondary, label);
 		const float            flex_width = K_FLEX_CREST_SIZE + K_FLEX_CREST_GAP + label_w;
 		const float            flex_x     = snapped_to_pixel(t_footer.right() - flex_width);

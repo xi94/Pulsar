@@ -172,22 +172,39 @@ auto log_startup_phase(const char* t_phase) -> void
 	return "";
 }
 
-[[nodiscard]] auto wanted_ranks(const Library& t_library, u32 t_owner, const Account& t_account) -> RankedGame
+[[nodiscard]] auto is_shown_in(const Library& t_library, u32 t_owner, const Account& t_account, RankedGame t_ranked) -> bool
 {
 	const u16  shown_in = t_account.visible_games(t_owner);
-	const auto is_tft   = [&](u32 t_game) { return (shown_in & (1u << t_game)) != 0 && account_badges::ranked_game(t_library.games[t_game]) == RankedGame::TFT; };
+	const auto shows    = [&](u32 t_game) {
+		const Game& game = t_library.games[t_game];
+		return (shown_in & (1u << t_game)) != 0 && account_badges::has_ranks(game) && account_badges::ranked_game(game) == t_ranked;
+	};
 
-	return std::ranges::any_of(std::views::iota(0u, t_library.game_count), is_tft) ? RankedGame::TFT : RankedGame::LEAGUE;
+	return std::ranges::any_of(std::views::iota(0u, t_library.game_count), shows);
 }
 
-[[nodiscard]] auto stats_lookup(const Library& t_library, u32 t_owner, const Account& t_account) -> StatsLookup
+[[nodiscard]] auto has_league_profile(const Game& t_game) -> bool
 {
-	return StatsLookup{.riot_id = t_account.riot_id, .region = t_account.region, .game = wanted_ranks(t_library, t_owner, t_account)};
+	return account_badges::has_profile(t_game) && account_badges::ranked_game(t_game) != RankedGame::VALORANT;
 }
 
-[[nodiscard]] auto has_lookup(const Account& t_account) -> bool
+[[nodiscard]] auto stats_lookups(const Library& t_library, u32 t_owner, const Account& t_account) -> std::vector<StatsLookup>
 {
-	return t_account.riot_id[0] != '\0' && t_account.region[0] != '\0';
+	std::vector<StatsLookup> lookups;
+	if (t_account.riot_id[0] == '\0') return lookups;
+
+	const bool shows_tft    = is_shown_in(t_library, t_owner, t_account, RankedGame::TFT);
+	const bool shows_league = shows_tft || is_shown_in(t_library, t_owner, t_account, RankedGame::LEAGUE);
+
+	if (shows_league && t_account.region[0] != '\0') {
+		lookups.push_back(StatsLookup{.riot_id = t_account.riot_id, .region = t_account.region, .game = shows_tft ? RankedGame::TFT : RankedGame::LEAGUE});
+	}
+
+	if (is_shown_in(t_library, t_owner, t_account, RankedGame::VALORANT)) {
+		lookups.push_back(StatsLookup{.riot_id = t_account.riot_id, .game = RankedGame::VALORANT});
+	}
+
+	return lookups;
 }
 
 // An update that failed to install or was cancelled is still there to get, so the tray offers it again.
@@ -195,26 +212,28 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAcc
 {
 	using account_badges::Standing;
 
-	if (!account_badges::has_profile(t_game)) return;
+	if (!account_badges::has_ranks(t_game)) return;
 
 	const RankedGame ranked = account_badges::ranked_game(t_game);
 	const Standing   state  = account_badges::standing(t_account, ranked);
 	const bool       known  = state == Standing::RANKED || state == Standing::UNRANKED;
 
-	t_item->show_profile = true;
+	t_item->show_profile = account_badges::has_profile(t_game);
 	t_item->blank_icon   = !known;
-	t_item->icon         = known ? t_account.stats.shown_icon() : K_DEFAULT_PROFILE_ICON;
+	t_item->icon         = known ? t_account.stats.icon_in(ranked) : K_DEFAULT_PROFILE_ICON;
 	t_item->looking_up   = state == Standing::LOOKING_UP;
 
-	if (!known || !account_badges::has_ranks(t_game)) return;
+	if (!known) return;
 
-	const QueueRank&       rank = t_account.stats.main_rank(ranked);
-	char                   tier_text[32];
-	const std::string_view tier = account_badges::tier_label(rank, tier_text);
+	const QueueRank&           rank  = t_account.stats.main_rank(ranked);
+	const std::optional<Asset> crest = account_badges::crest_image(ranked, rank);
+	char                       tier_text[32];
+	const std::string_view     tier = account_badges::tier_label(ranked, rank, tier_text);
 
-	t_item->tier = rank.tier;
+	t_item->crest    = crest ? std::optional{static_cast<u32>(*crest)} : std::nullopt;
+	t_item->unranked = rank.tier == RankTier::UNRANKED;
 
-	if (rank.tier == RankTier::UNRANKED) {
+	if (t_item->unranked || ranked == RankedGame::VALORANT) {
 		copy_to(tier, t_item->rank);
 	} else {
 		std::ignore = format_into(t_item->rank, "{} \xC2\xB7 {} LP", tier, rank.lp);
@@ -437,8 +456,8 @@ auto App::add_games() -> void
 	m_tray.set_logo(Assets::encoded_bytes(Asset::ICON_LOGO));
 	m_tray.set_profile_icon(K_DEFAULT_PROFILE_ICON, std::vector<u8>(std::from_range, Assets::encoded_bytes(Asset::ICON_DEFAULT_PROFILE)));
 
-	for (const RankTier tier : each<RankTier>()) {
-		m_tray.set_rank_crest(tier, Assets::encoded_bytes(rank_crest(tier)));
+	for (const Asset badge : rank_badge_images()) {
+		m_tray.set_rank_crest(static_cast<u32>(badge), Assets::encoded_bytes(badge));
 	}
 
 	m_tray.on_menu_open([this](os::TrayMenu* t_menu) { fill_tray_menu(t_menu); });
@@ -620,11 +639,12 @@ auto App::request_stale_stats() -> void
 		const Game& game = m_library.games[owner];
 
 		for (const Account& account : std::span{game.accounts, game.account_count}) {
-			const StatsLookup lookup = stats_lookup(m_library, owner, account);
-			const bool        fresh  = account.stats.covers(lookup.game) && now - account.stats.fetched_at < K_STATS_MAX_AGE_SECONDS;
+			for (StatsLookup& lookup : stats_lookups(m_library, owner, account)) {
+				const bool fresh = account.stats.covers(lookup.game) && now - account.stats.fetched_time(lookup.game) < K_STATS_MAX_AGE_SECONDS;
 
-			if (has_lookup(account) && !fresh) {
-				m_stats_fetcher.request(lookup);
+				if (!fresh) {
+					m_stats_fetcher.request(std::move(lookup));
+				}
 			}
 		}
 	}
@@ -633,18 +653,34 @@ auto App::request_stale_stats() -> void
 auto App::refresh_game_stats(u32 t_game) -> void
 {
 	for (const AccountRef ref : m_library.visible_accounts(t_game).view()) {
-		const Account& account = *m_library.account(ref);
-
-		if (has_lookup(account)) {
-			m_stats_fetcher.request(stats_lookup(m_library, ref.game, account));
+		for (StatsLookup& lookup : stats_lookups(m_library, ref.game, *m_library.account(ref))) {
+			m_stats_fetcher.request(std::move(lookup));
 		}
 	}
+}
+
+auto App::apply_valorant_stats(const StatsResult& t_result) -> bool
+{
+	const ValorantStats valorant = t_result.stats ? t_result.stats->valorant : ValorantStats{.fetched_at = std::time(nullptr), .unknown_riot_id = true};
+	bool                changed  = false;
+
+	for (Game& game : std::span{m_library.games, m_library.game_count}) {
+		for (Account& account : std::span{game.accounts, game.account_count}) {
+			if (t_result.lookup.riot_id != account.riot_id) continue;
+
+			account.stats.valorant = valorant;
+			changed                = true;
+		}
+	}
+
+	return changed;
 }
 
 auto App::apply_account_stats(const StatsResult& t_result) -> bool
 {
 	const bool unknown = !t_result.stats && t_result.stats.error() == StatsProblem::NOT_FOUND;
 	if (!t_result.stats && !unknown) return false;
+	if (t_result.lookup.game == RankedGame::VALORANT) return apply_valorant_stats(t_result);
 
 	const bool         has_tft = t_result.lookup.game == RankedGame::TFT;
 	const AccountStats stats   = t_result.stats ? *t_result.stats : AccountStats{.fetched_at = std::time(nullptr), .unknown_riot_id = true, .has_tft_ranks = has_tft};
@@ -655,10 +691,12 @@ auto App::apply_account_stats(const StatsResult& t_result) -> bool
 
 		for (Account& account : std::span{game.accounts, game.account_count}) {
 			if (t_result.lookup.riot_id != account.riot_id || t_result.lookup.region != account.region) continue;
-			if (!has_tft && wanted_ranks(m_library, owner, account) == RankedGame::TFT) continue;
+			if (!has_tft && is_shown_in(m_library, owner, account, RankedGame::TFT)) continue;
 
-			account.stats = stats;
-			changed       = true;
+			const ValorantStats valorant = account.stats.valorant;
+			account.stats                = stats;
+			account.stats.valorant       = valorant;
+			changed                      = true;
 		}
 	}
 
@@ -673,6 +711,10 @@ auto App::load_profile_icons() -> void
 		for (const Account& account : std::span{game.accounts, game.account_count}) {
 			if (account.stats.was_fetched()) {
 				icons.push_back(account.stats.shown_icon());
+			}
+
+			if (account.stats.valorant.card_id[0] != '\0') {
+				icons.push_back(account.stats.icon_in(RankedGame::VALORANT));
 			}
 		}
 	}
@@ -1539,7 +1581,7 @@ auto App::profile_page_url(AccountRef t_account, ProfileSite t_site) const -> st
 {
 	const Account*              account = m_library.find_account(t_account);
 	const std::optional<RiotId> riot_id = account != nullptr ? parse_riot_id(account->riot_id) : std::nullopt;
-	if (!riot_id || account->region[0] == '\0') return {};
+	if (!riot_id || account->region[0] == '\0' || !has_league_profile(m_library.games[t_account.game])) return {};
 
 	if (t_site == ProfileSite::DPM) return opgg::dpm_page_url(*riot_id);
 
