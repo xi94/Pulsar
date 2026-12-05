@@ -13,10 +13,12 @@
 
 class Assets;
 class DrawList;
+struct Font;
 struct Fonts;
 struct Settings;
 
 using PreviewDrawer = std::function<void(DrawList* t_draw_list, Rect t_preview, u32 t_item, Color t_backdrop, u8 t_alpha)>;
+using ItemFont      = std::function<const Font*(u32 t_item)>;
 
 struct ListPopupOptions {
 	std::string_view search_placeholder;
@@ -25,6 +27,7 @@ struct ListPopupOptions {
 	Vec2             preview_size{};
 	PreviewDrawer    draw_preview;
 	float            hover_preview_seconds = 0.0f;
+	ItemFont         item_font;
 };
 
 class ListPopup {
@@ -105,7 +108,7 @@ class ListPopup {
 	auto draw_search(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) -> void;
 	auto draw_rows(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) const -> void;
 	auto draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, bool t_highlighted, u8 t_alpha) const -> void;
-	auto draw_label(DrawList* t_draw_list, Rect t_row, float t_left, float t_max_width, std::string_view t_label, u8 t_alpha) const -> void;
+	auto draw_label(DrawList* t_draw_list, Rect t_row, float t_left, float t_max_width, std::string_view t_label, const Font& t_font, u8 t_alpha) const -> void;
 	auto draw_key_hints(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 
 	const Fonts*     m_fonts;

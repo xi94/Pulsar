@@ -1,8 +1,10 @@
 #include "ui/settings_panel.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <ctime>
 #include <numbers>
 #include <optional>
 #include <ranges>
@@ -16,6 +18,7 @@
 #include "gfx/assets.h"
 #include "gfx/draw_list.h"
 #include "gfx/font.h"
+#include "os/fonts.h"
 #include "os/installation.h"
 #include "os/window.h"
 #include "render/renderer.h"
@@ -59,7 +62,12 @@ constexpr float K_REVEAL_EASE_RATE        = 16.0f;
 constexpr float K_ROWS_TOP_PADDING        = 8.0f;
 constexpr float K_RAIL_WIDTH              = 150.0f;
 constexpr float K_RAIL_PADDING            = 10.0f;
-constexpr float K_TAB_LABEL_INSET         = 12.0f;
+constexpr float K_TAB_ICON_INSET          = 10.0f;
+constexpr float K_TAB_ICON_SIZE           = 16.0f;
+constexpr float K_TAB_ICON_GAP            = 10.0f;
+constexpr float K_ACTIVE_TAB_TINT         = 0.14f;
+constexpr float K_HAIRLINE_OPACITY        = 0.6f;
+constexpr usize K_GROUP_TITLE_CAPACITY    = 48;
 constexpr float K_TAB_GAP                 = 4.0f;
 constexpr float K_TAB_SLIDE_RATE          = 18.0f;
 constexpr float K_HOVERED_TAB_FILL        = 0.5f;
@@ -87,6 +95,8 @@ constexpr u32   K_AUTO_LOCK_STOPS[]{1, 2, 5, 10, 15, 30, 60, 0};
 constexpr u32   K_AUTO_LOCK_STOP_COUNT = static_cast<u32>(std::size(K_AUTO_LOCK_STOPS));
 
 constexpr std::string_view K_PANEL_TITLE            = "Settings";
+constexpr std::string_view K_UPDATE_NOW_LABEL       = "Update now";
+constexpr std::string_view K_UPDATING_RANKS         = "Updating ranks…";
 constexpr float            K_SEARCH_MAX_WIDTH       = 216.0f;
 constexpr float            K_SEARCH_MIN_WIDTH       = 120.0f;
 constexpr float            K_SEARCH_HEADER_GAP      = 16.0f;
@@ -96,13 +106,17 @@ constexpr float            K_GROUP_TITLE_TOP_GAP    = 16.0f;
 constexpr float            K_GROUP_TITLE_BOTTOM_GAP = 10.0f;
 constexpr float            K_KNOB_RING              = 1.5f;
 
-constexpr float K_CONTROL_COLUMN_WIDTH = 170.0f;
-constexpr float K_CONTROL_RADIUS       = 8.0f;
-constexpr float K_STEPPER_WIDTH        = 96.0f;
-constexpr float K_SWATCH_SIZE          = 22.0f;
-constexpr float K_SWATCH_RING_GAP      = 2.0f;
-constexpr float K_SWATCH_RING          = 1.5f;
-constexpr float K_FONT_LIST_WIDTH      = 290.0f;
+constexpr float K_CONTROL_COLUMN_WIDTH      = 170.0f;
+constexpr float K_CONTROL_RADIUS            = 8.0f;
+constexpr float K_STEPPER_WIDTH             = 96.0f;
+constexpr float K_UPDATE_RANKS_BUTTON_WIDTH = 120.0f;
+constexpr float K_SWATCH_SIZE               = 22.0f;
+constexpr float K_SWATCH_RING_GAP           = 2.0f;
+constexpr float K_SWATCH_RING               = 1.5f;
+constexpr float K_FONT_LIST_WIDTH           = 290.0f;
+constexpr u32   K_FONT_SAMPLE_ATLAS         = 256;
+constexpr u32   K_FONT_SAMPLE_LOADS         = 3;
+constexpr usize K_FONT_SAMPLE_CACHE         = 48;
 
 constexpr u32   K_PATTERN_COLUMNS             = 3;
 constexpr float K_PATTERN_SELECT_PADDING      = 10.0f;
@@ -277,6 +291,20 @@ template <auto MEMBER>
 [[nodiscard]] auto master_password_button_rect(Rect t_row, const Fonts* t_fonts) -> Rect
 {
 	return right_aligned_control(t_row, 140.0f, control_height(t_fonts));
+}
+
+[[nodiscard]] auto uppercase_into(std::string_view t_text, char (&t_buffer)[K_GROUP_TITLE_CAPACITY]) -> std::string_view
+{
+	const std::string_view shown = t_text.substr(0, std::min(t_text.size(), K_GROUP_TITLE_CAPACITY));
+
+	std::ranges::transform(shown, t_buffer, [](char t_character) { return static_cast<char>(std::toupper(static_cast<unsigned char>(t_character))); });
+
+	return std::string_view{t_buffer, shown.size()};
+}
+
+[[nodiscard]] auto update_ranks_button_rect(Rect t_row, const Fonts* t_fonts) -> Rect
+{
+	return right_aligned_control(t_row, K_UPDATE_RANKS_BUTTON_WIDTH, control_height(t_fonts));
 }
 
 [[nodiscard]] auto slider_control_rect(Rect t_row, const Fonts* t_fonts) -> Rect
@@ -534,7 +562,8 @@ auto draw_theme_preview(DrawList* t_draw_list, Rect t_preview, ThemeKind t_kind,
 }
 }
 
-const EnumArray<SettingsPanel::SettingsTab, std::string_view> SettingsPanel::K_TAB_NAMES{{"Appearance", "Behavior", "Privacy", "Security", "Debug"}};
+const EnumArray<SettingsPanel::SettingsTab, std::string_view> SettingsPanel::K_TAB_NAMES{{"Appearance", "Behavior", "Accounts", "Privacy", "Security", "Debug"}};
+const EnumArray<SettingsPanel::SettingsTab, Asset>            SettingsPanel::K_TAB_ICONS{{Asset::ICON_IMAGE, Asset::ICON_SETTINGS, Asset::ICON_ACCOUNT, Asset::ICON_EYE_HIDDEN, Asset::ICON_LOCK, Asset::ICON_FILE}};
 
 const EnumArray<SettingsPanel::SettingsGroup, SettingsPanel::GroupSpec> SettingsPanel::K_GROUPS{{
 	{SettingsTab::APPEARANCE, "Look"},
@@ -545,6 +574,8 @@ const EnumArray<SettingsPanel::SettingsGroup, SettingsPanel::GroupSpec> Settings
 	{SettingsTab::BEHAVIOR, "Motion"},
 	{SettingsTab::BEHAVIOR, "General"},
 	{SettingsTab::BEHAVIOR, "Riot Client"},
+	{SettingsTab::ACCOUNTS, "Ranks"},
+	{SettingsTab::ACCOUNTS, "Adding accounts"},
 	{SettingsTab::PRIVACY, "Protection"},
 	{SettingsTab::SECURITY, "Vault"},
 	{SettingsTab::DEBUG, "Diagnostics"},
@@ -555,8 +586,8 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::accent, SettingsGroup::LOOK, "Accent color", "", "colour highlight buttons"},
 	{&Rows::corner_roundness, SettingsGroup::LOOK, "Corner roundness", "", "radius rounded corners"},
 	{&Rows::background, SettingsGroup::BACKGROUND, "Pattern", "",
-	 "background backdrop texture dots grid lines polka topography starfield stars scanlines crosshatch wallpaper "
-	 "strength intensity opacity subtle"},
+     "background backdrop texture dots grid lines polka topography starfield stars scanlines crosshatch wallpaper "
+     "strength intensity opacity subtle"},
 	{&Rows::background_light, SettingsGroup::BACKGROUND, "Soft light", "", "background backdrop glow gradient top light depth strength intensity"},
 	{&Rows::background_grain, SettingsGroup::BACKGROUND, "Grain", "", "background backdrop noise film texture strength intensity"},
 	{&Rows::snow, SettingsGroup::BACKGROUND, "Snow", "Gently falling snow behind your games. Uses a bit more power.", "weather winter snowfall seasonal christmas effect"},
@@ -575,6 +606,9 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::riot_client, SettingsGroup::RIOT_CLIENT, "Location", "Found automatically when you log in.", "riot client path folder install location exe riotclientservices browse locate find launcher"},
 	{&Rows::launch_game, SettingsGroup::RIOT_CLIENT, "Launch game after login", "Presses Play once you're signed in.", "auto play autoplay start game launch automatically play button"},
 	{&Rows::hide_riot_client, SettingsGroup::RIOT_CLIENT, "Hide Riot Client during login", "Signs in out of sight. Shows the client if it needs you.", "invisible background stealth focus steal hidden window minimized quiet"},
+	{&Rows::look_up_ranks, SettingsGroup::RANKS, "Ranks and icons", "Looks up each Riot ID on OP.GG for its icon, level and rank.", "opgg op.gg profile icon level rank tier lp lookup online stats"},
+	{&Rows::update_ranks, SettingsGroup::RANKS, "Update ranks", "Not updated yet", "refresh sync reload ranks icons now"},
+	{&Rows::ask_for_riot_id, SettingsGroup::ADDING_ACCOUNTS, "Ask for a Riot ID", "New accounts start with the Riot ID and region fields.", "riot id name tag region new add account form"},
 	{&Rows::hide_from_capture, SettingsGroup::PROTECTION, "Hide from screen capture", "Hide Pulsar from screenshares, recordings and screenshots.", "stream record share obs discord"},
 	{&Rows::block_overlay_injection, SettingsGroup::PROTECTION, "Block overlay injection", "Block overlays and keyloggers. Restart to apply.", "security inject dll"},
 	{&Rows::auto_lock, SettingsGroup::VAULT, "Auto-lock", "Lock the vault after being idle.", "timeout idle inactive away"},
@@ -713,7 +747,7 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::font_size, ResetAnchor::STEPPER, at_default<&Settings::font_size>, [](SettingsPanel* t_panel) { t_panel->restore_font_size(&Settings::font_size); }},
 	{&Rows::secondary_font_size, ResetAnchor::STEPPER, at_default<&Settings::secondary_font_size>, [](SettingsPanel* t_panel) { t_panel->restore_font_size(&Settings::secondary_font_size); }},
 	{&Rows::accent, ResetAnchor::SWATCH, [](const Settings* t_settings) { return t_settings->accent == theme_preset(t_settings->theme).default_accent; },
-	 [](SettingsPanel* t_panel) {
+     [](SettingsPanel* t_panel) {
 		 t_panel->m_settings->accent = theme_preset(t_panel->m_settings->theme).default_accent;
 		 t_panel->m_color_picker.close();
 	 }},
@@ -735,19 +769,21 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::animations, ResetAnchor::SLIDER, at_default<&Settings::animation_speed>, restore_default<&Settings::animation_speed>},
 	{&Rows::notifications, ResetAnchor::TOGGLE, at_default<&Settings::show_notifications>, restore_default<&Settings::show_notifications>},
 	{&Rows::start_with_system, ResetAnchor::DROPDOWN, [](const Settings* t_settings) { return at_default<&Settings::start_with_system>(t_settings) && at_default<&Settings::start_minimized>(t_settings); },
-	 [](SettingsPanel* t_panel) {
+     [](SettingsPanel* t_panel) {
 		 restore_default<&Settings::start_with_system>(t_panel);
 		 restore_default<&Settings::start_minimized>(t_panel);
 	 }},
 	{&Rows::close_to_tray, ResetAnchor::DROPDOWN, at_default<&Settings::close_to_tray>, restore_default<&Settings::close_to_tray>},
 	{&Rows::renderer, ResetAnchor::DROPDOWN, at_default<&Settings::renderer>, restore_default<&Settings::renderer>},
 	{&Rows::riot_client, ResetAnchor::BROWSE_BUTTON, [](const Settings* t_settings) { return t_settings->riot_client_path[0] == '\0'; },
-	 [](SettingsPanel* t_panel) {
+     [](SettingsPanel* t_panel) {
 		 t_panel->m_settings->riot_client_path[0] = '\0';
 		 t_panel->m_commands->push(Command{.type = CommandType::SAVE_CHANGES});
 	 }},
 	{&Rows::launch_game, ResetAnchor::TOGGLE, at_default<&Settings::launch_game_after_login>, restore_default<&Settings::launch_game_after_login>},
 	{&Rows::hide_riot_client, ResetAnchor::TOGGLE, at_default<&Settings::hide_riot_client_during_login>, restore_default<&Settings::hide_riot_client_during_login>},
+	{&Rows::look_up_ranks, ResetAnchor::TOGGLE, at_default<&Settings::look_up_ranks>, restore_default<&Settings::look_up_ranks>},
+	{&Rows::ask_for_riot_id, ResetAnchor::TOGGLE, at_default<&Settings::ask_for_riot_id>, restore_default<&Settings::ask_for_riot_id>},
 	{&Rows::hide_from_capture, ResetAnchor::TOGGLE, at_default<&Settings::hide_from_capture>, restore_default<&Settings::hide_from_capture>},
 	{&Rows::block_overlay_injection, ResetAnchor::TOGGLE, at_default<&Settings::block_overlay_injection>, restore_default<&Settings::block_overlay_injection>},
 	{&Rows::auto_lock, ResetAnchor::SLIDER, at_default<&Settings::auto_lock_minutes>, restore_default<&Settings::auto_lock_minutes>},
@@ -763,17 +799,18 @@ SettingsPanel::SettingsPanel(Settings* t_settings, Fonts* t_fonts, Renderer* t_r
 	, m_assets(t_assets)
 	, m_commands(t_commands)
 	, m_font_list(t_fonts,
-	              t_assets,
-	              t_settings,
-	              ListPopupOptions{
+                  t_assets,
+                  t_settings,
+                  ListPopupOptions{
 					  .search_placeholder = "Search fonts...",
 					  .empty_message      = "No fonts match your search",
 					  .min_width          = K_FONT_LIST_WIDTH,
+					  .item_font          = [this](u32 t_item) { return font_sample(t_item); },
 				  })
 	, m_theme_list(t_fonts,
-	               t_assets,
-	               t_settings,
-	               ListPopupOptions{
+                   t_assets,
+                   t_settings,
+                   ListPopupOptions{
 					   .search_placeholder    = "Search themes",
 					   .empty_message         = "No themes match your search",
 					   .min_width             = K_THEME_LIST_WIDTH,
@@ -890,6 +927,12 @@ auto SettingsPanel::rows(const Layout& t_layout) const -> SettingsPanel::Rows
 	for (const SettingsGroup group : each<SettingsGroup>()) {
 		result.cards[group]        = hidden;
 		result.group_titles[group] = hidden;
+	}
+
+	result.heading = hidden;
+
+	if (!is_searching()) {
+		result.heading = cursor.split_top(m_fonts->title.line_height());
 	}
 
 	std::optional<SettingsGroup> open_group;
@@ -1359,9 +1402,49 @@ auto SettingsPanel::load_fonts(std::string_view t_file) -> bool
 auto SettingsPanel::open_font_list() -> void
 {
 	m_color_picker.close();
+	m_font_samples.clear();
 	take_font_scan(true);
 	m_font_names.assign(m_installed_fonts.names.begin(), m_installed_fonts.names.end());
 	m_font_list.open(m_font_names, m_installed_fonts.index_of_file(m_settings->font_name));
+}
+
+auto SettingsPanel::font_sample(u32 t_item) -> const Font*
+{
+	if (const auto found = m_font_samples.find(t_item); found != m_font_samples.end()) {
+		found->second.used = true;
+		return found->second.loaded ? &found->second.font : nullptr;
+	}
+
+	if (t_item >= m_installed_fonts.files.size()) return nullptr;
+
+	if (m_font_sample_loads == K_FONT_SAMPLE_LOADS) {
+		animation::request_frame();
+		return nullptr;
+	}
+
+	m_font_sample_loads += 1;
+
+	const Font&       body   = m_fonts->body;
+	const std::string path   = os::system_font_path(m_installed_fonts.files[t_item]);
+	FontSample&       sample = m_font_samples[t_item];
+
+	sample.used   = true;
+	sample.loaded = !path.empty() && sample.font.load(m_renderer, path.c_str(), body.pixel_height, body.bake_scale, K_FONT_SAMPLE_ATLAS);
+
+	return sample.loaded ? &sample.font : nullptr;
+}
+
+auto SettingsPanel::trim_font_samples() -> void
+{
+	m_font_sample_loads = 0;
+
+	if (!m_font_list.m_open || m_font_samples.size() > K_FONT_SAMPLE_CACHE) {
+		std::erase_if(m_font_samples, [](const auto& t_entry) { return !t_entry.second.used; });
+	}
+
+	for (auto& [item, sample] : m_font_samples) {
+		sample.used = false;
+	}
 }
 
 auto SettingsPanel::open_theme_list() -> void
@@ -1494,6 +1577,8 @@ auto SettingsPanel::step_font_size(Rect t_stepper, float* t_value, float t_min, 
 
 auto SettingsPanel::update(float t_delta_seconds) -> void
 {
+	trim_font_samples();
+
 	if (m_font_scan.valid()) {
 		take_font_scan(false);
 		animation::request_frame();
@@ -1828,6 +1913,14 @@ auto SettingsPanel::handle_click(Vec2 t_point) -> void
 		return;
 	}
 
+	const Rect update_ranks = update_ranks_button_rect(current_rows.update_ranks, m_fonts);
+	if (hits(current, current_rows.update_ranks, update_ranks, t_point)) {
+		if (!m_ranks_refreshing && m_settings->look_up_ranks) {
+			m_commands->push(Command{.type = CommandType::REFRESH_RANKS});
+		}
+		return;
+	}
+
 	const Rect reset_password = master_password_button_rect(current_rows.master_password, m_fonts);
 	if (hits(current, current_rows.master_password, reset_password, t_point)) {
 		m_commands->push(Command{.type = CommandType::REQUEST_NEW_MASTER_PASSWORD});
@@ -2021,6 +2114,7 @@ auto SettingsPanel::cursor() const -> CursorKind
 		{current_rows.accent, swatch_rect(current_rows.accent)},
 		{current_rows.riot_client, riot_client_button_rect(current_rows.riot_client, m_fonts)},
 		{current_rows.master_password, master_password_button_rect(current_rows.master_password, m_fonts)},
+		{current_rows.update_ranks, update_ranks_button_rect(current_rows.update_ranks, m_fonts)},
 	};
 
 	for (const auto& target : clickable) {
@@ -2063,6 +2157,7 @@ auto SettingsPanel::draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u
 auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void
 {
 	const Font& body         = m_fonts->body;
+	const Color accent       = m_settings->accent;
 	const bool  pointer_live = is_blocking() && !has_popup_open();
 	const bool  searching    = is_searching();
 	const float height       = tab_height(m_fonts);
@@ -2083,23 +2178,30 @@ auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 
 	if (!searching) {
 		const Rect  first_tab = tab_rect(t_layout, SettingsTab::APPEARANCE);
 		const Rect  active{first_tab.x, snapped_to_pixel(first_tab.y + m_tab_indicator * height), first_tab.w, height};
-		const Color highlight = faded(controls::glass_highlight(), t_alpha);
-		t_draw_list->add_rounded_rect(active.inset(0.0f, K_TAB_GAP * 0.5f), rounded(K_CONTROL_RADIUS), highlight);
+		const Color tint = with_alpha(accent, to_alpha(K_ACTIVE_TAB_TINT));
+		t_draw_list->add_rounded_rect(active.inset(0.0f, K_TAB_GAP * 0.5f), rounded(K_CONTROL_RADIUS), faded(tint, t_alpha));
 	}
 
 	for (const SettingsTab tab : each<SettingsTab>()) {
 		const Rect item    = tab_rect(t_layout, tab);
+		const bool active  = tab == m_tab && !searching;
 		const bool hovered = pointer_live && item.contains(m_mouse);
 
 		Color label = g_theme.text_dim;
-		if (tab == m_tab && !searching) {
+		Color icon  = g_theme.text_faint;
+		if (active) {
 			label = g_theme.text;
+			icon  = accent;
 		} else if (hovered) {
 			label = mix(g_theme.text_dim, g_theme.text, K_HOVERED_TAB_BRIGHTENING);
+			icon  = g_theme.text_dim;
 		}
 
-		const Vec2  label_baseline{item.x + K_TAB_LABEL_INSET, body.centered_baseline(item)};
-		const float label_room = item.w - K_TAB_LABEL_INSET * 2.0f;
+		const Rect  glyph{item.x + K_TAB_ICON_INSET, snapped_to_pixel(item.center().y - K_TAB_ICON_SIZE * 0.5f), K_TAB_ICON_SIZE, K_TAB_ICON_SIZE};
+		const Vec2  label_baseline{glyph.right() + K_TAB_ICON_GAP, body.centered_baseline(item)};
+		const float label_room = std::max(0.0f, item.right() - K_TAB_ICON_INSET - label_baseline.x);
+
+		t_draw_list->add_image(glyph, m_assets->texture(K_TAB_ICONS[tab]), faded(icon, t_alpha));
 		draw_text_truncated(t_draw_list, body, label_baseline, K_TAB_NAMES[tab], label_room, faded(label, t_alpha));
 	}
 }
@@ -2288,15 +2390,22 @@ auto SettingsPanel::draw_search(DrawList* t_draw_list, const Layout& t_layout, u
 	controls::draw_search_field(t_draw_list, m_fonts->secondary, search, K_SEARCH_INSET, &m_search, m_mouse, m_settings->accent, t_alpha);
 }
 
+auto SettingsPanel::draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
+{
+	const Rect heading = t_rows.heading;
+	if (!is_on_screen(t_layout, heading)) return;
+
+	const Font& title = m_fonts->title;
+	draw_text(t_draw_list, title, Vec2{heading.x + K_ROW_INSET_X * 0.5f, title.centered_baseline(heading)}, K_TAB_NAMES[m_tab], faded(g_theme.text, t_alpha));
+}
+
 auto SettingsPanel::draw_cards(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
 	for (const Rect& card : t_rows.cards) {
 		if (!is_on_screen(t_layout, card)) continue;
 
 		const Color wash = faded(controls::glass_highlight(K_CARD_WASH), t_alpha);
-
 		t_draw_list->add_rounded_rect(card, rounded(K_CARD_RADIUS), wash);
-		t_draw_list->add_rounded_outline(card, rounded(K_CARD_RADIUS), 1.0f, faded(g_theme.separator, t_alpha));
 	}
 
 	std::optional<SettingsGroup> group;
@@ -2311,20 +2420,21 @@ auto SettingsPanel::draw_cards(DrawList* t_draw_list, const Layout& t_layout, co
 		if (first || spec.row == &Rows::glass_tint || !is_on_screen(t_layout, row)) continue;
 
 		const Rect separator{row.x + K_ROW_INSET_X, row.y, t_rows.row_width - K_ROW_INSET_X * 2.0f, 1.0f};
-		t_draw_list->add_rect(separator, faded(g_theme.separator, t_alpha));
+		t_draw_list->add_rect(separator, faded(with_alpha(g_theme.separator, to_alpha(K_HAIRLINE_OPACITY)), t_alpha));
 	}
 }
 
 auto SettingsPanel::draw_captions(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
-	const Font& secondary = m_fonts->secondary;
+	const Font& caption = m_fonts->caption;
 
 	for (const SettingsGroup group : each<SettingsGroup>()) {
 		const Rect title = t_rows.group_titles[group];
 		if (!is_on_screen(t_layout, title)) continue;
 
-		const Vec2 title_baseline{title.x + K_ROW_INSET_X * 0.5f, title.bottom() - K_GROUP_TITLE_BOTTOM_GAP - secondary.descent};
-		draw_text(t_draw_list, secondary, title_baseline, K_GROUPS[group].title, faded(g_theme.text_faint, t_alpha));
+		char       caps[K_GROUP_TITLE_CAPACITY];
+		const Vec2 title_baseline{title.x + K_ROW_INSET_X * 0.5f, title.bottom() - K_GROUP_TITLE_BOTTOM_GAP - caption.descent};
+		draw_text(t_draw_list, caption, title_baseline, uppercase_into(K_GROUPS[group].title, caps), faded(g_theme.text_faint, t_alpha));
 	}
 }
 
@@ -2370,6 +2480,28 @@ auto SettingsPanel::draw_master_password(DrawList* t_draw_list, const Layout& t_
 	controls::draw_button(t_draw_list, m_fonts->body, button, "Reset password", controls::ButtonStyle::NEUTRAL, m_settings->accent, true, !has_popup_open() && hits(t_layout, row, button, m_mouse), t_alpha);
 }
 
+auto SettingsPanel::draw_update_ranks(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
+{
+	const Rect row = t_rows.update_ranks;
+	if (!is_on_screen(t_layout, row)) return;
+
+	const RowSpec& spec   = spec_of(&Rows::update_ranks);
+	const Rect     button = update_ranks_button_rect(row, m_fonts);
+	const bool     usable = !m_ranks_refreshing && m_settings->look_up_ranks;
+	char           relative[32];
+	char           status_text[64];
+	const char*    status = spec.description;
+
+	if (m_ranks_refreshing) {
+		status = K_UPDATING_RANKS.data();
+	} else if (m_ranks_updated_at != 0) {
+		status = format_into(status_text, "Updated {}", relative_time(m_ranks_updated_at, std::time(nullptr), relative)).data();
+	}
+
+	draw_row_label(t_draw_list, m_fonts, row, spec.title, status, label_right_edge(button), t_alpha);
+	controls::draw_button(t_draw_list, m_fonts->body, button, K_UPDATE_NOW_LABEL, controls::ButtonStyle::NEUTRAL, m_settings->accent, usable, usable && !has_popup_open() && hits(t_layout, row, button, m_mouse), t_alpha);
+}
+
 auto SettingsPanel::draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
 	const bool pointer_live = !has_popup_open() && t_layout.rows_region.contains(m_mouse);
@@ -2411,6 +2543,7 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	const Rect  content{region.x, divider_y + divider_thickness, region.w, region.bottom() - divider_y - divider_thickness};
 
 	t_draw_list->push_clip(content);
+	draw_heading(t_draw_list, current, current_rows, alpha);
 	draw_cards(t_draw_list, current, current_rows, alpha);
 	draw_captions(t_draw_list, current, current_rows, alpha);
 	draw_appearance(t_draw_list, current, current_rows, alpha);
@@ -2423,6 +2556,7 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	draw_toggles(t_draw_list, current, current_rows, alpha);
 	draw_riot_client(t_draw_list, current, current_rows, alpha);
 	draw_master_password(t_draw_list, current, current_rows, alpha);
+	draw_update_ranks(t_draw_list, current, current_rows, alpha);
 	draw_sliders(t_draw_list, current, current_rows, alpha);
 	draw_reset_buttons(t_draw_list, current, current_rows, alpha);
 

@@ -52,22 +52,30 @@ struct TrayGame {
 	u32  account_count;
 };
 
-struct TrayAccount {
-	char               username[64];
-	char               note[32];
-	char               region[8];
-	bool               favorite;
-	u32                game;
-	u32                row;
-	u64                id;
-	bool               has_profile_page;
-	bool               show_profile;
-	bool               blank_icon;
-	bool               looking_up;
-	u32                icon;
+constexpr usize K_TRAY_NAME_CAPACITY = 64;
+constexpr usize K_TRAY_TAG_CAPACITY  = 24;
+
+struct TrayStanding {
+	bool               show_profile = false;
+	bool               blank_icon   = false;
+	bool               looking_up   = false;
+	u32                icon         = 0;
 	std::optional<u32> crest;
-	bool               unranked;
-	char               rank[32];
+	bool               unranked = false;
+	char               rank[32]{};
+};
+
+struct TrayAccount {
+	char         name[K_TRAY_NAME_CAPACITY];
+	char         username[64];
+	char         note[32];
+	char         region[8];
+	bool         favorite;
+	u32          game;
+	u32          row;
+	u64          id;
+	bool         has_profile_page;
+	TrayStanding standing;
 };
 
 struct TrayAccountForm {
@@ -129,7 +137,9 @@ struct TrayLoginStep {
 
 struct TrayLogin {
 	TrayLoginState state = TrayLoginState::RUNNING;
-	char           account[64]{};
+	char           name[K_TRAY_NAME_CAPACITY]{};
+	char           tag[K_TRAY_TAG_CAPACITY]{};
+	TrayStanding   standing;
 	u32            game = 0;
 	char           message[160]{};
 	TrayLoginStep  steps[K_TRAY_MAX_LOGIN_STEPS]{};
@@ -145,6 +155,7 @@ struct TrayMenu {
 	bool        locked;
 	bool        can_lock;
 	bool        can_unlock;
+	bool        asks_riot_id;
 	TrayUpdate  update;
 };
 

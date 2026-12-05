@@ -6,6 +6,8 @@
 
 #include "core/enum_array.h"
 #include "core/library.h"
+#include "login/login_timeline.h"
+#include "ui/account_form_view.h"
 #include "ui/account_list.h"
 #include "ui/commands.h"
 #include "ui/list_popup.h"
@@ -91,20 +93,6 @@ class AccountModal : public Widget {
 		ScrollGeometry  scroll;
 	};
 
-	struct FormLayout {
-		Rect                       area;
-		EnumArray<EditField, Rect> field_labels;
-		EnumArray<EditField, Rect> field_inputs;
-		Rect                       reveal;
-		Rect                       region_label;
-		Rect                       region_input;
-		Rect                       show_in_label;
-		Rect                       show_in_input;
-		Rect                       tiles;
-		u32                        tile_columns;
-		float                      content_height;
-	};
-
 	[[nodiscard]] auto floating_panel_size() const -> Vec2;
 	[[nodiscard]] auto expanded_form_panel_height(float t_panel_width) const -> float;
 	[[nodiscard]] auto is_docked() const -> bool;
@@ -141,16 +129,19 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto primary_button_rect(Rect t_footer) const -> Rect;
 	[[nodiscard]] auto cancel_button_rect(Rect t_primary) const -> Rect;
 	[[nodiscard]] auto asks_for_permission() const -> bool;
-	[[nodiscard]] auto save_label() const -> std::string_view;
+	[[nodiscard]] auto offers_retry() const -> bool;
+	[[nodiscard]] auto login_detail() const -> std::string_view;
+	[[nodiscard]] auto login_account() const -> const Account*;
+	[[nodiscard]] auto shows_login_rank(const Account& t_account) const -> bool;
+	[[nodiscard]] auto login_identity_height() const -> float;
+	[[nodiscard]] auto login_message_lines(float t_width, std::span<std::string_view> t_lines) const -> u32;
+	[[nodiscard]] auto form_area(Rect t_main) const -> Rect;
 	[[nodiscard]] auto form_layout(Rect t_main) const -> FormLayout;
-	[[nodiscard]] auto form_scroll(const FormLayout& t_form) const -> ScrollGeometry;
-	[[nodiscard]] auto field_text_rect(const FormLayout& t_form, EditField t_field) const -> Rect;
-	[[nodiscard]] auto show_in_columns(float t_width) const -> u32;
-	[[nodiscard]] auto show_in_tile_height() const -> float;
-	[[nodiscard]] auto show_in_tile(const FormLayout& t_form, u32 t_game) const -> Rect;
-	[[nodiscard]] auto show_in_tile_at(const FormLayout& t_form, Vec2 t_point) const -> std::optional<u32>;
-	[[nodiscard]] auto is_in_form(const FormLayout& t_form, Rect t_part, Vec2 t_point) const -> bool;
-	[[nodiscard]] auto field_at(const FormLayout& t_form, Vec2 t_point) const -> std::optional<EditField>;
+	[[nodiscard]] auto form_height(Rect t_main, const FormLayout& t_form) const -> float;
+	[[nodiscard]] auto form_scroll(Rect t_main, const FormLayout& t_form) const -> ScrollGeometry;
+	[[nodiscard]] auto form_buttons(Rect t_footer) const -> FormButtons;
+	[[nodiscard]] auto form_hit(const Layout& t_layout, Vec2 t_point) const -> FormHit;
+	[[nodiscard]] auto field_at(const Layout& t_layout, Vec2 t_point) const -> std::optional<EditField>;
 
 	auto start_form(std::optional<AccountRef> t_account) -> void;
 	auto save_form() -> void;
@@ -180,6 +171,7 @@ class AccountModal : public Widget {
 	auto key_in_list(os::Key t_key) -> void;
 	auto key_in_form(os::Key t_key) -> void;
 	auto escape() -> void;
+	auto leave_login() -> void;
 
 	[[nodiscard]] auto list_cursor(const Layout& t_layout) const -> CursorKind;
 	[[nodiscard]] auto form_cursor(const Layout& t_layout) const -> CursorKind;
@@ -192,16 +184,14 @@ class AccountModal : public Widget {
 	auto draw_account_list(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_account_rows(DrawList* t_draw_list, const Layout& t_layout, const ListLayout& t_list, u8 t_alpha) -> void;
 	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void;
-	auto draw_login_profile(DrawList* t_draw_list, float t_center_x, float t_bottom, u8 t_alpha) const -> void;
 	auto draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
+	auto draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, u8 t_alpha) const -> void;
+	auto draw_login_steps(DrawList* t_draw_list, Rect t_row, u8 t_alpha) const -> void;
+	auto draw_login_message(DrawList* t_draw_list, float t_center_x, float t_top, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void;
 	auto draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> void;
-	auto draw_form_fields(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) -> void;
-	auto draw_form_region(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void;
-	auto draw_show_in(DrawList* t_draw_list, const FormLayout& t_form, u8 t_alpha) const -> void;
-	auto draw_show_in_tiles(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void;
 	auto draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 	auto draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
-	auto draw_form_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
+	auto draw_login_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 
 	Library*          m_library;
 	Settings*         m_settings;
@@ -212,20 +202,19 @@ class AccountModal : public Widget {
 	LoginSession*     m_session;
 	CommandQueue*     m_commands;
 
-	AccountList m_list;
-	AccountForm m_form;
-	TextInput   m_search;
-	Scrollable  m_rows_scroll;
-	Scrollable  m_form_scroll;
-	Tooltip     m_tooltip;
-	ListPopup   m_region_list;
+	AccountList     m_list;
+	AccountForm     m_form;
+	AccountFormView m_form_view;
+	TextInput       m_search;
+	Scrollable      m_rows_scroll;
+	Scrollable      m_form_scroll;
+	Tooltip         m_tooltip;
+	ListPopup       m_region_list;
 
 	Mode  m_mode            = Mode::ACCOUNT_LIST;
 	bool  m_open            = false;
 	float m_open_amount     = 0.0f;
 	bool  m_press_swallowed = false;
-	bool  m_show_in_open    = false;
 	bool  m_refreshing      = false;
 	float m_refresh_spin    = 0.0f;
-	float m_show_in_amount  = 0.0f;
 };

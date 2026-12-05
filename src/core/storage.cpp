@@ -1,5 +1,6 @@
 #include "core/storage.h"
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 #include <ranges>
@@ -22,6 +23,7 @@ namespace {
 constexpr int         K_FORMAT_VERSION     = 1;
 constexpr const char* K_ACCOUNTS_FILE_NAME = "accounts.vault";
 constexpr const char* K_SETTINGS_FILE_NAME = "settings.json";
+constexpr Color       K_FORMER_DARK_ACCENT{203, 166, 247, 255};
 
 struct BoolSetting {
 	const char* key;
@@ -49,6 +51,8 @@ constexpr BoolSetting K_BOOL_SETTINGS[]{
 	{"start_minimized", &Settings::start_minimized},
 	{"launch_game_after_login", &Settings::launch_game_after_login},
 	{"hide_riot_client_during_login", &Settings::hide_riot_client_during_login},
+	{"look_up_ranks", &Settings::look_up_ranks},
+	{"ask_for_riot_id", &Settings::ask_for_riot_id},
 	{K_IS_DEBUG_BUILD ? "debug_build_show_live_view_of_hidden_client" : "show_live_view_of_hidden_client", &Settings::show_live_view_of_hidden_client},
 	{K_IS_DEBUG_BUILD ? "debug_build_write_diagnostic_log" : "write_diagnostic_log", &Settings::write_diagnostic_log},
 };
@@ -259,6 +263,10 @@ auto read_appearance(const json& t_json, Settings* t_settings) -> void
 
 	t_settings->theme            = read_choice(t_json, "theme", K_THEME_LABELS, t_settings->theme);
 	t_settings->background_style = read_choice(t_json, "background", K_BACKGROUND_LABELS, t_settings->background_style);
+
+	if (t_settings->theme == ThemeKind::DARK && t_settings->accent == K_FORMER_DARK_ACCENT) {
+		t_settings->accent = Settings{}.accent;
+	}
 }
 
 auto read_game_order(const json& t_json, Settings* t_settings) -> void
@@ -273,6 +281,23 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 
 		copy_to(title.get<std::string>(), t_settings->game_order[t_settings->game_order_count]);
 		t_settings->game_order_count += 1;
+	}
+}
+
+auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
+{
+	const auto positions = t_json.find("banner_positions");
+	if (positions == t_json.end() || !positions->is_object()) return;
+
+	t_settings->banner_position_count = 0;
+
+	for (const auto& [game, focus_y] : positions->items()) {
+		if (!focus_y.is_number() || t_settings->banner_position_count == K_MAX_GAME_ORDER) continue;
+
+		BannerPosition& position = t_settings->banner_positions[t_settings->banner_position_count];
+		copy_to(game, position.game);
+		position.focus_y = std::clamp(focus_y.get<float>(), 0.0f, 1.0f);
+		t_settings->banner_position_count += 1;
 	}
 }
 
@@ -314,6 +339,7 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 
 		read_bool_and_float_settings(settings, t_settings);
 		read_game_order(settings, t_settings);
+		read_banner_positions(settings, t_settings);
 		read_appearance(settings, t_settings);
 		read_master_password(settings, t_settings);
 	} catch (const json::exception&) {
@@ -618,6 +644,11 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		game_order.push_back(t_settings->game_order[i]);
 	}
 
+	json banner_positions = json::object();
+	for (const BannerPosition& position : std::span{t_settings->banner_positions, t_settings->banner_position_count}) {
+		banner_positions[position.game] = position.focus_y;
+	}
+
 	const Color accent = t_settings->accent;
 	json        settings{
 		{"format_version", K_FORMAT_VERSION},
@@ -637,6 +668,7 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"view_zoom", t_settings->zoom_stop},
 		{"carousel_selected_banner", t_settings->selected_game},
 		{"carousel_order", game_order},
+		{"banner_positions", banner_positions},
 		{"master_password", master_password_to_json(t_settings)},
 	};
 

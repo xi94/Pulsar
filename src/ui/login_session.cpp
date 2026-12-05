@@ -1,7 +1,6 @@
 #include "ui/login_session.h"
 
 #include <algorithm>
-#include <cmath>
 #include <ctime>
 #include <string>
 #include <utility>
@@ -11,85 +10,7 @@
 #include "core/str.h"
 
 namespace {
-constexpr float K_PROGRESS_EASE_RATE     = 5.0f;
-constexpr float K_PROGRESS_CREEP_SECONDS = 2.5f;
-constexpr float K_STATUS_EASE_RATE       = 10.0f;
-constexpr float K_OUTCOME_EASE_RATE      = 8.0f;
-
-struct StageSpan {
-	float start;
-	float end;
-};
-
-[[nodiscard]] auto stage_span(LoginStage t_stage) -> std::optional<StageSpan>
-{
-	switch (t_stage) {
-		using enum LoginStage;
-
-		case IDLE: {
-			return StageSpan{0.02f, 0.1f};
-		}
-
-		case WAITING_FOR_PROCESS: {
-			return StageSpan{0.08f, 0.3f};
-		}
-
-		case CONNECTING: {
-			return StageSpan{0.32f, 0.55f};
-		}
-
-		case AUTHENTICATING: {
-			return StageSpan{0.58f, 0.82f};
-		}
-
-		case LAUNCHING: {
-			return StageSpan{0.85f, 0.97f};
-		}
-
-		case SUCCESS: {
-			return StageSpan{1.0f, 1.0f};
-		}
-
-		case FAILED:
-		case CANCELLED: {
-			break;
-		}
-	}
-
-	return std::nullopt;
-}
-
-[[nodiscard]] auto stage_step(LoginStage t_stage) -> u32
-{
-	switch (t_stage) {
-		using enum LoginStage;
-
-		case WAITING_FOR_PROCESS: {
-			return 1;
-		}
-
-		case CONNECTING: {
-			return 2;
-		}
-
-		case AUTHENTICATING: {
-			return 3;
-		}
-
-		case LAUNCHING: {
-			return 4;
-		}
-
-		case IDLE:
-		case SUCCESS:
-		case FAILED:
-		case CANCELLED: {
-			break;
-		}
-	}
-
-	return 0;
-}
+constexpr float K_OUTCOME_EASE_RATE = 8.0f;
 
 [[nodiscard]] auto stage_message(LoginStage t_stage) -> std::string_view
 {
@@ -142,17 +63,12 @@ LoginSession::LoginSession(Library* t_library, Settings* t_settings, CommandQueu
 
 auto LoginSession::request(u32 t_game, AccountRef t_account) -> void
 {
-	m_shown_account      = t_account;
-	m_shown_game         = t_game;
-	m_progress_stage     = LoginStage::IDLE;
-	m_seconds            = 0.0f;
-	m_stage_seconds      = 0.0f;
-	m_progress           = 0.0f;
-	m_outcome            = 0.0f;
-	m_status_change      = 1.0f;
-	m_finished_seconds   = 0.0f;
-	m_previous_status[0] = '\0';
-	m_status[0]          = '\0';
+	m_shown_account    = t_account;
+	m_shown_game       = t_game;
+	m_seconds          = 0.0f;
+	m_outcome          = 0.0f;
+	m_finished_seconds = 0.0f;
+	m_status[0]        = '\0';
 
 	const PendingLogin login{t_game, t_account};
 
@@ -175,10 +91,9 @@ auto LoginSession::start(PendingLogin t_login) -> void
 	const Account* account = m_library->account(t_login.account);
 	m_login_account        = t_login.account;
 	m_login_game           = t_login.game;
-	m_launches_game        = m_settings->launch_game_after_login;
 
 	const LoginOptions options{
-		.launch_game    = m_launches_game,
+		.launch_game    = m_settings->launch_game_after_login,
 		.hide_client    = m_settings->hide_riot_client_during_login,
 		.show_live_view = m_settings->show_live_view_of_hidden_client,
 	};
@@ -243,7 +158,7 @@ auto LoginSession::update(float t_delta_seconds) -> void
 	if (!m_shown_account) return;
 
 	m_seconds += t_delta_seconds;
-	ease_progress(t_delta_seconds);
+	ease_status(t_delta_seconds);
 
 	if (is_finished()) {
 		m_finished_seconds += t_delta_seconds;
@@ -253,32 +168,10 @@ auto LoginSession::update(float t_delta_seconds) -> void
 	}
 }
 
-auto LoginSession::ease_progress(float t_delta_seconds) -> void
+auto LoginSession::ease_status(float t_delta_seconds) -> void
 {
-	const LoginStage shown_stage = stage();
-
-	if (shown_stage != m_progress_stage) {
-		m_progress_stage = shown_stage;
-		m_stage_seconds  = 0.0f;
-	}
-
-	m_stage_seconds += t_delta_seconds;
-
-	const std::string_view current = current_status();
-	if (current != std::string_view{m_status}) {
-		copy_to(m_status, m_previous_status);
-		copy_to(current, m_status);
-		m_status_change = 0.0f;
-	}
-
-	if (const std::optional<StageSpan> span = stage_span(shown_stage)) {
-		const float creep  = 1.0f - std::exp(-m_stage_seconds / K_PROGRESS_CREEP_SECONDS);
-		const float target = span->start + (span->end - span->start) * creep;
-		m_progress         = animation::ease_toward(m_progress, std::max(target, m_progress), K_PROGRESS_EASE_RATE, t_delta_seconds);
-	}
-
-	m_status_change = animation::ease_toward(m_status_change, 1.0f, K_STATUS_EASE_RATE, t_delta_seconds);
-	m_outcome       = animation::ease_toward(m_outcome, is_finished() ? 1.0f : 0.0f, K_OUTCOME_EASE_RATE, t_delta_seconds);
+	copy_to(current_status(), m_status);
+	m_outcome = animation::ease_toward(m_outcome, is_finished() ? 1.0f : 0.0f, K_OUTCOME_EASE_RATE, t_delta_seconds);
 }
 
 auto LoginSession::follow_insert(AccountRef t_inserted) -> void
@@ -333,16 +226,6 @@ auto LoginSession::stage() const -> LoginStage
 auto LoginSession::timeline() const -> LoginTimeline
 {
 	return m_queued ? LoginTimeline(WatchClock::now(), m_settings->launch_game_after_login) : m_login.timeline();
-}
-
-auto LoginSession::step() const -> u32
-{
-	return m_queued ? 0 : stage_step(m_login.stage());
-}
-
-auto LoginSession::step_count() const -> u32
-{
-	return m_launches_game ? 4 : 3;
 }
 
 auto LoginSession::asks_for_permission() const -> bool

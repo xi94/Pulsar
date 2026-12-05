@@ -64,27 +64,21 @@ TEST_CASE("a fetched account without an icon shows the default one")
 	CHECK(opgg::icon_id_from_url("https://x/nothing.jpg") == 0);
 }
 
-TEST_CASE("Riot IDs are read from Name#TAG and from OP.GG links")
+TEST_CASE("Riot IDs are read from Name#TAG")
 {
-	const auto plain = read_riot_id_input("  Side Note #Pijon ");
+	const auto plain = normalized_riot_id("  Side Note #Pijon ");
 	REQUIRE(plain.has_value());
-	CHECK(plain->riot_id == "Side Note#Pijon");
-	CHECK(plain->region.empty());
+	CHECK(*plain == "Side Note#Pijon");
 
-	const auto link = read_riot_id_input("https://op.gg/lol/summoners/euw/Side%20Note-Pijon?queue=solo");
-	REQUIRE(link.has_value());
-	CHECK(link->riot_id == "Side Note#Pijon");
-	CHECK(link->region == "EUW");
-
-	const auto spaced = read_riot_id_input("fae#T \xE3\x81\xB8 T");
+	const auto spaced = normalized_riot_id("fae#T \xE3\x81\xB8 T");
 	REQUIRE(spaced.has_value());
-	CHECK(spaced->riot_id == "fae#T \xE3\x81\xB8 T");
+	CHECK(*spaced == "fae#T \xE3\x81\xB8 T");
 
-	CHECK(!read_riot_id_input("no tag here").has_value());
-	CHECK(!read_riot_id_input("Name#").has_value());
-	CHECK(!read_riot_id_input("#TAG").has_value());
-	CHECK(!read_riot_id_input("Name#TOOLONG").has_value());
-	CHECK(!read_riot_id_input("Seventeen chars!!#TAG").has_value());
+	CHECK(!normalized_riot_id("no tag here").has_value());
+	CHECK(!normalized_riot_id("Name#").has_value());
+	CHECK(!normalized_riot_id("#TAG").has_value());
+	CHECK(!normalized_riot_id("Name#TOOLONG").has_value());
+	CHECK(!normalized_riot_id("Seventeen chars!!#TAG").has_value());
 }
 
 TEST_CASE("the profile request names the tool, Riot ID and region")

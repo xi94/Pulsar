@@ -19,6 +19,7 @@ enum class EditField : u8 {
 	USERNAME,
 	PASSWORD,
 	RIOT_ID,
+	RIOT_TAG,
 	COUNT,
 };
 
@@ -45,8 +46,10 @@ struct Game {
 	std::string_view short_title;
 	std::string_view launch_product;
 	Color            accent{};
-	const Texture*   banner = nullptr;
-	const Texture*   icon   = nullptr;
+	float            banner_focus_y         = 0.0f;
+	float            default_banner_focus_y = 0.0f;
+	const Texture*   banner                 = nullptr;
+	const Texture*   icon                   = nullptr;
 	Account          accounts[K_MAX_ACCOUNTS_PER_GAME]{};
 	u32              account_count = 0;
 };

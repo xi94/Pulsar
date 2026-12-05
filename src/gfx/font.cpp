@@ -240,6 +240,11 @@ auto Font::operator=(Font&&) noexcept -> Font& = default;
 
 auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale) -> bool
 {
+	return load(t_renderer, t_path, t_pixel_height, t_dpi_scale, atlas_size_for(t_pixel_height * t_dpi_scale));
+}
+
+auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size) -> bool
+{
 	const FontFace* face = open_face(t_path);
 	if (face == nullptr) {
 		std::println("Unsupported or unreadable font file: {}", t_path);
@@ -247,7 +252,7 @@ auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, 
 	}
 
 	const float           baked_pixel_height = t_pixel_height * t_dpi_scale;
-	const u32             size               = atlas_size_for(baked_pixel_height);
+	const u32             size               = t_atlas_size;
 	const std::vector<u8> empty(static_cast<usize>(size) * size * 4);
 	const TextureLevel    level{empty.data(), size, size};
 

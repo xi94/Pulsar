@@ -12,44 +12,75 @@
 #include "gfx/draw_list.h"
 #include "gfx/font.h"
 #include "os/window.h"
+#include "ui/account_badges.h"
 #include "ui/controls.h"
 #include "ui/text.h"
 #include "ui/theme.h"
 #include "ui/window_layout.h"
 
 namespace {
-constexpr float            K_OPEN_EASE_RATE      = 22.0f;
-constexpr float            K_PANEL_MAX_WIDTH     = 520.0f;
-constexpr float            K_PANEL_SIDE_MARGIN   = 24.0f;
-constexpr float            K_PANEL_TOP_GAP       = 56.0f;
-constexpr float            K_PANEL_RADIUS        = 10.0f;
-constexpr float            K_PANEL_RISE          = 8.0f;
-constexpr float            K_HEADER_HEIGHT       = 46.0f;
-constexpr float            K_HEADER_PADDING      = 14.0f;
-constexpr float            K_HEADER_ICON_SIZE    = 15.0f;
-constexpr float            K_HEADER_ICON_GAP     = 10.0f;
-constexpr float            K_LIST_PADDING        = 4.0f;
-constexpr float            K_ROW_RADIUS          = 6.0f;
-constexpr float            K_ROW_PADDING         = 10.0f;
-constexpr float            K_ROW_ICON_SIZE       = 16.0f;
-constexpr float            K_ROW_ICON_GAP        = 10.0f;
-constexpr float            K_ROW_TEXT_GAP        = 8.0f;
-constexpr float            K_REGION_CHIP_PADDING = 6.0f;
-constexpr float            K_COLUMN_GAP          = 12.0f;
-constexpr std::string_view K_NAME_COLUMN_SAMPLE  = "0000000000";
-constexpr float            K_FOOTER_PADDING_X    = 12.0f;
-constexpr float            K_FOOTER_PADDING_Y    = 6.0f;
-constexpr float            K_HINT_GAP            = 14.0f;
-constexpr float            K_HINT_KEY_GAP        = 5.0f;
-constexpr u32              K_MAX_SHOWN_ROWS      = 8;
-constexpr u32              K_QUERY_MAX_LENGTH    = 64;
-constexpr u32              K_GROUP_BREAK_ROW     = 3;
-constexpr float            K_GROUP_GAP           = 9.0f;
-constexpr u8               K_FOOTER_ALPHA        = 110;
+constexpr float            K_OPEN_EASE_RATE    = 22.0f;
+constexpr float            K_PANEL_MAX_WIDTH   = 560.0f;
+constexpr float            K_PANEL_SIDE_MARGIN = 24.0f;
+constexpr float            K_PANEL_TOP_GAP     = 56.0f;
+constexpr float            K_PANEL_RADIUS      = 10.0f;
+constexpr float            K_PANEL_RISE        = 8.0f;
+constexpr float            K_HEADER_HEIGHT     = 46.0f;
+constexpr float            K_HEADER_PADDING    = 14.0f;
+constexpr float            K_HEADER_ICON_SIZE  = 15.0f;
+constexpr float            K_HEADER_ICON_GAP   = 10.0f;
+constexpr float            K_LIST_PADDING      = 4.0f;
+constexpr float            K_ROW_RADIUS        = 6.0f;
+constexpr float            K_ROW_PADDING       = 10.0f;
+constexpr float            K_ROW_ICON_SIZE     = 16.0f;
+constexpr float            K_ROW_ICON_GAP      = 10.0f;
+constexpr float            K_ROW_TEXT_GAP      = 8.0f;
+constexpr float            K_COLUMN_GAP        = 12.0f;
+constexpr float            K_FACE_SIZE         = 30.0f;
+constexpr float            K_FACE_GAP          = 11.0f;
+constexpr float            K_HEADER_FACE_SIZE  = 22.0f;
+constexpr float            K_HEADER_FACE_GAP   = 6.0f;
+constexpr float            K_LINE_GAP          = 2.0f;
+constexpr float            K_RESULT_PADDING_Y  = 9.0f;
+constexpr float            K_ACTION_MIN_HEIGHT = 36.0f;
+constexpr float            K_ACTION_TEXT_ROOM  = 14.0f;
+constexpr float            K_RESTING_TEXT_LIFT = 0.5f;
+constexpr std::string_view K_DETAIL_SEPARATOR  = " · ";
+constexpr std::string_view K_NO_RIOT_ID        = "No Riot ID";
+constexpr float            K_FOOTER_PADDING_X  = 12.0f;
+constexpr float            K_FOOTER_PADDING_Y  = 6.0f;
+constexpr float            K_HINT_GAP          = 14.0f;
+constexpr float            K_HINT_KEY_GAP      = 5.0f;
+constexpr u32              K_MAX_SHOWN_ROWS    = 8;
+constexpr u32              K_QUERY_MAX_LENGTH  = 64;
+constexpr u32              K_GROUP_BREAK_ROW   = 3;
+constexpr float            K_GROUP_GAP         = 9.0f;
+constexpr u8               K_FOOTER_ALPHA      = 110;
 
 [[nodiscard]] auto starts_with_query(const Account* t_account, std::string_view t_query) -> bool
 {
 	return find_ignoring_case(t_account->note, t_query) == 0 || find_ignoring_case(t_account->username, t_query) == 0;
+}
+
+[[nodiscard]] auto game_label(const Game& t_game) -> std::string_view
+{
+	return t_game.short_title.empty() ? std::string_view{t_game.title} : std::string_view{t_game.short_title};
+}
+
+[[nodiscard]] auto result_detail(const Account& t_account, std::string_view t_game) -> std::string
+{
+	const bool             has_riot_id = t_account.riot_id[0] != '\0';
+	const std::string_view parts[]{has_riot_id ? std::string_view{t_account.username} : std::string_view{}, t_account.note, t_game};
+	std::string            detail;
+
+	for (const std::string_view part : parts) {
+		if (part.empty()) continue;
+		if (!detail.empty()) detail += K_DETAIL_SEPARATOR;
+
+		detail += part;
+	}
+
+	return detail.empty() ? std::string{K_NO_RIOT_ID} : detail;
 }
 }
 
@@ -90,12 +121,10 @@ auto AccountSearch::is_valid(AccountRef t_account) const -> bool
 
 auto AccountSearch::rebuild_results() -> void
 {
-	const std::string_view query      = m_query.value();
-	const Font&            body       = m_fonts->body;
-	const Font&            secondary  = m_fonts->secondary;
-	const float            name_limit = text_width(body, K_NAME_COLUMN_SAMPLE);
+	const std::string_view query     = m_query.value();
+	const Font&            secondary = m_fonts->secondary;
+	bool                   any_ranks = false;
 	m_results.clear();
-	m_name_column   = 0.0f;
 	m_region_column = 0.0f;
 
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
@@ -103,22 +132,19 @@ auto AccountSearch::rebuild_results() -> void
 			const AccountRef ref{game, index};
 			const Account*   account = m_library->account(ref);
 
-			if (account->note[0] != '\0') {
-				m_name_column = std::max(m_name_column, std::min(text_width(body, account->note), name_limit));
-			}
-
 			if (account->region[0] != '\0') {
-				m_region_column = std::max(m_region_column, text_width(secondary, account->region) + K_REGION_CHIP_PADDING * 2.0f);
+				m_region_column = std::max(m_region_column, controls::region_chip_width(secondary, account->region));
 			}
 
 			if (query.empty() || account->matches(query)) {
 				m_results.push_back(ref);
+				any_ranks = any_ranks || account_badges::has_ranks(m_library->games[game]);
 			}
 		}
 	}
 
-	m_name_column   = std::ceil(m_name_column);
 	m_region_column = std::ceil(m_region_column);
+	m_rank_column   = any_ranks ? account_badges::rank_cell_width(m_fonts) : 0.0f;
 
 	std::ranges::stable_sort(m_results, [&](AccountRef t_a, AccountRef t_b) {
 		const Account* a        = m_library->account(t_a);
@@ -248,7 +274,13 @@ auto AccountSearch::shown_rows() const -> u32
 
 auto AccountSearch::row_height() const -> float
 {
-	return std::max(36.0f, m_fonts->body.line_height() + 14.0f);
+	const Font& body = m_fonts->body;
+
+	if (m_account) return std::max(K_ACTION_MIN_HEIGHT, body.line_height() + K_ACTION_TEXT_ROOM);
+
+	const float lines = body.line_height() + K_LINE_GAP + m_fonts->secondary.line_height();
+
+	return snapped_to_pixel(std::max(K_FACE_SIZE, lines) + K_RESULT_PADDING_Y * 2.0f);
 }
 
 auto AccountSearch::layout() const -> AccountSearch::Layout
@@ -574,12 +606,12 @@ auto AccountSearch::draw_header(DrawList* t_draw_list, const Layout& t_layout, u
 
 	t_draw_list->add_image(arrow, m_assets->texture(Asset::ICON_ARROW_BACK), faded(arrow_color, t_alpha));
 
-	const Rect icon{back.right() + 6.0f, header.center().y - K_ROW_ICON_SIZE * 0.5f, K_ROW_ICON_SIZE, K_ROW_ICON_SIZE};
-	t_draw_list->add_image(icon, m_assets->texture(Asset::ICON_ACCOUNT), faded(g_theme.text_dim, t_alpha));
+	const Rect face{back.right() + K_HEADER_FACE_GAP, snapped_to_pixel(header.center().y - K_HEADER_FACE_SIZE * 0.5f), K_HEADER_FACE_SIZE, K_HEADER_FACE_SIZE};
+	account_badges::draw_face(t_draw_list, m_assets, face, *account, account_badges::ranked_game(m_library->games[m_account->game]), t_alpha);
 
 	const bool             has_note   = account->note[0] != '\0';
 	const std::string_view name       = account->display_name();
-	const float            name_x     = icon.right() + K_ROW_ICON_GAP;
+	const float            name_x     = face.right() + K_ROW_ICON_GAP;
 	const float            room       = header.right() - K_HEADER_PADDING - name_x;
 	const float            name_room  = has_note ? room * 0.6f : room;
 	const float            name_width = std::min(text_width(body, name), name_room);
@@ -599,44 +631,49 @@ auto AccountSearch::draw_header(DrawList* t_draw_list, const Layout& t_layout, u
 
 auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_account, bool t_highlighted, u8 t_alpha) const -> void
 {
-	const Font&    body      = m_fonts->body;
-	const Font&    secondary = m_fonts->secondary;
-	const Account* account   = m_library->account(t_account);
+	const Font&      body      = m_fonts->body;
+	const Font&      secondary = m_fonts->secondary;
+	const Account&   account   = *m_library->account(t_account);
+	const Game&      game      = m_library->games[t_account.game];
+	const RankedGame ranked    = account_badges::ranked_game(game);
 
 	if (t_highlighted) {
 		const Color highlight = faded(controls::glass_highlight(), t_alpha);
 		t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), highlight);
 	}
 
-	const Rect icon{t_row.x + K_ROW_PADDING, t_row.center().y - K_ROW_ICON_SIZE * 0.5f, K_ROW_ICON_SIZE, K_ROW_ICON_SIZE};
-	t_draw_list->add_image(icon, m_assets->texture(Asset::ICON_ACCOUNT), faded(g_theme.text_dim, t_alpha));
+	const Rect face{t_row.x + K_ROW_PADDING, snapped_to_pixel(t_row.center().y - K_FACE_SIZE * 0.5f), K_FACE_SIZE, K_FACE_SIZE};
+	account_badges::draw_face(t_draw_list, m_assets, face, account, ranked, t_alpha);
 
-	const std::string_view region     = account->region;
-	const float            right      = t_row.right() - K_ROW_PADDING - (m_region_column > 0.0f ? m_region_column + K_COLUMN_GAP : 0.0f);
-	const float            baseline   = body.centered_baseline(t_row);
-	const float            name_x     = icon.right() + K_ROW_ICON_GAP;
-	const Color            name_color = faded(t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, 0.5f), t_alpha);
+	float right = t_row.right() - K_ROW_PADDING;
 
-	const Vec2 name_baseline{name_x, baseline};
-
-	if (account->note[0] == '\0') {
-		draw_text_truncated(t_draw_list, body, name_baseline, account->username, right - name_x, name_color);
-	} else {
-		const float name_width = std::min(m_name_column, std::max(0.0f, (right - name_x) * 0.6f));
-		const float username_x = name_x + name_width + K_COLUMN_GAP;
-		const Vec2  username_baseline{username_x, baseline};
-
-		draw_text_truncated(t_draw_list, body, name_baseline, account->note, name_width, name_color);
-		draw_text_truncated(t_draw_list, secondary, username_baseline, account->username, right - username_x, faded(g_theme.text_faint, t_alpha));
+	if (account.region[0] != '\0') {
+		const float chip_x = right - controls::region_chip_width(secondary, account.region);
+		controls::draw_region_chip(t_draw_list, secondary, chip_x, t_row.center().y, account.region, t_alpha);
 	}
 
-	if (!region.empty()) {
-		const float height = secondary.line_height() + 2.0f;
-		const Rect  chip{t_row.right() - K_ROW_PADDING - m_region_column, t_row.center().y - height * 0.5f, m_region_column, height};
-
-		t_draw_list->add_bordered_rect(chip, rounded(4.0f), faded(g_theme.popup, t_alpha), faded(g_theme.border, t_alpha), 1.0f);
-		draw_text_centered(t_draw_list, secondary, chip, region, faded(g_theme.text_dim, t_alpha));
+	if (m_region_column > 0.0f) {
+		right -= m_region_column + K_COLUMN_GAP;
 	}
+
+	if (m_rank_column > 0.0f) {
+		if (account_badges::has_ranks(game)) {
+			const Rect cell{right - m_rank_column, t_row.y, m_rank_column, t_row.h};
+			account_badges::draw_rank_cell(t_draw_list, m_assets, m_fonts, cell, account, ranked, t_alpha);
+		}
+
+		right -= m_rank_column + K_COLUMN_GAP;
+	}
+
+	const float       text_x = face.right() + K_FACE_GAP;
+	const float       room   = std::max(0.0f, right - text_x);
+	const float       block  = body.line_height() + K_LINE_GAP + secondary.line_height();
+	const float       top    = snapped_to_pixel(t_row.center().y - block * 0.5f);
+	const Color       name   = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
+	const std::string detail = result_detail(account, m_library->game_count > 1 ? game_label(game) : std::string_view{});
+
+	account_badges::draw_name(t_draw_list, body, Vec2{text_x, top + body.ascent}, room, account, name, t_alpha);
+	draw_text_truncated(t_draw_list, secondary, Vec2{text_x, top + body.line_height() + K_LINE_GAP + secondary.ascent}, detail, room, faded(g_theme.text_dim, t_alpha));
 }
 
 auto AccountSearch::draw_action(DrawList* t_draw_list, Rect t_row, const Action& t_action, bool t_highlighted, u8 t_alpha) const -> void
@@ -690,7 +727,7 @@ auto AccountSearch::draw_action(DrawList* t_draw_list, Rect t_row, const Action&
 
 	const Vec2  text_baseline{icon.right() + K_ROW_ICON_GAP, body.centered_baseline(t_row)};
 	const float text_room  = t_row.right() - K_ROW_PADDING - text_baseline.x;
-	const Color text_color = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, 0.5f);
+	const Color text_color = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
 
 	draw_text_truncated(t_draw_list, body, text_baseline, text, text_room, faded(text_color, t_alpha));
 }

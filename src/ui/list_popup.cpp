@@ -551,31 +551,30 @@ auto ListPopup::draw_search(DrawList* t_draw_list, const Layout& t_layout, Vec2 
 	controls::draw_x(t_draw_list, clear.inset(2.0f), faded(cross, t_alpha));
 }
 
-auto ListPopup::draw_label(DrawList* t_draw_list, Rect t_row, float t_left, float t_max_width, std::string_view t_label, u8 t_alpha) const -> void
+auto ListPopup::draw_label(DrawList* t_draw_list, Rect t_row, float t_left, float t_max_width, std::string_view t_label, const Font& t_font, u8 t_alpha) const -> void
 {
-	const Font& font = m_fonts->body;
-	const Vec2  baseline{t_left, font.centered_baseline(t_row)};
+	const Vec2  baseline{t_left, t_font.centered_baseline(t_row)};
 	const Color text  = faded(g_theme.text, t_alpha);
 	const usize found = find_ignoring_case(t_label, m_matched_query);
 
-	if (m_matched_query.empty() || found == std::string_view::npos || text_width(font, t_label) > t_max_width) {
-		draw_text_truncated(t_draw_list, font, baseline, t_label, t_max_width, text);
+	if (m_matched_query.empty() || found == std::string_view::npos || text_width(t_font, t_label) > t_max_width) {
+		draw_text_truncated(t_draw_list, t_font, baseline, t_label, t_max_width, text);
 		return;
 	}
 
 	const std::string_view before    = t_label.substr(0, found);
 	const std::string_view matched   = t_label.substr(found, m_matched_query.size());
 	const std::string_view after     = t_label.substr(found + matched.size());
-	const float            matched_x = baseline.x + text_width(font, before);
-	const float            after_x   = matched_x + text_width(font, matched);
+	const float            matched_x = baseline.x + text_width(t_font, before);
+	const float            after_x   = matched_x + text_width(t_font, matched);
 	const Color            match     = faded(mix(m_settings->accent, g_theme.text, K_MATCH_CONTRAST), t_alpha);
 
 	const Vec2 matched_baseline{matched_x, baseline.y};
 	const Vec2 after_baseline{after_x, baseline.y};
 
-	draw_text(t_draw_list, font, baseline, before, text);
-	draw_text(t_draw_list, font, matched_baseline, matched, match);
-	draw_text(t_draw_list, font, after_baseline, after, text);
+	draw_text(t_draw_list, t_font, baseline, before, text);
+	draw_text(t_draw_list, t_font, matched_baseline, matched, match);
+	draw_text(t_draw_list, t_font, after_baseline, after, text);
 }
 
 auto ListPopup::draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, bool t_highlighted, u8 t_alpha) const -> void
@@ -603,7 +602,8 @@ auto ListPopup::draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, bool t_h
 	}
 
 	const float label_room = check.x - K_ROW_GAP - left;
-	draw_label(t_draw_list, t_row, left, label_room, m_items[t_item], t_alpha);
+	const Font* sample     = m_options.item_font ? m_options.item_font(t_item) : nullptr;
+	draw_label(t_draw_list, t_row, left, label_room, m_items[t_item], sample != nullptr ? *sample : m_fonts->body, t_alpha);
 }
 
 auto ListPopup::draw_rows(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) const -> void

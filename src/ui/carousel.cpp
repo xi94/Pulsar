@@ -15,6 +15,7 @@
 #include "gfx/font.h"
 #include "os/window.h"
 #include "ui/controls.h"
+#include "ui/login_session.h"
 #include "ui/text.h"
 #include "ui/theme.h"
 #include "ui/window_layout.h"
@@ -93,33 +94,39 @@ constexpr float K_ICON_TILE_RADIUS         = 8.0f;
 constexpr float K_ICON_LABEL_GAP           = 8.0f;
 constexpr float K_ICON_LABEL_INSET         = 6.0f;
 
-constexpr float K_SWITCHER_HOLD_SECONDS      = 0.7f;
-constexpr float K_SWITCHER_EASE_RATE         = 18.0f;
-constexpr float K_SWITCHER_WIDTH             = 184.0f;
-constexpr float K_SWITCHER_PADDING           = 6.0f;
-constexpr float K_SWITCHER_RADIUS            = 10.0f;
-constexpr float K_SWITCHER_MARGIN            = 16.0f;
-constexpr float K_SWITCHER_SLIDE_DISTANCE    = 8.0f;
-constexpr float K_SWITCHER_ICON_SIZE         = 24.0f;
-constexpr float K_SWITCHER_ICON_GAP          = 10.0f;
-constexpr float K_SWITCHER_CONTENT_INSET     = 12.0f;
-constexpr float K_SWITCHER_ROW_RADIUS        = 6.0f;
-constexpr float K_SWITCHER_HOVER_FILL        = 0.5f;
-constexpr float K_SWITCHER_HOVER_BRIGHTENING = 0.5f;
-constexpr float K_SIZE_DOT_SIZE              = 6.0f;
-constexpr float K_SIZE_DOT_GAP               = 4.0f;
-constexpr float K_SIZE_DOT_DIMMING           = 0.45f;
-constexpr float K_SIZE_SLIDER_HEIGHT         = 30.0f;
-constexpr float K_SIZE_SLIDER_FOLD_RATE      = 16.0f;
-constexpr float K_SIZE_SLIDER_RISE           = 6.0f;
-constexpr float K_SIZE_SLIDER_TRACK_HEIGHT   = 4.0f;
-constexpr float K_SIZE_SLIDER_TICK_SIZE      = 4.0f;
-constexpr float K_SIZE_SLIDER_THUMB_SIZE     = 12.0f;
-constexpr float K_SIZE_SLIDER_THUMB_RING     = 2.0f;
-constexpr float K_SIZE_SLIDER_SMALL_ICON     = 12.0f;
-constexpr float K_SIZE_SLIDER_LARGE_ICON     = 18.0f;
-constexpr float K_SIZE_SLIDER_ICON_GAP       = 8.0f;
-constexpr float K_SIZE_SLIDER_ICON_REACH     = 4.0f;
+constexpr float            K_SWITCHER_HOLD_SECONDS      = 0.7f;
+constexpr float            K_SWITCHER_EASE_RATE         = 18.0f;
+constexpr float            K_SWITCHER_WIDTH             = 184.0f;
+constexpr float            K_SWITCHER_PADDING           = 6.0f;
+constexpr float            K_SWITCHER_RADIUS            = 10.0f;
+constexpr float            K_SWITCHER_MARGIN            = 16.0f;
+constexpr float            K_SWITCHER_SLIDE_DISTANCE    = 8.0f;
+constexpr float            K_SWITCHER_ICON_SIZE         = 24.0f;
+constexpr float            K_SWITCHER_ICON_GAP          = 10.0f;
+constexpr float            K_SWITCHER_CONTENT_INSET     = 12.0f;
+constexpr float            K_SWITCHER_ROW_RADIUS        = 6.0f;
+constexpr float            K_SWITCHER_HOVER_FILL        = 0.5f;
+constexpr float            K_SWITCHER_HOVER_BRIGHTENING = 0.5f;
+constexpr float            K_LOCKED_ROW_OPACITY         = 0.38f;
+constexpr float            K_LOCK_NOTE_ICON_SIZE        = 13.0f;
+constexpr float            K_LOCK_NOTE_ICON_GAP         = 7.0f;
+constexpr float            K_LOCK_NOTE_PADDING_Y        = 7.0f;
+constexpr float            K_LOCK_NOTE_SEAM_ALPHA       = 0.07f;
+constexpr std::string_view K_LOCK_NOTE                  = "Locked while logging in";
+constexpr float            K_SIZE_DOT_SIZE              = 6.0f;
+constexpr float            K_SIZE_DOT_GAP               = 4.0f;
+constexpr float            K_SIZE_DOT_DIMMING           = 0.45f;
+constexpr float            K_SIZE_SLIDER_HEIGHT         = 30.0f;
+constexpr float            K_SIZE_SLIDER_FOLD_RATE      = 16.0f;
+constexpr float            K_SIZE_SLIDER_RISE           = 6.0f;
+constexpr float            K_SIZE_SLIDER_TRACK_HEIGHT   = 4.0f;
+constexpr float            K_SIZE_SLIDER_TICK_SIZE      = 4.0f;
+constexpr float            K_SIZE_SLIDER_THUMB_SIZE     = 12.0f;
+constexpr float            K_SIZE_SLIDER_THUMB_RING     = 2.0f;
+constexpr float            K_SIZE_SLIDER_SMALL_ICON     = 12.0f;
+constexpr float            K_SIZE_SLIDER_LARGE_ICON     = 18.0f;
+constexpr float            K_SIZE_SLIDER_ICON_GAP       = 8.0f;
+constexpr float            K_SIZE_SLIDER_ICON_REACH     = 4.0f;
 
 constexpr float K_STATUS_ICON_SIZE     = 16.0f;
 constexpr float K_STATUS_ICON_GAP      = 8.0f;
@@ -411,6 +418,7 @@ Carousel::Carousel(Library* t_library, const Settings* t_settings, const Fonts* 
 	, m_fonts(t_fonts)
 	, m_assets(t_assets)
 	, m_commands(t_commands)
+	, m_session(t_session)
 	, m_library_view(t_library, t_settings, t_fonts, t_assets, t_toasts, t_session, t_commands)
 {
 	for (const u32 i : std::views::iota(0u, K_MAX_GAMES)) {
@@ -811,9 +819,19 @@ auto Carousel::size_slider_shown_height() const -> float
 	return snapped_to_pixel(K_SIZE_SLIDER_HEIGHT * m_size_slider_fold);
 }
 
+auto Carousel::lock_note_height() const -> float
+{
+	return m_fonts->secondary.line_height() + K_LOCK_NOTE_PADDING_Y * 2.0f;
+}
+
+auto Carousel::lock_note_shown_height() const -> float
+{
+	return snapped_to_pixel(lock_note_height() * m_view_lock);
+}
+
 auto Carousel::switcher_panel_rect() const -> Rect
 {
-	const float height = K_SWITCHER_PADDING * 2.0f + switcher_row_height() * K_SWITCHER_ROW_COUNT + size_slider_shown_height();
+	const float height = K_SWITCHER_PADDING * 2.0f + switcher_row_height() * K_SWITCHER_ROW_COUNT + size_slider_shown_height() + lock_note_shown_height();
 
 	return Rect{m_bounds.right() - K_SWITCHER_WIDTH - K_SWITCHER_MARGIN, m_bounds.bottom() - height - K_SWITCHER_MARGIN, K_SWITCHER_WIDTH, height};
 }
@@ -865,7 +883,10 @@ auto Carousel::is_mouse_over_switcher(Vec2 t_mouse) const -> bool
 
 auto Carousel::set_zoom_stop(i32 t_stop) -> void
 {
-	t_stop = std::clamp(t_stop, 0, K_ZOOM_STOP_COUNT - 1);
+	t_stop                  = std::clamp(t_stop, 0, K_ZOOM_STOP_COUNT - 1);
+	m_switcher_hold_seconds = K_SWITCHER_HOLD_SECONDS;
+
+	if (m_session->is_busy()) return;
 
 	if (t_stop != m_zoom_stop) {
 		m_zoom_stop = t_stop;
@@ -887,8 +908,6 @@ auto Carousel::set_zoom_stop(i32 t_stop) -> void
 
 		m_commands->push(Command{.type = CommandType::SAVE_CHANGES});
 	}
-
-	m_switcher_hold_seconds = K_SWITCHER_HOLD_SECONDS;
 }
 
 auto Carousel::focused_game() const -> u32
@@ -1535,6 +1554,7 @@ auto Carousel::update(float t_delta_seconds) -> void
 
 	const bool fold_open = is_switcher_shown() && has_sizes(row_at_stop(m_zoom_stop)) && (m_switcher_drag.m_pressed || switcher_active_pill(switcher_panel_rect()).contains(m_mouse));
 	m_size_slider_fold   = animation::ease_toward(m_size_slider_fold, fold_open ? 1.0f : 0.0f, K_SIZE_SLIDER_FOLD_RATE, t_delta_seconds, animation::K_SETTLED_PIXELS / K_SIZE_SLIDER_HEIGHT);
+	m_view_lock          = animation::ease_toward(m_view_lock, m_session->is_busy() ? 1.0f : 0.0f, K_SWITCHER_EASE_RATE, t_delta_seconds, animation::K_SETTLED_PIXELS / lock_note_height());
 
 	update_reorder(t_delta_seconds);
 
@@ -1982,7 +2002,8 @@ auto Carousel::draw_switcher_rows(DrawList* t_draw_list, Rect t_panel, u8 t_alph
 		const SwitcherRow& entry      = K_SWITCHER_ROWS[index];
 		const Rect         row        = switcher_row_rect(t_panel, index);
 		const bool         is_active  = index == active;
-		const bool         is_hovered = !is_active && pointer_live && row.contains(m_mouse);
+		const bool         is_hovered = !is_active && pointer_live && m_view_lock <= 0.0f && row.contains(m_mouse);
+		const u8           row_alpha  = is_active ? t_alpha : static_cast<u8>(t_alpha * (1.0f - (1.0f - K_LOCKED_ROW_OPACITY) * m_view_lock));
 
 		if (is_hovered) {
 			const Color hover = faded(controls::glass_highlight(K_SWITCHER_HOVER_FILL), t_alpha);
@@ -2001,8 +2022,8 @@ auto Carousel::draw_switcher_rows(DrawList* t_draw_list, Rect t_panel, u8 t_alph
 
 		const Vec2 name_baseline{icon.right() + K_SWITCHER_ICON_GAP, font.centered_baseline(row)};
 
-		t_draw_list->add_image(icon, m_assets->texture(entry.icon), faded(content, t_alpha));
-		draw_text(t_draw_list, font, name_baseline, entry.name, faded(content, t_alpha));
+		t_draw_list->add_image(icon, m_assets->texture(entry.icon), faded(content, row_alpha));
+		draw_text(t_draw_list, font, name_baseline, entry.name, faded(content, row_alpha));
 
 		if (!is_active || !has_sizes(entry) || m_size_slider_fold >= 0.999f) continue;
 
@@ -2084,6 +2105,28 @@ auto Carousel::draw_switcher(DrawList* t_draw_list) const -> void
 
 	draw_switcher_rows(t_draw_list, panel, alpha);
 	draw_size_slider(t_draw_list, panel, alpha);
+	draw_lock_note(t_draw_list, panel, alpha);
+}
+
+auto Carousel::draw_lock_note(DrawList* t_draw_list, Rect t_panel, u8 t_alpha) const -> void
+{
+	if (m_view_lock <= 0.0f) return;
+
+	const Font& secondary = m_fonts->secondary;
+	const float height    = lock_note_shown_height();
+	const Rect  note{t_panel.x + K_SWITCHER_PADDING, t_panel.bottom() - K_SWITCHER_PADDING - height, t_panel.w - K_SWITCHER_PADDING * 2.0f, height};
+	const Rect  seam{note.x, note.y, note.w, 1.0f};
+	const u8    alpha  = static_cast<u8>(t_alpha * m_view_lock);
+	const Color ink    = faded(g_theme.text_faint, alpha);
+	const float icon_y = snapped_to_pixel(note.center().y - K_LOCK_NOTE_ICON_SIZE * 0.5f);
+	const Rect  icon{note.x + K_SWITCHER_CONTENT_INSET, icon_y, K_LOCK_NOTE_ICON_SIZE, K_LOCK_NOTE_ICON_SIZE};
+	const Vec2  baseline{icon.right() + K_LOCK_NOTE_ICON_GAP, secondary.centered_baseline(note)};
+
+	t_draw_list->push_clip(note);
+	t_draw_list->add_rect(seam, faded(with_alpha(g_theme.text, static_cast<u8>(255 * K_LOCK_NOTE_SEAM_ALPHA)), alpha));
+	t_draw_list->add_image(icon, m_assets->texture(Asset::ICON_LOCK), ink);
+	draw_text(t_draw_list, secondary, baseline, K_LOCK_NOTE, ink);
+	t_draw_list->pop_clip();
 }
 
 auto Carousel::draw(DrawList* t_draw_list) -> void

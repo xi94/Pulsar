@@ -97,6 +97,7 @@ auto set_pixel_scale(float t_scale) -> void;
 [[nodiscard]] auto rounded(float t_top_left, float t_top_right, float t_bottom_right, float t_bottom_left) -> CornerRadii;
 
 [[nodiscard]] auto cover_uv(float t_box_aspect, float t_texture_aspect) -> UvRect;
+[[nodiscard]] auto cover_uv_from(float t_box_aspect, float t_texture_aspect, float t_focus_y) -> UvRect;
 
 class DrawList {
   public:

@@ -136,14 +136,20 @@ constexpr float K_FORM_FIELD_FILL       = 0.04f;
 constexpr float K_FORM_COLUMN_GAP       = 10.0f;
 constexpr float K_FORM_ROW_GAP          = 10.0f;
 constexpr float K_FORM_REVEAL_SIZE      = 24.0f;
-constexpr float K_FORM_CHIP_HEIGHT      = 26.0f;
-constexpr float K_FORM_CHIP_PADDING     = 8.0f;
-constexpr float K_FORM_CHIP_ICON_SIZE   = 16.0f;
-constexpr float K_FORM_CHIP_ICON_GAP    = 5.0f;
-constexpr float K_FORM_CHIP_GAP         = 5.0f;
-constexpr float K_FORM_CHIP_TINT        = 0.12f;
-constexpr float K_FORM_CHIP_FADED_ICON  = 0.45f;
-constexpr float K_FORM_CHIP_BORDER_TINT = 0.55f;
+constexpr float K_FORM_HASH_WIDTH       = 18.0f;
+constexpr float K_FORM_TAG_WIDTH        = 66.0f;
+constexpr float K_FORM_NAME_MAX_WIDTH   = 200.0f;
+constexpr float K_FORM_SEGMENT_INSET    = 3.0f;
+constexpr float K_FORM_SEGMENT_RADIUS   = 5.0f;
+constexpr float K_FORM_SEGMENT_WASH     = 0.08f;
+constexpr float K_FORM_HASH_TINT        = 0.6f;
+constexpr float K_FORM_TILE_HEIGHT      = 38.0f;
+constexpr float K_FORM_TILE_PADDING     = 10.0f;
+constexpr float K_FORM_TILE_ICON_GAP    = 8.0f;
+constexpr float K_FORM_TILE_GAP         = 6.0f;
+constexpr float K_FORM_TILE_TINT        = 0.12f;
+constexpr float K_FORM_TILE_FADED_ICON  = 0.5f;
+constexpr float K_FORM_TILE_BORDER_TINT = 0.7f;
 constexpr float K_FORM_GHOST_ALPHA      = 0.08f;
 constexpr float K_FORM_GHOST_HOVER      = 0.07f;
 constexpr float K_FORM_BUTTON_HEIGHT    = 30.0f;
@@ -244,53 +250,55 @@ constexpr float K_EDGE_SHADOW_HEIGHT    = 14.0f;
 constexpr float K_EDGE_SHADOW_ALPHA     = 0.35f;
 constexpr float K_EDGE_SHADOW_TRAVEL    = 24.0f;
 
-constexpr float K_TOAST_MARGIN              = 12.0f;
-constexpr float K_TOAST_PADDING_LEFT        = 10.0f;
-constexpr float K_TOAST_PADDING_RIGHT       = 14.0f;
-constexpr float K_TOAST_PADDING_Y           = 9.0f;
-constexpr float K_TOAST_LINE_HEIGHT         = 20.0f;
-constexpr float K_TOAST_PILL_HEIGHT         = K_TOAST_PADDING_Y * 2.0f + K_TOAST_LINE_HEIGHT;
-constexpr float K_TOAST_MAX_WIDTH           = 360.0f;
-constexpr float K_TOAST_GROWN_RADIUS        = 13.0f;
-constexpr float K_TOAST_ICON_SIZE           = 18.0f;
-constexpr float K_TOAST_ICON_RADIUS         = 5.0f;
-constexpr float K_TOAST_GAP                 = 8.0f;
-constexpr float K_TOAST_TEXT_INSET          = K_TOAST_PADDING_LEFT + K_TOAST_ICON_SIZE + K_TOAST_GAP;
-constexpr float K_TOAST_DIVIDER_WIDTH       = 1.0f;
-constexpr float K_TOAST_DIVIDER_HEIGHT      = 14.0f;
-constexpr float K_TOAST_MARK_SIZE           = 13.0f;
-constexpr float K_TOAST_TIME_GAP            = 6.0f;
-constexpr float K_TOAST_TIME_MIN_WIDTH      = 26.0f;
-constexpr usize K_TOAST_NAME_MAX_CHARACTERS = 14;
-constexpr float K_TOAST_DOT_SIZE            = 5.0f;
-constexpr float K_TOAST_BADGE_RADIUS_SHARE  = 0.43f;
-constexpr float K_TOAST_BADGE_STROKE_SHARE  = 0.28f;
-constexpr float K_TOAST_RING_RADIUS_SHARE   = 0.375f;
-constexpr float K_TOAST_RING_STROKE         = 1.4f;
-constexpr float K_TOAST_RING_TRACK_ALPHA    = 0.22f;
-constexpr float K_TOAST_RING_ARC_TURNS      = 0.28f;
-constexpr float K_TOAST_RING_TURN_SECONDS   = 1.1f;
-constexpr float K_TOAST_MESSAGE_GAP         = 8.0f;
-constexpr float K_TOAST_MESSAGE_MAX         = 48.0f;
-constexpr float K_TOAST_BUTTON_GAP          = 8.0f;
-constexpr float K_TOAST_BUTTON_HEIGHT       = 24.0f;
-constexpr float K_TOAST_BUTTON_PADDING      = 11.0f;
-constexpr float K_TOAST_BUTTON_SPACING      = 6.0f;
-constexpr float K_TOAST_BUTTON_RADIUS       = 7.0f;
-constexpr float K_TOAST_TEXT_SIZE           = 12.5f;
-constexpr float K_TOAST_COUNT_SIZE          = 11.5f;
-constexpr float K_TOAST_MESSAGE_SIZE        = 12.0f;
-constexpr float K_TOAST_GHOST_ALPHA         = 0.08f;
-constexpr float K_TOAST_GHOST_HOVER         = 0.07f;
-constexpr float K_TOAST_ERROR_EDGE          = 0.6f;
-constexpr float K_TOAST_SLIDE               = 14.0f;
-constexpr float K_TOAST_IN_SECONDS          = 0.22f;
-constexpr float K_TOAST_GROW_SECONDS        = 0.22f;
-constexpr float K_TOAST_DONE_SECONDS        = 0.25f;
-constexpr float K_TOAST_WIDTH_EASE_RATE     = 14.0f;
-constexpr float K_TOAST_RAISE_SECONDS       = 0.5f;
-constexpr float K_TOAST_SUCCESS_SECONDS     = 2.0f;
-constexpr float K_TOAST_ERROR_SECONDS       = 5.0f;
+constexpr float K_TOAST_MARGIN             = 12.0f;
+constexpr float K_TOAST_WIDTH              = 286.0f;
+constexpr float K_TOAST_PADDING_LEFT       = 12.0f;
+constexpr float K_TOAST_PADDING_RIGHT      = 14.0f;
+constexpr float K_TOAST_PADDING_Y          = 12.0f;
+constexpr float K_TOAST_NAME_HEIGHT        = 19.0f;
+constexpr float K_TOAST_LINE_GAP           = 3.0f;
+constexpr float K_TOAST_STEP_HEIGHT        = 18.0f;
+constexpr float K_TOAST_SUMMARY_HEIGHT     = K_TOAST_PADDING_Y * 2.0f + K_TOAST_NAME_HEIGHT + K_TOAST_LINE_GAP + K_TOAST_STEP_HEIGHT;
+constexpr float K_TOAST_RADIUS             = 13.0f;
+constexpr float K_TOAST_AVATAR_SIZE        = 38.0f;
+constexpr float K_TOAST_GAME_AVATAR_RADIUS = 10.0f;
+constexpr float K_TOAST_AVATAR_GAP         = 11.0f;
+constexpr float K_TOAST_TEXT_INSET         = K_TOAST_PADDING_LEFT + K_TOAST_AVATAR_SIZE + K_TOAST_AVATAR_GAP;
+constexpr float K_TOAST_CREST_SIZE         = 16.0f;
+constexpr float K_TOAST_GAME_ICON_SIZE     = 14.0f;
+constexpr float K_TOAST_GAME_ICON_RADIUS   = 4.0f;
+constexpr float K_TOAST_INLINE_GAP         = 6.0f;
+constexpr float K_TOAST_MARK_SIZE          = 13.0f;
+constexpr float K_TOAST_TIME_GAP           = 6.0f;
+constexpr float K_TOAST_TIME_MIN_WIDTH     = 26.0f;
+constexpr float K_TOAST_BADGE_RADIUS_SHARE = 0.43f;
+constexpr float K_TOAST_BADGE_STROKE_SHARE = 0.28f;
+constexpr float K_TOAST_RING_RADIUS_SHARE  = 0.375f;
+constexpr float K_TOAST_RING_STROKE        = 1.4f;
+constexpr float K_TOAST_RING_TRACK_ALPHA   = 0.22f;
+constexpr float K_TOAST_RING_ARC_TURNS     = 0.28f;
+constexpr float K_TOAST_RING_TURN_SECONDS  = 1.1f;
+constexpr float K_TOAST_MESSAGE_GAP        = 10.0f;
+constexpr float K_TOAST_MESSAGE_MAX        = 48.0f;
+constexpr float K_TOAST_BUTTON_GAP         = 10.0f;
+constexpr float K_TOAST_BUTTON_HEIGHT      = 24.0f;
+constexpr float K_TOAST_BUTTON_PADDING     = 11.0f;
+constexpr float K_TOAST_BUTTON_SPACING     = 6.0f;
+constexpr float K_TOAST_BUTTON_RADIUS      = 7.0f;
+constexpr float K_TOAST_NAME_SIZE          = 13.5f;
+constexpr float K_TOAST_TEXT_SIZE          = 12.5f;
+constexpr float K_TOAST_COUNT_SIZE         = 11.5f;
+constexpr float K_TOAST_MESSAGE_SIZE       = 12.0f;
+constexpr float K_TOAST_GHOST_ALPHA        = 0.08f;
+constexpr float K_TOAST_GHOST_HOVER        = 0.07f;
+constexpr float K_TOAST_ERROR_EDGE         = 0.6f;
+constexpr float K_TOAST_SLIDE              = 14.0f;
+constexpr float K_TOAST_IN_SECONDS         = 0.22f;
+constexpr float K_TOAST_GROW_SECONDS       = 0.22f;
+constexpr float K_TOAST_DONE_SECONDS       = 0.25f;
+constexpr float K_TOAST_RAISE_SECONDS      = 0.5f;
+constexpr float K_TOAST_SUCCESS_SECONDS    = 2.0f;
+constexpr float K_TOAST_ERROR_SECONDS      = 5.0f;
 
 enum class ToastHit : u8 {
 	RETRY,
@@ -300,7 +308,7 @@ enum class ToastHit : u8 {
 };
 
 constexpr const wchar_t* K_FONT_FAMILIES[]{L"Segoe UI Variable Text", L"Segoe UI"};
-constexpr const wchar_t* K_RETRY_LABEL    = L"Retry";
+constexpr const wchar_t* K_RETRY_LABEL    = L"Try again";
 constexpr const wchar_t* K_UPDATE_LABEL   = L"Update available";
 constexpr const wchar_t* K_UPDATING_LABEL = L"Updating";
 
@@ -315,8 +323,6 @@ constexpr std::wstring_view K_NO_ACCOUNTS_LABEL = L"No accounts yet";
 
 constexpr std::wstring_view K_PASSWORD_PLACEHOLDER = L"Master password";
 constexpr std::wstring_view K_WRONG_PASSWORD_LABEL = L"Wrong password";
-
-constexpr wchar_t K_ELLIPSIS = 0x2026;
 
 enum class RowKind : u8 {
 	BRAND,
@@ -385,6 +391,7 @@ struct TextFormats {
 	ComPtr<IDWriteTextFormat> message;
 	ComPtr<IDWriteTextFormat> toast_text;
 	ComPtr<IDWriteTextFormat> toast_title;
+	ComPtr<IDWriteTextFormat> toast_tag;
 	ComPtr<IDWriteTextFormat> toast_count;
 	ComPtr<IDWriteTextFormat> badge;
 	ComPtr<IDWriteTextFormat> keycap;
@@ -531,17 +538,22 @@ enum class SideView : u8 {
 };
 
 enum class FormField : u8 {
+	RIOT_NAME,
+	RIOT_TAG,
 	USERNAME,
 	PASSWORD,
-	RIOT_ID,
 	NOTE,
 	COUNT,
 };
 
-constexpr EnumArray<FormField, std::wstring_view> K_FORM_LABELS{{L"Username", L"Password", L"Riot ID", L"Note"}};
-constexpr EnumArray<FormField, std::wstring_view> K_FORM_PLACEHOLDERS{{L"Riot username", L"", L"Name#TAG", L""}};
-constexpr EnumArray<FormField, usize>             K_FORM_CAPACITIES{{sizeof(os::TrayAccountForm::username), sizeof(os::TrayAccountForm::password), sizeof(os::TrayAccountForm::riot_id), sizeof(os::TrayAccountForm::note)}};
+constexpr usize                                   K_RIOT_ID_CAPACITY = sizeof(os::TrayAccountForm::riot_id);
+constexpr EnumArray<FormField, std::wstring_view> K_FORM_LABELS{{L"Riot ID", L"Tag", L"Username", L"Password", L"Note"}};
+constexpr EnumArray<FormField, std::wstring_view> K_FORM_PLACEHOLDERS{{L"Name", L"Tag", L"Riot username", L"", L""}};
+constexpr EnumArray<FormField, usize>             K_FORM_CAPACITIES{{K_RIOT_ID_CAPACITY, K_RIOT_ID_CAPACITY, sizeof(os::TrayAccountForm::username), sizeof(os::TrayAccountForm::password), sizeof(os::TrayAccountForm::note)}};
+constexpr FormField                               K_PLAIN_FIELDS[]{FormField::USERNAME, FormField::PASSWORD, FormField::NOTE};
 constexpr std::wstring_view                       K_OPTIONAL_SUFFIX = L" (optional)";
+constexpr std::wstring_view                       K_HASH            = L"#";
+constexpr wchar_t                                 K_TAG_SEPARATOR   = L'#';
 
 enum class MenuAction : u8 {
 	CUT,
@@ -681,24 +693,64 @@ struct AccountFormState {
 	FormField                        focus         = FormField::USERNAME;
 	usize                            region        = 0;
 	u16                              visible_games = 0;
+	bool                             riot_id_shown = true;
 	bool                             show_required = false;
 	bool                             regions_open  = false;
 	Panel                            regions;
 };
 
+[[nodiscard]] auto is_riot_id_field(FormField t_field) -> bool
+{
+	return t_field == FormField::RIOT_NAME || t_field == FormField::RIOT_TAG;
+}
+
 [[nodiscard]] auto is_optional_field(FormField t_field) -> bool
 {
-	return t_field == FormField::RIOT_ID || t_field == FormField::NOTE;
+	return is_riot_id_field(t_field) || t_field == FormField::NOTE;
+}
+
+[[nodiscard]] auto first_form_field(const AccountFormState& t_state) -> FormField
+{
+	return t_state.riot_id_shown ? FormField::RIOT_NAME : FormField::USERNAME;
+}
+
+[[nodiscard]] auto next_form_field(const AccountFormState& t_state, i32 t_step) -> FormField
+{
+	FormField field = stepped(t_state.focus, t_step);
+
+	while (!t_state.riot_id_shown && is_riot_id_field(field)) {
+		field = stepped(field, t_step);
+	}
+
+	return field;
+}
+
+[[nodiscard]] auto joined_riot_id(const AccountFormState& t_state) -> std::string
+{
+	const std::string_view name = trimmed(t_state.fields[FormField::RIOT_NAME].value());
+	const std::string_view tag  = trimmed(t_state.fields[FormField::RIOT_TAG].value());
+	if (name.empty() && tag.empty()) return {};
+
+	return std::string{name} + "#" + std::string{tag};
+}
+
+[[nodiscard]] auto has_riot_id_problem(const AccountFormState& t_state) -> bool
+{
+	const std::string riot_id = joined_riot_id(t_state);
+
+	return t_state.show_required && !riot_id.empty() && !normalized_riot_id(riot_id);
 }
 
 [[nodiscard]] auto has_field_problem(const AccountFormState& t_state, FormField t_field) -> bool
 {
-	if (!t_state.show_required) return false;
+	return t_state.show_required && !is_optional_field(t_field) && t_state.fields[t_field].value().empty();
+}
 
-	const std::string_view value = t_state.fields[t_field].value();
-	if (!is_optional_field(t_field) && value.empty()) return true;
+[[nodiscard]] auto lacks_region(const AccountFormState& t_state) -> bool
+{
+	if (!t_state.show_required || t_state.region != 0) return false;
 
-	return t_field == FormField::RIOT_ID && !value.empty() && !read_riot_id_input(value);
+	return normalized_riot_id(joined_riot_id(t_state)).has_value();
 }
 
 enum class FormTarget : u8 {
@@ -726,7 +778,8 @@ struct FormLayout {
 	EnumArray<FormField, D2D1_RECT_F> labels{};
 	EnumArray<FormField, D2D1_RECT_F> fields{};
 	D2D1_RECT_F                       reveal{};
-	D2D1_RECT_F                       region_label{};
+	D2D1_RECT_F                       riot_id_box{};
+	D2D1_RECT_F                       hash{};
 	D2D1_RECT_F                       region{};
 	D2D1_RECT_F                       regions{};
 	D2D1_RECT_F                       games_label{};
@@ -760,11 +813,8 @@ struct UpdateBadge {
 
 struct ToastMeasures {
 	float name           = 0.0f;
-	float label          = 0.0f;
 	float time           = K_TOAST_TIME_MIN_WIDTH;
-	float message        = 0.0f;
 	float message_height = 0.0f;
-	float message_line   = 0.0f;
 	float retry          = 0.0f;
 	float open           = 0.0f;
 };
@@ -773,8 +823,12 @@ struct LoginToast {
 	HWND                                  window = nullptr;
 	Canvas                                canvas;
 	ComPtr<ID2D1Bitmap>                   game_icon;
+	ComPtr<ID2D1Bitmap>                   game_avatar;
+	ComPtr<ID2D1Bitmap>                   avatar;
+	ComPtr<ID2D1Bitmap>                   crest;
 	os::TrayLogin                         login{};
-	std::wstring                          account;
+	std::wstring                          name;
+	std::wstring                          tag;
 	std::wstring                          step_label;
 	std::wstring                          message;
 	ToastMeasures                         measures;
@@ -789,7 +843,6 @@ struct LoginToast {
 	float                                 details              = 0.0f;
 	float                                 finished             = 0.0f;
 	float                                 spin                 = 0.0f;
-	float                                 width                = 0.0f;
 	float                                 linger               = 0.0f;
 	float                                 seconds_since_update = 0.0f;
 	float                                 seconds_since_raised = 0.0f;
@@ -899,16 +952,6 @@ struct Painter {
 	return t_login.steps[0];
 }
 
-[[nodiscard]] auto shortened_name(std::wstring t_name) -> std::wstring
-{
-	if (t_name.size() <= K_TOAST_NAME_MAX_CHARACTERS) return t_name;
-
-	t_name.resize(K_TOAST_NAME_MAX_CHARACTERS - 1);
-	t_name.push_back(K_ELLIPSIS);
-
-	return t_name;
-}
-
 [[nodiscard]] auto is_running(const LoginToast& t_toast) -> bool
 {
 	return t_toast.login.state == os::TrayLoginState::RUNNING;
@@ -926,16 +969,6 @@ struct Painter {
 	return elapsed_label(shown_step(t_toast.login).seconds + t_toast.seconds_since_update, true);
 }
 
-[[nodiscard]] auto toast_line_width(const ToastMeasures& t_measures) -> float
-{
-	const float name    = t_measures.name + K_TOAST_GAP;
-	const float divider = K_TOAST_DIVIDER_WIDTH + K_TOAST_GAP;
-	const float mark    = K_TOAST_MARK_SIZE + K_TOAST_GAP;
-	const float label   = t_measures.label + K_TOAST_TIME_GAP;
-
-	return K_TOAST_TEXT_INSET + name + divider + mark + label + t_measures.time + K_TOAST_PADDING_RIGHT;
-}
-
 [[nodiscard]] auto toast_details_height(const LoginToast& t_toast) -> float
 {
 	const float message = t_toast.message.empty() ? 0.0f : K_TOAST_MESSAGE_GAP + t_toast.measures.message_height;
@@ -944,35 +977,23 @@ struct Painter {
 	return message + buttons;
 }
 
-[[nodiscard]] auto toast_target_width(const LoginToast& t_toast) -> float
-{
-	const ToastMeasures& measures = t_toast.measures;
-	const float          line     = toast_line_width(measures);
-	if (t_toast.message.empty()) return std::min(line, K_TOAST_MAX_WIDTH);
-
-	const float message = K_TOAST_TEXT_INSET + measures.message + K_TOAST_PADDING_RIGHT;
-	const float buttons = offers_retry(t_toast) ? K_TOAST_TEXT_INSET + measures.retry + K_TOAST_BUTTON_SPACING + measures.open + K_TOAST_PADDING_RIGHT : 0.0f;
-
-	return std::min(std::max({line, message, buttons}), K_TOAST_MAX_WIDTH);
-}
-
 [[nodiscard]] auto toast_shape(const LoginToast& t_toast, float t_window_width, float t_window_height) -> D2D1_RECT_F
 {
-	const float height = K_TOAST_PILL_HEIGHT + toast_details_height(t_toast) * smoothed(t_toast.details);
+	const float height = K_TOAST_SUMMARY_HEIGHT + toast_details_height(t_toast) * smoothed(t_toast.details);
 	const float right  = t_window_width - K_SHADOW_MARGIN;
 	const float bottom = t_window_height - K_SHADOW_MARGIN;
 
-	return D2D1::RectF(right - t_toast.width, bottom - height, right, bottom);
-}
-
-[[nodiscard]] auto toast_radius(const LoginToast& t_toast) -> float
-{
-	return std::lerp(K_TOAST_PILL_HEIGHT * 0.5f, K_TOAST_GROWN_RADIUS, smoothed(t_toast.details));
+	return D2D1::RectF(right - K_TOAST_WIDTH, bottom - height, right, bottom);
 }
 
 [[nodiscard]] auto toast_message_top(const D2D1_RECT_F& t_shape) -> float
 {
-	return t_shape.top + K_TOAST_PADDING_Y + K_TOAST_LINE_HEIGHT + K_TOAST_MESSAGE_GAP;
+	return t_shape.top + K_TOAST_SUMMARY_HEIGHT - K_TOAST_PADDING_Y + K_TOAST_MESSAGE_GAP;
+}
+
+[[nodiscard]] auto toast_message_room() -> float
+{
+	return K_TOAST_WIDTH - K_TOAST_TEXT_INSET - K_TOAST_PADDING_RIGHT;
 }
 
 [[nodiscard]] auto toast_buttons(const LoginToast& t_toast, const D2D1_RECT_F& t_shape) -> ToastButtons
@@ -2401,13 +2422,6 @@ struct FormView {
 	CaretLook                     caret;
 };
 
-[[nodiscard]] auto region_text(usize t_region) -> std::wstring
-{
-	const RegionOption& option = K_REGION_OPTIONS[t_region];
-
-	return os::win32::to_wide(option.code.empty() ? option.label : option.code);
-}
-
 [[nodiscard]] auto is_hot(const FormView& t_view, FormTarget t_target) -> bool
 {
 	return t_view.hot && t_view.hot->target == t_target;
@@ -2449,30 +2463,120 @@ auto paint_form_box(ID2D1RenderTarget* t_target, const Painter& t_painter, const
 	t_target->DrawRoundedRectangle(edge, t_paint(t_border), 1.0f / t_painter.scale);
 }
 
+auto paint_form_value(ID2D1RenderTarget* t_target, const Painter& t_painter, const FormView& t_view, FormField t_field, const auto& t_paint) -> void
+{
+	const TextFieldLook look{
+		.editor            = t_view.state.fields[t_field],
+		.text              = field_text_box(t_view.layout, t_field),
+		.scroll            = t_view.state.scroll[t_field],
+		.focused           = t_view.state.focus == t_field,
+		.placeholder       = K_FORM_PLACEHOLDERS[t_field],
+		.placeholder_color = t_painter.colors.text_disabled,
+	};
+
+	paint_text_field(t_target, t_painter, look, t_paint);
+}
+
 auto paint_form_text(ID2D1RenderTarget* t_target, const Painter& t_painter, const FormView& t_view, FormField t_field, const auto& t_paint) -> void
 {
 	const os::TrayColors& colors   = t_painter.colors;
-	const D2D1_RECT_F     box      = t_view.layout.fields[t_field];
-	const TextEditor&     editor   = t_view.state.fields[t_field];
 	const bool            focused  = t_view.state.focus == t_field;
 	const bool            missing  = has_field_problem(t_view.state, t_field);
 	const bool            hovered  = is_hot(t_view, FormTarget::FIELD) && t_view.hot->field == t_field;
 	const Color           resting  = hovered ? colors.border : colors.separator;
 	const Color           focus_to = focused ? colors.accent : resting;
 
-	const TextFieldLook look{
-		.editor            = editor,
-		.text              = field_text_box(t_view.layout, t_field),
-		.scroll            = t_view.state.scroll[t_field],
-		.focused           = focused,
-		.placeholder       = K_FORM_PLACEHOLDERS[t_field],
-		.placeholder_color = colors.text_disabled,
-	};
-
-	paint_form_box(t_target, t_painter, box, colors.text, K_FORM_FIELD_FILL, missing ? colors.error : focus_to, t_paint);
-	paint_text_field(t_target, t_painter, look, t_paint);
+	paint_form_box(t_target, t_painter, t_view.layout.fields[t_field], colors.text, K_FORM_FIELD_FILL, missing ? colors.error : focus_to, t_paint);
+	paint_form_value(t_target, t_painter, t_view, t_field, t_paint);
 }
 
+auto paint_segment_wash(ID2D1RenderTarget* t_target, const D2D1_RECT_F& t_segment, Color t_color, float t_alpha, const auto& t_paint) -> void
+{
+	const D2D1_RECT_F       inner = D2D1::RectF(t_segment.left + K_FORM_SEGMENT_INSET, t_segment.top + K_FORM_SEGMENT_INSET, t_segment.right - K_FORM_SEGMENT_INSET, t_segment.bottom - K_FORM_SEGMENT_INSET);
+	const D2D1_ROUNDED_RECT wash{inner, K_FORM_SEGMENT_RADIUS, K_FORM_SEGMENT_RADIUS};
+
+	t_target->FillRoundedRectangle(wash, t_paint(t_color, t_alpha));
+}
+
+auto paint_riot_id(ID2D1RenderTarget* t_target, const Painter& t_painter, const FormView& t_view, const auto& t_paint) -> void
+{
+	const os::TrayColors&   colors         = t_painter.colors;
+	const TextFormats&      formats        = *t_painter.formats;
+	const FormLayout&       layout         = t_view.layout;
+	const AccountFormState& state          = t_view.state;
+	const D2D1_RECT_F&      box            = layout.riot_id_box;
+	const D2D1_RECT_F&      region         = layout.region;
+	const D2D1_RECT_F&      hash           = layout.hash;
+	const float             scale          = t_painter.scale;
+	const bool              typing         = is_riot_id_field(state.focus);
+	const bool              region_lit     = state.regions_open || is_hot(t_view, FormTarget::REGION);
+	const bool              field_hovered  = is_hot(t_view, FormTarget::FIELD) && is_riot_id_field(t_view.hot->field);
+	const bool              region_missing = lacks_region(state);
+	const bool              missing        = has_riot_id_problem(state) || region_missing;
+	const Color             resting        = field_hovered || region_lit ? colors.border : colors.separator;
+	const Color             edge           = missing ? colors.error : (typing || state.regions_open ? colors.accent : resting);
+	const Color             hash_ink       = typing ? mix(colors.text_disabled, colors.accent, K_FORM_HASH_TINT) : colors.text_disabled;
+	const float             hash_width     = text_width(t_painter.writer, formats.body.Get(), K_HASH);
+	const float             hash_left      = (hash.left + hash.right - hash_width) * 0.5f;
+
+	paint_form_label(t_target, t_painter, layout.labels[FormField::RIOT_NAME], K_FORM_LABELS[FormField::RIOT_NAME], true, missing ? colors.error : colors.text_dim, t_paint);
+	paint_form_box(t_target, t_painter, box, colors.text, K_FORM_FIELD_FILL, edge, t_paint);
+
+	if (state.focus == FormField::RIOT_NAME) {
+		paint_segment_wash(t_target, layout.fields[FormField::RIOT_NAME], colors.accent, K_FORM_SEGMENT_WASH, t_paint);
+	}
+
+	if (state.focus == FormField::RIOT_TAG) {
+		paint_segment_wash(t_target, D2D1::RectF(hash.left, box.top, layout.fields[FormField::RIOT_TAG].right, box.bottom), colors.accent, K_FORM_SEGMENT_WASH, t_paint);
+	}
+
+	if (region_lit) {
+		paint_segment_wash(t_target, region, colors.text, K_FORM_GHOST_ALPHA, t_paint);
+	}
+
+	t_target->FillRectangle(D2D1::RectF(region.left, box.top + K_FORM_SEGMENT_INSET, region.left + 1.0f / scale, box.bottom - K_FORM_SEGMENT_INSET), t_paint(region_missing ? colors.error : colors.separator));
+	draw_label(t_target, formats.body.Get(), K_HASH, hash_left, hash.right, hash, t_paint(hash_ink));
+	paint_form_value(t_target, t_painter, t_view, FormField::RIOT_NAME, t_paint);
+	paint_form_value(t_target, t_painter, t_view, FormField::RIOT_TAG, t_paint);
+
+	const bool              chosen = state.region != 0;
+	const std::wstring      code   = os::win32::to_wide(K_REGION_OPTIONS[state.region].code);
+	const std::wstring_view value  = chosen ? std::wstring_view{code} : K_REGION_LABEL;
+	const float             arrow  = region.right - K_FORM_FIELD_PADDING - K_CHEVRON_SIZE;
+	const D2D1_RECT_F       glyph  = centered_box(arrow, (region.top + region.bottom) * 0.5f, K_CHEVRON_SIZE, scale);
+
+	draw_label(t_target, formats.body.Get(), value, region.left + K_FORM_FIELD_PADDING, arrow, region, t_paint(chosen ? colors.text : colors.text_disabled));
+	draw_turned_glyph(t_target, t_painter, Glyph::CHEVRON, glyph, state.regions_open ? K_CHEVRON_UP_DEGREES : K_CHEVRON_DOWN_DEGREES, t_paint(region_lit ? colors.text : colors.text_dim));
+}
+
+auto paint_form_tiles(ID2D1RenderTarget* t_target, const Painter& t_painter, const FormView& t_view, const auto& t_paint) -> void
+{
+	const os::TrayColors& colors = t_painter.colors;
+	IDWriteTextFormat*    body   = t_painter.formats->body.Get();
+
+	paint_form_label(t_target, t_painter, t_view.layout.games_label, K_SHOW_IN_LABEL, false, colors.text_dim, t_paint);
+
+	for (const usize index : std::views::iota(usize{0}, std::min(t_view.layout.games.size(), t_view.games.size()))) {
+		const os::TrayGame&     game     = t_view.games[index];
+		const D2D1_RECT_F       tile     = t_view.layout.games[index];
+		const std::wstring_view label    = t_view.game_labels[index];
+		const bool              selected = (t_view.state.visible_games & (1u << game.game)) != 0;
+		const bool              hovered  = is_hot(t_view, FormTarget::GAME) && t_view.hot->index == index;
+		const Color             resting  = hovered ? colors.border : colors.separator;
+		const Color             edge     = selected ? mix(colors.separator, colors.accent, K_FORM_TILE_BORDER_TINT) : resting;
+		const float             content  = K_ICON_SIZE + K_FORM_TILE_ICON_GAP + text_width(t_painter.writer, body, label);
+		const float             left     = std::max(tile.left + K_FORM_TILE_PADDING, (tile.left + tile.right - content) * 0.5f);
+		const float             text_x   = left + K_ICON_SIZE + K_FORM_TILE_ICON_GAP;
+
+		paint_form_box(t_target, t_painter, tile, selected ? colors.accent : colors.text, selected ? K_FORM_TILE_TINT : K_FORM_FIELD_FILL, edge, t_paint);
+
+		if (game.game < os::K_TRAY_MAX_GAMES && t_view.images.game_icons[game.game]) {
+			draw_bitmap(t_target, t_view.images.game_icons[game.game].Get(), left, (tile.top + tile.bottom) * 0.5f, t_painter.scale, selected ? 1.0f : K_FORM_TILE_FADED_ICON);
+		}
+
+		draw_label(t_target, body, label, text_x, tile.right - K_FORM_TILE_PADDING, tile, t_paint(selected || hovered ? colors.text : colors.text_dim));
+	}
+}
 auto paint_form_button(ID2D1RenderTarget* t_target, const Painter& t_painter, const D2D1_RECT_F& t_box, std::wstring_view t_label, Color t_fill, float t_fill_alpha, Color t_ink, const auto& t_paint) -> void
 {
 	const D2D1_ROUNDED_RECT button{t_box, K_FORM_BUTTON_RADIUS, K_FORM_BUTTON_RADIUS};
@@ -2607,7 +2711,7 @@ auto paint_form(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1Soli
 	draw_label(t_target, formats.strong.Get(), title, layout.header.left, layout.header.right, layout.header, t_paint(colors.text));
 	draw_label(t_target, formats.count.Get(), K_ESCAPE_HINT, layout.header.left, layout.header.right, layout.header, t_paint(colors.text_disabled));
 
-	for (const FormField field : each<FormField>()) {
+	for (const FormField field : K_PLAIN_FIELDS) {
 		const bool missing = has_field_problem(state, field);
 		paint_form_label(t_target, t_painter, layout.labels[field], K_FORM_LABELS[field], is_optional_field(field), missing ? colors.error : colors.text_dim, t_paint);
 		paint_form_text(t_target, t_painter, t_view, field, t_paint);
@@ -2616,38 +2720,12 @@ auto paint_form(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1Soli
 	const D2D1_RECT_F reveal = centered_box(layout.reveal.left + (K_FORM_REVEAL_SIZE - K_ROW_BUTTON_GLYPH_SIZE) * 0.5f, (layout.reveal.top + layout.reveal.bottom) * 0.5f, K_ROW_BUTTON_GLYPH_SIZE, scale);
 	draw_glyph(t_target, t_painter, state.fields[FormField::PASSWORD].m_masked ? Glyph::EYE : Glyph::EYE_OFF, reveal, t_paint(is_hot(t_view, FormTarget::REVEAL) ? colors.text : colors.text_dim));
 
-	const bool        region_lit   = state.regions_open || is_hot(t_view, FormTarget::REGION);
-	const Color       region_ink   = state.region == 0 ? colors.text_disabled : colors.text;
-	const D2D1_RECT_F region_value = D2D1::RectF(layout.region.left + K_FORM_FIELD_PADDING, layout.region.top, layout.region.right - K_FORM_FIELD_PADDING - K_CHEVRON_SIZE, layout.region.bottom);
-	const D2D1_RECT_F region_arrow = centered_box(layout.region.right - K_FORM_FIELD_PADDING - K_CHEVRON_SIZE, (layout.region.top + layout.region.bottom) * 0.5f, K_CHEVRON_SIZE, scale);
+	if (state.riot_id_shown) {
+		paint_riot_id(t_target, t_painter, t_view, t_paint);
+	}
 
-	paint_form_label(t_target, t_painter, layout.region_label, K_REGION_LABEL, true, colors.text_dim, t_paint);
-	paint_form_box(t_target, t_painter, layout.region, colors.text, K_FORM_FIELD_FILL, state.regions_open ? colors.accent : (region_lit ? colors.border : colors.separator), t_paint);
-	draw_label(t_target, formats.body.Get(), region_text(state.region), region_value.left, region_value.right, region_value, t_paint(region_ink));
-	draw_turned_glyph(t_target, t_painter, Glyph::CHEVRON, region_arrow, state.regions_open ? K_CHEVRON_UP_DEGREES : K_CHEVRON_DOWN_DEGREES, t_paint(region_lit ? colors.text : colors.text_dim));
-
-	paint_form_label(t_target, t_painter, layout.games_label, K_SHOW_IN_LABEL, false, colors.text_dim, t_paint);
-
-	for (const usize index : std::views::iota(usize{0}, std::min(layout.games.size(), t_view.games.size()))) {
-		const os::TrayGame& game     = t_view.games[index];
-		const D2D1_RECT_F   chip     = layout.games[index];
-		const bool          selected = (state.visible_games & (1u << game.game)) != 0;
-		const bool          hovered  = is_hot(t_view, FormTarget::GAME) && t_view.hot->index == index;
-		const Color         border   = selected ? colors.accent : (hovered ? colors.border : colors.separator);
-		const float         middle   = (chip.top + chip.bottom) * 0.5f;
-		const float         text_x   = chip.left + K_FORM_CHIP_PADDING + K_FORM_CHIP_ICON_SIZE + K_FORM_CHIP_ICON_GAP;
-
-		const Color fill      = selected ? colors.accent : colors.text;
-		const float fill_tint = selected ? K_FORM_CHIP_TINT : K_FORM_FIELD_FILL;
-		const Color edge      = selected ? mix(colors.separator, border, K_FORM_CHIP_BORDER_TINT) : border;
-
-		paint_form_box(t_target, t_painter, chip, fill, fill_tint, edge, t_paint);
-
-		if (game.game < os::K_TRAY_MAX_GAMES && t_view.images.game_icons[game.game]) {
-			draw_bitmap(t_target, t_view.images.game_icons[game.game].Get(), chip.left + K_FORM_CHIP_PADDING, middle, scale, selected ? 1.0f : K_FORM_CHIP_FADED_ICON);
-		}
-
-		draw_label(t_target, formats.caption.Get(), t_view.game_labels[index], text_x, chip.right, chip, t_paint(selected || hovered ? colors.text : colors.text_dim));
+	if (!layout.games.empty()) {
+		paint_form_tiles(t_target, t_painter, t_view, t_paint);
 	}
 
 	const float cancel_fill = K_FORM_GHOST_ALPHA + (is_hot(t_view, FormTarget::CANCEL) ? K_FORM_GHOST_HOVER : 0.0f);
@@ -2921,36 +2999,68 @@ auto paint_toast_mark(ID2D1RenderTarget* t_target, const Painter& t_painter, con
 	}
 }
 
-auto paint_toast_line(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_shape, const auto& t_paint) -> void
+auto paint_toast_face(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, float t_left, float t_middle) -> void
 {
-	const os::TrayColors& colors       = t_painter.colors;
-	const TextFormats&    formats      = *t_painter.formats;
-	const ToastMeasures&  measures     = t_toast.measures;
-	const float           top          = t_shape.top + K_TOAST_PADDING_Y;
-	const float           middle       = top + K_TOAST_LINE_HEIGHT * 0.5f;
-	const D2D1_RECT_F     line         = D2D1::RectF(t_shape.left, top, t_shape.right, top + K_TOAST_LINE_HEIGHT);
-	const float           name_left    = t_shape.left + K_TOAST_TEXT_INSET;
-	const float           divider_left = name_left + measures.name + K_TOAST_GAP;
-	const float           mark_left    = divider_left + K_TOAST_DIVIDER_WIDTH + K_TOAST_GAP;
-	const float           label_left   = mark_left + K_TOAST_MARK_SIZE + K_TOAST_GAP;
-	const float           time_right   = t_shape.right - K_TOAST_PADDING_RIGHT;
-	const float           time_left    = time_right - measures.time;
-	const float           divider_top  = middle - K_TOAST_DIVIDER_HEIGHT * 0.5f;
-	const D2D1_RECT_F     divider      = D2D1::RectF(divider_left, divider_top, divider_left + K_TOAST_DIVIDER_WIDTH, divider_top + K_TOAST_DIVIDER_HEIGHT);
-	const D2D1_RECT_F     mark         = centered_box(mark_left, middle, K_TOAST_MARK_SIZE, t_painter.scale);
-	const Color           time_color   = is_running(t_toast) ? colors.accent : colors.text_disabled;
+	const os::TrayStanding& standing = t_toast.login.standing;
+	ID2D1Bitmap*            face     = standing.show_profile ? t_toast.avatar.Get() : t_toast.game_avatar.Get();
+	if (face == nullptr) return;
 
-	if (t_toast.game_icon) {
-		draw_bitmap(t_target, t_toast.game_icon.Get(), t_shape.left + K_TOAST_PADDING_LEFT, middle, t_painter.scale);
+	const bool blank = standing.show_profile && standing.blank_icon;
+	draw_bitmap(t_target, face, t_left, t_middle, t_painter.scale, blank ? K_BLANK_AVATAR_OPACITY : 1.0f);
+}
+
+auto paint_toast_name(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
+{
+	const os::TrayColors&   colors   = t_painter.colors;
+	const TextFormats&      formats  = *t_painter.formats;
+	const os::TrayStanding& standing = t_toast.login.standing;
+	const float             middle   = (t_line.top + t_line.bottom) * 0.5f;
+	float                   left     = t_line.left;
+	float                   right    = t_line.right;
+
+	if (t_toast.crest) {
+		draw_bitmap(t_target, t_toast.crest.Get(), left, middle, t_painter.scale, standing.unranked ? K_UNRANKED_OPACITY : 1.0f);
+		left += K_TOAST_CREST_SIZE + K_TOAST_INLINE_GAP;
 	}
 
-	draw_label(t_target, formats.toast_title.Get(), t_toast.account, name_left, divider_left, line, t_paint(colors.text));
-	t_target->FillRectangle(divider, t_paint(colors.border));
+	if (standing.show_profile && t_toast.game_icon) {
+		const float icon_left = right - K_TOAST_GAME_ICON_SIZE;
+		draw_bitmap(t_target, t_toast.game_icon.Get(), icon_left, middle, t_painter.scale);
+		right = icon_left - K_TOAST_INLINE_GAP;
+	}
+
+	const float name_right = std::min(left + t_toast.measures.name, right);
+	draw_label(t_target, formats.toast_title.Get(), t_toast.name, left, name_right, t_line, t_paint(colors.text));
+	draw_label(t_target, formats.toast_tag.Get(), t_toast.tag, name_right, right, t_line, t_paint(colors.text_disabled));
+}
+
+auto paint_toast_step(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
+{
+	const os::TrayColors& colors     = t_painter.colors;
+	const TextFormats&    formats    = *t_painter.formats;
+	const float           middle     = (t_line.top + t_line.bottom) * 0.5f;
+	const D2D1_RECT_F     mark       = centered_box(t_line.left, middle, K_TOAST_MARK_SIZE, t_painter.scale);
+	const float           label_left = t_line.left + K_TOAST_MARK_SIZE + K_TOAST_INLINE_GAP;
+	const float           time_left  = t_line.right - t_toast.measures.time;
+	const Color           time_color = is_running(t_toast) ? colors.accent : colors.text_disabled;
+
 	paint_toast_mark(t_target, t_painter, t_toast, mark, t_paint);
-	t_target->PushAxisAlignedClip(D2D1::RectF(label_left, line.top, time_left - K_TOAST_TIME_GAP, line.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
-	draw_label(t_target, formats.toast_text.Get(), t_toast.step_label, label_left, label_left + measures.label + K_TOAST_TIME_GAP, line, t_paint(colors.text_dim));
-	t_target->PopAxisAlignedClip();
-	draw_label(t_target, formats.toast_count.Get(), toast_time_label(t_toast), time_left, time_right, line, t_paint(time_color));
+	draw_label(t_target, formats.toast_text.Get(), t_toast.step_label, label_left, time_left - K_TOAST_TIME_GAP, t_line, t_paint(colors.text_dim));
+	draw_label(t_target, formats.toast_count.Get(), toast_time_label(t_toast), time_left, t_line.right, t_line, t_paint(time_color));
+}
+
+auto paint_toast_summary(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_shape, const auto& t_paint) -> void
+{
+	const float       top       = t_shape.top + K_TOAST_PADDING_Y;
+	const float       text_left = t_shape.left + K_TOAST_TEXT_INSET;
+	const float       right     = t_shape.right - K_TOAST_PADDING_RIGHT;
+	const D2D1_RECT_F name_line = D2D1::RectF(text_left, top, right, top + K_TOAST_NAME_HEIGHT);
+	const float       step_top  = name_line.bottom + K_TOAST_LINE_GAP;
+	const D2D1_RECT_F step_line = D2D1::RectF(text_left, step_top, right, step_top + K_TOAST_STEP_HEIGHT);
+
+	paint_toast_face(t_target, t_painter, t_toast, t_shape.left + K_TOAST_PADDING_LEFT, (name_line.top + step_line.bottom) * 0.5f);
+	paint_toast_name(t_target, t_painter, t_toast, name_line, t_paint);
+	paint_toast_step(t_target, t_painter, t_toast, step_line, t_paint);
 }
 
 auto paint_toast_details(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_shape, const auto& t_paint) -> void
@@ -2961,11 +3071,7 @@ auto paint_toast_details(ID2D1RenderTarget* t_target, const Painter& t_painter, 
 	const float           shown       = smoothed(t_toast.details);
 	const float           message_top = toast_message_top(t_shape);
 	const D2D1_RECT_F     message     = D2D1::RectF(t_shape.left + K_TOAST_TEXT_INSET, message_top, t_shape.right - K_TOAST_PADDING_RIGHT, message_top + measures.message_height);
-	const D2D1_POINT_2F   dot_center  = D2D1::Point2F(t_shape.left + K_TOAST_PADDING_LEFT + K_TOAST_ICON_SIZE * 0.5f, message_top + measures.message_line * 0.5f);
-	const float           dot_radius  = K_TOAST_DOT_SIZE * 0.5f;
-	const Color           dot_color   = offers_retry(t_toast) ? colors.error : colors.accent;
 
-	t_target->FillEllipse(D2D1::Ellipse(dot_center, dot_radius, dot_radius), t_paint(dot_color, shown));
 	t_target->DrawText(t_toast.message.c_str(), static_cast<UINT32>(t_toast.message.size()), formats.message.Get(), message, t_paint(colors.text_dim, shown), D2D1_DRAW_TEXT_OPTIONS_CLIP);
 
 	if (!offers_retry(t_toast)) return;
@@ -2991,7 +3097,7 @@ auto paint_toast(ID2D1RenderTarget* t_target, const Painter& t_painter, const Lo
 	const os::TrayColors& colors     = t_painter.colors;
 	const D2D1_SIZE_F     size       = t_target->GetSize();
 	const D2D1_RECT_F     shape      = toast_shape(t_toast, size.width, size.height);
-	const float           radius     = toast_radius(t_toast);
+	const float           radius     = K_TOAST_RADIUS;
 	const float           error_edge = offers_retry(t_toast) ? t_toast.finished * K_TOAST_ERROR_EDGE : 0.0f;
 
 	ComPtr<ID2D1SolidColorBrush> brush;
@@ -3007,7 +3113,7 @@ auto paint_toast(ID2D1RenderTarget* t_target, const Painter& t_painter, const Lo
 	paint_body(t_target, brush.Get(), colors, shape, radius, mix(colors.border, colors.error, error_edge), t_painter.scale);
 
 	t_target->PushAxisAlignedClip(shape, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-	paint_toast_line(t_target, t_painter, t_toast, shape, paint);
+	paint_toast_summary(t_target, t_painter, t_toast, shape, paint);
 
 	if (t_toast.details > 0.0f && !t_toast.message.empty()) {
 		paint_toast_details(t_target, t_painter, t_toast, shape, paint);
@@ -3039,7 +3145,7 @@ struct Tray::Native {
 		.text          = {232, 232, 236, 255},
 		.text_dim      = {150, 150, 158, 255},
 		.text_disabled = {108, 108, 116, 255},
-		.accent        = {203, 166, 247, 255},
+		.accent        = {176, 178, 248, 255},
 		.accent_ink    = {24, 25, 30, 255},
 		.success       = {80, 200, 120, 255},
 		.error         = {220, 90, 80, 255},
@@ -3148,7 +3254,9 @@ struct Tray::Native {
 	auto lay_out_games() -> void;
 	auto build_side(u32 t_game_row) -> void;
 	auto lay_out_side() -> void;
-	[[nodiscard]] auto form_layout(const D2D1_RECT_F& t_area) const -> FormLayout;
+	[[nodiscard]] auto form_region_width() const -> float;
+	[[nodiscard]] auto form_tile_min_width() const -> float;
+	[[nodiscard]] auto form_layout(const D2D1_RECT_F& t_area, bool t_riot_id_shown) const -> FormLayout;
 	[[nodiscard]] auto pixel_size(const Panel& t_panel) const -> SIZE;
 	[[nodiscard]] auto to_menu_space(const RECT& t_screen) const -> D2D1_RECT_F;
 	auto open_side(u32 t_row, SideView t_view) -> void;
@@ -3170,7 +3278,7 @@ struct Tray::Native {
 
 	auto open_add_form() -> void;
 	auto open_edit_form(u32 t_side_row) -> void;
-	auto start_form() -> void;
+	auto start_form(bool t_riot_id_shown) -> void;
 	auto wipe_form() -> void;
 	auto close_form() -> void;
 	auto submit_form() -> void;
@@ -3242,6 +3350,7 @@ struct Tray::Native {
 	[[nodiscard]] auto ensure_toast() -> bool;
 	auto begin_toast() -> void;
 	auto measure_toast_text() -> void;
+	auto load_toast_images(ID2D1RenderTarget* t_target) -> void;
 	auto raise_toast() -> void;
 	auto show_login(const TrayLogin& t_login) -> void;
 	auto hide_login() -> void;
@@ -3511,7 +3620,8 @@ auto Tray::Native::ensure_popup() -> bool
 	formats.button        = make_format(writer.Get(), family, K_CAPTION_SIZE, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
 	formats.message       = make_format(writer.Get(), family, K_TOAST_MESSAGE_SIZE, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
 	formats.toast_text    = make_format(writer.Get(), family, K_TOAST_TEXT_SIZE, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
-	formats.toast_title   = make_format(writer.Get(), family, K_TOAST_TEXT_SIZE, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
+	formats.toast_title   = make_format(writer.Get(), family, K_TOAST_NAME_SIZE, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
+	formats.toast_tag     = make_format(writer.Get(), family, K_TOAST_NAME_SIZE, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING);
 	formats.toast_count   = make_format(writer.Get(), family, K_TOAST_COUNT_SIZE, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING);
 	formats.badge         = make_format(writer.Get(), family, K_CAPTION_SIZE, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING);
 	formats.keycap        = make_format(writer.Get(), family, K_KEYCAP_TEXT_SIZE, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER);
@@ -3683,17 +3793,17 @@ auto Tray::Native::build_side(u32 t_game_row) -> void
 
 		side.rows.push_back(Row{
 			.kind         = RowKind::ACCOUNT,
-			.label        = win32::to_wide(account.username),
+			.label        = win32::to_wide(account.name),
 			.detail       = win32::to_wide(account.region),
 			.note         = win32::to_wide(account.note),
 			.item         = index,
 			.favorite     = account.favorite,
-			.blank_avatar = account.blank_icon,
-			.looking_up   = account.looking_up,
-			.avatar       = account.show_profile ? std::optional{account.icon} : std::nullopt,
-			.crest        = account.crest,
-			.unranked     = account.unranked,
-			.rank         = win32::to_wide(account.rank),
+			.blank_avatar = account.standing.blank_icon,
+			.looking_up   = account.standing.looking_up,
+			.avatar       = account.standing.show_profile ? std::optional{account.standing.icon} : std::nullopt,
+			.crest        = account.standing.crest,
+			.unranked     = account.standing.unranked,
+			.rank         = win32::to_wide(account.standing.rank),
 			.id           = account.id,
 		});
 	}
@@ -3727,58 +3837,96 @@ auto Tray::Native::lay_out_side() -> void
 	side.content_height = y + K_PANEL_PADDING;
 }
 
-auto Tray::Native::form_layout(const D2D1_RECT_F& t_area) const -> FormLayout
+auto Tray::Native::form_region_width() const -> float
+{
+	float widest = text_width(writer.Get(), formats.body.Get(), K_REGION_LABEL);
+
+	for (const RegionOption& option : K_REGION_OPTIONS) {
+		widest = std::max(widest, text_width(writer.Get(), formats.body.Get(), win32::to_wide(option.code)));
+	}
+
+	return std::ceil(K_FORM_FIELD_PADDING * 2.0f + widest + K_ICON_GAP + K_CHEVRON_SIZE);
+}
+
+auto Tray::Native::form_tile_min_width() const -> float
+{
+	float widest = 0.0f;
+
+	for (const std::wstring& label : game_labels) {
+		widest = std::max(widest, text_width(writer.Get(), formats.body.Get(), label));
+	}
+
+	return std::ceil(K_FORM_TILE_PADDING * 2.0f + K_ICON_SIZE + K_FORM_TILE_ICON_GAP + widest);
+}
+
+auto Tray::Native::form_layout(const D2D1_RECT_F& t_area, bool t_riot_id_shown) const -> FormLayout
 {
 	FormLayout  layout;
 	const float left   = t_area.left + K_SIDE_PADDING;
 	const float right  = t_area.right - K_SIDE_PADDING;
-	const float column = (right - left - K_FORM_COLUMN_GAP) * 0.5f;
+	const float width  = right - left;
+	const float column = (width - K_FORM_COLUMN_GAP) * 0.5f;
 	const float second = left + column + K_FORM_COLUMN_GAP;
 	const float middle = t_area.top + K_FORM_HEADER_HEIGHT * 0.5f;
 
-	const auto place = [column](float t_left, float t_top, D2D1_RECT_F* t_label, D2D1_RECT_F* t_field) {
-		*t_label = D2D1::RectF(t_left, t_top, t_left + column, t_top + K_FORM_LABEL_HEIGHT);
-		*t_field = D2D1::RectF(t_left, t_label->bottom, t_left + column, t_label->bottom + K_FORM_FIELD_HEIGHT);
+	const auto place = [](float t_left, float t_top, float t_width, D2D1_RECT_F* t_label, D2D1_RECT_F* t_field) {
+		*t_label = D2D1::RectF(t_left, t_top, t_left + t_width, t_top + K_FORM_LABEL_HEIGHT);
+		*t_field = D2D1::RectF(t_left, t_label->bottom, t_left + t_width, t_label->bottom + K_FORM_FIELD_HEIGHT);
 	};
 
 	layout.back   = D2D1::RectF(left, middle - K_FORM_BACK_SIZE * 0.5f, left + K_FORM_BACK_SIZE, middle + K_FORM_BACK_SIZE * 0.5f);
 	layout.header = D2D1::RectF(layout.back.right + K_ICON_GAP, t_area.top, right, t_area.top + K_FORM_HEADER_HEIGHT);
 
-	const float first_row = t_area.top + K_FORM_HEADER_HEIGHT;
-	place(left, first_row, &layout.labels[FormField::USERNAME], &layout.fields[FormField::USERNAME]);
-	place(second, first_row, &layout.labels[FormField::PASSWORD], &layout.fields[FormField::PASSWORD]);
+	float row_top = t_area.top + K_FORM_HEADER_HEIGHT;
 
-	const float second_row = layout.fields[FormField::USERNAME].bottom + K_FORM_ROW_GAP;
-	place(left, second_row, &layout.labels[FormField::RIOT_ID], &layout.fields[FormField::RIOT_ID]);
-	place(second, second_row, &layout.region_label, &layout.region);
+	if (t_riot_id_shown) {
+		const float region_width = form_region_width();
+		const float name_width   = std::min(K_FORM_NAME_MAX_WIDTH, width - K_FORM_HASH_WIDTH - K_FORM_TAG_WIDTH - region_width);
+		const float hash_left    = left + name_width;
+		const float tag_left     = hash_left + K_FORM_HASH_WIDTH;
+		const float region_left  = tag_left + K_FORM_TAG_WIDTH;
 
-	const float third_row = layout.region.bottom + K_FORM_ROW_GAP;
-	place(left, third_row, &layout.labels[FormField::NOTE], &layout.fields[FormField::NOTE]);
-	layout.labels[FormField::NOTE].right = right;
-	layout.fields[FormField::NOTE].right = right;
+		place(left, row_top, region_left + region_width - left, &layout.labels[FormField::RIOT_NAME], &layout.riot_id_box);
+
+		const D2D1_RECT_F& box              = layout.riot_id_box;
+		layout.fields[FormField::RIOT_NAME] = D2D1::RectF(left, box.top, hash_left, box.bottom);
+		layout.hash                         = D2D1::RectF(hash_left, box.top, tag_left, box.bottom);
+		layout.fields[FormField::RIOT_TAG]  = D2D1::RectF(tag_left, box.top, region_left, box.bottom);
+		layout.region                       = D2D1::RectF(region_left, box.top, box.right, box.bottom);
+		row_top                             = box.bottom + K_FORM_ROW_GAP;
+	}
+
+	place(left, row_top, column, &layout.labels[FormField::USERNAME], &layout.fields[FormField::USERNAME]);
+	place(second, row_top, column, &layout.labels[FormField::PASSWORD], &layout.fields[FormField::PASSWORD]);
+	place(left, layout.fields[FormField::USERNAME].bottom + K_FORM_ROW_GAP, width, &layout.labels[FormField::NOTE], &layout.fields[FormField::NOTE]);
 
 	const D2D1_RECT_F& password    = layout.fields[FormField::PASSWORD];
 	const float        reveal_edge = (K_FORM_FIELD_HEIGHT - K_FORM_REVEAL_SIZE) * 0.5f;
 	layout.reveal                  = D2D1::RectF(password.right - reveal_edge - K_FORM_REVEAL_SIZE, password.top + reveal_edge, password.right - reveal_edge, password.bottom - reveal_edge);
 
-	float chips_top    = layout.fields[FormField::NOTE].bottom + K_FORM_ROW_GAP + K_FORM_LABEL_HEIGHT;
-	float chip_left    = left;
-	layout.games_label = D2D1::RectF(left, chips_top - K_FORM_LABEL_HEIGHT, right, chips_top);
+	float      content_bottom = layout.fields[FormField::NOTE].bottom;
+	const auto count          = static_cast<u32>(game_labels.size());
+	const bool has_games      = count > 1;
 
-	for (const std::wstring& label : game_labels) {
-		const float width = K_FORM_CHIP_PADDING * 2.0f + K_FORM_CHIP_ICON_SIZE + K_FORM_CHIP_ICON_GAP + text_width(writer.Get(), formats.caption.Get(), label);
+	if (has_games) {
+		const float tiles_top  = content_bottom + K_FORM_ROW_GAP + K_FORM_LABEL_HEIGHT;
+		const auto  fitting    = static_cast<u32>((width + K_FORM_TILE_GAP) / (form_tile_min_width() + K_FORM_TILE_GAP));
+		const u32   columns    = std::clamp(fitting, 1u, count);
+		const float tile_width = std::floor((width - K_FORM_TILE_GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns));
 
-		if (chip_left > left && chip_left + width > right) {
-			chip_left = left;
-			chips_top += K_FORM_CHIP_HEIGHT + K_FORM_CHIP_GAP;
+		layout.games_label = D2D1::RectF(left, tiles_top - K_FORM_LABEL_HEIGHT, right, tiles_top);
+
+		for (const u32 index : std::views::iota(0u, count)) {
+			const float tile_left = left + static_cast<float>(index % columns) * (tile_width + K_FORM_TILE_GAP);
+			const float tile_top  = tiles_top + static_cast<float>(index / columns) * (K_FORM_TILE_HEIGHT + K_FORM_TILE_GAP);
+
+			layout.games.push_back(D2D1::RectF(tile_left, tile_top, tile_left + tile_width, tile_top + K_FORM_TILE_HEIGHT));
 		}
 
-		layout.games.push_back(D2D1::RectF(chip_left, chips_top, chip_left + width, chips_top + K_FORM_CHIP_HEIGHT));
-		chip_left += width + K_FORM_CHIP_GAP;
+		content_bottom = layout.games.back().bottom;
 	}
 
-	const float chips_bottom = chips_top + K_FORM_CHIP_HEIGHT;
-	layout.needed_height     = chips_bottom + K_FORM_ROW_GAP + K_FORM_BUTTON_HEIGHT + K_SIDE_PADDING - t_area.top;
+	layout.needed_height = content_bottom + K_FORM_ROW_GAP + K_FORM_BUTTON_HEIGHT + K_SIDE_PADDING - t_area.top;
 
 	const auto  button_width = [this](std::wstring_view t_label) { return text_width(writer.Get(), formats.button.Get(), t_label) + K_FORM_BUTTON_PADDING * 2.0f; };
 	const float bottom       = t_area.bottom - K_SIDE_PADDING;
@@ -3848,7 +3996,7 @@ auto Tray::Native::show_menu_at(POINT t_anchor) -> void
 	CalculatePopupWindowPosition(&t_anchor, &games_size, TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_WORKAREA, nullptr, &games_screen);
 
 	const bool  can_manage_accounts = !menu.locked && menu.game_count > 0;
-	const float form_height         = can_manage_accounts ? form_layout(D2D1::RectF(0.0f, 0.0f, K_SIDE_WIDTH, 0.0f)).needed_height : 0.0f;
+	const float form_height         = can_manage_accounts ? form_layout(D2D1::RectF(0.0f, 0.0f, K_SIDE_WIDTH, 0.0f), true).needed_height : 0.0f;
 	const auto  form_height_pixels  = static_cast<LONG>(std::lround(std::max(games.height, form_height) * scale));
 	const auto  side_width          = static_cast<LONG>(std::lround(K_SIDE_WIDTH * scale));
 	side_left                       = games_screen.right + side_width > work.right;
@@ -3871,7 +4019,7 @@ auto Tray::Native::show_menu_at(POINT t_anchor) -> void
 	games.frame           = to_menu_space(games_screen);
 	form_area             = to_menu_space(form_screen);
 	side_area             = D2D1::RectF(form_area.left, games.frame.top, form_area.right, form_area.bottom);
-	form_frame            = form_layout(form_area);
+	form_frame            = form_layout(form_area, form.riot_id_shown);
 	games.chevron_degrees = side_left ? K_CHEVRON_LEFT_DEGREES : 0.0f;
 	games.hot.reset();
 	games.selected.reset();
@@ -3914,7 +4062,7 @@ auto Tray::Native::reload_menu() -> void
 	build_games(&games);
 	lay_out_games();
 	games.frame = frame;
-	form_frame  = form_layout(form_area);
+	form_frame  = form_layout(form_area, form.riot_id_shown);
 	drag        = RowDrag{};
 	popup.reset();
 
@@ -4071,7 +4219,7 @@ auto Tray::Native::open_add_form() -> void
 {
 	if (!open_game) return;
 
-	start_form();
+	start_form(menu.asks_riot_id);
 	form.game          = menu.games[*games.rows[*open_game].item].game;
 	form.visible_games = static_cast<u16>(1u << form.game);
 
@@ -4088,7 +4236,10 @@ auto Tray::Native::open_edit_form(u32 t_side_row) -> void
 	fill_form(account.game, account.row, &filled);
 
 	if (filled.editing) {
-		start_form();
+		const std::string_view      riot_input = filled.riot_id;
+		const std::optional<RiotId> riot_id    = parse_riot_id(riot_input);
+
+		start_form(true);
 		form.editing       = true;
 		form.game          = filled.game;
 		form.row           = filled.row;
@@ -4097,7 +4248,8 @@ auto Tray::Native::open_edit_form(u32 t_side_row) -> void
 		form.fields[FormField::USERNAME].set_value(filled.username);
 		form.fields[FormField::PASSWORD].set_value(filled.password);
 		form.fields[FormField::NOTE].set_value(filled.note);
-		form.fields[FormField::RIOT_ID].set_value(filled.riot_id);
+		form.fields[FormField::RIOT_NAME].set_value(riot_id ? riot_id->game_name : riot_input);
+		form.fields[FormField::RIOT_TAG].set_value(riot_id ? riot_id->tag_line : std::string_view{});
 		form.regions.selected = static_cast<u32>(form.region);
 
 		side_view = SideView::FORM;
@@ -4108,7 +4260,7 @@ auto Tray::Native::open_edit_form(u32 t_side_row) -> void
 	start_animation();
 }
 
-auto Tray::Native::start_form() -> void
+auto Tray::Native::start_form(bool t_riot_id_shown) -> void
 {
 	wipe_form();
 
@@ -4116,7 +4268,10 @@ auto Tray::Native::start_form() -> void
 		form.fields[field].set_max_length(static_cast<u32>(K_FORM_CAPACITIES[field] - 1));
 	}
 
+	form.riot_id_shown                        = t_riot_id_shown;
+	form.focus                                = first_form_field(form);
 	form.fields[FormField::PASSWORD].m_masked = true;
+	form_frame                                = form_layout(form_area, t_riot_id_shown);
 	build_region_list();
 	caret.restart();
 	form_hot.reset();
@@ -4148,28 +4303,31 @@ auto Tray::Native::close_form() -> void
 
 auto Tray::Native::submit_form() -> void
 {
-	const std::string_view           riot_input = trimmed(form.fields[FormField::RIOT_ID].value());
-	const std::optional<RiotIdInput> riot_id    = riot_input.empty() ? std::optional{RiotIdInput{}} : read_riot_id_input(riot_input);
+	const std::optional<std::string> riot_id = normalized_riot_id(joined_riot_id(form));
 
 	form.show_required = true;
 
-	for (const FormField field : each<FormField>()) {
+	if (has_riot_id_problem(form)) {
+		const bool needs_tag = !form.fields[FormField::RIOT_NAME].value().empty() && form.fields[FormField::RIOT_TAG].value().empty();
+		focus_field(needs_tag ? FormField::RIOT_TAG : FormField::RIOT_NAME);
+		return;
+	}
+
+	for (const FormField field : K_PLAIN_FIELDS) {
 		if (has_field_problem(form, field)) {
 			focus_field(field);
 			return;
 		}
 	}
 
-	if (form.region == 0 && riot_id) {
-		form.region = region_index(riot_id->region);
-	}
+	if (lacks_region(form)) return;
 
 	SecureZeroMemory(&saved_form, sizeof(saved_form));
 	saved_form = TrayAccountForm{.editing = form.editing, .game = form.game, .row = form.row, .visible_games = form.visible_games};
 	copy_to(form.fields[FormField::USERNAME].value(), saved_form.username);
 	copy_to(form.fields[FormField::PASSWORD].value(), saved_form.password);
 	copy_to(form.fields[FormField::NOTE].value(), saved_form.note);
-	copy_to(riot_id ? std::string_view{riot_id->riot_id} : std::string_view{}, saved_form.riot_id);
+	copy_to(riot_id ? std::string_view{*riot_id} : std::string_view{}, saved_form.riot_id);
 	copy_to(K_REGION_OPTIONS[form.region].code, saved_form.region);
 
 	pending_event = TrayEvent{.type = TrayEventType::SAVE_ACCOUNT};
@@ -4226,7 +4384,7 @@ auto Tray::Native::form_key(WPARAM t_key) -> void
 		}
 
 		case VK_TAB: {
-			focus_field(stepped(form.focus, held.shift ? -1 : 1));
+			focus_field(next_form_field(form, held.shift ? -1 : 1));
 			break;
 		}
 
@@ -4295,6 +4453,7 @@ auto Tray::Native::form_hit(D2D1_POINT_2F t_point) const -> std::optional<FormHi
 	if (contains(layout.back, x, y)) return FormHit{.target = FormTarget::BACK};
 	if (contains(layout.reveal, x, y)) return FormHit{.target = FormTarget::REVEAL};
 	if (contains(layout.region, x, y)) return FormHit{.target = FormTarget::REGION};
+	if (contains(layout.hash, x, y)) return FormHit{.target = FormTarget::FIELD, .field = FormField::RIOT_TAG};
 	if (contains(layout.cancel, x, y)) return FormHit{.target = FormTarget::CANCEL};
 	if (contains(layout.save, x, y)) return FormHit{.target = FormTarget::SAVE};
 
@@ -4501,6 +4660,11 @@ auto Tray::Native::type_text(wchar_t t_unit) -> void
 {
 	const std::optional<FocusedText> text = focused_text();
 	if (!text || unlocking) return;
+
+	if (t_unit == K_TAG_SEPARATOR && side_view == SideView::FORM && is_riot_id_field(form.focus)) {
+		focus_field(FormField::RIOT_TAG);
+		return;
+	}
 
 	if (IS_HIGH_SURROGATE(t_unit)) {
 		high_surrogate = t_unit;
@@ -5728,17 +5892,30 @@ auto Tray::Native::show_login(const TrayLogin& t_login) -> void
 		begin_toast();
 	}
 
+	const TrayStanding& shown = toast.login.standing;
+
 	if (starting || t_login.game != toast.login.game) {
 		toast.game_icon.Reset();
+		toast.game_avatar.Reset();
 	}
 
-	std::wstring account    = shortened_name(win32::to_wide(t_login.account));
+	if (starting || t_login.standing.icon != shown.icon) {
+		toast.avatar.Reset();
+	}
+
+	if (starting || t_login.standing.crest != shown.crest) {
+		toast.crest.Reset();
+	}
+
+	std::wstring name       = win32::to_wide(t_login.name);
+	std::wstring tag        = win32::to_wide(t_login.tag);
 	std::wstring step_label = win32::to_wide(shown_step(t_login).label);
 	std::wstring message    = win32::to_wide(t_login.message);
-	const bool   new_text   = account != toast.account || step_label != toast.step_label || message != toast.message;
+	const bool   new_text   = name != toast.name || tag != toast.tag || step_label != toast.step_label || message != toast.message;
 
 	toast.login                = t_login;
-	toast.account              = std::move(account);
+	toast.name                 = std::move(name);
+	toast.tag                  = std::move(tag);
 	toast.step_label           = std::move(step_label);
 	toast.message              = std::move(message);
 	toast.updated_at           = Clock::now();
@@ -5756,7 +5933,6 @@ auto Tray::Native::show_login(const TrayLogin& t_login) -> void
 	if (starting) {
 		toast.details  = has_finished && !toast.message.empty() ? 1.0f : 0.0f;
 		toast.finished = has_finished ? 1.0f : 0.0f;
-		toast.width    = toast_target_width(toast);
 
 		render_toast();
 		ShowWindow(toast.window, SW_SHOWNOACTIVATE);
@@ -5787,15 +5963,10 @@ auto Tray::Native::measure_toast_text() -> void
 	const std::wstring open_label = std::wstring{L"Open "} + win32::K_APP_NAME_WIDE;
 	ToastMeasures&     measures   = toast.measures;
 
-	measures.name         = text_width(writer.Get(), formats.toast_title.Get(), toast.account);
-	measures.label        = text_width(writer.Get(), formats.toast_text.Get(), toast.step_label);
-	measures.message      = text_width(writer.Get(), formats.message.Get(), toast.message);
-	measures.message_line = text_height(writer.Get(), formats.message.Get(), L" ", K_TOAST_MAX_WIDTH);
-	measures.retry        = text_width(writer.Get(), formats.button.Get(), K_RETRY_LABEL) + K_TOAST_BUTTON_PADDING * 2.0f;
-	measures.open         = text_width(writer.Get(), formats.button.Get(), open_label) + K_TOAST_BUTTON_PADDING * 2.0f;
-
-	const float message_room = toast_target_width(toast) - K_TOAST_TEXT_INSET - K_TOAST_PADDING_RIGHT;
-	measures.message_height  = toast.message.empty() ? 0.0f : std::min(text_height(writer.Get(), formats.message.Get(), toast.message, message_room), K_TOAST_MESSAGE_MAX);
+	measures.name           = text_width(writer.Get(), formats.toast_title.Get(), toast.name);
+	measures.retry          = text_width(writer.Get(), formats.button.Get(), K_RETRY_LABEL) + K_TOAST_BUTTON_PADDING * 2.0f;
+	measures.open           = text_width(writer.Get(), formats.button.Get(), open_label) + K_TOAST_BUTTON_PADDING * 2.0f;
+	measures.message_height = toast.message.empty() ? 0.0f : std::min(text_height(writer.Get(), formats.message.Get(), toast.message, toast_message_room()), K_TOAST_MESSAGE_MAX);
 }
 
 auto Tray::Native::raise_toast() -> void
@@ -5813,8 +5984,8 @@ auto Tray::Native::hide_login() -> void
 
 auto Tray::Native::toast_size() const -> SIZE
 {
-	const float width  = K_TOAST_MAX_WIDTH + K_SHADOW_MARGIN * 2.0f;
-	const float height = K_TOAST_PILL_HEIGHT + toast_details_height(toast) + K_SHADOW_MARGIN * 2.0f;
+	const float width  = K_TOAST_WIDTH + K_SHADOW_MARGIN * 2.0f;
+	const float height = K_TOAST_SUMMARY_HEIGHT + toast_details_height(toast) + K_SHADOW_MARGIN * 2.0f;
 
 	return SIZE{static_cast<LONG>(std::ceil(width * toast.scale)), static_cast<LONG>(std::ceil(height * toast.scale))};
 }
@@ -5844,9 +6015,7 @@ auto Tray::Native::render_toast() -> void
 
 	ID2D1DCRenderTarget* target = toast.canvas.target.Get();
 
-	if (!toast.game_icon && toast.login.game < K_TRAY_MAX_GAMES) {
-		toast.game_icon = make_bitmap(target, game_icon_sources[toast.login.game], K_TOAST_ICON_SIZE, K_TOAST_ICON_RADIUS, toast.scale);
-	}
+	load_toast_images(target);
 
 	const float shown = eased_out(toast.appear);
 	const auto  inset = static_cast<LONG>(std::lround((K_SHADOW_MARGIN - K_TOAST_MARGIN) * toast.scale));
@@ -5859,10 +6028,39 @@ auto Tray::Native::render_toast() -> void
 	if (target->EndDraw() == D2DERR_RECREATE_TARGET) {
 		toast.canvas.target.Reset();
 		toast.game_icon.Reset();
+		toast.game_avatar.Reset();
+		toast.avatar.Reset();
+		toast.crest.Reset();
 		return;
 	}
 
 	present_canvas(toast.canvas, toast.window, origin, shown);
+}
+
+auto Tray::Native::load_toast_images(ID2D1RenderTarget* t_target) -> void
+{
+	const TrayStanding& standing = toast.login.standing;
+	const bool          has_game = toast.login.game < K_TRAY_MAX_GAMES;
+
+	if (!toast.game_icon && has_game) {
+		toast.game_icon = make_bitmap(t_target, game_icon_sources[toast.login.game], K_TOAST_GAME_ICON_SIZE, K_TOAST_GAME_ICON_RADIUS, toast.scale);
+	}
+
+	if (!toast.game_avatar && has_game) {
+		toast.game_avatar = make_bitmap(t_target, game_icon_sources[toast.login.game], K_TOAST_AVATAR_SIZE, K_TOAST_GAME_AVATAR_RADIUS, toast.scale);
+	}
+
+	if (!toast.avatar && standing.show_profile) {
+		if (const auto source = avatar_sources.find(standing.icon); source != avatar_sources.end()) {
+			toast.avatar = make_bitmap(t_target, source->second, K_TOAST_AVATAR_SIZE, K_TOAST_AVATAR_SIZE * 0.5f, toast.scale);
+		}
+	}
+
+	if (!toast.crest && standing.crest) {
+		if (const auto source = crest_sources.find(*standing.crest); source != crest_sources.end()) {
+			toast.crest = make_bitmap(t_target, source->second, K_TOAST_CREST_SIZE, 0.0f, toast.scale);
+		}
+	}
 }
 
 auto Tray::Native::step_toast() -> void
@@ -5872,14 +6070,12 @@ auto Tray::Native::step_toast() -> void
 	const bool              has_finished  = !is_running(toast);
 	const bool              shows_details = has_finished && !toast.message.empty();
 	const float             hover         = 1.0f - std::exp(-K_HOVER_EASE_RATE * seconds);
-	const float             widen         = 1.0f - std::exp(-K_TOAST_WIDTH_EASE_RATE * seconds);
 	const float             turns         = toast.spin + seconds / K_TOAST_RING_TURN_SECONDS;
 
 	toast.last_tick            = now;
 	toast.spin                 = turns - std::floor(turns);
 	toast.seconds_since_update = std::chrono::duration<float>(now - toast.updated_at).count();
 	toast.measures.time        = std::max(text_width(writer.Get(), formats.toast_count.Get(), toast_time_label(toast)), K_TOAST_TIME_MIN_WIDTH);
-	toast.width += (toast_target_width(toast) - toast.width) * widen;
 	toast.seconds_since_raised += seconds;
 
 	if (toast.seconds_since_raised >= K_TOAST_RAISE_SECONDS) {

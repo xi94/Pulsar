@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <ctime>
 #include <limits>
 #include <print>
 #include <ranges>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -208,7 +210,7 @@ auto log_startup_phase(const char* t_phase) -> void
 }
 
 // An update that failed to install or was cancelled is still there to get, so the tray offers it again.
-auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAccount* t_item) -> void
+auto describe_standing(const Game& t_game, const Account& t_account, os::TrayStanding* t_item) -> void
 {
 	using account_badges::Standing;
 
@@ -237,6 +239,20 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAcc
 		copy_to(tier, t_item->rank);
 	} else {
 		std::ignore = format_into(t_item->rank, "{} \xC2\xB7 {} LP", tier, rank.lp);
+	}
+}
+
+[[nodiscard]] auto shown_name(const Account& t_account) -> std::string_view
+{
+	const std::optional<RiotId> riot_id = parse_riot_id(t_account.riot_id);
+
+	return riot_id ? riot_id->game_name : std::string_view{t_account.username};
+}
+
+auto copy_shown_tag(const Account& t_account, char (&t_tag)[os::K_TRAY_TAG_CAPACITY]) -> void
+{
+	if (const std::optional<RiotId> riot_id = parse_riot_id(t_account.riot_id)) {
+		std::ignore = format_into(t_tag, "#{}", riot_id->tag_line);
 	}
 }
 
@@ -341,6 +357,7 @@ auto App::start(bool t_from_startup) -> App::StartResult
 	m_start_with_system                       = m_settings.start_with_system;
 
 	debug_log::set_enabled(m_settings.write_diagnostic_log);
+	account_badges::set_profiles_shown(m_settings.look_up_ranks);
 
 	log_startup_phase("GuardAgainstOverlays");
 	guard_against_overlays(m_settings.block_overlay_injection);
@@ -443,12 +460,14 @@ auto App::add_games() -> void
 
 		m_tray.set_game_icon(m_library.game_count, Assets::encoded_bytes(info.icon));
 		m_library.games[m_library.game_count] = Game{
-			.title          = info.title,
-			.short_title    = info.short_title,
-			.launch_product = info.launch_product,
-			.accent         = info.accent,
-			.banner         = m_assets.texture(info.banner),
-			.icon           = m_assets.texture(info.icon),
+			.title                  = info.title,
+			.short_title            = info.short_title,
+			.launch_product         = info.launch_product,
+			.accent                 = info.accent,
+			.banner_focus_y         = saved_banner_focus(info.title).value_or(info.banner_focus_y),
+			.default_banner_focus_y = info.banner_focus_y,
+			.banner                 = m_assets.texture(info.banner),
+			.icon                   = m_assets.texture(info.icon),
 		};
 		m_library.game_count += 1;
 	}
@@ -624,6 +643,7 @@ auto App::refresh_account_stats() -> void
 	}
 
 	m_account_modal.set_refreshing(m_stats_fetcher.has_work());
+	m_settings_panel.set_ranks_status(newest_rank_fetch(), m_stats_fetcher.has_work());
 
 	if (Clock::now() < m_stats_check_due) return;
 
@@ -648,6 +668,20 @@ auto App::request_stale_stats() -> void
 			}
 		}
 	}
+}
+
+auto App::newest_rank_fetch() const -> i64
+{
+	i64 newest = 0;
+
+	for (const u32 owner : std::views::iota(0u, m_library.game_count)) {
+		const Game& game = m_library.games[owner];
+		if (!account_badges::has_ranks(game)) continue;
+
+		newest = std::max(newest, account_badges::newest_fetch(m_library, m_library.visible_accounts(owner), account_badges::ranked_game(game)));
+	}
+
+	return newest;
 }
 
 auto App::refresh_game_stats(u32 t_game) -> void
@@ -775,6 +809,10 @@ auto App::reset_everything() -> void
 	fresh.start_with_system = m_settings.start_with_system;
 	m_settings              = fresh;
 
+	for (Game& game : std::span{m_library.games, m_library.game_count}) {
+		game.banner_focus_y = game.default_banner_focus_y;
+	}
+
 	apply_settings(storage::LoadResult::NO_FILE);
 	reload_fonts();
 	save_settings();
@@ -887,7 +925,9 @@ auto App::update_login_toast() -> void
 		copy_to(m_login_session.m_status, login.message);
 	}
 
-	copy_to(account->display_name(), login.account);
+	copy_to(shown_name(*account), login.name);
+	copy_shown_tag(*account, login.tag);
+	describe_standing(m_library.games[m_login_session.m_shown_game], *account, &login.standing);
 	login.game = m_login_session.m_shown_game;
 	m_tray.show_login(login);
 }
@@ -903,8 +943,9 @@ auto App::clear_clipboard_secret() -> void
 auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 {
 	m_updater.check_for_update();
-	t_menu->update     = tray_update(m_updater.stage());
-	t_menu->can_unlock = m_locked && m_settings.master_password_enabled;
+	t_menu->update       = tray_update(m_updater.stage());
+	t_menu->can_unlock   = m_locked && m_settings.master_password_enabled;
+	t_menu->asks_riot_id = m_settings.ask_for_riot_id;
 
 	if (m_locked) return;
 
@@ -930,6 +971,7 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 			const Account&   account = *m_library.account(listed[row]);
 			os::TrayAccount* item    = &t_menu->accounts[entry->first_account + row];
 
+			copy_to(shown_name(account), item->name);
 			copy_to(std::string_view{account.username}, item->username);
 			copy_to(std::string_view{account.note}, item->note);
 			copy_to(std::string_view{account.region}, item->region);
@@ -938,7 +980,7 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 			item->row      = row;
 			item->id       = (u64{listed[row].game} << std::numeric_limits<u32>::digits) | listed[row].index;
 
-			describe_standing(m_library.games[game], account, item);
+			describe_standing(m_library.games[game], account, &item->standing);
 			item->has_profile_page = !profile_page_url(listed[row], ProfileSite::OPGG).empty();
 		}
 
@@ -1508,14 +1550,43 @@ auto App::run_command(const Command& t_command) -> void
 		}
 
 		case REFRESH_RANKS: {
-			if (t_command.game) {
-				refresh_game_stats(*t_command.game);
+			for (const u32 game : std::views::iota(0u, m_library.game_count)) {
+				if (!t_command.game || *t_command.game == game) {
+					refresh_game_stats(game);
+				}
 			}
 			break;
 		}
 
 		case LOCATE_RIOT_CLIENT: {
 			locate_riot_client(t_command);
+			break;
+		}
+
+		case SHOW_BANNER_MENU: {
+			open_banner_menu(t_command);
+			break;
+		}
+
+		case REPOSITION_BANNER: {
+			m_carousel.m_library_view.reposition_banner();
+			break;
+		}
+
+		case RESET_BANNER_POSITION: {
+			if (!t_command.game) break;
+
+			Game& game          = m_library.games[*t_command.game];
+			game.banner_focus_y = game.default_banner_focus_y;
+			remember_banner_position(*t_command.game);
+			break;
+		}
+
+		case SAVE_BANNER_POSITION: {
+			if (t_command.game) {
+				remember_banner_position(*t_command.game);
+			}
+
 			break;
 		}
 	}
@@ -1620,6 +1691,50 @@ auto App::open_text_menu(const Command& t_command) -> void
 	};
 
 	m_context_menu.open(t_command.position, items, m_window.size());
+}
+
+auto App::open_banner_menu(const Command& t_command) -> void
+{
+	if (!t_command.game) return;
+
+	const Game&           game = m_library.games[*t_command.game];
+	const ContextMenuItem items[]{
+		{.label = "Reposition banner", .command = Command{.type = CommandType::REPOSITION_BANNER, .game = t_command.game}, .icon = Asset::ICON_IMAGE},
+		{.label = "Reset position", .command = Command{.type = CommandType::RESET_BANNER_POSITION, .game = t_command.game}, .enabled = game.banner_focus_y != game.default_banner_focus_y, .icon = Asset::ICON_RESET},
+	};
+
+	m_context_menu.open(t_command.position, items, m_window.size());
+}
+
+auto App::saved_banner_focus(std::string_view t_game) const -> std::optional<float>
+{
+	for (const BannerPosition& position : std::span{m_settings.banner_positions, m_settings.banner_position_count}) {
+		if (std::string_view{position.game} == t_game) return position.focus_y;
+	}
+
+	return std::nullopt;
+}
+
+auto App::remember_banner_position(u32 t_game) -> void
+{
+	const Game&     game       = m_library.games[t_game];
+	const std::span positions  = std::span{m_settings.banner_positions, m_settings.banner_position_count};
+	const auto      found      = std::ranges::find(positions, game.title, [](const BannerPosition& t_position) { return std::string_view{t_position.game}; });
+	const bool      is_default = game.banner_focus_y == game.default_banner_focus_y;
+
+	if (found != positions.end() && is_default) {
+		*found = positions.back();
+		m_settings.banner_position_count -= 1;
+	} else if (found != positions.end()) {
+		found->focus_y = game.banner_focus_y;
+	} else if (!is_default && m_settings.banner_position_count < K_MAX_GAME_ORDER) {
+		BannerPosition& added = m_settings.banner_positions[m_settings.banner_position_count];
+		copy_to(game.title, added.game);
+		added.focus_y = game.banner_focus_y;
+		m_settings.banner_position_count += 1;
+	}
+
+	request_save();
 }
 
 auto App::announce_update_stage() -> void
@@ -1913,6 +2028,7 @@ auto App::run() -> void
 
 		m_window.set_excluded_from_capture(m_settings.hide_from_capture);
 		debug_log::set_enabled(m_settings.write_diagnostic_log);
+		account_badges::set_profiles_shown(m_settings.look_up_ranks);
 
 		if (m_settings.start_with_system != m_start_with_system) {
 			m_start_with_system = m_settings.start_with_system;

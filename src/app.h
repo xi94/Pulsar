@@ -90,6 +90,7 @@ class App {
 	auto refresh_account_stats() -> void;
 	auto request_stale_stats() -> void;
 	auto refresh_game_stats(u32 t_game) -> void;
+	[[nodiscard]] auto newest_rank_fetch() const -> i64;
 	auto apply_account_stats(const StatsResult& t_result) -> bool;
 	auto apply_valorant_stats(const StatsResult& t_result) -> bool;
 	auto load_profile_icons() -> void;
@@ -112,6 +113,9 @@ class App {
 	auto open_library_account_menu(const Command& t_command) -> void;
 	auto open_picked_menu(const Command& t_command) -> void;
 	auto open_text_menu(const Command& t_command) -> void;
+	auto open_banner_menu(const Command& t_command) -> void;
+	auto remember_banner_position(u32 t_game) -> void;
+	[[nodiscard]] auto saved_banner_focus(std::string_view t_game) const -> std::optional<float>;
 	auto add_profile_items(AccountRef t_account, std::vector<ContextMenuItem>* t_items) const -> void;
 	[[nodiscard]] auto profile_page_url(AccountRef t_account, ProfileSite t_site) const -> std::string;
 	auto fill_tray_menu(os::TrayMenu* t_menu) -> void;

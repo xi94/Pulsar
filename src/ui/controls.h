@@ -77,6 +77,9 @@ auto set_glass(bool t_supported, bool t_enabled, float t_tint, float t_blur) -> 
 // Panels over the whole window blur it as well as dimming it, so they need less of the usual scrim.
 auto draw_popup_backdrop(DrawList* t_draw_list, Rect t_rect, float t_amount) -> void;
 auto draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha, bool t_framed = true) -> void;
+auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void;
+[[nodiscard]] auto tool_button_width(const Font& t_font, std::string_view t_label) -> float;
+auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void;
 auto draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_border, Color t_fill, u8 t_alpha) -> void;
 auto draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remaining, Color t_color) -> void;
 

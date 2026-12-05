@@ -32,7 +32,7 @@ constexpr Theme K_DARK{
 	.shadow         = {0, 0, 0, 255},
 	.success        = {80, 200, 120, 255},
 	.error          = {220, 90, 80, 255},
-	.default_accent = {203, 166, 247, 255},
+	.default_accent = {176, 178, 248, 255},
 };
 
 constexpr Theme K_LIGHT{

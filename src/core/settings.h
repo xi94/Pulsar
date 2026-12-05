@@ -11,6 +11,11 @@ constexpr u32 K_MAX_GAME_ORDER = 16;
 constexpr u32 K_MAX_GAME_TITLE = 48;
 constexpr u32 K_PATH_CAPACITY  = 1024;
 
+struct BannerPosition {
+	char  game[K_MAX_GAME_TITLE]{};
+	float focus_y = 0.0f;
+};
+
 enum class ThemeKind : u8 {
 	DARK,
 	LIGHT,
@@ -103,7 +108,7 @@ struct Settings {
 	// Braces, not `= "..."`: MSVC zeroes that form whenever a Settings is constant-initialized.
 	char      font_name[260]{PULSAR_DEFAULT_FONT_FILE};
 	ThemeKind theme = ThemeKind::DARK;
-	Color     accent{203, 166, 247, 255};
+	Color     accent{176, 178, 248, 255};
 
 	bool        show_notifications            = true;
 	bool        hide_from_capture             = true;
@@ -116,6 +121,8 @@ struct Settings {
 	bool        launch_game_after_login       = true;
 	bool        hide_riot_client_during_login = true;
 	char        riot_client_path[K_PATH_CAPACITY]{};
+	bool        look_up_ranks   = true;
+	bool        ask_for_riot_id = true;
 
 	bool show_live_view_of_hidden_client = K_IS_DEBUG_BUILD;
 	bool write_diagnostic_log            = K_IS_DEBUG_BUILD;
@@ -124,6 +131,9 @@ struct Settings {
 	u32  selected_game = 0;
 	char game_order[K_MAX_GAME_ORDER][K_MAX_GAME_TITLE]{};
 	u32  game_order_count = 0;
+
+	BannerPosition banner_positions[K_MAX_GAME_ORDER]{};
+	u32            banner_position_count = 0;
 
 	char last_run_version[32]{};
 	char release_notes_version[32]{};

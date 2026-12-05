@@ -39,6 +39,7 @@ struct Font {
 	auto operator=(Font&&) noexcept -> Font&;
 
 	[[nodiscard]] auto load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale) -> bool;
+	[[nodiscard]] auto load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size) -> bool;
 	[[nodiscard]] auto glyph(u32 t_codepoint) const -> const Glyph*;
 
 	[[nodiscard]] auto line_height() const -> float

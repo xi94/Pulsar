@@ -20,11 +20,16 @@ constexpr float K_LIFT_GROWTH     = 0.015f;
 constexpr float K_HOVER_EASE_RATE = 20.0f;
 constexpr float K_UNDO_SECONDS    = 6.0f;
 
-constexpr EnumArray<EditField, u32> K_FIELD_LENGTHS{{sizeof(Account::note) - 1, sizeof(Account::username) - 1, sizeof(Account::password) - 1, sizeof(Account::riot_id) - 1}};
-constexpr EditField                 K_FIELD_ORDER[]{EditField::USERNAME, EditField::PASSWORD, EditField::RIOT_ID, EditField::NOTE};
+constexpr u32                       K_RIOT_ID_LENGTH = sizeof(Account::riot_id) - 1;
+constexpr EnumArray<EditField, u32> K_FIELD_LENGTHS{{sizeof(Account::note) - 1, sizeof(Account::username) - 1, sizeof(Account::password) - 1, K_RIOT_ID_LENGTH, K_RIOT_ID_LENGTH}};
+constexpr EditField                 K_FIELD_ORDER[]{EditField::RIOT_ID, EditField::RIOT_TAG, EditField::USERNAME, EditField::PASSWORD, EditField::NOTE};
+constexpr usize                     K_RIOT_ID_FIELD_COUNT = 2;
 constexpr std::string_view          K_REQUIRED_NOTICE     = "Required";
-constexpr std::string_view          K_RIOT_ID_NOTICE      = "Use Name#TAG";
-constexpr std::string_view          K_RIOT_ID_PLACEHOLDER = "Name#TAG";
+constexpr std::string_view          K_RIOT_ID_NOTICE      = "Add the name and tag";
+constexpr std::string_view          K_REGION_NOTICE       = "Pick a region";
+constexpr std::string_view          K_NAME_PLACEHOLDER    = "Name";
+constexpr std::string_view          K_TAG_PLACEHOLDER     = "Tag";
+constexpr u32                       K_TAG_SEPARATOR       = '#';
 
 [[nodiscard]] auto game_bit(u32 t_game) -> u16
 {
@@ -383,22 +388,25 @@ AccountForm::AccountForm()
 		m_fields[field].set_max_length(K_FIELD_LENGTHS[field]);
 	}
 
-	m_fields[EditField::NOTE].m_placeholder    = "Main, smurf, ranked...";
-	m_fields[EditField::RIOT_ID].m_placeholder = K_RIOT_ID_PLACEHOLDER;
+	m_fields[EditField::RIOT_ID].m_placeholder  = K_NAME_PLACEHOLDER;
+	m_fields[EditField::RIOT_TAG].m_placeholder = K_TAG_PLACEHOLDER;
 }
 
-auto AccountForm::start(const Library& t_library, std::optional<AccountRef> t_account, u32 t_game) -> void
+auto AccountForm::start(const Library& t_library, std::optional<AccountRef> t_account, u32 t_game, bool t_asks_riot_id) -> void
 {
 	m_account       = t_account;
+	m_riot_id_shown = t_account.has_value() || t_asks_riot_id;
 	m_show_required = false;
 
 	if (t_account) {
-		const Account& account = *t_library.account(*t_account);
+		const Account&              account = *t_library.account(*t_account);
+		const std::optional<RiotId> riot_id = parse_riot_id(account.riot_id);
 
 		m_fields[EditField::USERNAME].set_value(account.username);
 		m_fields[EditField::PASSWORD].set_value(account.password);
 		m_fields[EditField::NOTE].set_value(account.note);
-		m_fields[EditField::RIOT_ID].set_value(account.riot_id);
+		m_fields[EditField::RIOT_ID].set_value(riot_id ? riot_id->game_name : std::string_view{account.riot_id});
+		m_fields[EditField::RIOT_TAG].set_value(riot_id ? riot_id->tag_line : std::string_view{});
 		copy_to(std::string_view{account.region}, m_region);
 		m_visible_mask = account.visible_games(t_account->game);
 	} else {
@@ -411,7 +419,7 @@ auto AccountForm::start(const Library& t_library, std::optional<AccountRef> t_ac
 	}
 
 	m_fields[EditField::PASSWORD].m_masked = true;
-	focus(EditField::USERNAME);
+	focus(field_order().front());
 }
 
 auto AccountForm::clear() -> void
@@ -444,14 +452,21 @@ auto AccountForm::focus(std::optional<EditField> t_field) -> void
 
 auto AccountForm::next_field(bool t_backwards) const -> EditField
 {
-	constexpr usize COUNT   = std::size(K_FIELD_ORDER);
-	const auto      current = std::ranges::find(K_FIELD_ORDER, focused_field());
-	if (current == std::end(K_FIELD_ORDER)) return K_FIELD_ORDER[0];
+	const std::span<const EditField> order   = field_order();
+	const auto                       current = std::ranges::find(order, focused_field());
+	if (current == order.end()) return order.front();
 
-	const usize position = static_cast<usize>(current - std::begin(K_FIELD_ORDER));
-	const usize step     = t_backwards ? COUNT - 1 : 1;
+	const usize position = static_cast<usize>(current - order.begin());
+	const usize step     = t_backwards ? order.size() - 1 : 1;
 
-	return K_FIELD_ORDER[(position + step) % COUNT];
+	return order[(position + step) % order.size()];
+}
+
+auto AccountForm::field_order() const -> std::span<const EditField>
+{
+	const std::span<const EditField> order{K_FIELD_ORDER};
+
+	return m_riot_id_shown ? order : order.subspan(K_RIOT_ID_FIELD_COUNT);
 }
 
 auto AccountForm::is_selecting_text() const -> bool
@@ -502,12 +517,36 @@ auto AccountForm::toggle_password_shown() -> void
 	password->m_masked  = !password->m_masked;
 }
 
+auto AccountForm::type(u32 t_character) -> void
+{
+	const std::optional<EditField> field = focused_field();
+	if (!field) return;
+
+	const bool in_riot_id = field == EditField::RIOT_ID || field == EditField::RIOT_TAG;
+
+	if (in_riot_id && t_character == K_TAG_SEPARATOR) {
+		focus(EditField::RIOT_TAG);
+		return;
+	}
+
+	m_fields[*field].on_char(t_character);
+}
+
+auto AccountForm::riot_id() const -> std::string
+{
+	const std::string_view name = trimmed(m_fields[EditField::RIOT_ID].value());
+	const std::string_view tag  = trimmed(m_fields[EditField::RIOT_TAG].value());
+	if (name.empty() && tag.empty()) return {};
+
+	return std::string{name} + "#" + std::string{tag};
+}
+
 auto AccountForm::has_changes(const Library& t_library) const -> bool
 {
 	const std::string_view note     = m_fields[EditField::NOTE].value();
 	const std::string_view username = m_fields[EditField::USERNAME].value();
 	const std::string_view password = m_fields[EditField::PASSWORD].value();
-	const std::string_view riot_id  = m_fields[EditField::RIOT_ID].value();
+	const std::string      riot_id  = this->riot_id();
 	const std::string_view region   = m_region;
 
 	if (!m_account) return !note.empty() || !region.empty() || !username.empty() || !password.empty() || !riot_id.empty();
@@ -532,29 +571,39 @@ auto AccountForm::field_problem(EditField t_field) const -> std::optional<std::s
 	const std::string_view value = m_fields[t_field].value();
 
 	if (is_required(t_field) && value.empty()) return K_REQUIRED_NOTICE;
-	if (t_field == EditField::RIOT_ID && !value.empty() && !read_riot_id_input(value)) return K_RIOT_ID_NOTICE;
+	if (t_field != EditField::RIOT_ID) return std::nullopt;
+
+	const std::string riot_id = this->riot_id();
+	if (!riot_id.empty() && !parse_riot_id(riot_id)) return K_RIOT_ID_NOTICE;
 
 	return std::nullopt;
 }
 
+auto AccountForm::region_problem() const -> std::optional<std::string_view>
+{
+	if (!m_show_required || m_region[0] != '\0' || riot_id().empty()) return std::nullopt;
+
+	return K_REGION_NOTICE;
+}
+
 auto AccountForm::save(Library* t_library, u32 t_game) -> std::expected<AccountRef, SaveProblem>
 {
-	const std::string_view           username   = m_fields[EditField::USERNAME].value();
-	const std::string_view           password   = m_fields[EditField::PASSWORD].value();
-	const std::string_view           note       = m_fields[EditField::NOTE].value();
-	const std::string_view           riot_input = trimmed(m_fields[EditField::RIOT_ID].value());
-	const std::optional<RiotIdInput> riot_id    = riot_input.empty() ? std::optional{RiotIdInput{}} : read_riot_id_input(riot_input);
+	const std::string_view username      = m_fields[EditField::USERNAME].value();
+	const std::string_view password      = m_fields[EditField::PASSWORD].value();
+	const std::string_view note          = m_fields[EditField::NOTE].value();
+	const std::string      riot_id       = this->riot_id();
+	const bool             valid_riot_id = riot_id.empty() || parse_riot_id(riot_id).has_value();
+	const bool             lacks_region  = !riot_id.empty() && m_region[0] == '\0';
 
-	if (username.empty() || password.empty() || !riot_id) {
+	if (username.empty() || password.empty() || !valid_riot_id || lacks_region) {
 		m_show_required = true;
 
 		const auto first_problem = std::ranges::find_if(K_FIELD_ORDER, [this](EditField t_field) { return field_problem(t_field).has_value(); });
-		focus(*first_problem);
-		return std::unexpected(riot_id ? SaveProblem::MISSING_FIELDS : SaveProblem::INVALID_RIOT_ID);
-	}
+		if (first_problem != std::ranges::end(K_FIELD_ORDER)) {
+			focus(*first_problem);
+		}
 
-	if (m_region[0] == '\0') {
-		copy_to(riot_id->region, m_region);
+		return std::unexpected(valid_riot_id ? SaveProblem::MISSING_FIELDS : SaveProblem::INVALID_RIOT_ID);
 	}
 
 	const AccountDetails details{
@@ -562,7 +611,7 @@ auto AccountForm::save(Library* t_library, u32 t_game) -> std::expected<AccountR
 		.password      = password,
 		.note          = note,
 		.region        = m_region,
-		.riot_id       = riot_id->riot_id,
+		.riot_id       = riot_id,
 		.visible_games = m_visible_mask,
 	};
 	const std::optional<AccountRef> saved = t_library->save_account(m_account, t_game, details);

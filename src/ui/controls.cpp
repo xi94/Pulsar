@@ -35,13 +35,20 @@ constexpr float K_KEYCAP_LIP             = 1.0f;
 constexpr float K_KEYCAP_GAP             = 3.0f;
 constexpr float K_ARROW_KEYS_GAP         = 3.0f;
 constexpr Vec2  K_ARROW_SIZE{7.0f, 4.0f};
-constexpr float K_SEARCH_ICON_SIZE    = 13.0f;
-constexpr float K_SEARCH_ICON_GAP     = 7.0f;
-constexpr float K_SEARCH_CLEAR_MARGIN = 8.0f;
-constexpr float K_REGION_CHIP_PADDING = 6.0f;
-constexpr u8    K_REGION_CHIP_ALPHA   = 22;
-constexpr float K_DETAIL_DOT_SIZE     = 3.0f;
-constexpr float K_DETAIL_DOT_GAP      = 7.0f;
+constexpr u8    K_GLASS_RIM_ALPHA       = 46;
+constexpr u8    K_GLASS_RIM_HOVER_ALPHA = 90;
+constexpr float K_TOOL_RADIUS           = 8.0f;
+constexpr float K_TOOL_PADDING_LEFT     = 9.0f;
+constexpr float K_TOOL_PADDING_RIGHT    = 12.0f;
+constexpr float K_TOOL_ICON_SIZE        = 15.0f;
+constexpr float K_TOOL_ICON_GAP         = 6.0f;
+constexpr float K_SEARCH_ICON_SIZE      = 13.0f;
+constexpr float K_SEARCH_ICON_GAP       = 7.0f;
+constexpr float K_SEARCH_CLEAR_MARGIN   = 8.0f;
+constexpr float K_REGION_CHIP_PADDING   = 6.0f;
+constexpr u8    K_REGION_CHIP_ALPHA     = 22;
+constexpr float K_DETAIL_DOT_SIZE       = 3.0f;
+constexpr float K_DETAIL_DOT_GAP        = 7.0f;
 
 constexpr float K_DASH_THICKNESS     = 1.5f;
 constexpr float K_MARQUEE_RADIUS     = 6.0f;
@@ -49,8 +56,8 @@ constexpr float K_MARQUEE_DASH       = 6.0f;
 constexpr float K_MARQUEE_GAP        = 4.0f;
 constexpr float K_MARQUEE_FILL_ALPHA = 26.0f;
 constexpr float K_MARQUEE_EDGE_ALPHA = 230.0f;
-constexpr float K_MESSAGE_LINE_GAP      = 4.0f;
-constexpr float K_MESSAGE_MARGIN   = 16.0f;
+constexpr float K_MESSAGE_LINE_GAP   = 4.0f;
+constexpr float K_MESSAGE_MARGIN     = 16.0f;
 
 constexpr float K_GLASS_BLUR_REFERENCE = 0.5f;
 
@@ -495,6 +502,37 @@ auto controls::draw_popup_shadow(DrawList* t_draw_list, Rect t_popup, float t_ra
 
 	const Rect shadow{t_popup.x, t_popup.y + DROP, t_popup.w, t_popup.h};
 	t_draw_list->add_shadow(shadow, t_radius, BLUR, with_alpha(g_theme.shadow, static_cast<u8>(STRENGTH * t_amount)));
+}
+
+auto controls::draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void
+{
+	const CornerRadii radii = rounded(t_radius);
+	const Color       rim   = with_alpha(g_theme.text, t_lit ? K_GLASS_RIM_HOVER_ALPHA : K_GLASS_RIM_ALPHA);
+
+	draw_glass(t_draw_list, t_rect, radii, GlassSurface::SOFT, t_alpha, false);
+
+	if (t_lit) {
+		t_draw_list->add_rounded_rect(t_rect, radii, faded(glass_highlight(), t_alpha));
+	}
+
+	t_draw_list->add_rounded_outline(t_rect, radii, 1.0f, faded(rim, t_alpha));
+}
+
+auto controls::tool_button_width(const Font& t_font, std::string_view t_label) -> float
+{
+	return std::ceil(K_TOOL_PADDING_LEFT + K_TOOL_ICON_SIZE + K_TOOL_ICON_GAP + text_width(t_font, t_label) + K_TOOL_PADDING_RIGHT);
+}
+
+auto controls::draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void
+{
+	const float icon_y = snapped_to_pixel(t_button.center().y - K_TOOL_ICON_SIZE * 0.5f);
+	const Rect  icon{t_button.x + K_TOOL_PADDING_LEFT, icon_y, K_TOOL_ICON_SIZE, K_TOOL_ICON_SIZE};
+	const Vec2  label_baseline{icon.right() + K_TOOL_ICON_GAP, t_font.centered_baseline(t_button)};
+	const Color ink = faded(g_theme.text, t_alpha);
+
+	draw_glass_control(t_draw_list, t_button, K_TOOL_RADIUS, t_lit, t_alpha);
+	t_draw_list->add_image(icon, t_icon, ink);
+	draw_text(t_draw_list, t_font, label_baseline, t_label, ink);
 }
 
 auto controls::draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_border, Color t_fill, u8 t_alpha) -> void

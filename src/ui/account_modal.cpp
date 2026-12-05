@@ -1,7 +1,6 @@
 #include "ui/account_modal.h"
 
 #include <algorithm>
-#include <bit>
 #include <cmath>
 #include <ctime>
 #include <numbers>
@@ -21,6 +20,7 @@
 #include "ui/account_badges.h"
 #include "ui/controls.h"
 #include "ui/login_session.h"
+#include "ui/login_steps.h"
 #include "ui/text.h"
 #include "ui/theme.h"
 #include "ui/toasts.h"
@@ -47,7 +47,6 @@ constexpr float K_HEADER_ICON_SIZE        = 38.0f;
 constexpr float K_HEADER_ICON_RADIUS      = 10.0f;
 constexpr float K_HEADER_ICON_GAP         = 12.0f;
 constexpr float K_HEADER_LINE_GAP         = 1.0f;
-constexpr float K_BANNER_FOCUS_Y          = 0.18f;
 constexpr float K_FADE_START_SHARE        = 0.1f;
 constexpr float K_SIDE_FADE_SHARE         = 0.6f;
 constexpr u8    K_SIDE_FADE_ALPHA         = 140;
@@ -55,18 +54,11 @@ constexpr float K_TOOLS_INSET             = 16.0f;
 constexpr float K_CLOSE_SIZE              = 28.0f;
 constexpr float K_CLOSE_INSET             = 12.0f;
 constexpr float K_CLOSE_ICON_SIZE         = 14.0f;
-constexpr u8    K_GLASS_RIM_ALPHA         = 46;
-constexpr u8    K_GLASS_RIM_HOVER_ALPHA   = 90;
 constexpr float K_INTERACTIVE_OPEN_AMOUNT = 0.5f;
 
 constexpr float            K_TITLE_GAP              = 16.0f;
 constexpr float            K_CONTROL_HEIGHT         = 30.0f;
 constexpr float            K_CONTROL_GAP            = 8.0f;
-constexpr float            K_CONTROL_RADIUS         = 8.0f;
-constexpr float            K_TOOL_PADDING_LEFT      = 9.0f;
-constexpr float            K_TOOL_PADDING_RIGHT     = 12.0f;
-constexpr float            K_TOOL_ICON_SIZE         = 15.0f;
-constexpr float            K_TOOL_ICON_GAP          = 6.0f;
 constexpr std::string_view K_ADD_LABEL              = "Add account";
 constexpr std::string_view K_BACK_LABEL             = "Back";
 constexpr float            K_SEARCH_MAX_WIDTH       = 168.0f;
@@ -94,7 +86,6 @@ constexpr float K_ROW_RADIUS          = 8.0f;
 constexpr float K_SCROLLBAR_MARGIN    = 4.0f;
 constexpr float K_ROW_HOVER_SHARE     = 0.3f;
 constexpr float K_SELECTED_ALPHA      = 38.0f;
-constexpr float K_HOVER_EASE_RATE     = 20.0f;
 constexpr float K_PILL_RADIUS         = 7.0f;
 constexpr float K_PILL_SLIDE          = 6.0f;
 
@@ -125,70 +116,35 @@ constexpr std::string_view K_EMPTY_TITLE      = "No accounts yet";
 constexpr std::string_view K_NO_MATCHES_TITLE = "No matches";
 constexpr std::string_view K_NO_MATCHES_HINT  = "Try a different name or note.";
 
-constexpr float            K_FORM_TOP_PADDING          = 14.0f;
-constexpr float            K_FORM_COLUMN_GAP           = 12.0f;
-constexpr float            K_FORM_TWO_COLUMN_MIN_WIDTH = 400.0f;
-constexpr float            K_FORM_LABEL_GAP            = 6.0f;
-constexpr float            K_FORM_HINT_GAP             = 4.0f;
-constexpr float            K_FORM_HINT_INDENT          = 2.0f;
-constexpr float            K_INPUT_RADIUS              = 8.0f;
-constexpr float            K_INPUT_PADDING_X           = 10.0f;
-constexpr float            K_INPUT_FOCUS_BORDER        = 1.5f;
-constexpr float            K_FOCUS_GLOW_BLUR           = 8.0f;
-constexpr u8               K_FOCUS_GLOW_ALPHA          = 60;
-constexpr float            K_ACTIVE_LABEL_TINT         = 0.6f;
-constexpr float            K_CHEVRON_MARGIN            = 12.0f;
-constexpr Vec2             K_CHEVRON_SIZE{9.0f, 5.0f};
-constexpr float            K_SUMMARY_ICON_SIZE             = 18.0f;
-constexpr float            K_SUMMARY_ICON_GAP              = 6.0f;
-constexpr float            K_SUMMARY_ICON_RADIUS           = 5.0f;
-constexpr u8               K_SUMMARY_UNSELECTED_ICON_ALPHA = 60;
-constexpr float            K_SUMMARY_TEXT_GAP              = 8.0f;
-constexpr float            K_TILE_MIN_WIDTH                = 64.0f;
-constexpr float            K_TILE_GAP                      = 8.0f;
-constexpr float            K_TILE_ICON_SIZE                = 24.0f;
-constexpr float            K_TILE_ICON_RADIUS              = 6.0f;
-constexpr float            K_TILE_PADDING_Y                = 8.0f;
-constexpr float            K_TILE_LABEL_GAP                = 5.0f;
-constexpr float            K_TILE_LABEL_INSET              = 4.0f;
-constexpr float            K_TILE_RADIUS                   = 8.0f;
-constexpr float            K_TILE_SELECTED_TINT            = 0.14f;
-constexpr u8               K_TILE_UNSELECTED_ICON_ALPHA    = 140;
-constexpr float            K_TILES_TOP_GAP                 = 8.0f;
-constexpr float            K_TILES_CLIP_BLEED              = 4.0f;
-constexpr float            K_SHOW_IN_EASE_RATE             = 18.0f;
-constexpr float            K_HINT_KEY_GAP                  = 5.0f;
-constexpr float            K_HINT_GAP                      = 14.0f;
-constexpr std::string_view K_REGION_FIELD_LABEL            = "Region";
-constexpr std::string_view K_SHOW_IN_FIELD_LABEL           = "Show in";
-constexpr std::string_view K_OPTIONAL_SUFFIX               = " (optional)";
-constexpr float            K_CANCEL_PADDING                = 32.0f;
-constexpr float            K_REVEAL_BUTTON_SIZE            = 24.0f;
-constexpr float            K_REVEAL_BUTTON_MARGIN          = 6.0f;
+constexpr float K_FORM_TOP_PADDING = 20.0f;
+constexpr float K_HINT_KEY_GAP     = 5.0f;
+constexpr float K_CANCEL_PADDING   = 32.0f;
 
-constexpr float K_PROGRESS_MAX_WIDTH      = 320.0f;
-constexpr float K_PROGRESS_BAR_HEIGHT     = 6.0f;
-constexpr float K_PROGRESS_TEXT_GAP       = 18.0f;
-constexpr float K_CAP_HEIGHT_SHARE        = 0.66f;
-constexpr float K_PROGRESS_TEXT_RISE      = 8.0f;
-constexpr float K_LOGIN_AVATAR_SIZE       = 72.0f;
-constexpr float K_LOGIN_NAME_GAP          = 12.0f;
-constexpr float K_LOGIN_LINE_GAP          = 4.0f;
-constexpr float K_LOGIN_CREST_SIZE        = 22.0f;
-constexpr float K_LOGIN_CREST_GAP         = 6.0f;
-constexpr float K_LOGIN_PROFILE_GAP       = 26.0f;
-constexpr float K_LOGIN_UNRANKED_OPACITY  = 0.55f;
-constexpr float K_PROGRESS_GLOW_BLUR      = 8.0f;
-constexpr u8    K_PROGRESS_GLOW_ALPHA     = 70;
-constexpr float K_SHEEN_WIDTH             = 60.0f;
-constexpr float K_SHEEN_PASSES_PER_SECOND = 0.7f;
-constexpr u8    K_SHEEN_ALPHA             = 90;
-constexpr u8    K_SHEEN_LIGHTEN           = 80;
-constexpr u32   K_MAX_MESSAGE_LINES       = 3;
+constexpr float            K_LOGIN_MAX_WIDTH         = 460.0f;
+constexpr float            K_LOGIN_AVATAR_SIZE       = 64.0f;
+constexpr float            K_LOGIN_NAME_GAP          = 14.0f;
+constexpr float            K_LOGIN_LINE_GAP          = 4.0f;
+constexpr float            K_LOGIN_CREST_SIZE        = 20.0f;
+constexpr float            K_LOGIN_CREST_GAP         = 6.0f;
+constexpr float            K_LOGIN_UNRANKED_OPACITY  = 0.55f;
+constexpr float            K_LOGIN_STEPS_GAP         = 28.0f;
+constexpr float            K_STEP_MARK_SIZE          = 18.0f;
+constexpr float            K_STEP_LABEL_GAP          = 8.0f;
+constexpr float            K_STEP_TIME_GAP           = 1.0f;
+constexpr float            K_STEP_RAIL_CLEARANCE     = 15.0f;
+constexpr float            K_STEP_RAIL_THICKNESS     = 1.0f;
+constexpr float            K_STEP_RAIL_OPACITY       = 0.13f;
+constexpr float            K_STEP_DONE_RAIL_OPACITY  = 0.38f;
+constexpr float            K_LOGIN_MESSAGE_GAP       = 20.0f;
+constexpr float            K_LOGIN_MESSAGE_MARK_SIZE = 16.0f;
+constexpr float            K_LOGIN_MESSAGE_MARK_GAP  = 10.0f;
+constexpr u32              K_MAX_MESSAGE_LINES       = 3;
+constexpr std::string_view K_LOGGING_IN_DETAIL       = "Logging in";
+constexpr std::string_view K_LOGGED_IN_DETAIL        = "Logged in";
+constexpr std::string_view K_LOGIN_FAILED_DETAIL     = "Login failed";
+constexpr std::string_view K_RETRY_LABEL             = "Try again";
 
 constexpr Color K_COLOR_ON_ART{255, 255, 255, 255};
-
-constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Username", "Password", "Riot ID"}};
 
 [[nodiscard]] auto panel_size_scale(const Fonts* t_fonts) -> float
 {
@@ -217,11 +173,6 @@ constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Userna
 	return std::max(32.0f, t_fonts->body.line_height() + 10.0f);
 }
 
-[[nodiscard]] auto field_input_height(const Fonts* t_fonts) -> float
-{
-	return std::max(34.0f, t_fonts->body.line_height() + 14.0f);
-}
-
 [[nodiscard]] auto row_button_size(const Fonts* t_fonts) -> float
 {
 	return std::max(28.0f, t_fonts->secondary.line_height() + 8.0f);
@@ -229,7 +180,7 @@ constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Userna
 
 [[nodiscard]] auto tool_width(const Font& t_font, std::string_view t_label) -> float
 {
-	return std::ceil(K_TOOL_PADDING_LEFT + K_TOOL_ICON_SIZE + K_TOOL_ICON_GAP + text_width(t_font, t_label) + K_TOOL_PADDING_RIGHT);
+	return controls::tool_button_width(t_font, t_label);
 }
 
 [[nodiscard]] auto rightmost_tool(Rect t_header, float t_width) -> Rect
@@ -244,36 +195,6 @@ constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Userna
 	const float y = t_strip.y + (t_strip.h - t_height) * 0.5f;
 
 	return Rect{t_x, y, t_width, t_height};
-}
-
-[[nodiscard]] auto banner_crop(float t_box_aspect, float t_texture_aspect) -> UvRect
-{
-	UvRect      crop   = cover_uv(t_box_aspect, t_texture_aspect);
-	const float height = crop.v1 - crop.v0;
-
-	crop.v0 = (1.0f - height) * K_BANNER_FOCUS_Y;
-	crop.v1 = crop.v0 + height;
-
-	return crop;
-}
-
-[[nodiscard]] auto chevron_in(Rect t_box) -> Rect
-{
-	const float x = t_box.right() - K_CHEVRON_MARGIN - K_CHEVRON_SIZE.x;
-	const float y = t_box.center().y - K_CHEVRON_SIZE.y * 0.5f;
-
-	return Rect{x, y, K_CHEVRON_SIZE.x, K_CHEVRON_SIZE.y};
-}
-
-auto draw_input_box(DrawList* t_draw_list, Rect t_rect, Color t_border, bool t_focused, Color t_accent, u8 t_alpha) -> void
-{
-	if (t_focused) {
-		const Color glow = with_alpha(t_accent, static_cast<u8>(K_FOCUS_GLOW_ALPHA * t_alpha / 255));
-		t_draw_list->add_shadow(t_rect, K_INPUT_RADIUS, K_FOCUS_GLOW_BLUR, glow);
-	}
-
-	const float border_width = t_focused ? K_INPUT_FOCUS_BORDER : 1.0f;
-	t_draw_list->add_bordered_rect(t_rect, rounded(K_INPUT_RADIUS), faded(g_theme.field, t_alpha), faded(t_border, t_alpha), border_width);
 }
 
 // The popup is glass, which shows whatever is under it, so its shadow is drawn in strips around it and never beneath it.
@@ -303,32 +224,6 @@ auto draw_game_icon(DrawList* t_draw_list, const Game& t_game, Rect t_icon, floa
 		t_draw_list->add_rounded_rect(t_icon, rounded(t_radius), faded(t_game.accent, t_alpha));
 	}
 }
-
-auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void
-{
-	const CornerRadii radii = rounded(t_radius);
-	const Color       rim   = with_alpha(g_theme.text, t_lit ? K_GLASS_RIM_HOVER_ALPHA : K_GLASS_RIM_ALPHA);
-
-	controls::draw_glass(t_draw_list, t_rect, radii, controls::GlassSurface::SOFT, t_alpha, false);
-
-	if (t_lit) {
-		t_draw_list->add_rounded_rect(t_rect, radii, faded(controls::glass_highlight(), t_alpha));
-	}
-
-	t_draw_list->add_rounded_outline(t_rect, radii, 1.0f, faded(rim, t_alpha));
-}
-
-auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void
-{
-	const float icon_y = snapped_to_pixel(t_button.center().y - K_TOOL_ICON_SIZE * 0.5f);
-	const Rect  icon{t_button.x + K_TOOL_PADDING_LEFT, icon_y, K_TOOL_ICON_SIZE, K_TOOL_ICON_SIZE};
-	const Vec2  label_baseline{icon.right() + K_TOOL_ICON_GAP, t_font.centered_baseline(t_button)};
-	const Color ink = faded(g_theme.text, t_alpha);
-
-	draw_glass_control(t_draw_list, t_button, K_CONTROL_RADIUS, t_lit, t_alpha);
-	t_draw_list->add_image(icon, t_icon, ink);
-	draw_text(t_draw_list, t_font, label_baseline, t_label, ink);
-}
 }
 
 AccountModal::AccountModal(Library* t_library, Settings* t_settings, const Fonts* t_fonts, const Assets* t_assets, const os::Window* t_window, Toasts* t_toasts, LoginSession* t_session, CommandQueue* t_commands)
@@ -341,6 +236,7 @@ AccountModal::AccountModal(Library* t_library, Settings* t_settings, const Fonts
 	, m_session(t_session)
 	, m_commands(t_commands)
 	, m_list(t_library, t_session, t_toasts, CommandType::UNDO_DELETE)
+	, m_form_view(t_library, t_settings, t_fonts, t_assets)
 	, m_region_list(t_fonts, t_assets, t_settings, ListPopupOptions{.empty_message = "No regions"})
 {
 	m_search.set_max_length(K_SEARCH_MAX_LENGTH);
@@ -372,13 +268,11 @@ auto AccountModal::floating_panel_size() const -> Vec2
 
 auto AccountModal::expanded_form_panel_height(float t_panel_width) const -> float
 {
-	const float      main_width = std::max(0.0f, t_panel_width - K_PANEL_BORDER * 2.0f);
-	const Rect       measured{0.0f, 0.0f, main_width, 0.0f};
-	const FormLayout form        = form_layout(measured);
-	const float      form_height = form.tiles.bottom() + m_form_scroll.offset() - form.area.y + K_FORM_TOP_PADDING;
-	const float      chrome      = K_PANEL_BORDER * 2.0f + K_HEADER_HEIGHT + action_footer_height(m_fonts);
+	const float main_width = std::max(0.0f, t_panel_width - K_PANEL_BORDER * 2.0f);
+	const Rect  measured{0.0f, 0.0f, main_width, 0.0f};
+	const float chrome = K_PANEL_BORDER * 2.0f + K_HEADER_HEIGHT + action_footer_height(m_fonts);
 
-	return std::ceil(chrome + form_height) + 1.0f;
+	return std::ceil(chrome + form_height(measured, form_layout(measured))) + 1.0f;
 }
 
 auto AccountModal::is_docked() const -> bool
@@ -623,10 +517,10 @@ auto AccountModal::can_select() const -> bool
 auto AccountModal::primary_button_rect(Rect t_footer) const -> Rect
 {
 	std::string_view label;
-	if (m_mode == Mode::EDIT_ACCOUNT) {
-		label = save_label();
-	} else if (asks_for_permission()) {
+	if (asks_for_permission()) {
 		label = K_PERMISSION_BUTTON_LABEL;
+	} else if (offers_retry()) {
+		label = K_RETRY_LABEL;
 	}
 
 	const float width = std::max(K_ACTION_BUTTON_WIDTH, text_width(m_fonts->body, label) + K_CANCEL_PADDING);
@@ -647,139 +541,62 @@ auto AccountModal::asks_for_permission() const -> bool
 	return m_mode == Mode::LOGIN_PROGRESS && m_session->asks_for_permission();
 }
 
-auto AccountModal::save_label() const -> std::string_view
+auto AccountModal::offers_retry() const -> bool
 {
-	return m_form.m_account ? "Save changes" : "Add account";
+	return m_mode == Mode::LOGIN_PROGRESS && !m_session->asks_for_permission() && m_session->is_finished() && m_session->stage() != LoginStage::SUCCESS;
 }
 
-auto AccountModal::show_in_columns(float t_width) const -> u32
+auto AccountModal::login_detail() const -> std::string_view
 {
-	const u32 count   = std::max(1u, m_library->game_count);
-	const u32 fitting = std::max(1u, static_cast<u32>((t_width + K_TILE_GAP) / (K_TILE_MIN_WIDTH + K_TILE_GAP)));
-	if (count <= fitting) return count;
+	if (!m_session->is_finished()) return K_LOGGING_IN_DETAIL;
 
-	const u32 rows = (count + fitting - 1) / fitting;
-
-	return (count + rows - 1) / rows;
+	return m_session->stage() == LoginStage::SUCCESS ? K_LOGGED_IN_DETAIL : K_LOGIN_FAILED_DETAIL;
 }
 
-auto AccountModal::show_in_tile_height() const -> float
+auto AccountModal::form_area(Rect t_main) const -> Rect
 {
-	return K_TILE_PADDING_Y * 2.0f + K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + m_fonts->secondary.line_height();
+	const float top = t_main.y + K_FORM_TOP_PADDING - m_form_scroll.offset();
+
+	return Rect{t_main.x + K_CONTENT_PADDING, top, std::max(0.0f, t_main.w - K_CONTENT_PADDING * 2.0f), 0.0f};
 }
 
-auto AccountModal::form_layout(Rect t_main) const -> AccountModal::FormLayout
+auto AccountModal::form_layout(Rect t_main) const -> FormLayout
 {
-	const float label_height = m_fonts->secondary.line_height();
-	const float input_height = field_input_height(m_fonts);
-	const float cell_height  = label_height + K_FORM_LABEL_GAP + input_height + label_height + K_FORM_HINT_GAP;
-	const float left         = t_main.x + K_CONTENT_PADDING;
-	const float width        = std::max(0.0f, t_main.w - K_CONTENT_PADDING * 2.0f);
-	const bool  two_columns  = width >= K_FORM_TWO_COLUMN_MIN_WIDTH;
-	const float column_width = two_columns ? (width - K_FORM_COLUMN_GAP) * 0.5f : width;
-
-	FormLayout form{};
-	form.area = t_main;
-
-	float y = form.area.y + K_FORM_TOP_PADDING - m_form_scroll.offset();
-
-	const auto place = [&](Rect* t_label, Rect* t_input, u32 t_slot) {
-		const u32   column = two_columns ? t_slot % 2 : 0;
-		const u32   line   = two_columns ? t_slot / 2 : t_slot;
-		const float x      = left + static_cast<float>(column) * (column_width + K_FORM_COLUMN_GAP);
-		const float top    = y + static_cast<float>(line) * cell_height;
-
-		*t_label = Rect{x, top, column_width, label_height};
-		*t_input = Rect{x, top + label_height + K_FORM_LABEL_GAP, column_width, input_height};
-	};
-
-	place(&form.field_labels[EditField::USERNAME], &form.field_inputs[EditField::USERNAME], 0);
-	place(&form.field_labels[EditField::PASSWORD], &form.field_inputs[EditField::PASSWORD], 1);
-	place(&form.field_labels[EditField::RIOT_ID], &form.field_inputs[EditField::RIOT_ID], 2);
-	place(&form.region_label, &form.region_input, 3);
-	place(&form.field_labels[EditField::NOTE], &form.field_inputs[EditField::NOTE], 4);
-
-	constexpr u32 CELL_COUNT = 5;
-	const u32     cell_lines = two_columns ? (CELL_COUNT + 1) / 2 : CELL_COUNT;
-	y += static_cast<float>(cell_lines) * cell_height;
-
-	form.show_in_label = Rect{left, y, width, label_height};
-	form.show_in_input = Rect{left, y + label_height + K_FORM_LABEL_GAP, width, input_height};
-	form.tile_columns  = show_in_columns(width);
-
-	const u32   tile_rows    = (m_library->game_count + form.tile_columns - 1) / form.tile_columns;
-	const u32   tile_gaps    = tile_rows > 0 ? tile_rows - 1 : 0;
-	const float tiles_height = static_cast<float>(tile_rows) * show_in_tile_height() + static_cast<float>(tile_gaps) * K_TILE_GAP;
-	form.tiles               = Rect{left, form.show_in_input.bottom() + K_TILES_TOP_GAP, width, tiles_height};
-
-	const float tiles_shown = (K_TILES_TOP_GAP + tiles_height) * m_show_in_amount;
-	form.content_height     = form.show_in_input.bottom() + tiles_shown + m_form_scroll.offset() - form.area.y + K_FORM_TOP_PADDING;
-
-	const Rect  password = form.field_inputs[EditField::PASSWORD];
-	const float reveal_x = password.right() - K_REVEAL_BUTTON_SIZE - K_REVEAL_BUTTON_MARGIN;
-	form.reveal          = vertically_centered(password, reveal_x, K_REVEAL_BUTTON_SIZE, K_REVEAL_BUTTON_SIZE);
-
-	return form;
+	return m_form_view.layout(form_area(t_main), FormShape::PANEL, m_form.m_riot_id_shown);
 }
 
-auto AccountModal::form_scroll(const FormLayout& t_form) const -> ScrollGeometry
+auto AccountModal::form_height(Rect t_main, const FormLayout& t_form) const -> float
 {
-	const float track_x = t_form.area.right() - K_SCROLLBAR_WIDTH - K_SCROLLBAR_MARGIN;
-	const Rect  track{track_x, t_form.area.y, K_SCROLLBAR_WIDTH, t_form.area.h};
-
-	return ScrollGeometry{track, t_form.content_height, t_form.area.h};
+	return t_form.bottom + m_form_scroll.offset() - t_main.y + K_FORM_TOP_PADDING;
 }
 
-auto AccountModal::field_text_rect(const FormLayout& t_form, EditField t_field) const -> Rect
+auto AccountModal::form_scroll(Rect t_main, const FormLayout& t_form) const -> ScrollGeometry
 {
-	Rect text = t_form.field_inputs[t_field].inset(K_INPUT_PADDING_X, 0.0f);
+	const float track_x = t_main.right() - K_SCROLLBAR_WIDTH - K_SCROLLBAR_MARGIN;
+	const Rect  track{track_x, t_main.y, K_SCROLLBAR_WIDTH, t_main.h};
 
-	if (t_field == EditField::PASSWORD) {
-		text.w -= K_REVEAL_BUTTON_SIZE;
-	}
-
-	return text;
+	return ScrollGeometry{track, form_height(t_main, t_form), t_main.h};
 }
 
-auto AccountModal::show_in_tile(const FormLayout& t_form, u32 t_game) const -> Rect
+auto AccountModal::form_buttons(Rect t_footer) const -> FormButtons
 {
-	const u32   columns = std::max(1u, t_form.tile_columns);
-	const float gaps    = K_TILE_GAP * static_cast<float>(columns - 1);
-	const float width   = (t_form.tiles.w - gaps) / static_cast<float>(columns);
-	const float height  = show_in_tile_height();
-	const auto  column  = static_cast<float>(t_game % columns);
-	const auto  line    = static_cast<float>(t_game / columns);
-	const float x       = snapped_to_pixel(t_form.tiles.x + column * (width + K_TILE_GAP));
-	const float y       = snapped_to_pixel(t_form.tiles.y + line * (height + K_TILE_GAP));
-
-	return Rect{x, y, std::floor(width), height};
+	return m_form_view.buttons(m_form, t_footer, K_CONTENT_PADDING);
 }
 
-auto AccountModal::show_in_tile_at(const FormLayout& t_form, Vec2 t_point) const -> std::optional<u32>
+auto AccountModal::form_hit(const Layout& t_layout, Vec2 t_point) const -> FormHit
 {
-	if (m_show_in_amount < 0.5f || !t_form.area.contains(t_point)) return std::nullopt;
+	if (t_layout.main_column.contains(t_point)) return m_form_view.hit(form_layout(t_layout.main_column), FormButtons{}, t_point);
+	if (t_layout.footer.contains(t_point)) return m_form_view.hit(FormLayout{}, form_buttons(t_layout.footer), t_point);
 
-	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
-		if (show_in_tile(t_form, game).contains(t_point)) return game;
-	}
-
-	return std::nullopt;
+	return FormHit{};
 }
 
-auto AccountModal::is_in_form(const FormLayout& t_form, Rect t_part, Vec2 t_point) const -> bool
+auto AccountModal::field_at(const Layout& t_layout, Vec2 t_point) const -> std::optional<EditField>
 {
-	return t_form.area.contains(t_point) && t_part.contains(t_point);
-}
+	const FormHit hit = form_hit(t_layout, t_point);
+	if (hit.part != FormPart::FIELD) return std::nullopt;
 
-auto AccountModal::field_at(const FormLayout& t_form, Vec2 t_point) const -> std::optional<EditField>
-{
-	if (!t_form.area.contains(t_point) || t_form.reveal.contains(t_point)) return std::nullopt;
-
-	for (const EditField field : each<EditField>()) {
-		if (t_form.field_inputs[field].contains(t_point)) return field;
-	}
-
-	return std::nullopt;
+	return hit.field;
 }
 
 auto AccountModal::open(u32 t_game) -> void
@@ -880,10 +697,9 @@ auto AccountModal::forget_secrets() -> void
 	m_search.set_value("");
 	m_search.set_focused(false);
 
-	m_show_in_open = false;
-	m_mode         = Mode::ACCOUNT_LIST;
-	m_open         = false;
-	m_open_amount  = 0.0f;
+	m_mode        = Mode::ACCOUNT_LIST;
+	m_open        = false;
+	m_open_amount = 0.0f;
 	m_list.m_game.reset();
 }
 
@@ -896,10 +712,7 @@ auto AccountModal::start_form(std::optional<AccountRef> t_account) -> void
 	m_search.set_focused(false);
 	m_list.m_selection.clear();
 	m_region_list.close();
-	m_form.start(*m_library, t_account, *m_list.m_game);
-
-	m_show_in_open   = false;
-	m_show_in_amount = 0.0f;
+	m_form.start(*m_library, t_account, *m_list.m_game, m_settings->ask_for_riot_id);
 }
 
 auto AccountModal::save_form() -> void
@@ -931,10 +744,11 @@ auto AccountModal::open_region_list() -> void
 
 auto AccountModal::reveal_field(EditField t_field) -> void
 {
-	const FormLayout form  = form_layout(layout().main_column);
-	const Rect       input = form.field_inputs[t_field];
+	const Rect       main  = layout().main_column;
+	const FormLayout form  = form_layout(main);
+	const Rect       input = form.fields[t_field];
 
-	m_form_scroll.reveal(input.y, input.bottom(), form.area.y, form.area.bottom(), form_scroll(form));
+	m_form_scroll.reveal(input.y, input.bottom(), main.y, main.bottom(), form_scroll(main, form));
 }
 
 auto AccountModal::request_login(u32 t_game, AccountRef t_account) -> void
@@ -1067,11 +881,9 @@ auto AccountModal::request_tooltip() -> void
 	const Layout layout = this->layout();
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
-		const FormLayout form = form_layout(layout.main_column);
-
-		if (is_in_form(form, form.reveal, m_mouse)) {
+		if (!m_region_list.m_open && form_hit(layout, m_mouse).part == FormPart::REVEAL) {
 			const bool masked = m_form.m_fields[EditField::PASSWORD].m_masked;
-			m_tooltip.request(masked ? "Show password" : "Hide password", form.reveal);
+			m_tooltip.request(masked ? "Show password" : "Hide password", form_layout(layout.main_column).reveal);
 		}
 
 		return;
@@ -1130,21 +942,11 @@ auto AccountModal::update(float t_delta_seconds) -> void
 		}
 	}
 
-	const float show_in_before = m_show_in_amount;
-	const float show_in_target = m_show_in_open ? 1.0f : 0.0f;
-	m_show_in_amount           = animation::ease_toward(m_show_in_amount, show_in_target, K_SHOW_IN_EASE_RATE, t_delta_seconds);
-
 	update_refresh_spin(t_delta_seconds);
 
-	const Layout     layout = this->layout();
-	const FormLayout form   = form_layout(layout.main_column);
+	const Layout layout = this->layout();
 
-	if (m_mode == Mode::EDIT_ACCOUNT && m_show_in_open && m_show_in_amount != show_in_before) {
-		const float tiles_bottom = form.tiles.y + form.tiles.h * m_show_in_amount;
-		m_form_scroll.reveal(form.show_in_label.y, tiles_bottom, form.area.y, form.area.bottom(), form_scroll(form));
-	}
-
-	m_region_list.update(t_delta_seconds, form.region_input, layout.inner);
+	m_region_list.update(t_delta_seconds, form_layout(layout.main_column).riot_id_box, layout.inner);
 	request_tooltip();
 	m_tooltip.update(t_delta_seconds);
 }
@@ -1166,12 +968,13 @@ auto AccountModal::on_pointer_down(Vec2 t_point) -> bool
 	}
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
-		const FormLayout form = form_layout(layout.main_column);
-		if (m_form_scroll.on_pointer_down(t_point, form_scroll(form))) return true;
+		const Rect       main = layout.main_column;
+		const FormLayout form = form_layout(main);
+		if (m_form_scroll.on_pointer_down(t_point, form_scroll(main, form))) return true;
 
-		if (const std::optional<EditField> pressed = field_at(form, t_point)) {
+		if (const std::optional<EditField> pressed = field_at(layout, t_point)) {
 			m_form.focus(pressed);
-			m_form.m_fields[*pressed].on_pointer_down(m_fonts->body, field_text_rect(form, *pressed), t_point.x);
+			m_form.m_fields[*pressed].on_pointer_down(m_fonts->body, m_form_view.field_text_rect(form, *pressed), t_point.x);
 		}
 	} else if (m_mode == Mode::ACCOUNT_LIST && m_list.has_game()) {
 		press_in_list(layout, t_point);
@@ -1239,7 +1042,7 @@ auto AccountModal::on_pointer_move(Vec2 t_point) -> bool
 			TextInput* input = &m_form.m_fields[field];
 
 			if (input->m_selecting) {
-				input->on_pointer_move(m_fonts->body, field_text_rect(form, field), t_point.x);
+				input->on_pointer_move(m_fonts->body, m_form_view.field_text_rect(form, field), t_point.x);
 			}
 		}
 	}
@@ -1255,7 +1058,7 @@ auto AccountModal::on_pointer_move(Vec2 t_point) -> bool
 
 	if (m_form_scroll.m_dragging) {
 		const FormLayout form = form_layout(main);
-		m_form_scroll.on_pointer_move(t_point.y, form_scroll(form));
+		m_form_scroll.on_pointer_move(t_point.y, form_scroll(main, form));
 	}
 
 	if (m_list.m_selection.m_box) {
@@ -1361,15 +1164,23 @@ auto AccountModal::on_pointer_up(Vec2 t_point) -> bool
 
 auto AccountModal::click_in_login_progress(const Layout& t_layout, Vec2 t_point) -> void
 {
-	const Rect primary = primary_button_rect(t_layout.footer);
-	const Rect back    = asks_for_permission() ? cancel_button_rect(primary) : primary;
+	const Rect primary  = primary_button_rect(t_layout.footer);
+	const bool has_back = asks_for_permission() || offers_retry();
+	const Rect back     = has_back ? cancel_button_rect(primary) : primary;
 
 	if (asks_for_permission() && primary.contains(t_point)) {
 		m_commands->push(Command{.type = CommandType::OPEN_PERMISSION_SETTINGS});
+	} else if (offers_retry() && primary.contains(t_point)) {
+		m_session->retry();
 	} else if (back.contains(t_point)) {
-		m_session->cancel();
-		m_mode = Mode::ACCOUNT_LIST;
+		leave_login();
 	}
+}
+
+auto AccountModal::leave_login() -> void
+{
+	m_session->cancel();
+	m_mode = Mode::ACCOUNT_LIST;
 }
 
 auto AccountModal::click_in_list(const Layout& t_layout, Vec2 t_point) -> void
@@ -1415,38 +1226,54 @@ auto AccountModal::click_in_list(const Layout& t_layout, Vec2 t_point) -> void
 
 auto AccountModal::click_in_form(const Layout& t_layout, Vec2 t_point) -> void
 {
-	const FormLayout form = form_layout(t_layout.main_column);
+	const FormHit hit = form_hit(t_layout, t_point);
 
-	if (is_in_form(form, form.region_input, t_point)) {
-		open_region_list();
-		return;
-	}
+	switch (hit.part) {
+		using enum FormPart;
 
-	if (is_in_form(form, form.show_in_input, t_point)) {
-		m_form.focus(std::nullopt);
-		m_show_in_open = !m_show_in_open;
-		return;
-	}
+		case REVEAL: {
+			m_form.toggle_password_shown();
+			return;
+		}
 
-	if (const std::optional<u32> tile = show_in_tile_at(form, t_point)) {
-		m_form.toggle_game(*tile);
-		return;
-	}
+		case REGION: {
+			open_region_list();
+			return;
+		}
 
-	if (is_in_form(form, form.reveal, t_point)) {
-		m_form.toggle_password_shown();
-		return;
+		case GAME: {
+			m_form.toggle_game(hit.game);
+			return;
+		}
+
+		case REMOVE: {
+			const AccountRef account = *m_form.m_account;
+			m_mode                   = Mode::ACCOUNT_LIST;
+			delete_accounts(std::span{&account, 1});
+			return;
+		}
+
+		case CANCEL: {
+			m_mode = Mode::ACCOUNT_LIST;
+			return;
+		}
+
+		case SAVE: {
+			save_form();
+			return;
+		}
+
+		case NONE:
+		case CLOSE:
+		case FIELD: {
+			break;
+		}
 	}
 
 	m_form.focus(std::nullopt);
 
-	const Rect save    = primary_button_rect(t_layout.footer);
-	const bool go_back = cancel_button_rect(save).contains(t_point) || back_button_rect(t_layout.header).contains(t_point);
-
-	if (go_back) {
+	if (back_button_rect(t_layout.header).contains(t_point)) {
 		m_mode = Mode::ACCOUNT_LIST;
-	} else if (save.contains(t_point)) {
-		save_form();
 	}
 }
 
@@ -1458,13 +1285,11 @@ auto AccountModal::on_right_click(Vec2 t_point) -> bool
 	const Layout layout = this->layout();
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
-		const FormLayout form = form_layout(layout.main_column);
-
-		if (const std::optional<EditField> clicked = field_at(form, t_point)) {
+		if (const std::optional<EditField> clicked = field_at(layout, t_point)) {
 			TextInput* input = &m_form.m_fields[*clicked];
 
 			m_form.focus(clicked);
-			input->on_right_click(m_fonts->body, field_text_rect(form, *clicked), t_point.x);
+			input->on_right_click(m_fonts->body, m_form_view.field_text_rect(form_layout(layout.main_column), *clicked), t_point.x);
 			m_commands->push(Command{.type = CommandType::SHOW_TEXT_MENU, .position = t_point, .text_input = input});
 		}
 
@@ -1510,8 +1335,8 @@ auto AccountModal::on_scroll(Vec2, float t_wheel_delta) -> bool
 		const ScrollGeometry geometry = list_layout(layout()).scroll;
 		m_rows_scroll.on_scroll(t_wheel_delta, geometry);
 	} else if (m_mode == Mode::EDIT_ACCOUNT) {
-		const ScrollGeometry geometry = form_scroll(form_layout(layout().main_column));
-		m_form_scroll.on_scroll(t_wheel_delta, geometry);
+		const Rect main = layout().main_column;
+		m_form_scroll.on_scroll(t_wheel_delta, form_scroll(main, form_layout(main)));
 	}
 
 	return true;
@@ -1558,7 +1383,10 @@ auto AccountModal::escape() -> void
 		return;
 	}
 
-	if (m_mode != Mode::ACCOUNT_LIST) return;
+	if (m_mode == Mode::LOGIN_PROGRESS) {
+		leave_login();
+		return;
+	}
 
 	if (m_list.m_drag.lifted) {
 		cancel_row_drag();
@@ -1608,9 +1436,7 @@ auto AccountModal::on_char(u32 t_character) -> bool
 			return true;
 		}
 
-		for (TextInput& field : m_form.m_fields) {
-			field.on_char(t_character);
-		}
+		m_form.type(t_character);
 	} else if (m_mode == Mode::ACCOUNT_LIST && m_list.has_game() && !m_list.m_drag.lifted) {
 		const bool printable = t_character >= 32 && t_character != 127;
 
@@ -1655,25 +1481,11 @@ auto AccountModal::form_cursor(const Layout& t_layout) const -> CursorKind
 {
 	if (m_region_list.m_open) return m_region_list.cursor(m_mouse);
 
-	const FormLayout form       = form_layout(t_layout.main_column);
-	const bool       on_show_in = is_in_form(form, form.show_in_input, m_mouse);
-	const bool       on_region  = is_in_form(form, form.region_input, m_mouse);
-	const bool       on_reveal  = is_in_form(form, form.reveal, m_mouse);
-	if (on_show_in || on_region || on_reveal) return CursorKind::HAND;
+	const Rect main = t_layout.main_column;
+	if (m_form_scroll.is_over_track(m_mouse, form_scroll(main, form_layout(main)))) return CursorKind::HAND;
+	if (back_button_rect(t_layout.header).contains(m_mouse)) return CursorKind::HAND;
 
-	if (const std::optional<u32> tile = show_in_tile_at(form, m_mouse)) {
-		return m_form.is_only_game(*tile) ? CursorKind::ARROW : CursorKind::HAND;
-	}
-
-	if (field_at(form, m_mouse)) return CursorKind::I_BEAM;
-	if (m_form_scroll.is_over_track(m_mouse, form_scroll(form))) return CursorKind::HAND;
-
-	const Rect save      = primary_button_rect(t_layout.footer);
-	const bool on_cancel = cancel_button_rect(save).contains(m_mouse);
-	const bool on_back   = back_button_rect(t_layout.header).contains(m_mouse);
-	const bool on_save   = m_form.has_changes(*m_library) && save.contains(m_mouse);
-
-	return on_cancel || on_back || on_save ? CursorKind::HAND : CursorKind::ARROW;
+	return m_form_view.cursor(m_form, form_hit(t_layout, m_mouse));
 }
 
 auto AccountModal::cursor() const -> CursorKind
@@ -1695,7 +1507,7 @@ auto AccountModal::cursor() const -> CursorKind
 
 		case LOGIN_PROGRESS: {
 			const Rect primary   = primary_button_rect(layout.footer);
-			const bool on_back   = asks_for_permission() && cancel_button_rect(primary).contains(m_mouse);
+			const bool on_back   = (asks_for_permission() || offers_retry()) && cancel_button_rect(primary).contains(m_mouse);
 			const bool on_button = primary.contains(m_mouse) || on_back;
 
 			return on_button ? CursorKind::HAND : CursorKind::ARROW;
@@ -1729,7 +1541,7 @@ auto AccountModal::draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u8
 	controls::draw_glass(t_draw_list, sheet, sheet_radii, controls::GlassSurface::SHEET, t_alpha, false);
 
 	if (game.banner != nullptr) {
-		const UvRect crop = banner_crop(header.w / header.h, game.banner->aspect());
+		const UvRect crop = cover_uv_from(header.w / header.h, game.banner->aspect(), game.banner_focus_y);
 		t_draw_list->add_image(header, game.banner, faded(K_COLOR_ON_ART, t_alpha), header_radii, crop);
 	} else {
 		t_draw_list->add_rounded_rect(header, header_radii, faded(game.accent, t_alpha));
@@ -1784,29 +1596,17 @@ auto AccountModal::draw_header_title(DrawList* t_draw_list, Rect t_header, float
 	controls::draw_popup_shadow(t_draw_list, icon, K_HEADER_ICON_RADIUS, t_alpha / 255.0f);
 	draw_game_icon(t_draw_list, game, icon, K_HEADER_ICON_RADIUS, t_alpha);
 
-	char             summary[64];
 	std::string_view heading = game.title;
-	std::string_view detail  = game.title;
-
 	if (m_mode == Mode::EDIT_ACCOUNT) {
 		heading = m_form.m_account ? "Edit account" : "Add account";
-	} else {
-		const VisibleAccounts  accounts = m_library->visible_accounts(*m_list.m_game);
-		const std::string_view noun     = accounts.count == 1 ? "account" : "accounts";
-
-		if (shows_ranks()) {
-			const u32 ranked = account_badges::ranked_count(*m_library, accounts, ranked_game());
-			detail           = format_into(summary, "{} {} \xC2\xB7 {} ranked", accounts.count, noun, ranked);
-		} else {
-			detail = format_into(summary, "{} {}", accounts.count, noun);
-		}
 	}
 
-	const float block  = title.line_height() + K_HEADER_LINE_GAP + secondary.line_height();
-	const float top    = icon.center().y - block * 0.5f;
-	const float text_x = icon.right() + K_HEADER_ICON_GAP;
-	const Vec2  heading_baseline{text_x, top + title.ascent};
-	const Vec2  detail_baseline{text_x, top + title.line_height() + K_HEADER_LINE_GAP + secondary.ascent};
+	const std::string_view detail = m_mode == Mode::LOGIN_PROGRESS ? login_detail() : std::string_view{};
+	const float            block  = detail.empty() ? title.line_height() : title.line_height() + K_HEADER_LINE_GAP + secondary.line_height();
+	const float            top    = icon.center().y - block * 0.5f;
+	const float            text_x = icon.right() + K_HEADER_ICON_GAP;
+	const Vec2             heading_baseline{text_x, top + title.ascent};
+	const Vec2             detail_baseline{text_x, top + title.line_height() + K_HEADER_LINE_GAP + secondary.ascent};
 
 	draw_text_truncated(t_draw_list, title, heading_baseline, heading, t_room, faded(g_theme.text, t_alpha));
 	draw_text_truncated(t_draw_list, secondary, detail_baseline, detail, t_room, faded(g_theme.text_dim, t_alpha));
@@ -1822,23 +1622,23 @@ auto AccountModal::draw_header_tools(DrawList* t_draw_list, Rect t_header, u8 t_
 	const Rect  close      = close_button_rect(t_header);
 	const float icon_inset = (K_CLOSE_SIZE - K_CLOSE_ICON_SIZE) * 0.5f;
 
-	draw_glass_control(t_draw_list, close, K_CLOSE_SIZE * 0.5f, close.contains(m_mouse), t_alpha);
+	controls::draw_glass_control(t_draw_list, close, K_CLOSE_SIZE * 0.5f, close.contains(m_mouse), t_alpha);
 	t_draw_list->add_image(close.inset(icon_inset), m_assets->texture(Asset::ICON_CLOSE), faded(g_theme.text, t_alpha));
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
 		const Rect back = back_button_rect(t_header);
-		draw_tool_button(t_draw_list, secondary, back, m_assets->texture(Asset::ICON_ARROW_BACK), K_BACK_LABEL, back.contains(m_mouse), t_alpha);
+		controls::draw_tool_button(t_draw_list, secondary, back, m_assets->texture(Asset::ICON_ARROW_BACK), K_BACK_LABEL, back.contains(m_mouse), t_alpha);
 		return;
 	}
 
 	const Rect add = add_button_rect(t_header);
-	draw_tool_button(t_draw_list, secondary, add, m_assets->texture(Asset::ICON_ADD), K_ADD_LABEL, add.contains(m_mouse), t_alpha);
+	controls::draw_tool_button(t_draw_list, secondary, add, m_assets->texture(Asset::ICON_ADD), K_ADD_LABEL, add.contains(m_mouse), t_alpha);
 
 	const Rect search = search_rect(t_header);
 	if (search.w <= 0.0f) return;
 
 	const bool search_lit = m_search.m_focused || search.contains(m_mouse);
-	draw_glass_control(t_draw_list, search, search.h * 0.5f, search_lit, t_alpha);
+	controls::draw_glass_control(t_draw_list, search, search.h * 0.5f, search_lit, t_alpha);
 	controls::draw_search_contents(t_draw_list, secondary, search, K_SEARCH_INSET, &m_search, m_mouse, m_settings->accent, t_alpha);
 }
 
@@ -1873,7 +1673,11 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, t_account, ranked_game(), g_theme.popup, t_alpha);
 	}
 
-	draw_text_truncated(t_draw_list, body, text.name, t_account.username, text.room, faded(g_theme.text, t_alpha));
+	if (shows_profiles()) {
+		account_badges::draw_name(t_draw_list, body, text.name, text.room, t_account, g_theme.text, t_alpha);
+	} else {
+		draw_text_truncated(t_draw_list, body, text.name, t_account.username, text.room, faded(g_theme.text, t_alpha));
+	}
 
 	if (shows_profiles()) {
 		const bool  on_link = interactive && riot_id_link_rect(t_row, t_account).contains(m_mouse);
@@ -1991,405 +1795,193 @@ auto AccountModal::draw_account_rows(DrawList* t_draw_list, const Layout& t_layo
 	}
 }
 
-auto AccountModal::draw_login_profile(DrawList* t_draw_list, float t_center_x, float t_bottom, u8 t_alpha) const -> void
+auto AccountModal::login_account() const -> const Account*
+{
+	return m_session->m_shown_account ? m_library->find_account(*m_session->m_shown_account) : nullptr;
+}
+
+auto AccountModal::shows_login_rank(const Account& t_account) const -> bool
 {
 	using account_badges::Standing;
 
-	if (!m_session->m_shown_account) return;
+	const Game& game = m_library->games[m_session->m_shown_game];
+	if (!account_badges::has_ranks(game)) return false;
 
-	const Account* account = m_library->find_account(*m_session->m_shown_account);
-	const Game&    game    = m_library->games[m_session->m_shown_game];
-	if (account == nullptr || !account_badges::has_profile(game)) return;
+	const Standing state = account_badges::standing(t_account, account_badges::ranked_game(game));
+	return state == Standing::RANKED || state == Standing::UNRANKED;
+}
 
-	const RankedGame ranked = account_badges::ranked_game(game);
-	const Standing   state  = account_badges::standing(*account, ranked);
-	if (state != Standing::RANKED && state != Standing::UNRANKED) return;
+auto AccountModal::login_identity_height() const -> float
+{
+	const Account* account = login_account();
+	if (account == nullptr) return 0.0f;
 
-	const Font&                 body      = m_fonts->body;
-	const Font&                 secondary = m_fonts->secondary;
-	const bool                  ranks     = account_badges::has_ranks(game);
-	const std::optional<RiotId> riot_id   = parse_riot_id(account->riot_id);
-	const float                 rank_room = ranks ? K_LOGIN_LINE_GAP + secondary.line_height() : 0.0f;
-	const float                 name_top  = snapped_to_pixel(t_bottom - rank_room - body.line_height());
-	const Rect                  avatar{snapped_to_pixel(t_center_x - K_LOGIN_AVATAR_SIZE * 0.5f), name_top - K_LOGIN_NAME_GAP - K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE};
+	const float rank_line = shows_login_rank(*account) ? K_LOGIN_LINE_GAP + std::max(m_fonts->secondary.line_height(), K_LOGIN_CREST_SIZE) : 0.0f;
 
-	account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, g_theme.popup, t_alpha);
+	return K_LOGIN_AVATAR_SIZE + K_LOGIN_NAME_GAP + m_fonts->body.line_height() + rank_line;
+}
 
-	if (riot_id) {
-		char                   tag_text[16];
-		const std::string_view tag        = format_into(tag_text, "#{}", riot_id->tag_line);
-		const float            name_width = text_width(body, riot_id->game_name);
-		const float            name_x     = snapped_to_pixel(t_center_x - (name_width + text_width(body, tag)) * 0.5f);
-		const float            baseline   = name_top + body.ascent;
+auto AccountModal::login_message_lines(float t_width, std::span<std::string_view> t_lines) const -> u32
+{
+	if (!m_session->is_finished()) return 0;
 
-		draw_text(t_draw_list, body, Vec2{name_x, baseline}, riot_id->game_name, faded(g_theme.text, t_alpha));
-		draw_text(t_draw_list, body, Vec2{name_x + name_width, baseline}, tag, faded(g_theme.text_faint, t_alpha));
-	}
-
-	if (!ranks) return;
-
-	const QueueRank&       rank      = account->stats.main_rank(ranked);
-	const bool             unranked  = rank.tier == RankTier::UNRANKED;
-	const auto             rate      = rank.win_rate_percent();
-	const char*            rate_name = ranked == RankedGame::TFT ? "top 4" : "win rate";
-	char                   tier_text[32];
-	char                   line_text[96];
-	const std::string_view tier     = account_badges::tier_label(ranked, rank, tier_text);
-	const std::string_view line     = unranked || !rate ? tier : format_into(line_text, "{} \xC2\xB7 {} LP \xC2\xB7 {}% {}", tier, rank.lp, *rate, rate_name);
-	const float            width    = K_LOGIN_CREST_SIZE + K_LOGIN_CREST_GAP + text_width(secondary, line);
-	const float            left     = snapped_to_pixel(t_center_x - width * 0.5f);
-	const float            line_top = name_top + body.line_height() + K_LOGIN_LINE_GAP;
-	const Rect             crest{left, snapped_to_pixel(line_top + (secondary.line_height() - K_LOGIN_CREST_SIZE) * 0.5f), K_LOGIN_CREST_SIZE, K_LOGIN_CREST_SIZE};
-	const u8               crest_alpha = unranked ? static_cast<u8>(t_alpha * K_LOGIN_UNRANKED_OPACITY) : t_alpha;
-
-	account_badges::draw_rank_image(t_draw_list, m_assets, crest, account_badges::crest_image(ranked, rank), crest_alpha);
-	draw_text(t_draw_list, secondary, Vec2{crest.right() + K_LOGIN_CREST_GAP, line_top + secondary.ascent}, line, faded(unranked ? g_theme.text_faint : g_theme.text_dim, t_alpha));
+	return wrap_text(m_fonts->body, m_session->m_status, t_width - K_LOGIN_MESSAGE_MARK_SIZE - K_LOGIN_MESSAGE_MARK_GAP, t_lines);
 }
 
 auto AccountModal::draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void
 {
-	const LoginStage stage     = m_session->stage();
-	const bool       finished  = m_session->is_finished();
-	const Font&      body      = m_fonts->body;
-	const Font&      secondary = m_fonts->secondary;
-	const Color      accent    = m_settings->accent;
+	const Font& body      = m_fonts->body;
+	const Font& secondary = m_fonts->secondary;
+	const float width     = std::min(t_main.w - K_CONTENT_PADDING * 2.0f, K_LOGIN_MAX_WIDTH);
+	const float center_x  = t_main.center().x;
 
-	const float width = std::min(t_main.w - K_CONTENT_PADDING * 2.0f, K_PROGRESS_MAX_WIDTH);
-	const float bar_x = snapped_to_pixel(t_main.center().x - width * 0.5f);
-	const Rect  bar{bar_x, snapped_to_pixel(t_main.center().y), width, K_PROGRESS_BAR_HEIGHT};
-	const float status_baseline = bar.y - K_PROGRESS_TEXT_GAP;
-	const float step_baseline   = bar.bottom() + K_PROGRESS_TEXT_GAP + secondary.ascent * K_CAP_HEIGHT_SHARE;
-	const float alpha_scale     = t_alpha / 255.0f;
+	std::string_view lines[K_MAX_MESSAGE_LINES];
+	const u32        line_count = login_message_lines(width, lines);
+	const float      outcome    = m_session->m_outcome;
+	const float      identity   = login_identity_height();
+	const float      steps_gap  = identity > 0.0f ? K_LOGIN_STEPS_GAP : 0.0f;
+	const float      steps      = K_STEP_MARK_SIZE + K_STEP_LABEL_GAP + secondary.line_height() + K_STEP_TIME_GAP + m_fonts->caption.line_height();
+	const float      message    = line_count > 0 ? (K_LOGIN_MESSAGE_GAP + body.line_height() * static_cast<float>(line_count)) * outcome : 0.0f;
+	const float      block      = identity + steps_gap + steps + message;
+	const float      top        = std::max(t_main.y + K_CONTENT_PADDING, snapped_to_pixel(t_main.center().y - block * 0.5f));
+	const Rect       row{snapped_to_pixel(center_x - width * 0.5f), top + identity + steps_gap, width, steps};
 
-	const auto draw_status = [&](std::string_view t_text, float t_opacity, float t_offset) {
-		if (t_text.empty() || t_opacity <= 0.0f) return;
+	t_draw_list->push_clip(t_main);
+	draw_login_identity(t_draw_list, center_x, top, t_alpha);
+	draw_login_steps(t_draw_list, row, t_alpha);
 
-		std::string_view lines[K_MAX_MESSAGE_LINES];
-		const u32        line_count  = wrap_text(body, t_text, width, lines);
-		const u32        lines_above = line_count > 0 ? line_count - 1 : 0;
-		const Color      color       = faded(g_theme.text, static_cast<u8>(t_alpha * t_opacity));
-		float            baseline    = status_baseline + t_offset - static_cast<float>(lines_above) * body.line_height();
-
-		for (const std::string_view line : std::span{lines, line_count}) {
-			const Vec2 line_baseline{snapped_to_pixel(bar.center().x - text_width(body, line) * 0.5f), baseline};
-			draw_text(t_draw_list, body, line_baseline, line, color);
-			baseline += body.line_height();
-		}
-	};
-
-	std::string_view status_lines[K_MAX_MESSAGE_LINES];
-	const u32        status_count = wrap_text(body, m_session->m_status, width, status_lines);
-	const float      status_top   = status_baseline - body.ascent - static_cast<float>(std::max(status_count, 1u) - 1) * body.line_height();
-	draw_login_profile(t_draw_list, bar.center().x, status_top - K_PROGRESS_TEXT_RISE - K_LOGIN_PROFILE_GAP, t_alpha);
-
-	const float change        = m_session->m_status_change;
-	const float leaving_rise  = -K_PROGRESS_TEXT_RISE * change;
-	const float arriving_rise = K_PROGRESS_TEXT_RISE * (1.0f - change);
-	draw_status(m_session->m_previous_status, 1.0f - change, leaving_rise);
-	draw_status(m_session->m_status, change, arriving_rise);
-
-	const Color outcome    = stage == LoginStage::SUCCESS ? g_theme.success : g_theme.error;
-	const Color fill_color = finished ? mix(accent, outcome, m_session->m_outcome) : accent;
-	const float progress   = std::clamp(m_session->m_progress, 0.0f, 1.0f);
-	const Rect  fill{bar.x, bar.y, bar.w * progress, bar.h};
-
-	t_draw_list->add_rounded_rect(bar, rounded(bar.h * 0.5f), faded(g_theme.control, t_alpha));
-
-	if (fill.w > 0.5f) {
-		const Color glow = with_alpha(fill_color, static_cast<u8>(K_PROGRESS_GLOW_ALPHA * alpha_scale));
-
-		t_draw_list->add_shadow(fill, bar.h * 0.5f, K_PROGRESS_GLOW_BLUR, glow);
-		t_draw_list->add_rounded_rect(fill, rounded(bar.h * 0.5f), faded(fill_color, t_alpha));
-
-		if (!finished) {
-			const float travel  = std::fmod(m_session->m_seconds * K_SHEEN_PASSES_PER_SECOND, 1.0f);
-			const float sheen_x = fill.x - K_SHEEN_WIDTH + travel * (fill.w + K_SHEEN_WIDTH);
-			const float half    = K_SHEEN_WIDTH * 0.5f;
-			const Color sheen   = lightened(fill_color, K_SHEEN_LIGHTEN);
-			const Color edge    = with_alpha(sheen, 0);
-			const Color peak    = with_alpha(sheen, static_cast<u8>(K_SHEEN_ALPHA * alpha_scale));
-			const Rect  rising{sheen_x, fill.y, half, fill.h};
-			const Rect  falling{sheen_x + half, fill.y, half, fill.h};
-
-			t_draw_list->push_clip(fill);
-			t_draw_list->add_gradient(rising, edge, peak, edge, peak);
-			t_draw_list->add_gradient(falling, peak, edge, peak, edge);
-			t_draw_list->pop_clip();
-		}
+	if (line_count > 0) {
+		draw_login_message(t_draw_list, center_x, row.bottom() + K_LOGIN_MESSAGE_GAP, std::span{lines, line_count}, static_cast<u8>(t_alpha * outcome));
 	}
 
-	const u32 step = m_session->step();
-	if (step == 0) return;
+	t_draw_list->pop_clip();
+}
 
-	char                   label[24];
-	const std::string_view step_text = format_into(label, "Step {} of {}", step, m_session->step_count());
-	const Vec2             step_at{snapped_to_pixel(bar.center().x - text_width(secondary, step_text) * 0.5f), step_baseline};
-	const Color            step_color = faded(g_theme.text_faint, static_cast<u8>(t_alpha * (1.0f - m_session->m_outcome)));
+auto AccountModal::draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, u8 t_alpha) const -> void
+{
+	const Account* account = login_account();
+	if (account == nullptr) return;
 
-	draw_text(t_draw_list, secondary, step_at, step_text, step_color);
+	const Font&      body      = m_fonts->body;
+	const Font&      secondary = m_fonts->secondary;
+	const RankedGame ranked    = account_badges::ranked_game(m_library->games[m_session->m_shown_game]);
+	const Rect       avatar{snapped_to_pixel(t_center_x - K_LOGIN_AVATAR_SIZE * 0.5f), t_top, K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE};
+
+	account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, g_theme.popup, t_alpha);
+
+	const float name_top   = avatar.bottom() + K_LOGIN_NAME_GAP;
+	const float name_width = std::min(account_badges::name_width(body, *account), K_LOGIN_MAX_WIDTH);
+	const Vec2  name_baseline{snapped_to_pixel(t_center_x - name_width * 0.5f), name_top + body.ascent};
+
+	account_badges::draw_name(t_draw_list, body, name_baseline, name_width, *account, g_theme.text, t_alpha);
+
+	if (!shows_login_rank(*account)) return;
+
+	const QueueRank&       rank     = account->stats.main_rank(ranked);
+	const bool             unranked = rank.tier == RankTier::UNRANKED;
+	const auto             rate     = rank.win_rate_percent();
+	const bool             detailed = !unranked && rate.has_value() && ranked != RankedGame::VALORANT;
+	const char*            outcome  = ranked == RankedGame::TFT ? "top 4" : "win rate";
+	char                   tier_text[32];
+	char                   standing_text[64];
+	char                   rate_text[32];
+	const std::string_view tier           = account_badges::tier_label(ranked, rank, tier_text);
+	const std::string_view standing       = detailed ? format_into(standing_text, "{} \xC2\xB7 {} LP", tier, rank.lp) : tier;
+	const std::string_view rate_part      = detailed ? format_into(rate_text, " \xC2\xB7 {}% {}", *rate, outcome) : std::string_view{};
+	const float            standing_width = text_width(secondary, standing);
+	const float            width          = K_LOGIN_CREST_SIZE + K_LOGIN_CREST_GAP + standing_width + text_width(secondary, rate_part);
+	const Rect             line{snapped_to_pixel(t_center_x - width * 0.5f), name_top + body.line_height() + K_LOGIN_LINE_GAP, width, std::max(secondary.line_height(), K_LOGIN_CREST_SIZE)};
+	const Rect             crest{line.x, snapped_to_pixel(line.center().y - K_LOGIN_CREST_SIZE * 0.5f), K_LOGIN_CREST_SIZE, K_LOGIN_CREST_SIZE};
+	const u8               crest_alpha = unranked ? static_cast<u8>(t_alpha * K_LOGIN_UNRANKED_OPACITY) : t_alpha;
+	const Vec2             standing_baseline{crest.right() + K_LOGIN_CREST_GAP, secondary.centered_baseline(line)};
+
+	account_badges::draw_rank_image(t_draw_list, m_assets, crest, account_badges::crest_image(ranked, rank), crest_alpha);
+	draw_text(t_draw_list, secondary, standing_baseline, standing, faded(unranked ? g_theme.text_faint : g_theme.text_dim, t_alpha));
+	draw_text(t_draw_list, secondary, Vec2{standing_baseline.x + standing_width, standing_baseline.y}, rate_part, faded(g_theme.text_faint, t_alpha));
+}
+
+auto AccountModal::draw_login_steps(DrawList* t_draw_list, Rect t_row, u8 t_alpha) const -> void
+{
+	const Font&                  secondary = m_fonts->secondary;
+	const Font&                  caption   = m_fonts->caption;
+	const Color                  accent    = m_settings->accent;
+	const LoginTimeline          timeline  = m_session->timeline();
+	const WatchClock::time_point now       = WatchClock::now();
+	const u32                    count     = timeline.step_count();
+	const float                  column    = t_row.w / static_cast<float>(std::max(count, 1u));
+
+	for (const LoginStep step : each<LoginStep>()) {
+		const u32 index = enum_index(step);
+		if (index >= count) break;
+
+		const TimedStep timed  = timeline.step(step, now);
+		const float     center = t_row.x + column * (static_cast<float>(index) + 0.5f);
+		const Rect      mark{snapped_to_pixel(center - K_STEP_MARK_SIZE * 0.5f), t_row.y, K_STEP_MARK_SIZE, K_STEP_MARK_SIZE};
+
+		if (index + 1 < count) {
+			const StepState next    = timeline.step(static_cast<LoginStep>(index + 1), now).state;
+			const bool      joined  = timed.state == StepState::DONE && next == StepState::DONE;
+			const float     opacity = joined ? K_STEP_DONE_RAIL_OPACITY : K_STEP_RAIL_OPACITY;
+			const Rect      rail{center + K_STEP_RAIL_CLEARANCE, snapped_to_pixel(mark.center().y - K_STEP_RAIL_THICKNESS * 0.5f), column - K_STEP_RAIL_CLEARANCE * 2.0f, K_STEP_RAIL_THICKNESS};
+
+			t_draw_list->add_rect(rail, faded(g_theme.text, static_cast<u8>(t_alpha * opacity)));
+		}
+
+		login_steps::draw_mark(t_draw_list, m_assets, mark, timed.state, m_session->m_seconds, accent, g_theme.popup, t_alpha);
+
+		Color label_color = g_theme.text_dim;
+		if (timed.state == StepState::WAITING) {
+			label_color = g_theme.text_faint;
+		} else if (timed.state != StepState::DONE) {
+			label_color = g_theme.text;
+		}
+
+		char                   time_text[16];
+		const std::string_view label      = step_label(step, timed.state);
+		const std::string_view time       = login_steps::time_label(timed, time_text);
+		const Color            time_color = timed.state == StepState::RUNNING ? accent : g_theme.text_faint;
+		const Rect             label_cell{center - column * 0.5f, mark.bottom() + K_STEP_LABEL_GAP, column, secondary.line_height()};
+		const Rect             time_cell{label_cell.x, label_cell.bottom() + K_STEP_TIME_GAP, column, caption.line_height()};
+
+		draw_text_centered(t_draw_list, secondary, label_cell, label, faded(label_color, t_alpha));
+		draw_text_centered(t_draw_list, caption, time_cell, time, faded(time_color, t_alpha));
+	}
+}
+
+auto AccountModal::draw_login_message(DrawList* t_draw_list, float t_center_x, float t_top, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void
+{
+	const Font& body   = m_fonts->body;
+	float       widest = 0.0f;
+
+	for (const std::string_view line : t_lines) {
+		widest = std::max(widest, text_width(body, line));
+	}
+
+	const float left = snapped_to_pixel(t_center_x - (K_LOGIN_MESSAGE_MARK_SIZE + K_LOGIN_MESSAGE_MARK_GAP + widest) * 0.5f);
+	const Rect  mark{left, snapped_to_pixel(t_top + (body.line_height() - K_LOGIN_MESSAGE_MARK_SIZE) * 0.5f), K_LOGIN_MESSAGE_MARK_SIZE, K_LOGIN_MESSAGE_MARK_SIZE};
+	float       baseline = t_top + body.ascent;
+
+	const StepState state = login_steps::outcome_state(m_session->stage(), m_session->timeline(), WatchClock::now());
+
+	login_steps::draw_mark(t_draw_list, m_assets, mark, state, m_session->m_seconds, m_settings->accent, g_theme.popup, t_alpha);
+
+	for (const std::string_view line : t_lines) {
+		draw_text(t_draw_list, body, Vec2{mark.right() + K_LOGIN_MESSAGE_MARK_GAP, baseline}, line, faded(g_theme.text_dim, t_alpha));
+		baseline += body.line_height();
+	}
 }
 
 auto AccountModal::draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> void
 {
-	const FormLayout form = form_layout(t_main);
-	const bool       live = !m_region_list.m_open && form.area.contains(m_mouse);
+	const FormLayout form        = form_layout(t_main);
+	const bool       region_open = m_region_list.m_open;
+	const Vec2       pointer     = region_open || !t_main.contains(m_mouse) ? Vec2{-1.0f, -1.0f} : m_mouse;
 
-	t_draw_list->push_clip(form.area);
-	draw_form_fields(t_draw_list, form, live, t_alpha);
-	draw_form_region(t_draw_list, form, live, t_alpha);
-	draw_show_in(t_draw_list, form, t_alpha);
+	t_draw_list->push_clip(t_main);
+	m_form_view.draw(t_draw_list, &m_form, form, m_library->games[*m_list.m_game], pointer, region_open, t_alpha);
 	t_draw_list->pop_clip();
 
-	m_form_scroll.draw(t_draw_list, form_scroll(form), m_mouse, t_alpha);
-}
-
-auto AccountModal::draw_form_fields(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) -> void
-{
-	const Font& body         = m_fonts->body;
-	const Font& secondary    = m_fonts->secondary;
-	const Color accent       = m_settings->accent;
-	const Color text         = faded(g_theme.text, t_alpha);
-	const Color caret        = faded(accent, t_alpha);
-	const Color active_label = mix(g_theme.text_dim, accent, K_ACTIVE_LABEL_TINT);
-
-	for (const EditField field : each<EditField>()) {
-		TextInput* input       = &m_form.m_fields[field];
-		const Rect box         = t_form.field_inputs[field];
-		const Rect label       = t_form.field_labels[field];
-		const bool focused     = input->m_focused;
-		const bool required    = AccountForm::is_required(field);
-		const auto problem     = m_form.field_problem(field);
-		const bool missing     = problem.has_value();
-		const bool box_hovered = t_live && !focused && box.contains(m_mouse);
-
-		Color label_color = g_theme.text_dim;
-		Color border      = g_theme.separator;
-		if (missing) {
-			label_color = g_theme.error;
-			border      = g_theme.error;
-		} else if (focused) {
-			label_color = active_label;
-			border      = accent;
-		} else if (box_hovered) {
-			border = g_theme.border;
-		}
-
-		const Vec2 label_baseline{label.x, label.y + secondary.ascent};
-		draw_text(t_draw_list, secondary, label_baseline, K_FIELD_LABELS[field], faded(label_color, t_alpha));
-
-		if (!required) {
-			const Vec2 suffix_baseline{label_baseline.x + text_width(secondary, K_FIELD_LABELS[field]), label_baseline.y};
-			draw_text(t_draw_list, secondary, suffix_baseline, K_OPTIONAL_SUFFIX, faded(g_theme.text_faint, t_alpha));
-		}
-
-		draw_input_box(t_draw_list, box, border, focused && !missing, accent, t_alpha);
-		input->draw(t_draw_list, body, field_text_rect(t_form, field), text, caret);
-
-		const Vec2 hint_at{box.x + K_FORM_HINT_INDENT, box.bottom() + K_FORM_HINT_GAP};
-
-		if (missing) {
-			controls::draw_notice(t_draw_list, secondary, hint_at, controls::NoticeKind::ALERT, *problem, faded(g_theme.error, t_alpha));
-		} else if (field == EditField::PASSWORD && focused && os::is_caps_lock_on()) {
-			const Color caution = faded(controls::caution_color(), t_alpha);
-			controls::draw_notice(t_draw_list, secondary, hint_at, controls::NoticeKind::CAPS_LOCK, "Caps Lock is on", caution);
-		}
-	}
-
-	const bool  shown_password = !m_form.m_fields[EditField::PASSWORD].m_masked;
-	const bool  reveal_hovered = is_in_form(t_form, t_form.reveal, m_mouse);
-	const Color eye            = reveal_hovered ? g_theme.text : g_theme.text_dim;
-	controls::draw_eye(t_draw_list, m_assets, t_form.reveal, shown_password, faded(eye, t_alpha));
-}
-
-auto AccountModal::draw_form_region(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void
-{
-	const Font& body      = m_fonts->body;
-	const Font& secondary = m_fonts->secondary;
-	const Color accent    = m_settings->accent;
-	const Rect  region    = t_form.region_input;
-	const bool  open      = m_region_list.m_open;
-	const bool  hovered   = t_live && region.contains(m_mouse);
-	const Color label     = open ? mix(g_theme.text_dim, accent, K_ACTIVE_LABEL_TINT) : g_theme.text_dim;
-
-	const Vec2 label_baseline{t_form.region_label.x, t_form.region_label.y + secondary.ascent};
-	const Vec2 suffix_baseline{label_baseline.x + text_width(secondary, K_REGION_FIELD_LABEL), label_baseline.y};
-	draw_text(t_draw_list, secondary, label_baseline, K_REGION_FIELD_LABEL, faded(label, t_alpha));
-	draw_text(t_draw_list, secondary, suffix_baseline, K_OPTIONAL_SUFFIX, faded(g_theme.text_faint, t_alpha));
-
-	Color border = g_theme.separator;
-	if (open) {
-		border = accent;
-	} else if (hovered) {
-		border = g_theme.border;
-	}
-
-	draw_input_box(t_draw_list, region, border, open, accent, t_alpha);
-
-	const u32              choice      = region_index(m_form.m_region);
-	const bool             chosen      = choice != 0;
-	const std::string_view value       = chosen ? K_REGION_OPTIONS[choice].label : std::string_view{"None"};
-	const Color            value_color = chosen ? g_theme.text : g_theme.text_faint;
-	const Rect             chevron     = chevron_in(region);
-	const float            value_x     = region.x + K_INPUT_PADDING_X;
-	const float            value_room  = chevron.x - K_INPUT_PADDING_X - value_x;
-	const Vec2             value_baseline{value_x, body.centered_baseline(region)};
-	const Color            chevron_color = open || hovered ? g_theme.text : g_theme.text_dim;
-
-	draw_text_truncated(t_draw_list, body, value_baseline, value, value_room, faded(value_color, t_alpha));
-	controls::draw_chevron(t_draw_list, chevron, open, faded(chevron_color, t_alpha));
-}
-
-auto AccountModal::draw_show_in(DrawList* t_draw_list, const FormLayout& t_form, u8 t_alpha) const -> void
-{
-	const Font& body        = m_fonts->body;
-	const Font& secondary   = m_fonts->secondary;
-	const Color accent      = m_settings->accent;
-	const Rect  box         = t_form.show_in_input;
-	const bool  live        = !m_region_list.m_open && t_form.area.contains(m_mouse);
-	const bool  box_hovered = live && box.contains(m_mouse);
-	const Color label       = m_show_in_open ? mix(g_theme.text_dim, accent, K_ACTIVE_LABEL_TINT) : g_theme.text_dim;
-	const Vec2  label_baseline{t_form.show_in_label.x, t_form.show_in_label.y + secondary.ascent};
-
-	draw_text(t_draw_list, secondary, label_baseline, K_SHOW_IN_FIELD_LABEL, faded(label, t_alpha));
-
-	Color border = g_theme.separator;
-	if (m_show_in_open) {
-		border = accent;
-	} else if (box_hovered) {
-		border = g_theme.border;
-	}
-
-	draw_input_box(t_draw_list, box, border, false, accent, t_alpha);
-
-	float              icon_x = box.x + K_INPUT_PADDING_X;
-	std::optional<u32> only_game;
-
-	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
-		const bool  selected   = (m_form.m_visible_mask & (1u << game)) != 0;
-		const u8    icon_alpha = selected ? t_alpha : static_cast<u8>(t_alpha * K_SUMMARY_UNSELECTED_ICON_ALPHA / 255);
-		const float icon_y     = box.center().y - K_SUMMARY_ICON_SIZE * 0.5f;
-		const Rect  icon{icon_x, icon_y, K_SUMMARY_ICON_SIZE, K_SUMMARY_ICON_SIZE};
-
-		if (selected) {
-			only_game = game;
-		}
-
-		draw_game_icon(t_draw_list, m_library->games[game], icon, K_SUMMARY_ICON_RADIUS, icon_alpha);
-		icon_x += K_SUMMARY_ICON_SIZE + K_SUMMARY_ICON_GAP;
-	}
-
-	const auto       shown_count = static_cast<u32>(std::popcount(m_form.m_visible_mask));
-	const Rect       chevron     = chevron_in(box);
-	const float      text_left   = icon_x - K_SUMMARY_ICON_GAP + K_SUMMARY_TEXT_GAP;
-	const float      text_right  = chevron.x - K_SUMMARY_TEXT_GAP;
-	const float      room        = std::max(0.0f, text_right - text_left);
-	char             summary[96];
-	std::string_view summary_text = "All games";
-
-	if (shown_count < m_library->game_count && shown_count == 1 && only_game) {
-		const Game& game = m_library->games[*only_game];
-		summary_text     = format_into(summary, "Only {}", game.title);
-
-		if (!game.short_title.empty() && text_width(body, summary_text) > room) {
-			summary_text = format_into(summary, "Only {}", game.short_title);
-		}
-	} else if (shown_count < m_library->game_count) {
-		summary_text = format_into(summary, "{} of {}", shown_count, m_library->game_count);
-	}
-
-	const float summary_width = std::min(text_width(body, summary_text), room);
-	const Vec2  summary_baseline{snapped_to_pixel(text_right - summary_width), body.centered_baseline(box)};
-	const Color chevron_color = m_show_in_open || box_hovered ? g_theme.text : g_theme.text_dim;
-
-	draw_text_truncated(t_draw_list, body, summary_baseline, summary_text, room, faded(g_theme.text_dim, t_alpha));
-	controls::draw_chevron(t_draw_list, chevron, m_show_in_open, faded(chevron_color, t_alpha));
-
-	if (m_show_in_amount > 0.001f) {
-		draw_show_in_tiles(t_draw_list, t_form, live, t_alpha);
-	}
-}
-
-auto AccountModal::draw_show_in_tiles(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void
-{
-	const Font& secondary   = m_fonts->secondary;
-	const Color accent      = m_settings->accent;
-	const auto  shown_count = static_cast<u32>(std::popcount(m_form.m_visible_mask));
-	const float revealed    = (K_TILES_TOP_GAP + t_form.tiles.h + 2.0f) * m_show_in_amount;
-	const Rect  clip{t_form.tiles.x - K_TILES_CLIP_BLEED, t_form.show_in_input.bottom(), t_form.tiles.w + K_TILES_CLIP_BLEED * 2.0f, revealed};
-
-	t_draw_list->push_clip(clip);
-
-	for (const u32 index : std::views::iota(0u, m_library->game_count)) {
-		const Game& game         = m_library->games[index];
-		const Rect  tile         = show_in_tile(t_form, index);
-		const bool  selected     = (m_form.m_visible_mask & (1u << index)) != 0;
-		const bool  locked       = selected && shown_count == 1;
-		const bool  tile_hovered = t_live && !locked && tile.contains(m_mouse);
-
-		Color border = g_theme.separator;
-		if (selected) {
-			border = accent;
-		} else if (tile_hovered) {
-			border = g_theme.border;
-		}
-
-		const Color fill         = selected ? mix(g_theme.field, accent, K_TILE_SELECTED_TINT) : g_theme.field;
-		const float border_width = selected ? K_INPUT_FOCUS_BORDER : 1.0f;
-		t_draw_list->add_bordered_rect(tile, rounded(K_TILE_RADIUS), faded(fill, t_alpha), faded(border, t_alpha), border_width);
-
-		const u8    icon_alpha = selected ? t_alpha : static_cast<u8>(t_alpha * K_TILE_UNSELECTED_ICON_ALPHA / 255);
-		const float icon_x     = tile.center().x - K_TILE_ICON_SIZE * 0.5f;
-		const Rect  icon{icon_x, tile.y + K_TILE_PADDING_Y, K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
-		draw_game_icon(t_draw_list, game, icon, K_TILE_ICON_RADIUS, icon_alpha);
-
-		const std::string_view name       = game.short_title.empty() ? game.title : game.short_title;
-		const float            name_room  = tile.w - K_TILE_LABEL_INSET * 2.0f;
-		const float            name_width = std::min(text_width(secondary, name), name_room);
-		const Vec2             name_baseline{snapped_to_pixel(tile.center().x - name_width * 0.5f), icon.bottom() + K_TILE_LABEL_GAP + secondary.ascent};
-		const Color            name_color = selected || tile_hovered ? g_theme.text : g_theme.text_dim;
-
-		draw_text_truncated(t_draw_list, secondary, name_baseline, name, name_room, faded(name_color, t_alpha));
-	}
-
-	t_draw_list->pop_clip();
-}
-
-auto AccountModal::draw_form_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void
-{
-	const Font& body      = m_fonts->body;
-	const Font& secondary = m_fonts->secondary;
-	const Rect  save      = primary_button_rect(t_footer);
-	const Rect  cancel    = cancel_button_rect(save);
-	const float cap       = controls::keycap_height(secondary);
-	const float cap_y     = snapped_to_pixel(t_footer.center().y - cap * 0.5f);
-	const Rect  cap_row{t_footer.x, cap_y, t_footer.w, cap};
-	const float baseline    = secondary.centered_baseline(cap_row);
-	const Color hint        = faded(g_theme.text_faint, t_alpha);
-	const float enter_hint  = controls::keycap_width(secondary, "Enter") + K_HINT_KEY_GAP + text_width(secondary, "save");
-	const float escape_hint = controls::keycap_width(secondary, "Esc") + K_HINT_KEY_GAP + text_width(secondary, "cancel");
-	float       x           = t_footer.x + K_CONTENT_PADDING;
-
-	if (x + enter_hint + K_HINT_GAP + escape_hint <= cancel.x - K_HINT_GAP) {
-		for (const auto& [key, action] : {std::pair{"Enter", "save"}, std::pair{"Esc", "cancel"}}) {
-			const float width = controls::keycap_width(secondary, key);
-			const Rect  keycap{snapped_to_pixel(x), cap_y, width, cap};
-
-			controls::draw_keycap(t_draw_list, secondary, keycap, key, g_theme.surface, t_alpha);
-			x += width + K_HINT_KEY_GAP;
-
-			const Vec2 action_baseline{snapped_to_pixel(x), baseline};
-			draw_text(t_draw_list, secondary, action_baseline, action, hint);
-			x += text_width(secondary, action) + K_HINT_GAP;
-		}
-	}
-
-	const Color accent         = m_settings->accent;
-	const bool  can_save       = m_form.has_changes(*m_library);
-	const bool  save_hovered   = save.contains(m_mouse);
-	const bool  cancel_hovered = cancel.contains(m_mouse);
-
-	controls::draw_button(t_draw_list, body, save, save_label(), controls::ButtonStyle::ACCENT, accent, can_save, save_hovered, t_alpha);
-	controls::draw_button(t_draw_list, body, cancel, "Cancel", controls::ButtonStyle::GHOST, accent, true, cancel_hovered, t_alpha);
+	m_form_scroll.draw(t_draw_list, form_scroll(t_main, form), m_mouse, t_alpha);
 }
 
 auto AccountModal::draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void
@@ -2405,26 +1997,45 @@ auto AccountModal::draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha)
 	}
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
-		draw_form_footer(t_draw_list, t_footer, t_alpha);
+		m_form_view.draw_buttons(t_draw_list, m_form, form_buttons(t_footer), m_mouse, t_alpha);
 		return;
 	}
 
+	draw_login_footer(t_draw_list, t_footer, t_alpha);
+}
+
+auto AccountModal::draw_login_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void
+{
 	const Font& body            = m_fonts->body;
+	const Font& secondary       = m_fonts->secondary;
 	const Color accent          = m_settings->accent;
 	const Rect  primary         = primary_button_rect(t_footer);
 	const bool  primary_hovered = primary.contains(m_mouse);
 
-	if (asks_for_permission()) {
-		const Rect back         = cancel_button_rect(primary);
-		const bool back_hovered = back.contains(m_mouse);
+	if (asks_for_permission() || offers_retry()) {
+		const Rect             back         = cancel_button_rect(primary);
+		const bool             back_hovered = back.contains(m_mouse);
+		const std::string_view label        = asks_for_permission() ? K_PERMISSION_BUTTON_LABEL : K_RETRY_LABEL;
 
-		controls::draw_button(t_draw_list, body, primary, K_PERMISSION_BUTTON_LABEL, controls::ButtonStyle::ACCENT, accent, true, primary_hovered, t_alpha);
-		controls::draw_button(t_draw_list, body, back, "Back", controls::ButtonStyle::GHOST, accent, true, back_hovered, t_alpha);
+		controls::draw_button(t_draw_list, body, primary, label, controls::ButtonStyle::ACCENT, accent, true, primary_hovered, t_alpha);
+		controls::draw_button(t_draw_list, body, back, K_BACK_LABEL, controls::ButtonStyle::GHOST, accent, true, back_hovered, t_alpha);
 		return;
 	}
 
-	const std::string_view label = m_session->is_finished() ? "Back" : "Cancel";
-	controls::draw_button(t_draw_list, body, primary, label, controls::ButtonStyle::NEUTRAL, accent, true, primary_hovered, t_alpha);
+	if (m_session->is_finished()) {
+		controls::draw_button(t_draw_list, body, primary, K_BACK_LABEL, controls::ButtonStyle::NEUTRAL, accent, true, primary_hovered, t_alpha);
+		return;
+	}
+
+	const float cap   = controls::keycap_height(secondary);
+	const float cap_y = snapped_to_pixel(t_footer.center().y - cap * 0.5f);
+	const float width = controls::keycap_width(secondary, "Esc");
+	const Rect  keycap{t_footer.x + K_CONTENT_PADDING, cap_y, width, cap};
+	const Vec2  hint_baseline{keycap.right() + K_HINT_KEY_GAP, secondary.centered_baseline(keycap)};
+
+	controls::draw_keycap(t_draw_list, secondary, keycap, "Esc", g_theme.surface, t_alpha);
+	draw_text(t_draw_list, secondary, hint_baseline, "cancel", faded(g_theme.text_faint, t_alpha));
+	controls::draw_button(t_draw_list, body, primary, "Cancel", controls::ButtonStyle::GHOST, accent, true, primary_hovered, t_alpha);
 }
 
 auto AccountModal::draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void

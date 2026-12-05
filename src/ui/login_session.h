@@ -27,14 +27,9 @@ class LoginSession {
 	[[nodiscard]] auto shows(u32 t_game, AccountRef t_account) const -> bool;
 	[[nodiscard]] auto stage() const -> LoginStage;
 	[[nodiscard]] auto timeline() const -> LoginTimeline;
-	[[nodiscard]] auto step() const -> u32;
-	[[nodiscard]] auto step_count() const -> u32;
 	[[nodiscard]] auto asks_for_permission() const -> bool;
 
 	char                      m_status[160]{};
-	char                      m_previous_status[160]{};
-	float                     m_status_change    = 1.0f;
-	float                     m_progress         = 0.0f;
 	float                     m_outcome          = 0.0f;
 	float                     m_seconds          = 0.0f;
 	float                     m_finished_seconds = 0.0f;
@@ -49,7 +44,7 @@ class LoginSession {
 
 	auto start(PendingLogin t_login) -> void;
 	auto record_result() -> void;
-	auto ease_progress(float t_delta_seconds) -> void;
+	auto ease_status(float t_delta_seconds) -> void;
 	[[nodiscard]] auto current_status() const -> std::string_view;
 
 	Library*      m_library;
@@ -59,9 +54,5 @@ class LoginSession {
 	LoginAttempt                m_login;
 	std::optional<PendingLogin> m_queued;
 	std::optional<AccountRef>   m_login_account;
-	u32                         m_login_game    = 0;
-	bool                        m_launches_game = true;
-
-	LoginStage m_progress_stage = LoginStage::IDLE;
-	float      m_stage_seconds  = 0.0f;
+	u32                         m_login_game = 0;
 };

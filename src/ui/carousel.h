@@ -42,7 +42,6 @@ class Carousel : public Widget {
 		return {m_order, m_library->game_count};
 	}
 
-
 	auto show_game(u32 t_game) -> void;
 
 	auto update(float t_delta_seconds) -> void override;
@@ -59,9 +58,9 @@ class Carousel : public Widget {
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
 
-	i32                m_zoom_stop = 0;
-	LibraryView        m_library_view;
-	Rect               m_bounds{};
+	i32         m_zoom_stop = 0;
+	LibraryView m_library_view;
+	Rect        m_bounds{};
 
   private:
 	struct Reorder {
@@ -173,12 +172,16 @@ class Carousel : public Widget {
 	auto draw_switcher(DrawList* t_draw_list) const -> void;
 	auto draw_switcher_rows(DrawList* t_draw_list, Rect t_panel, u8 t_alpha) const -> void;
 	auto draw_size_slider(DrawList* t_draw_list, Rect t_panel, u8 t_alpha) const -> void;
+	auto draw_lock_note(DrawList* t_draw_list, Rect t_panel, u8 t_alpha) const -> void;
+	[[nodiscard]] auto lock_note_height() const -> float;
+	[[nodiscard]] auto lock_note_shown_height() const -> float;
 
-	const Library*  m_library;
-	const Settings* m_settings;
-	const Fonts*    m_fonts;
-	const Assets*   m_assets;
-	CommandQueue*   m_commands;
+	const Library*      m_library;
+	const Settings*     m_settings;
+	const Fonts*        m_fonts;
+	const Assets*       m_assets;
+	CommandQueue*       m_commands;
+	const LoginSession* m_session;
 
 	float     m_scroll        = 0.0f;
 	float     m_target_scroll = 0.0f;
@@ -198,6 +201,7 @@ class Carousel : public Widget {
 	Scrollable m_wrap_scroll;
 
 	float     m_switcher_hold_seconds = 0.0f;
+	float     m_view_lock             = 0.0f;
 	float     m_switcher_shown        = 0.0f;
 	float     m_size_slider_fold      = 0.0f;
 	Draggable m_switcher_drag;

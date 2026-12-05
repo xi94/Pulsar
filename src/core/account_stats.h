@@ -17,13 +17,8 @@ struct RiotId {
 	std::string_view tag_line;
 };
 
-struct RiotIdInput {
-	std::string riot_id;
-	std::string region;
-};
-
 [[nodiscard]] auto parse_riot_id(std::string_view t_text) -> std::optional<RiotId>;
-[[nodiscard]] auto read_riot_id_input(std::string_view t_input) -> std::optional<RiotIdInput>;
+[[nodiscard]] auto normalized_riot_id(std::string_view t_input) -> std::optional<std::string>;
 
 enum class RankTier : u8 {
 	UNRANKED,

@@ -100,7 +100,7 @@ class AccountSearch : public Widget {
 	float                     m_open_amount = 0.0f;
 	TextInput                 m_query;
 	std::vector<AccountRef>   m_results;
-	float                     m_name_column   = 0.0f;
+	float                     m_rank_column   = 0.0f;
 	float                     m_region_column = 0.0f;
 	std::optional<AccountRef> m_account;
 	Action                    m_actions[K_MAX_ACTIONS]{};

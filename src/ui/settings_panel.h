@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <unordered_map>
 
 #include "core/enum_array.h"
 #include "core/settings.h"
@@ -18,6 +19,7 @@
 #include "ui/tooltip.h"
 #include "ui/widget.h"
 
+enum class Asset : u8;
 class Assets;
 class Renderer;
 namespace os {
@@ -51,10 +53,23 @@ class SettingsPanel : public Widget {
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
 
+	auto set_ranks_status(i64 t_updated_at, bool t_refreshing) -> void
+	{
+		m_ranks_updated_at = t_updated_at;
+		m_ranks_refreshing = t_refreshing;
+	}
+
   private:
+	struct FontSample {
+		Font font;
+		bool loaded = false;
+		bool used   = false;
+	};
+
 	enum class SettingsTab : u8 {
 		APPEARANCE,
 		BEHAVIOR,
+		ACCOUNTS,
 		PRIVACY,
 		SECURITY,
 		DEBUG,
@@ -70,6 +85,8 @@ class SettingsPanel : public Widget {
 		MOTION,
 		GENERAL,
 		RIOT_CLIENT,
+		RANKS,
+		ADDING_ACCOUNTS,
 		PROTECTION,
 		VAULT,
 		DIAGNOSTICS,
@@ -115,10 +132,14 @@ class SettingsPanel : public Widget {
 		Rect                           riot_client;
 		Rect                           launch_game;
 		Rect                           hide_riot_client;
+		Rect                           look_up_ranks;
+		Rect                           update_ranks;
+		Rect                           ask_for_riot_id;
 		Rect                           auto_lock;
 		Rect                           master_password;
 		Rect                           live_view;
 		Rect                           diagnostic_log;
+		Rect                           heading;
 		float                          content_height;
 		float                          row_width;
 		EnumArray<SettingsGroup, Rect> cards;
@@ -204,6 +225,8 @@ class SettingsPanel : public Widget {
 		{&Settings::snow, &Rows::snow},
 		{&Settings::launch_game_after_login, &Rows::launch_game},
 		{&Settings::hide_riot_client_during_login, &Rows::hide_riot_client},
+		{&Settings::look_up_ranks, &Rows::look_up_ranks},
+		{&Settings::ask_for_riot_id, &Rows::ask_for_riot_id},
 		{&Settings::show_live_view_of_hidden_client, &Rows::live_view},
 		{&Settings::write_diagnostic_log, &Rows::diagnostic_log},
 	};
@@ -239,6 +262,8 @@ class SettingsPanel : public Widget {
 		RIOT_CLIENT,
 		LAUNCH_GAME,
 		HIDE_RIOT_CLIENT,
+		LOOK_UP_RANKS,
+		ASK_FOR_RIOT_ID,
 		HIDE_FROM_CAPTURE,
 		BLOCK_OVERLAY_INJECTION,
 		AUTO_LOCK,
@@ -265,6 +290,7 @@ class SettingsPanel : public Widget {
 	};
 
 	static const EnumArray<SettingsTab, std::string_view> K_TAB_NAMES;
+	static const EnumArray<SettingsTab, Asset>            K_TAB_ICONS;
 	static const EnumArray<SettingsGroup, GroupSpec>      K_GROUPS;
 	static const RowSpec                                  K_ROW_SPECS[];
 	static const EnumArray<SliderKind, SliderSpec>        K_SLIDERS;
@@ -330,6 +356,8 @@ class SettingsPanel : public Widget {
 	auto start_font_scan() -> void;
 	auto take_font_scan(bool t_wait) -> void;
 	auto open_font_list() -> void;
+	[[nodiscard]] auto font_sample(u32 t_item) -> const Font*;
+	auto trim_font_samples() -> void;
 	auto open_theme_list() -> void;
 	auto choose_font(u32 t_index) -> void;
 	auto restore_font() -> void;
@@ -363,6 +391,8 @@ class SettingsPanel : public Widget {
 	auto draw_sliders(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_riot_client(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_master_password(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
+	auto draw_update_ranks(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
+	auto draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 
 	Settings*         m_settings;
@@ -377,17 +407,19 @@ class SettingsPanel : public Widget {
 	float       m_tab_indicator = 0.0f;
 	float       m_open_amount   = 0.0f;
 
-	InstalledFonts                m_installed_fonts;
-	std::future<InstalledFonts>   m_font_scan;
-	std::vector<std::string_view> m_font_names;
-	std::string                   m_font_label;
-	ListPopup                     m_font_list;
-	ListPopup                     m_theme_list;
-	std::optional<ThemeChoice>    m_theme_before_preview;
-	float                         m_theme_wheel = 0.0f;
-	ColorPicker                   m_color_picker;
-	Scrollable                    m_rows_scroll;
-	Tooltip                       m_tooltip;
+	InstalledFonts                      m_installed_fonts;
+	std::future<InstalledFonts>         m_font_scan;
+	std::vector<std::string_view>       m_font_names;
+	std::string                         m_font_label;
+	std::unordered_map<u32, FontSample> m_font_samples;
+	u32                                 m_font_sample_loads = 0;
+	ListPopup                           m_font_list;
+	ListPopup                           m_theme_list;
+	std::optional<ThemeChoice>          m_theme_before_preview;
+	float                               m_theme_wheel = 0.0f;
+	ColorPicker                         m_color_picker;
+	Scrollable                          m_rows_scroll;
+	Tooltip                             m_tooltip;
 
 	TextInput m_search;
 	char      m_applied_query[K_TEXT_INPUT_CAPACITY]{};
@@ -409,4 +441,7 @@ class SettingsPanel : public Widget {
 
 	EnumArray<ResettableSetting, float> m_reset_visible{};
 	EnumArray<ResettableSetting, float> m_reset_spin{};
+
+	i64  m_ranks_updated_at = 0;
+	bool m_ranks_refreshing = false;
 };

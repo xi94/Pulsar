@@ -155,6 +155,17 @@ auto set_pixel_scale(float t_scale) -> void
 	return CornerRadii{scaled_radius(t_top_left), scaled_radius(t_top_right), scaled_radius(t_bottom_right), scaled_radius(t_bottom_left)};
 }
 
+[[nodiscard]] auto cover_uv_from(float t_box_aspect, float t_texture_aspect, float t_focus_y) -> UvRect
+{
+	UvRect      crop   = cover_uv(t_box_aspect, t_texture_aspect);
+	const float height = crop.v1 - crop.v0;
+
+	crop.v0 = (1.0f - height) * t_focus_y;
+	crop.v1 = crop.v0 + height;
+
+	return crop;
+}
+
 [[nodiscard]] auto cover_uv(float t_box_aspect, float t_texture_aspect) -> UvRect
 {
 	if (t_box_aspect <= 0.0f || t_texture_aspect <= 0.0f) return K_FULL_UV;

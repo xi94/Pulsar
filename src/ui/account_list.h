@@ -3,6 +3,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -90,12 +91,13 @@ class AccountForm {
   public:
 	AccountForm();
 
-	auto start(const Library& t_library, std::optional<AccountRef> t_account, u32 t_game) -> void;
+	auto start(const Library& t_library, std::optional<AccountRef> t_account, u32 t_game, bool t_asks_riot_id) -> void;
 	auto clear() -> void;
 
 	[[nodiscard]] auto focused_field() const -> std::optional<EditField>;
 	auto focus(std::optional<EditField> t_field) -> void;
 	[[nodiscard]] auto next_field(bool t_backwards) const -> EditField;
+	[[nodiscard]] auto field_order() const -> std::span<const EditField>;
 	[[nodiscard]] auto is_selecting_text() const -> bool;
 	auto end_text_selection() -> bool;
 	auto update(float t_delta_seconds) -> void;
@@ -104,15 +106,20 @@ class AccountForm {
 	auto toggle_game(u32 t_game) -> void;
 	auto choose_region(u32 t_index) -> void;
 	auto toggle_password_shown() -> void;
+	auto type(u32 t_character) -> void;
+
+	[[nodiscard]] auto riot_id() const -> std::string;
 
 	[[nodiscard]] auto has_changes(const Library& t_library) const -> bool;
 	[[nodiscard]] static auto is_required(EditField t_field) -> bool;
 	[[nodiscard]] auto field_problem(EditField t_field) const -> std::optional<std::string_view>;
+	[[nodiscard]] auto region_problem() const -> std::optional<std::string_view>;
 	[[nodiscard]] auto save(Library* t_library, u32 t_game) -> std::expected<AccountRef, SaveProblem>;
 
 	EnumArray<EditField, TextInput> m_fields{};
 	char                            m_region[sizeof(Account::region)]{};
 	u16                             m_visible_mask  = 0;
 	bool                            m_show_required = false;
+	bool                            m_riot_id_shown = true;
 	std::optional<AccountRef>       m_account;
 };

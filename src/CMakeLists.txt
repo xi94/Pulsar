@@ -31,6 +31,7 @@ add_library (pulsar_portable OBJECT
   "render/renderer.cpp"
 
   "ui/account_badges.cpp"
+  "ui/account_form_view.cpp"
   "ui/account_list.cpp"
   "ui/account_modal.cpp"
   "ui/account_search.cpp"
@@ -41,6 +42,7 @@ add_library (pulsar_portable OBJECT
   "ui/controls.cpp"
   "ui/glide.cpp"
   "ui/library_view.cpp"
+  "ui/login_steps.cpp"
   "ui/list_popup.cpp"
   "ui/login_session.cpp"
   "ui/profiler_overlay.cpp"
