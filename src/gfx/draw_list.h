@@ -1,7 +1,7 @@
 #pragma once
 
-#include <memory>
 #include <span>
+#include <vector>
 
 #include "core/types.h"
 
@@ -116,17 +116,17 @@ class DrawList {
 
 	[[nodiscard]] auto commands() const -> std::span<const DrawCommand>
 	{
-		return {m_commands, m_command_count};
+		return m_commands;
 	}
 
 	[[nodiscard]] auto vertices() const -> std::span<const Vertex2D>
 	{
-		return {m_vertices.get(), m_vertex_count};
+		return {m_vertices.data(), m_vertex_count};
 	}
 
 	[[nodiscard]] auto indices() const -> std::span<const u32>
 	{
-		return {m_indices.get(), m_index_count};
+		return {m_indices.data(), m_index_count};
 	}
 
 	auto add_rect(Rect t_rect, Color t_color) -> void;
@@ -162,11 +162,11 @@ class DrawList {
   private:
 	auto note_cover(Rect t_rect, Color t_color) -> void;
 
-	static constexpr u32 K_MAX_COMMANDS   = 256;
 	static constexpr u32 K_MAX_CLIP_DEPTH = 8;
 
 	auto target(ShaderKind t_shader, const Texture* t_texture = nullptr, RoundedBoxParams t_box = {}, OutlineCountdownParams t_outline = {}) -> void;
 	auto close_command() -> void;
+	auto make_room(u32 t_vertices, u32 t_indices) -> void;
 
 	[[nodiscard]] auto scaled(Vec2 t_point) const -> Vec2;
 	[[nodiscard]] auto scaled(Rect t_rect) const -> Rect;
@@ -177,17 +177,14 @@ class DrawList {
 	auto push_rounded(Rect t_rect, CornerRadii t_radii, UvRect t_uv, u32 t_color) -> void;
 	auto push_rounded_ring(Rect t_rect, CornerRadii t_radii, float t_thickness, u32 t_color) -> void;
 
-	std::unique_ptr<Vertex2D[]> m_vertices;
-	std::unique_ptr<u32[]>      m_indices;
-	u32                         m_vertex_capacity = 0;
-	u32                         m_index_capacity  = 0;
-	u32                         m_vertex_count    = 0;
-	u32                         m_index_count     = 0;
+	std::vector<Vertex2D> m_vertices;
+	std::vector<u32>      m_indices;
+	u32                   m_vertex_count = 0;
+	u32                   m_index_count  = 0;
 
-	DrawCommand m_commands[K_MAX_COMMANDS]{};
-	u32         m_command_count = 0;
-	DrawCommand m_open{};
-	bool        m_has_open_command = false;
+	std::vector<DrawCommand> m_commands;
+	DrawCommand              m_open{};
+	bool                     m_has_open_command = false;
 
 	Rect m_clip_stack[K_MAX_CLIP_DEPTH]{};
 	u32  m_clip_depth = 0;

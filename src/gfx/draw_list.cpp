@@ -182,10 +182,8 @@ auto set_pixel_scale(float t_scale) -> void
 
 auto DrawList::init(u32 t_vertex_capacity, u32 t_index_capacity) -> void
 {
-	m_vertices        = std::make_unique_for_overwrite<Vertex2D[]>(t_vertex_capacity);
-	m_indices         = std::make_unique_for_overwrite<u32[]>(t_index_capacity);
-	m_vertex_capacity = t_vertex_capacity;
-	m_index_capacity  = t_index_capacity;
+	m_vertices.resize(t_vertex_capacity);
+	m_indices.resize(t_index_capacity);
 
 	clear();
 }
@@ -195,11 +193,12 @@ auto DrawList::clear() -> void
 	m_has_animated_effects = false;
 	m_vertex_count         = 0;
 	m_index_count          = 0;
-	m_command_count        = 0;
 	m_has_open_command     = false;
 	m_clip_depth           = 0;
 	m_transform            = Transform{};
 	m_transform_depth      = 0;
+
+	m_commands.clear();
 }
 
 auto DrawList::finish() -> void
@@ -309,19 +308,25 @@ auto DrawList::close_command() -> void
 {
 	if (!m_has_open_command || m_index_count == m_open.index_offset) return;
 
-	assert(m_command_count < K_MAX_COMMANDS);
-
-	m_open.index_count          = m_index_count - m_open.index_offset;
-	m_commands[m_command_count] = m_open;
-	m_command_count += 1;
+	m_open.index_count = m_index_count - m_open.index_offset;
+	m_commands.push_back(m_open);
 
 	m_open.index_offset = m_index_count;
 }
 
+auto DrawList::make_room(u32 t_vertices, u32 t_indices) -> void
+{
+	const auto grow_to_fit = []<typename T>(std::vector<T>* t_buffer, usize t_needed) {
+		if (t_needed > t_buffer->size()) t_buffer->resize(std::max(t_needed, t_buffer->size() * 2));
+	};
+
+	grow_to_fit(&m_vertices, static_cast<usize>(m_vertex_count) + t_vertices);
+	grow_to_fit(&m_indices, static_cast<usize>(m_index_count) + t_indices);
+}
+
 auto DrawList::push_quad(const Vertex2D (&t_corners)[4]) -> void
 {
-	assert(m_vertex_count + 4 <= m_vertex_capacity);
-	assert(m_index_count + 6 <= m_index_capacity);
+	make_room(4, 6);
 
 	const u32 base = m_vertex_count;
 	for (const u32 i : std::views::iota(0u, 4u)) {
@@ -356,8 +361,7 @@ auto DrawList::push_rounded(Rect t_rect, CornerRadii t_radii, UvRect t_uv, u32 t
 		return;
 	}
 
-	assert(m_vertex_count + K_ROUNDED_POINT_COUNT + 1 <= m_vertex_capacity);
-	assert(m_index_count + K_ROUNDED_POINT_COUNT * 3 <= m_index_capacity);
+	make_room(K_ROUNDED_POINT_COUNT + 1, K_ROUNDED_POINT_COUNT * 3);
 
 	const float max_radius = std::min(t_rect.w, t_rect.h) * 0.5f;
 	const float radius[4]{
@@ -402,8 +406,7 @@ auto DrawList::push_rounded(Rect t_rect, CornerRadii t_radii, UvRect t_uv, u32 t
 
 auto DrawList::push_rounded_ring(Rect t_rect, CornerRadii t_radii, float t_thickness, u32 t_color) -> void
 {
-	assert(m_vertex_count + K_ROUNDED_POINT_COUNT * 2 <= m_vertex_capacity);
-	assert(m_index_count + K_ROUNDED_POINT_COUNT * 6 <= m_index_capacity);
+	make_room(K_ROUNDED_POINT_COUNT * 2, K_ROUNDED_POINT_COUNT * 6);
 
 	const Rect  inner      = t_rect.inset(t_thickness);
 	const float outer_most = std::min(t_rect.w, t_rect.h) * 0.5f;
@@ -448,8 +451,7 @@ auto DrawList::add_triangle(Vec2 t_a, Vec2 t_b, Vec2 t_c, Color t_color) -> void
 {
 	target(ShaderKind::SOLID);
 
-	assert(m_vertex_count + 3 <= m_vertex_capacity);
-	assert(m_index_count + 3 <= m_index_capacity);
+	make_room(3, 3);
 
 	const u32  base  = m_vertex_count;
 	const u32  color = pack(t_color);
@@ -500,8 +502,7 @@ auto DrawList::add_convex_polygon(std::span<const Vec2> t_points, std::span<cons
 
 	target(ShaderKind::SOLID);
 
-	assert(m_vertex_count + count <= m_vertex_capacity);
-	assert(m_index_count + (count - 2) * 3 <= m_index_capacity);
+	make_room(count, (count - 2) * 3);
 
 	const u32 base = m_vertex_count;
 	for (const u32 i : std::views::iota(0u, count)) {

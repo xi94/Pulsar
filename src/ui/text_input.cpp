@@ -137,8 +137,9 @@ auto TextInput::draw(DrawList* t_draw_list, const Font& t_font, Rect t_field, Co
 	}
 
 	if (shown.empty()) {
-		const float placeholder_x = t_placeholder_box ? t_placeholder_box->center().x - text_width(t_font, m_placeholder) * 0.5f : content.x;
-		draw_text(t_draw_list, t_font, Vec2{placeholder_x, baseline}, m_placeholder, faded(g_theme.text_faint, t_text_color.a));
+		const float centered_x    = t_placeholder_box ? t_placeholder_box->center().x - text_width(t_font, m_placeholder) * 0.5f : content.x;
+		const float placeholder_x = std::max(content.x, centered_x);
+		draw_text_truncated(t_draw_list, t_font, Vec2{placeholder_x, baseline}, m_placeholder, content.right() - placeholder_x, faded(g_theme.text_faint, t_text_color.a));
 	}
 
 	t_draw_list->pop_clip();
