@@ -1,6 +1,7 @@
 #include "ui/text_input.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <span>
 #include <utility>
@@ -91,11 +92,11 @@ auto TextInput::on_right_click(const Font& t_font, Rect t_field, float t_x) -> v
 auto TextInput::update(float t_delta_seconds) -> void
 {
 	m_trail_seconds += t_delta_seconds;
-	m_caret_blink_seconds = std::fmod(m_caret_blink_seconds + t_delta_seconds, K_CARET_BLINK_PERIOD);
 
 	if (m_focused) {
+		const float phase       = caret_blink_phase();
 		const float half_period = K_CARET_BLINK_PERIOD * 0.5f;
-		const float next_toggle = m_caret_blink_seconds < half_period ? half_period - m_caret_blink_seconds : K_CARET_BLINK_PERIOD - m_caret_blink_seconds;
+		const float next_toggle = phase < half_period ? half_period - phase : K_CARET_BLINK_PERIOD - phase;
 		animation::request_frame_after(next_toggle);
 	}
 }
@@ -143,7 +144,7 @@ auto TextInput::draw(DrawList* t_draw_list, const Font& t_font, Rect t_field, Co
 	t_draw_list->pop_clip();
 
 	// Outside the field's clip, so a caret hopping in from another field shows on its way over. The text goes on top of it.
-	const bool caret_shown = m_focused && m_caret_blink_seconds < K_CARET_BLINK_PERIOD * 0.5f;
+	const bool caret_shown = m_focused && caret_blink_phase() < K_CARET_BLINK_PERIOD * 0.5f;
 	if (caret_shown) {
 		draw_caret(t_draw_list, caret_origin, caret_extent, t_caret_color);
 	}
@@ -194,5 +195,12 @@ auto TextInput::draw_caret(DrawList* t_draw_list, Vec2 t_origin, Vec2 t_size, Co
 
 auto TextInput::restart_caret_blink() -> void
 {
-	m_caret_blink_seconds = 0.0f;
+	m_caret_blink_start = std::chrono::steady_clock::now();
+}
+
+auto TextInput::caret_blink_phase() const -> float
+{
+	const float since_start = std::chrono::duration<float>(std::chrono::steady_clock::now() - m_caret_blink_start).count();
+
+	return std::fmod(since_start, K_CARET_BLINK_PERIOD);
 }

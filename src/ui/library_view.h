@@ -53,6 +53,11 @@ class LibraryView {
 
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
+	[[nodiscard]] auto is_editing_account() const -> bool
+	{
+		return m_form_open;
+	}
+
 	Rect m_bounds{};
 	Vec2 m_mouse{-1.0f, -1.0f};
 

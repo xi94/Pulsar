@@ -37,11 +37,14 @@ class Snowfall {
 	};
 
 	[[nodiscard]] auto random() -> float;
-	[[nodiscard]] auto spawn(u32 t_layer, bool t_anywhere) -> Flake;
+	[[nodiscard]] auto spawn(u32 t_layer, Rect t_region) -> Flake;
+	auto grow_field(Vec2 t_size) -> void;
+	auto populate(Rect t_region) -> void;
 
 	std::unique_ptr<Texture> m_sprite;
 	std::vector<Flake>       m_flakes[K_LAYER_COUNT];
 	Rect                     m_area{};
+	Vec2                     m_field{};
 	float                    m_time         = 0.0f;
 	u32                      m_random_state = 0x9E3779B9u;
 };

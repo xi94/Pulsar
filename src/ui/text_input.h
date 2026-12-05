@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <optional>
 #include <string_view>
 
@@ -35,11 +36,12 @@ class TextInput : public TextEditor {
 	[[nodiscard]] auto index_at(const Font& t_font, Rect t_field, float t_x) const -> u32;
 
 	auto restart_caret_blink() -> void;
+	[[nodiscard]] auto caret_blink_phase() const -> float;
 	[[nodiscard]] auto caret_size(const Font& t_font, std::string_view t_shown, float t_height) const -> Vec2;
 	auto draw_caret(DrawList* t_draw_list, Vec2 t_origin, Vec2 t_size, Color t_color) const -> void;
 
-	float       m_scroll_x            = 0.0f;
-	float       m_caret_blink_seconds = 0.0f;
-	float       m_trail_seconds       = 0.0f;
-	CaretMotion m_caret;
+	float                                 m_scroll_x          = 0.0f;
+	std::chrono::steady_clock::time_point m_caret_blink_start = std::chrono::steady_clock::now();
+	float                                 m_trail_seconds     = 0.0f;
+	CaretMotion                           m_caret;
 };

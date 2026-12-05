@@ -298,7 +298,7 @@ auto Window::pump_messages() -> void
 
 auto Window::wait_for_messages(float t_seconds) const -> bool
 {
-	const auto milliseconds = static_cast<DWORD>(t_seconds * 1000.0f);
+	const auto milliseconds = static_cast<DWORD>(std::ceil(t_seconds * 1000.0f));
 
 	return MsgWaitForMultipleObjectsEx(0, nullptr, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0;
 }

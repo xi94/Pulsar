@@ -16,8 +16,6 @@ namespace {
 constexpr u32   K_SPRITE_SIZE        = 32;
 constexpr float K_SPRITE_SOLID_SHARE = 0.72f;
 constexpr float K_REFERENCE_AREA     = 680.0f * 312.0f;
-constexpr float K_MIN_DENSITY        = 0.6f;
-constexpr float K_MAX_DENSITY        = 3.0f;
 constexpr u32   K_LAYER_FLAKES[]{150, 90};
 constexpr float K_LAYER_DEPTH[]{0.38f, 0.68f};
 constexpr float K_DEPTH_SPREAD = 0.7f;
@@ -82,6 +80,8 @@ auto Snowfall::clear() -> void
 	for (std::vector<Flake>& flakes : m_flakes) {
 		flakes.clear();
 	}
+
+	m_field = Vec2{};
 }
 
 auto Snowfall::random() -> float
@@ -93,13 +93,13 @@ auto Snowfall::random() -> float
 	return static_cast<float>(m_random_state >> 8) * (1.0f / 16777216.0f);
 }
 
-auto Snowfall::spawn(u32 t_layer, bool t_anywhere) -> Snowfall::Flake
+auto Snowfall::spawn(u32 t_layer, Rect t_region) -> Snowfall::Flake
 {
 	const float depth = depth_of(t_layer);
 
 	return Flake{
-		.x          = m_area.x + random() * m_area.w,
-		.y          = t_anywhere ? m_area.y + random() * m_area.h : m_area.y - random() * K_SPAWN_BAND,
+		.x          = t_region.x + random() * t_region.w,
+		.y          = t_region.y + random() * t_region.h,
 		.radius     = t_layer == 0 ? 0.75f + random() * 0.5f : 1.1f + random() * 0.8f,
 		.fall_speed = (15.0f + random() * 16.0f) * (0.35f + depth * 0.9f),
 		.phase      = random() * K_TWO_PI,
@@ -109,31 +109,50 @@ auto Snowfall::spawn(u32 t_layer, bool t_anywhere) -> Snowfall::Flake
 	};
 }
 
+auto Snowfall::populate(Rect t_region) -> void
+{
+	for (const u32 layer : std::views::iota(0u, K_LAYER_COUNT)) {
+		std::vector<Flake>* flakes = &m_flakes[layer];
+		const float         wanted = static_cast<float>(K_LAYER_FLAKES[layer]) / K_REFERENCE_AREA * m_field.x * m_field.y;
+
+		while (static_cast<float>(flakes->size()) < std::round(wanted)) {
+			flakes->push_back(spawn(layer, t_region));
+		}
+	}
+}
+
+auto Snowfall::grow_field(Vec2 t_size) -> void
+{
+	if (t_size.x > m_field.x) {
+		const Rect added{m_field.x, 0.0f, t_size.x - m_field.x, m_field.y};
+		m_field.x = t_size.x;
+		populate(added);
+	}
+
+	if (t_size.y > m_field.y) {
+		const Rect added{0.0f, m_field.y, m_field.x, t_size.y - m_field.y};
+		m_field.y = t_size.y;
+		populate(added);
+	}
+}
+
 auto Snowfall::update(float t_delta_seconds, Rect t_area, bool t_focused) -> void
 {
 	m_area = t_area;
 	if (m_area.w <= 0.0f || m_area.h <= 0.0f) return;
 
-	const float step    = std::min(t_delta_seconds, K_MAX_STEP);
-	const float density = std::clamp(m_area.w * m_area.h / K_REFERENCE_AREA, K_MIN_DENSITY, K_MAX_DENSITY);
-	const float left    = m_area.x - K_WRAP_MARGIN;
-	const float right   = m_area.right() + K_WRAP_MARGIN;
+	grow_field(Vec2{m_area.w, m_area.h});
+
+	const float step  = std::min(t_delta_seconds, K_MAX_STEP);
+	const float left  = -K_WRAP_MARGIN;
+	const float right = m_field.x + K_WRAP_MARGIN;
+	const Rect  top_band{0.0f, -K_SPAWN_BAND, m_field.x, K_SPAWN_BAND};
 	m_time += step;
 
 	for (const u32 layer : std::views::iota(0u, K_LAYER_COUNT)) {
-		std::vector<Flake>* flakes  = &m_flakes[layer];
-		const auto          wanted  = static_cast<usize>(std::lround(static_cast<float>(K_LAYER_FLAKES[layer]) * density));
-		const bool          filling = flakes->empty();
-
-		while (flakes->size() < wanted) {
-			flakes->push_back(spawn(layer, filling));
-		}
-
-		flakes->resize(wanted);
-
 		const float drift = K_WIND * (0.35f + depth_of(layer) * 0.8f);
 
-		for (Flake& flake : *flakes) {
+		for (Flake& flake : m_flakes[layer]) {
 			flake.y += flake.fall_speed * step;
 			flake.x += (drift + std::cos(m_time * flake.frequency + flake.phase) * flake.sway) * step;
 
@@ -143,8 +162,8 @@ auto Snowfall::update(float t_delta_seconds, Rect t_area, bool t_focused) -> voi
 				flake.x -= right - left;
 			}
 
-			if (flake.y > m_area.bottom() + K_FALL_OUT_MARGIN) {
-				flake = spawn(layer, false);
+			if (flake.y > m_field.y + K_FALL_OUT_MARGIN) {
+				flake = spawn(layer, top_band);
 			}
 		}
 	}
@@ -166,7 +185,9 @@ auto Snowfall::draw(DrawList* t_draw_list) const -> void
 
 	for (const u32 layer : std::views::iota(0u, K_LAYER_COUNT)) {
 		for (const Flake& flake : m_flakes[layer]) {
-			const Rect  dot{flake.x - flake.radius, flake.y - flake.radius, flake.radius * 2.0f, flake.radius * 2.0f};
+			const Rect dot{m_area.x + flake.x - flake.radius, m_area.y + flake.y - flake.radius, flake.radius * 2.0f, flake.radius * 2.0f};
+			if (!dot.overlaps(m_area)) continue;
+
 			const Color tint = with_alpha(color, to_alpha(flake.alpha));
 			t_draw_list->add_image(dot, m_sprite.get(), tint);
 		}

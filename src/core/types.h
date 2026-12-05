@@ -57,6 +57,11 @@ struct Rect {
 		return bottom() > t_other.y && y < t_other.bottom();
 	}
 
+	[[nodiscard]] auto overlaps(Rect t_other) const -> bool
+	{
+		return overlaps_vertically(t_other) && right() > t_other.x && x < t_other.right();
+	}
+
 	[[nodiscard]] auto inset(float t_horizontal, float t_vertical) const -> Rect
 	{
 		return Rect{x + t_horizontal, y + t_vertical, std::max(0.0f, w - t_horizontal * 2.0f), std::max(0.0f, h - t_vertical * 2.0f)};

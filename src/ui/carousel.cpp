@@ -1539,7 +1539,9 @@ auto Carousel::update(float t_delta_seconds) -> void
 		m_card_hover[game] = animation::ease_toward(m_card_hover[game], raised ? 1.0f : 0.0f, K_HOVER_EASE_RATE, t_delta_seconds);
 	}
 
-	if (is_mouse_over_switcher(m_mouse)) {
+	if (m_library_view.is_editing_account()) {
+		m_switcher_hold_seconds = 0.0f;
+	} else if (is_mouse_over_switcher(m_mouse)) {
 		m_switcher_hold_seconds = K_SWITCHER_HOLD_SECONDS;
 	} else {
 		m_switcher_hold_seconds = std::max(0.0f, m_switcher_hold_seconds - t_delta_seconds);

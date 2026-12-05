@@ -3311,6 +3311,7 @@ struct Tray::Native {
 	[[nodiscard]] auto menu_cursor() const -> LPCWSTR;
 
 	auto render_menu() -> void;
+	auto schedule_caret_blink() -> void;
 	auto on_right_click(LPARAM t_lparam) -> void;
 	auto on_pointer(LPARAM t_lparam) -> void;
 	auto point_at_side(std::optional<D2D1_POINT_2F> t_point) -> void;
@@ -5599,9 +5600,20 @@ auto Tray::Native::animate() -> void
 		menu_resolution.restore();
 	}
 
-	if (focused_text()) {
-		SetTimer(menu_window, K_CARET_TIMER, static_cast<UINT>(K_CARET_BLINK_SECONDS * 1000.0f), nullptr);
+	schedule_caret_blink();
+}
+
+auto Tray::Native::schedule_caret_blink() -> void
+{
+	if (!focused_text()) {
+		KillTimer(menu_window, K_CARET_TIMER);
+		return;
 	}
+
+	const float since_typing = std::chrono::duration<float>(Clock::now() - caret_epoch).count();
+	const float until_toggle = K_CARET_BLINK_SECONDS - std::fmod(since_typing, K_CARET_BLINK_SECONDS);
+
+	SetTimer(menu_window, K_CARET_TIMER, static_cast<UINT>(std::ceil(until_toggle * 1000.0f)), nullptr);
 }
 
 auto Tray::Native::shows_password_field() const -> bool
@@ -5850,6 +5862,7 @@ auto Tray::Native::handle_menu_message(UINT t_message, WPARAM t_wparam, LPARAM t
 				animate();
 			} else if (t_wparam == K_CARET_TIMER) {
 				render_menu();
+				schedule_caret_blink();
 			} else if (t_wparam == K_WATCH_TIMER) {
 				watch();
 			}

@@ -899,7 +899,7 @@ auto App::update_login_toast() -> void
 	const std::optional<AccountRef> shown   = m_login_session.m_shown_account;
 	const bool                      running = shown && !m_login_session.is_finished();
 
-	if (running && !m_window.is_focused()) {
+	if (running && m_window.is_hidden()) {
 		m_login_toast = true;
 	}
 
