@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "core/account_stats.h"
 #include "core/types.h"
 
 class Texture;
@@ -17,18 +18,21 @@ enum class EditField : u8 {
 	NOTE,
 	USERNAME,
 	PASSWORD,
+	RIOT_ID,
 	COUNT,
 };
 
 struct Account {
-	char username[64]{};
-	char note[32]{};
-	char password[128]{};
-	char region[8]{};
-	u16  visible_game_mask = 0;
-	bool favorite          = false;
-	i64  last_used         = 0;
-	u32  order             = 0;
+	char         username[64]{};
+	char         note[32]{};
+	char         password[128]{};
+	char         region[8]{};
+	char         riot_id[K_RIOT_ID_CAPACITY]{};
+	u16          visible_game_mask = 0;
+	bool         favorite          = false;
+	i64          last_used         = 0;
+	u32          order             = 0;
+	AccountStats stats;
 
 	auto assign(std::string_view t_username, std::string_view t_note, std::string_view t_password) -> void;
 	[[nodiscard]] auto visible_games(u32 t_owning_game) const -> u16;
@@ -77,6 +81,7 @@ struct AccountDetails {
 	std::string_view password;
 	std::string_view note;
 	std::string_view region;
+	std::string_view riot_id;
 	u16              visible_games = 0;
 };
 

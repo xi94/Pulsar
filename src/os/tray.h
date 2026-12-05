@@ -4,7 +4,9 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <vector>
 
+#include "core/account_stats.h"
 #include "core/types.h"
 
 namespace os {
@@ -24,6 +26,8 @@ enum class TrayEventType : u8 {
 	REMOVE_ACCOUNT,
 	COPY_USERNAME,
 	COPY_PASSWORD,
+	OPEN_OPGG_PAGE,
+	OPEN_DPM_PAGE,
 };
 
 // An account is named by its game and its row among that game's accounts. A move also names the row it lands on.
@@ -51,11 +55,17 @@ struct TrayAccount {
 	char username[64];
 	char note[32];
 	char region[8];
-	char last_used[48];
 	bool favorite;
 	u32  game;
 	u32  row;
 	u64  id;
+	bool has_profile_page;
+	bool show_profile;
+	bool blank_icon;
+	bool looking_up;
+	u32  icon;
+	RankTier tier;
+	char rank[32];
 };
 
 struct TrayAccountForm {
@@ -66,6 +76,7 @@ struct TrayAccountForm {
 	char password[128]{};
 	char note[32]{};
 	char region[8]{};
+	char riot_id[K_RIOT_ID_CAPACITY]{};
 	u16  visible_games = 0;
 };
 
@@ -149,6 +160,8 @@ class Tray {
 	auto on_account_edit(std::function<void(u32 t_game, u32 t_row, TrayAccountForm*)> t_fill_form) -> void;
 	auto set_game_icon(u32 t_game, std::span<const u8> t_png) -> void;
 	auto set_logo(std::span<const u8> t_png) -> void;
+	auto set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void;
+	auto set_rank_crest(RankTier t_tier, std::span<const u8> t_png) -> void;
 	auto set_colors(const TrayColors& t_colors) -> void;
 	auto set_locked(bool t_locked) -> void;
 	auto set_update(TrayUpdate t_update) -> void;

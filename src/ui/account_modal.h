@@ -37,8 +37,13 @@ class AccountModal : public Widget {
 	auto undo_delete() -> void;
 	auto forget_secrets() -> void;
 
-	[[nodiscard]] auto detached_game() const -> std::optional<u32>;
+	auto set_refreshing(bool t_refreshing) -> void
+	{
+		m_refreshing = t_refreshing;
+	}
+
 	[[nodiscard]] auto account_at_row(std::optional<u32> t_row) const -> const Account*;
+	[[nodiscard]] auto row_account(std::optional<u32> t_row) const -> std::optional<AccountRef>;
 
 	auto update(float t_delta_seconds) -> void override;
 	auto draw(DrawList* t_draw_list) -> void override;
@@ -58,8 +63,6 @@ class AccountModal : public Widget {
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
 
-	std::optional<ArtSource> m_art_source;
-
   private:
 	enum class Mode : u8 {
 		ACCOUNT_LIST,
@@ -70,10 +73,15 @@ class AccountModal : public Widget {
 	struct Layout {
 		Rect panel;
 		Rect inner;
-		Rect art_column;
-		Rect sheet;
+		Rect header;
 		Rect main_column;
 		Rect footer;
+	};
+
+	struct RowText {
+		Vec2  name;
+		Vec2  details;
+		float room;
 	};
 
 	struct ListLayout {
@@ -102,7 +110,11 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto is_docked() const -> bool;
 	[[nodiscard]] auto panel_rect() const -> Rect;
 	[[nodiscard]] auto layout() const -> Layout;
-	[[nodiscard]] auto back_badge_rect(const Layout& t_layout) const -> Rect;
+	[[nodiscard]] auto footer_height() const -> float;
+	[[nodiscard]] auto shows_profiles() const -> bool;
+	[[nodiscard]] auto shows_ranks() const -> bool;
+	[[nodiscard]] auto close_button_rect(Rect t_header) const -> Rect;
+	[[nodiscard]] auto back_button_rect(Rect t_header) const -> Rect;
 
 	[[nodiscard]] auto list_layout(const Layout& t_layout) const -> ListLayout;
 	[[nodiscard]] auto list_to_screen(const ListLayout& t_list, float t_list_y) const -> float;
@@ -110,15 +122,17 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto row_rect_at(const Layout& t_layout, const ListLayout& t_list, float t_top_in_list) const -> Rect;
 	[[nodiscard]] auto row_rect(const Layout& t_layout, const ListLayout& t_list, u32 t_row) const -> Rect;
 	[[nodiscard]] auto row_at(const Layout& t_layout, const ListLayout& t_list, Vec2 t_point) const -> std::optional<u32>;
-	[[nodiscard]] auto row_account(std::optional<u32> t_row) const -> std::optional<AccountRef>;
 	[[nodiscard]] auto login_button_rect(Rect t_row) const -> Rect;
 	[[nodiscard]] auto favorite_button_rect(Rect t_row) const -> Rect;
-	[[nodiscard]] auto is_row_button_hit(Rect t_row, Vec2 t_point) const -> bool;
-	[[nodiscard]] auto list_header(Rect t_main) const -> Rect;
-	[[nodiscard]] auto add_button_rect(Rect t_main) const -> Rect;
-	[[nodiscard]] auto search_rect(Rect t_main) const -> Rect;
+	[[nodiscard]] auto region_x(Rect t_row) const -> float;
+	[[nodiscard]] auto rank_cell_rect(Rect t_row) const -> Rect;
+	[[nodiscard]] auto row_text(Rect t_row, const Account& t_account) const -> RowText;
+	[[nodiscard]] auto riot_id_link_rect(Rect t_row, const Account& t_account) const -> Rect;
+	[[nodiscard]] auto is_row_button_hit(Rect t_row, const Account& t_account, Vec2 t_point) const -> bool;
+	[[nodiscard]] auto add_button_rect(Rect t_header) const -> Rect;
+	[[nodiscard]] auto refresh_button_rect(Rect t_footer) const -> Rect;
+	[[nodiscard]] auto search_rect(Rect t_header) const -> Rect;
 	[[nodiscard]] auto is_search_visible() const -> bool;
-	[[nodiscard]] auto empty_zone(const Layout& t_layout, Rect t_list_area) const -> Rect;
 	[[nodiscard]] auto lifted_top(const ListLayout& t_list) const -> float;
 	[[nodiscard]] auto raised_top(const ListLayout& t_list, u32 t_row) const -> float;
 	[[nodiscard]] auto can_select() const -> bool;
@@ -127,8 +141,6 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto cancel_button_rect(Rect t_primary) const -> Rect;
 	[[nodiscard]] auto asks_for_permission() const -> bool;
 	[[nodiscard]] auto save_label() const -> std::string_view;
-	[[nodiscard]] auto edit_header_height() const -> float;
-	[[nodiscard]] auto form_area(Rect t_main) const -> Rect;
 	[[nodiscard]] auto form_layout(Rect t_main) const -> FormLayout;
 	[[nodiscard]] auto form_scroll(const FormLayout& t_form) const -> ScrollGeometry;
 	[[nodiscard]] auto field_text_rect(const FormLayout& t_form, EditField t_field) const -> Rect;
@@ -156,6 +168,7 @@ class AccountModal : public Widget {
 	auto scroll_near_edges(const ListLayout& t_list, float t_delta_seconds) -> void;
 	auto update_list(float t_delta_seconds) -> void;
 	auto update_marquee(const ListLayout& t_list, float t_delta_seconds) -> void;
+	auto update_refresh_spin(float t_delta_seconds) -> void;
 	auto request_tooltip() -> void;
 	auto request_row_tooltip(const Layout& t_layout) -> void;
 
@@ -170,23 +183,23 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto list_cursor(const Layout& t_layout) const -> CursorKind;
 	[[nodiscard]] auto form_cursor(const Layout& t_layout) const -> CursorKind;
 
-	auto draw_chrome(DrawList* t_draw_list, const Layout& t_layout, bool t_with_art, u8 t_alpha) const -> void;
-	auto draw_back_badge(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
-	auto draw_morphing_art(DrawList* t_draw_list, const Layout& t_layout, float t_scale) const -> void;
-	auto draw_list_header(DrawList* t_draw_list, Rect t_main, float t_rows_top, u8 t_alpha) -> void;
-	auto draw_empty_state(DrawList* t_draw_list, const Layout& t_layout, Rect t_list_area, u8 t_alpha) const -> void;
-	auto draw_no_matches(DrawList* t_draw_list, Rect t_list_area, u8 t_alpha) const -> void;
+	auto draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
+	auto draw_header(DrawList* t_draw_list, Rect t_header, u8 t_alpha) -> void;
+	auto draw_header_fade(DrawList* t_draw_list, Rect t_header, u8 t_alpha) const -> void;
+	auto draw_header_title(DrawList* t_draw_list, Rect t_header, float t_room, u8 t_alpha) const -> void;
+	auto draw_header_tools(DrawList* t_draw_list, Rect t_header, u8 t_alpha) -> void;
 	auto draw_account_list(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_account_rows(DrawList* t_draw_list, const Layout& t_layout, const ListLayout& t_list, u8 t_alpha) -> void;
 	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void;
+	auto draw_login_profile(DrawList* t_draw_list, float t_center_x, float t_bottom, u8 t_alpha) const -> void;
 	auto draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
-	auto draw_form_header(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
 	auto draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> void;
 	auto draw_form_fields(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) -> void;
 	auto draw_form_region(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void;
 	auto draw_show_in(DrawList* t_draw_list, const FormLayout& t_form, u8 t_alpha) const -> void;
 	auto draw_show_in_tiles(DrawList* t_draw_list, const FormLayout& t_form, bool t_live, u8 t_alpha) const -> void;
 	auto draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
+	auto draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 	auto draw_form_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 
 	Library*          m_library;
@@ -209,9 +222,9 @@ class AccountModal : public Widget {
 	Mode  m_mode            = Mode::ACCOUNT_LIST;
 	bool  m_open            = false;
 	float m_open_amount     = 0.0f;
-	float m_morph_progress  = 0.0f;
 	bool  m_press_swallowed = false;
-	float m_zone_hover      = 0.0f;
 	bool  m_show_in_open    = false;
+	bool  m_refreshing      = false;
+	float m_refresh_spin    = 0.0f;
 	float m_show_in_amount  = 0.0f;
 };

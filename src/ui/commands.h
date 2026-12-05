@@ -41,17 +41,10 @@ enum class CommandType : u8 {
 	DELETE_PICKED_IN_PLACE,
 	COPY_ACCOUNT_USERNAME,
 	COPY_ACCOUNT_PASSWORD,
+	OPEN_OPGG_PAGE,
+	OPEN_DPM_PAGE,
+	REFRESH_RANKS,
 	LOCATE_RIOT_CLIENT,
-};
-
-struct ArtSource {
-	Rect  rect;
-	float radius;
-	bool  is_icon;
-	float border = 0.0f;
-	Color border_color{};
-	float glow = 0.0f;
-	Color glow_color{};
 };
 
 struct Command {

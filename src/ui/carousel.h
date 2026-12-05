@@ -42,7 +42,6 @@ class Carousel : public Widget {
 		return {m_order, m_library->game_count};
 	}
 
-	[[nodiscard]] auto art_source(u32 t_game) const -> ArtSource;
 
 	auto show_game(u32 t_game) -> void;
 
@@ -63,7 +62,6 @@ class Carousel : public Widget {
 	i32                m_zoom_stop = 0;
 	LibraryView        m_library_view;
 	Rect               m_bounds{};
-	std::optional<u32> m_detached_game;
 
   private:
 	struct Reorder {

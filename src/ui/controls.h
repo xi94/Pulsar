@@ -83,10 +83,11 @@ auto draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remai
 [[nodiscard]] auto search_text_rect(Rect t_search, float t_inset) -> Rect;
 [[nodiscard]] auto search_clear_rect(Rect t_search) -> Rect;
 auto draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void;
+auto draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void;
 auto draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, bool t_hovered, u8 t_alpha) -> void;
 
 auto draw_marquee(DrawList* t_draw_list, Rect t_box, Color t_accent, u8 t_alpha) -> void;
-auto draw_drop_zone(DrawList* t_draw_list, const Assets* t_assets, const Font& t_title_font, const Font& t_hint_font, Rect t_zone, std::string_view t_title, std::string_view t_hint, Color t_accent, float t_hover, u8 t_alpha) -> void;
+auto draw_empty_message(DrawList* t_draw_list, const Font& t_title_font, const Font& t_hint_font, Rect t_area, std::string_view t_title, std::string_view t_hint, u8 t_alpha) -> void;
 
 [[nodiscard]] auto region_chip_width(const Font& t_font, std::string_view t_region) -> float;
 auto draw_region_chip(DrawList* t_draw_list, const Font& t_font, float t_x, float t_center_y, std::string_view t_region, u8 t_alpha) -> void;

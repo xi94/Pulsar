@@ -11,6 +11,8 @@ constexpr float K_SETTLED_PIXELS = 0.25f;
 
 [[nodiscard]] auto step_toward(float t_value, float t_target, float t_duration_seconds, float t_delta_seconds) -> float;
 
+[[nodiscard]] auto settle_curve(float t_progress) -> float;
+
 auto request_frame() -> void;
 auto request_frame_after(float t_seconds) -> void;
 [[nodiscard]] auto take_idle_wait(float t_limit_seconds) -> float;

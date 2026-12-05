@@ -4,14 +4,17 @@ add_library (pulsar_portable OBJECT
   "app.cpp"
   "setup_app.cpp"
 
+  "core/account_stats.cpp"
   "core/animation.cpp"
   "core/caret.cpp"
   "core/crypto.cpp"
   "core/debug_log.cpp"
   "core/file.cpp"
   "core/library.cpp"
+  "core/opgg.cpp"
   "core/profiler.cpp"
   "core/storage.cpp"
+  "core/stats_fetcher.cpp"
   "core/str.cpp"
   "core/text_editor.cpp"
   "core/updater.cpp"
@@ -27,6 +30,7 @@ add_library (pulsar_portable OBJECT
 
   "render/renderer.cpp"
 
+  "ui/account_badges.cpp"
   "ui/account_list.cpp"
   "ui/account_modal.cpp"
   "ui/account_search.cpp"
@@ -35,6 +39,7 @@ add_library (pulsar_portable OBJECT
   "ui/color_picker.cpp"
   "ui/context_menu.cpp"
   "ui/controls.cpp"
+  "ui/glide.cpp"
   "ui/library_view.cpp"
   "ui/list_popup.cpp"
   "ui/login_session.cpp"

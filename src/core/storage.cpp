@@ -22,6 +22,8 @@ namespace {
 constexpr int         K_FORMAT_VERSION     = 1;
 constexpr const char* K_ACCOUNTS_FILE_NAME = "accounts.vault";
 constexpr const char* K_SETTINGS_FILE_NAME = "settings.json";
+constexpr const char* K_LEAGUE_RANKS       = "league";
+constexpr const char* K_TFT_RANKS          = "tft";
 
 struct BoolSetting {
 	const char* key;
@@ -354,6 +356,70 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 	return mask;
 }
 
+[[nodiscard]] auto rank_to_json(const QueueRank& t_rank) -> json
+{
+	return json{
+		{"tier", tier_key(t_rank.tier)},
+		{"division", t_rank.division},
+		{"lp", t_rank.lp},
+		{"wins", t_rank.wins},
+		{"losses", t_rank.losses},
+	};
+}
+
+[[nodiscard]] auto stats_to_json(const AccountStats& t_stats) -> json
+{
+	return json{
+		{"level", t_stats.level},
+		{"icon", t_stats.icon_id},
+		{"puuid", std::string{t_stats.puuid}},
+		{"fetched_at", t_stats.fetched_at},
+		{"unknown_riot_id", t_stats.unknown_riot_id},
+		{"solo", rank_to_json(t_stats.ranks[RankedQueue::SOLO])},
+		{"flex", rank_to_json(t_stats.ranks[RankedQueue::FLEX])},
+		{"tft", rank_to_json(t_stats.ranks[RankedQueue::TFT])},
+		{"double_up", rank_to_json(t_stats.ranks[RankedQueue::DOUBLE_UP])},
+		{"ranked_game", t_stats.ranked_game == RankedGame::TFT ? K_TFT_RANKS : K_LEAGUE_RANKS},
+	};
+}
+
+[[nodiscard]] auto read_rank(const json& t_json) -> QueueRank
+{
+	if (!t_json.is_object()) return QueueRank{};
+
+	const RankTier tier = tier_from_name(t_json.value("tier", std::string{}));
+	if (tier == RankTier::UNRANKED) return QueueRank{};
+
+	return QueueRank{
+		.tier     = tier,
+		.division = t_json.value("division", u8{0}),
+		.lp       = t_json.value("lp", u16{0}),
+		.wins     = t_json.value("wins", u32{0}),
+		.losses   = t_json.value("losses", u32{0}),
+	};
+}
+
+[[nodiscard]] auto read_stats(const json& t_json) -> AccountStats
+{
+	if (!t_json.is_object()) return AccountStats{};
+
+	AccountStats stats{
+		.level           = t_json.value("level", u32{0}),
+		.icon_id         = t_json.value("icon", u32{0}),
+		.fetched_at      = t_json.value("fetched_at", i64{0}),
+		.unknown_riot_id = t_json.value("unknown_riot_id", false),
+	};
+
+	copy_to(t_json.value("puuid", std::string{}), stats.puuid);
+	stats.ranks[RankedQueue::SOLO]      = read_rank(t_json.value("solo", json{}));
+	stats.ranks[RankedQueue::FLEX]      = read_rank(t_json.value("flex", json{}));
+	stats.ranks[RankedQueue::TFT]       = read_rank(t_json.value("tft", json{}));
+	stats.ranks[RankedQueue::DOUBLE_UP] = read_rank(t_json.value("double_up", json{}));
+	stats.ranked_game                   = t_json.value("ranked_game", std::string{}) == K_TFT_RANKS ? RankedGame::TFT : RankedGame::LEAGUE;
+
+	return stats;
+}
+
 [[nodiscard]] auto game_to_json(const Library* t_library, const Game& t_game) -> json
 {
 	json accounts = json::array();
@@ -363,11 +429,16 @@ auto read_game_order(const json& t_json, Settings* t_settings) -> void
 			{"username", account.username},
 			{"note", account.note},
 			{"region", account.region},
+			{"riot_id", account.riot_id},
 			{"password", account.password},
 			{"favorite", account.favorite},
 			{"last_used", account.last_used},
 			{"order", account.order},
 		};
+
+		if (account.stats.was_fetched()) {
+			entry["stats"] = stats_to_json(account.stats);
+		}
 
 		if (account.visible_game_mask != 0) {
 			entry["visible_in"] = visible_titles(t_library, account.visible_game_mask);
@@ -392,6 +463,8 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 		Account* account = &t_game->accounts[t_game->account_count];
 		account->assign(entry.value("username", std::string{}), entry.value("note", std::string{}), entry.value("password", std::string{}));
 		copy_to(entry.value("region", std::string{}), account->region);
+		copy_to(entry.value("riot_id", std::string{}), account->riot_id);
+		account->stats             = read_stats(entry.value("stats", json{}));
 		account->visible_game_mask = visible_mask(t_library, entry);
 		account->favorite          = entry.value("favorite", false);
 		account->last_used         = entry.value("last_used", i64{0});

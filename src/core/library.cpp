@@ -19,6 +19,7 @@ auto Account::assign(std::string_view t_username, std::string_view t_note, std::
 		.favorite          = favorite,
 		.last_used         = last_used,
 		.order             = order,
+		.stats             = stats,
 	};
 
 	sodium_memzero(password, sizeof(password));
@@ -38,7 +39,7 @@ auto Account::matches(std::string_view t_query) const -> bool
 {
 	const auto contains = [t_query](std::string_view t_text) { return find_ignoring_case(t_text, t_query) != std::string_view::npos; };
 
-	return contains(username) || contains(note) || contains(region);
+	return contains(username) || contains(note) || contains(region) || contains(riot_id);
 }
 
 auto Account::display_name() const -> std::string_view
@@ -73,9 +74,17 @@ auto Library::add_account(u32 t_game, const Account& t_account) -> std::optional
 auto Library::save_account(std::optional<AccountRef> t_editing, u32 t_game, const AccountDetails& t_details) -> std::optional<AccountRef>
 {
 	if (t_editing) {
-		Account* account = this->account(*t_editing);
+		Account*   account       = this->account(*t_editing);
+		const bool same_identity = t_details.riot_id == account->riot_id && t_details.region == account->region;
+
 		account->assign(t_details.username, t_details.note, t_details.password);
 		copy_to(t_details.region, account->region);
+		copy_to(t_details.riot_id, account->riot_id);
+
+		if (!same_identity) {
+			account->stats = AccountStats{};
+		}
+
 		account->visible_game_mask = t_details.visible_games;
 
 		return t_editing;
@@ -84,6 +93,7 @@ auto Library::save_account(std::optional<AccountRef> t_editing, u32 t_game, cons
 	Account account{.visible_game_mask = t_details.visible_games};
 	account.assign(t_details.username, t_details.note, t_details.password);
 	copy_to(t_details.region, account.region);
+	copy_to(t_details.riot_id, account.riot_id);
 
 	const std::optional<AccountRef> added = add_account(t_game, account);
 	sodium_memzero(&account, sizeof(account));

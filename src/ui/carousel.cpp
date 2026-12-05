@@ -130,7 +130,7 @@ constexpr Color K_COLOR_IMAGE{255, 255, 255, 255};
 constexpr u8    K_CARD_BORDER_ALPHA             = 160;
 constexpr u8    K_CARD_BORDER_HIGHLIGHTED_ALPHA = 235;
 
-constexpr i32 K_ZOOM_STOP_COUNT  = 10;
+constexpr i32 K_ZOOM_STOP_COUNT  = 11;
 constexpr i32 K_SHELF_STOP       = 1;
 constexpr i32 K_SPREAD_STOP      = 2;
 constexpr i32 K_GRID_FIRST_STOP  = 3;
@@ -138,6 +138,7 @@ constexpr i32 K_GRID_LAST_STOP   = 5;
 constexpr i32 K_ICONS_FIRST_STOP = 6;
 constexpr i32 K_ICONS_LAST_STOP  = 8;
 constexpr i32 K_LIBRARY_STOP     = 9;
+constexpr i32 K_LIST_STOP        = 10;
 
 struct SwitcherRow {
 	std::string_view name;
@@ -147,6 +148,7 @@ struct SwitcherRow {
 };
 
 constexpr SwitcherRow K_SWITCHER_ROWS[]{
+	{"List", Asset::ICON_LIST, K_LIST_STOP, K_LIST_STOP},
 	{"Library", Asset::ICON_LIBRARY, K_LIBRARY_STOP, K_LIBRARY_STOP},
 	{"Icons", Asset::ICON_ICONS, K_ICONS_FIRST_STOP, K_ICONS_LAST_STOP},
 	{"Grid", Asset::ICON_GRID, K_GRID_FIRST_STOP, K_GRID_LAST_STOP},
@@ -737,26 +739,6 @@ auto Carousel::morph_art(u32 t_game) const -> Rect
 auto Carousel::mode_morph() const -> float
 {
 	return 0.5f - 0.5f * std::cos((1.0f - m_mode_transition) * std::numbers::pi_v<float>);
-}
-
-auto Carousel::art_source(u32 t_game) const -> ArtSource
-{
-	const Rect  card  = shown_card(m_mode, t_game);
-	const float scale = lift_scale(t_game);
-	const Game& game  = m_library->games[t_game];
-
-	if (uses_frame(m_mode)) {
-		const Rect lifted = card.scaled_from_center(scale);
-		const Rect art    = m_mode == ViewMode::LIBRARY ? sidebar_icon(lifted) : grown(icon_tile_art(lifted), t_game);
-
-		return ArtSource{.rect = art, .radius = art_radius(m_mode, art), .is_icon = game.icon != nullptr};
-	}
-
-	const CardState state = card_state(m_mode, t_game, card);
-	const CardLook  look  = card_look(state.highlighted, state.centered);
-	const Rect      art   = grown(card, t_game);
-
-	return ArtSource{.rect = art.scaled_from_center(scale), .radius = K_CARD_CORNER_RADIUS, .is_icon = false, .border = look.border_thickness, .border_color = look.border, .glow = look.glow_size, .glow_color = faded(game.accent, look.glow_alpha)};
 }
 
 auto Carousel::wrap_content_height() const -> float
@@ -1519,7 +1501,7 @@ auto Carousel::cursor() const -> CursorKind
 
 auto Carousel::update(float t_delta_seconds) -> void
 {
-	if (!os::is_primary_button_down() || m_detached_game) {
+	if (!os::is_primary_button_down()) {
 		drop_lost_press();
 	}
 
@@ -1567,6 +1549,7 @@ auto Carousel::update(float t_delta_seconds) -> void
 		m_library_view.m_bounds = library_pane();
 		m_library_view.m_mouse  = settled && !over_switcher ? m_mouse : Vec2{-1.0f, -1.0f};
 		m_library_view.show_game(selected_game());
+		m_library_view.set_arrangement(m_zoom_stop == K_LIST_STOP ? AccountArrangement::LIST : AccountArrangement::CARDS);
 		m_library_view.update(t_delta_seconds);
 	}
 }
@@ -1579,7 +1562,7 @@ auto Carousel::draw_card(DrawList* t_draw_list, Rect t_rect, const Game& t_game,
 auto Carousel::draw_carousel_mode(DrawList* t_draw_list) const -> void
 {
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
-		if (game == m_detached_game || is_raised(ViewMode::CAROUSEL, game)) continue;
+		if (is_raised(ViewMode::CAROUSEL, game)) continue;
 
 		const Rect card = shown_card(ViewMode::CAROUSEL, game);
 		if (card.right() < m_bounds.x || card.x > m_bounds.right()) continue;
@@ -1662,7 +1645,7 @@ auto Carousel::draw_grid_mode(DrawList* t_draw_list) const -> void
 	t_draw_list->push_clip(m_bounds);
 
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
-		if (game == m_detached_game || is_raised(ViewMode::GRID, game)) continue;
+		if (is_raised(ViewMode::GRID, game)) continue;
 
 		const Rect card = shown_card(ViewMode::GRID, game);
 		if (!card.overlaps_vertically(m_bounds)) continue;
@@ -1710,8 +1693,6 @@ auto Carousel::draw_sidebar_row(DrawList* t_draw_list, Rect t_row, u32 t_game, b
 {
 	draw_sidebar_row_frame(t_draw_list, t_row, t_game, t_highlighted, t_alpha);
 
-	if (t_game == m_detached_game) return;
-
 	const Rect icon = sidebar_icon(t_row);
 	draw_framed_art(t_draw_list, icon, m_library->games[t_game], CardLook{}, art_radius(ViewMode::LIBRARY, icon), 1.0f, t_alpha);
 }
@@ -1754,8 +1735,6 @@ auto Carousel::draw_icon_tile_frame(DrawList* t_draw_list, Rect t_tile, u32 t_ga
 auto Carousel::draw_icon_tile(DrawList* t_draw_list, Rect t_tile, u32 t_game, bool t_highlighted, u8 t_alpha) const -> void
 {
 	draw_icon_tile_frame(t_draw_list, t_tile, t_game, t_highlighted, t_alpha);
-
-	if (t_game == m_detached_game) return;
 
 	const Rect art = grown(icon_tile_art(t_tile), t_game);
 	draw_framed_art(t_draw_list, art, m_library->games[t_game], CardLook{}, art_radius(ViewMode::ICONS, art), 1.0f, t_alpha);
@@ -1824,8 +1803,6 @@ auto Carousel::draw_raised(DrawList* t_draw_list, ViewMode t_mode) const -> void
 	const u32   game   = *m_reorder.game;
 	const bool  framed = uses_frame(t_mode);
 	const float radius = lifted_radius(t_mode);
-
-	if (!framed && m_reorder.game == m_detached_game) return;
 
 	if (m_reorder.active) {
 		t_draw_list->add_rounded_rect(slot_rect(t_mode, m_slot_of[game]), rounded(radius), with_alpha(m_settings->accent, K_PLACEHOLDER_ALPHA));
@@ -1947,8 +1924,6 @@ auto Carousel::draw_mode_morph(DrawList* t_draw_list) const -> void
 	}
 
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
-		if (game == m_detached_game) continue;
-
 		const Rect     from = m_morph_from_art[game];
 		const Rect     to   = art_rect(m_mode, game);
 		const CardLook look = blended_look(look_in(m_previous_mode, game, from), look_in(m_mode, game, shown_card(m_mode, game)), amount);

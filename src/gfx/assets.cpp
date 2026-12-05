@@ -6,6 +6,9 @@
 #include <print>
 #include <ranges>
 
+#include "core/file.h"
+#include "core/stats_fetcher.h"
+
 #include "embeds/banners/2XKO.hpp"
 #include "embeds/banners/LeagueOfLegends.hpp"
 #include "embeds/banners/Runeterra.hpp"
@@ -20,6 +23,7 @@
 #include "embeds/icons/CheckedIcon.hpp"
 #include "embeds/icons/Close.hpp"
 #include "embeds/icons/CopyIcon.hpp"
+#include "embeds/icons/DefaultProfileIcon.hpp"
 #include "embeds/icons/DownloadIcon.hpp"
 #include "embeds/icons/EditBoxIcon.hpp"
 #include "embeds/icons/EditIcon.hpp"
@@ -48,6 +52,30 @@
 #include "embeds/icons/TrashIcon.hpp"
 #include "embeds/icons/UpdateIcon.hpp"
 #include "embeds/icons/ValorantIcon.hpp"
+#include "embeds/icons/ListIcon.hpp"
+#include "embeds/icons/SyncIcon.hpp"
+#include "embeds/ranks/CrestBronze.hpp"
+#include "embeds/ranks/CrestChallenger.hpp"
+#include "embeds/ranks/CrestDiamond.hpp"
+#include "embeds/ranks/CrestEmerald.hpp"
+#include "embeds/ranks/CrestGold.hpp"
+#include "embeds/ranks/CrestGrandmaster.hpp"
+#include "embeds/ranks/CrestIron.hpp"
+#include "embeds/ranks/CrestMaster.hpp"
+#include "embeds/ranks/CrestPlatinum.hpp"
+#include "embeds/ranks/CrestSilver.hpp"
+#include "embeds/ranks/CrestUnranked.hpp"
+#include "embeds/ranks/RankBronze.hpp"
+#include "embeds/ranks/RankChallenger.hpp"
+#include "embeds/ranks/RankDiamond.hpp"
+#include "embeds/ranks/RankEmerald.hpp"
+#include "embeds/ranks/RankGold.hpp"
+#include "embeds/ranks/RankGrandmaster.hpp"
+#include "embeds/ranks/RankIron.hpp"
+#include "embeds/ranks/RankMaster.hpp"
+#include "embeds/ranks/RankPlatinum.hpp"
+#include "embeds/ranks/RankSilver.hpp"
+#include "embeds/ranks/RankUnranked.hpp"
 
 #include "stb/stb_image.h"
 
@@ -129,11 +157,36 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::ICON_COPY, icon::copy_icon, "CopyIcon"},
 	{Asset::ICON_KEY, icon::key_icon, "KeyIcon"},
 	{Asset::ICON_TRASH, icon::trash_icon, "TrashIcon"},
+	{Asset::ICON_DEFAULT_PROFILE, icon::default_profile_icon, "DefaultProfileIcon"},
+	{Asset::ICON_LIST, icon::list_icon, "ListIcon"},
+	{Asset::ICON_SYNC, icon::sync_icon, "SyncIcon"},
 	{Asset::BANNER_LEAGUE_OF_LEGENDS, banner::league_of_legends, "LeagueOfLegends"},
 	{Asset::BANNER_VALORANT, banner::valorant, "Valorant"},
 	{Asset::BANNER_TWO_XKO, banner::two_xko, "2XKO"},
 	{Asset::BANNER_RUNETERRA, banner::runeterra, "Runeterra"},
 	{Asset::BANNER_TEAMFIGHT_TACTICS, banner::teamfight_tactics, "TeamfightTactics"},
+	{Asset::RANK_UNRANKED, rank::unranked_emblem, "RankUnranked"},
+	{Asset::RANK_IRON, rank::iron_emblem, "RankIron"},
+	{Asset::RANK_BRONZE, rank::bronze_emblem, "RankBronze"},
+	{Asset::RANK_SILVER, rank::silver_emblem, "RankSilver"},
+	{Asset::RANK_GOLD, rank::gold_emblem, "RankGold"},
+	{Asset::RANK_PLATINUM, rank::platinum_emblem, "RankPlatinum"},
+	{Asset::RANK_EMERALD, rank::emerald_emblem, "RankEmerald"},
+	{Asset::RANK_DIAMOND, rank::diamond_emblem, "RankDiamond"},
+	{Asset::RANK_MASTER, rank::master_emblem, "RankMaster"},
+	{Asset::RANK_GRANDMASTER, rank::grandmaster_emblem, "RankGrandmaster"},
+	{Asset::RANK_CHALLENGER, rank::challenger_emblem, "RankChallenger"},
+	{Asset::CREST_UNRANKED, rank::unranked_crest, "CrestUnranked"},
+	{Asset::CREST_IRON, rank::iron_crest, "CrestIron"},
+	{Asset::CREST_BRONZE, rank::bronze_crest, "CrestBronze"},
+	{Asset::CREST_SILVER, rank::silver_crest, "CrestSilver"},
+	{Asset::CREST_GOLD, rank::gold_crest, "CrestGold"},
+	{Asset::CREST_PLATINUM, rank::platinum_crest, "CrestPlatinum"},
+	{Asset::CREST_EMERALD, rank::emerald_crest, "CrestEmerald"},
+	{Asset::CREST_DIAMOND, rank::diamond_crest, "CrestDiamond"},
+	{Asset::CREST_MASTER, rank::master_crest, "CrestMaster"},
+	{Asset::CREST_GRANDMASTER, rank::grandmaster_crest, "CrestGrandmaster"},
+	{Asset::CREST_CHALLENGER, rank::challenger_crest, "CrestChallenger"},
 }};
 
 static_assert(
@@ -273,6 +326,7 @@ auto Assets::finish_upload(Renderer* t_renderer) -> bool
 // After the renderer rebuilds a lost device, every image is decoded again into the texture that already holds its slot, so pointers to those textures stay good.
 auto Assets::restore(Renderer* t_renderer) -> void
 {
+	m_profile_icons.clear();
 	begin_decode();
 	m_decoder.join();
 
@@ -288,4 +342,73 @@ auto Assets::restore(Renderer* t_renderer) -> void
 	}
 
 	m_decoded = {};
+}
+
+auto Assets::load_profile_icons(Renderer* t_renderer, std::span<const u32> t_icons) -> void
+{
+	for (const u32 icon : t_icons) {
+		const bool loaded = std::ranges::contains(m_profile_icons, icon, &ProfileIcon::icon);
+		if (loaded || icon == K_DEFAULT_PROFILE_ICON) continue;
+
+		std::vector<u8> bytes;
+		if (!read_whole_file(profile_icon_path(icon), &bytes)) continue;
+
+		int width    = 0;
+		int height   = 0;
+		int channels = 0;
+		u8* pixels   = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 4);
+		if (pixels == nullptr) continue;
+
+		std::unique_ptr<Texture> texture = create_texture(t_renderer, pixels, static_cast<u32>(width), static_cast<u32>(height));
+		stbi_image_free(pixels);
+
+		if (texture != nullptr) {
+			m_profile_icons.push_back(ProfileIcon{icon, std::move(texture)});
+		}
+	}
+}
+
+auto Assets::profile_icon(u32 t_icon) const -> const Texture*
+{
+	const auto found = std::ranges::find(m_profile_icons, t_icon, &ProfileIcon::icon);
+
+	return found != m_profile_icons.end() ? found->texture.get() : texture(Asset::ICON_DEFAULT_PROFILE);
+}
+
+auto rank_emblem(RankTier t_tier) -> Asset
+{
+	constexpr EnumArray<RankTier, Asset> EMBLEMS{{
+		Asset::RANK_UNRANKED,
+		Asset::RANK_IRON,
+		Asset::RANK_BRONZE,
+		Asset::RANK_SILVER,
+		Asset::RANK_GOLD,
+		Asset::RANK_PLATINUM,
+		Asset::RANK_EMERALD,
+		Asset::RANK_DIAMOND,
+		Asset::RANK_MASTER,
+		Asset::RANK_GRANDMASTER,
+		Asset::RANK_CHALLENGER,
+	}};
+
+	return EMBLEMS[t_tier];
+}
+
+auto rank_crest(RankTier t_tier) -> Asset
+{
+	constexpr EnumArray<RankTier, Asset> CRESTS{{
+		Asset::CREST_UNRANKED,
+		Asset::CREST_IRON,
+		Asset::CREST_BRONZE,
+		Asset::CREST_SILVER,
+		Asset::CREST_GOLD,
+		Asset::CREST_PLATINUM,
+		Asset::CREST_EMERALD,
+		Asset::CREST_DIAMOND,
+		Asset::CREST_MASTER,
+		Asset::CREST_GRANDMASTER,
+		Asset::CREST_CHALLENGER,
+	}};
+
+	return CRESTS[t_tier];
 }

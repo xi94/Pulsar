@@ -5,7 +5,24 @@
 struct Vec2 {
 	float x;
 	float y;
+
+	auto operator==(const Vec2&) const -> bool = default;
 };
+
+[[nodiscard]] constexpr auto operator+(Vec2 t_left, Vec2 t_right) -> Vec2
+{
+	return Vec2{t_left.x + t_right.x, t_left.y + t_right.y};
+}
+
+[[nodiscard]] constexpr auto operator-(Vec2 t_left, Vec2 t_right) -> Vec2
+{
+	return Vec2{t_left.x - t_right.x, t_left.y - t_right.y};
+}
+
+[[nodiscard]] constexpr auto operator*(Vec2 t_vector, float t_factor) -> Vec2
+{
+	return Vec2{t_vector.x * t_factor, t_vector.y * t_factor};
+}
 
 struct Rect {
 	float x;
@@ -113,6 +130,11 @@ constexpr CornerRadii K_SQUARE_CORNERS{0.0f, 0.0f, 0.0f, 0.0f};
 [[nodiscard]] inline auto lerp(float t_from, float t_to, float t_amount) -> float
 {
 	return t_from + (t_to - t_from) * t_amount;
+}
+
+[[nodiscard]] inline auto lerp(Vec2 t_from, Vec2 t_to, float t_amount) -> Vec2
+{
+	return Vec2{lerp(t_from.x, t_to.x, t_amount), lerp(t_from.y, t_to.y, t_amount)};
 }
 
 [[nodiscard]] inline auto lerp(Rect t_from, Rect t_to, float t_amount) -> Rect

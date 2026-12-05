@@ -49,17 +49,8 @@ constexpr float K_MARQUEE_DASH       = 6.0f;
 constexpr float K_MARQUEE_GAP        = 4.0f;
 constexpr float K_MARQUEE_FILL_ALPHA = 26.0f;
 constexpr float K_MARQUEE_EDGE_ALPHA = 230.0f;
-constexpr float K_ZONE_RADIUS        = 14.0f;
-constexpr float K_ZONE_DASH          = 7.0f;
-constexpr float K_ZONE_GAP           = 5.0f;
-constexpr u8    K_ZONE_REST_ALPHA    = 5;
-constexpr u8    K_ZONE_HOVER_ALPHA   = 16;
-constexpr u8    K_ZONE_DISC_ALPHA    = 18;
-constexpr float K_ZONE_PLUS_SIZE     = 44.0f;
-constexpr float K_ZONE_PLUS_ICON     = 18.0f;
-constexpr float K_ZONE_TEXT_GAP      = 14.0f;
-constexpr float K_ZONE_LINE_GAP      = 4.0f;
-constexpr float K_ZONE_TEXT_MARGIN   = 16.0f;
+constexpr float K_MESSAGE_LINE_GAP      = 4.0f;
+constexpr float K_MESSAGE_MARGIN   = 16.0f;
 
 constexpr float K_GLASS_BLUR_REFERENCE = 0.5f;
 
@@ -132,13 +123,6 @@ auto stroke_closed(DrawList* t_draw_list, std::span<const Vec2> t_points, float 
 		const Vec2  end{to.x + reach.x, to.y + reach.y};
 		t_draw_list->add_line(start, end, t_thickness, t_color);
 	}
-}
-
-[[nodiscard]] auto mix_with_alpha(Color t_from, Color t_to, float t_amount) -> Color
-{
-	const float alpha = lerp(static_cast<float>(t_from.a), static_cast<float>(t_to.a), t_amount);
-
-	return with_alpha(mix(t_from, t_to, t_amount), static_cast<u8>(alpha));
 }
 
 [[nodiscard]] auto disabled_button_look() -> ButtonLook
@@ -609,15 +593,21 @@ auto controls::search_clear_rect(Rect t_search) -> Rect
 
 auto controls::draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void
 {
-	const bool  focused   = t_input->m_focused;
+	const bool  focused = t_input->m_focused;
+	const Color border  = focused ? g_theme.text_dim : g_theme.control;
+	const Color fill    = focused ? g_theme.row_hover : g_theme.field;
+
+	draw_field(t_draw_list, t_search, t_search.h * 0.5f, border, fill, t_alpha);
+	draw_search_contents(t_draw_list, t_font, t_search, t_inset, t_input, t_mouse, t_accent, t_alpha);
+}
+
+auto controls::draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void
+{
 	const bool  has_query = !t_input->value().empty();
-	const Color border    = focused ? g_theme.text_dim : g_theme.control;
-	const Color fill      = focused ? g_theme.row_hover : g_theme.field;
-	const Color lens      = focused || has_query ? g_theme.text_dim : g_theme.text_faint;
+	const Color lens      = t_input->m_focused || has_query ? g_theme.text_dim : g_theme.text_faint;
 	const float icon_y    = t_search.center().y - K_SEARCH_ICON_SIZE * 0.5f;
 	const Rect  icon{t_search.x + t_inset, icon_y, K_SEARCH_ICON_SIZE, K_SEARCH_ICON_SIZE};
 
-	draw_field(t_draw_list, t_search, t_search.h * 0.5f, border, fill, t_alpha);
 	draw_magnifier(t_draw_list, icon, faded(lens, t_alpha));
 	t_input->draw(t_draw_list, t_font, search_text_rect(t_search, t_inset), faded(g_theme.text, t_alpha), faded(t_accent, t_alpha), t_search);
 
@@ -641,49 +631,23 @@ auto controls::draw_marquee(DrawList* t_draw_list, Rect t_box, Color t_accent, u
 	t_draw_list->add_dashed_outline(box, K_MARQUEE_RADIUS, K_DASH_THICKNESS, K_MARQUEE_DASH, K_MARQUEE_GAP, edge);
 }
 
-auto controls::draw_drop_zone(DrawList* t_draw_list, const Assets* t_assets, const Font& t_title_font, const Font& t_hint_font, Rect t_zone, std::string_view t_title, std::string_view t_hint, Color t_accent, float t_hover, u8 t_alpha) -> void
+auto controls::draw_empty_message(DrawList* t_draw_list, const Font& t_title_font, const Font& t_hint_font, Rect t_area, std::string_view t_title, std::string_view t_hint, u8 t_alpha) -> void
 {
-	const float hover      = std::clamp(t_hover, 0.0f, 1.0f);
-	const Color rest_fill  = with_alpha(g_theme.text, K_ZONE_REST_ALPHA);
-	const Color hover_fill = with_alpha(t_accent, K_ZONE_HOVER_ALPHA);
-	const Color fill       = mix_with_alpha(rest_fill, hover_fill, hover);
-	const Color edge       = mix(g_theme.border, t_accent, hover);
-
-	t_draw_list->add_rounded_rect(t_zone, rounded(K_ZONE_RADIUS), faded(fill, t_alpha));
-	t_draw_list->add_dashed_outline(t_zone, K_ZONE_RADIUS, K_DASH_THICKNESS, K_ZONE_DASH, K_ZONE_GAP, faded(edge, t_alpha));
-
-	const float text_height = t_title_font.line_height() + K_ZONE_LINE_GAP + t_hint_font.line_height();
-	const float top         = snapped_to_pixel(t_zone.center().y - (K_ZONE_PLUS_SIZE + K_ZONE_TEXT_GAP + text_height) * 0.5f);
-	const float center_x    = t_zone.center().x;
-	const float max_width   = std::max(0.0f, t_zone.w - K_ZONE_TEXT_MARGIN * 2.0f);
-	const Rect  plus{snapped_to_pixel(center_x - K_ZONE_PLUS_SIZE * 0.5f), top, K_ZONE_PLUS_SIZE, K_ZONE_PLUS_SIZE};
-	const Rect  icon = plus.inset((K_ZONE_PLUS_SIZE - K_ZONE_PLUS_ICON) * 0.5f);
-
-	{
-		const RoundnessScope circle{K_CIRCLE_ROUNDNESS};
-		const Color          rest_disc  = with_alpha(g_theme.text, K_ZONE_DISC_ALPHA);
-		const Color          disc       = mix_with_alpha(rest_disc, t_accent, hover);
-		const auto           lift_alpha = static_cast<u8>(t_alpha * hover);
-
-		if (hover > 0.0f) {
-			draw_lift(t_draw_list, plus, plus.w * 0.5f, t_accent, lift_alpha);
-		}
-
-		t_draw_list->add_rounded_rect(plus, rounded(plus.w * 0.5f), faded(disc, t_alpha));
-	}
-
-	const Color plus_ink = faded(mix(g_theme.text_dim, contrasting_theme_text(t_accent), hover), t_alpha);
-	t_draw_list->add_image(icon, t_assets->texture(Asset::ICON_ADD), plus_ink);
-
+	const float hint_height = t_hint.empty() ? 0.0f : K_MESSAGE_LINE_GAP + t_hint_font.line_height();
+	const float top         = snapped_to_pixel(t_area.center().y - (t_title_font.line_height() + hint_height) * 0.5f);
+	const float center_x    = t_area.center().x;
+	const float max_width   = std::max(0.0f, t_area.w - K_MESSAGE_MARGIN * 2.0f);
 	const float title_width = std::min(text_width(t_title_font, t_title), max_width);
-	const float hint_width  = std::min(text_width(t_hint_font, t_hint), max_width);
-	const float title_y     = plus.bottom() + K_ZONE_TEXT_GAP + t_title_font.ascent;
-	const float hint_y      = plus.bottom() + K_ZONE_TEXT_GAP + t_title_font.line_height() + K_ZONE_LINE_GAP + t_hint_font.ascent;
-	const Vec2  title_baseline{snapped_to_pixel(center_x - title_width * 0.5f), title_y};
-	const Vec2  hint_baseline{snapped_to_pixel(center_x - hint_width * 0.5f), hint_y};
+	const Vec2  title_baseline{snapped_to_pixel(center_x - title_width * 0.5f), top + t_title_font.ascent};
 
-	draw_text_truncated(t_draw_list, t_title_font, title_baseline, t_title, max_width, faded(g_theme.text, t_alpha));
-	draw_text_truncated(t_draw_list, t_hint_font, hint_baseline, t_hint, max_width, faded(g_theme.text_dim, t_alpha));
+	draw_text_truncated(t_draw_list, t_title_font, title_baseline, t_title, max_width, faded(g_theme.text_dim, t_alpha));
+
+	if (t_hint.empty()) return;
+
+	const float hint_width = std::min(text_width(t_hint_font, t_hint), max_width);
+	const Vec2  hint_baseline{snapped_to_pixel(center_x - hint_width * 0.5f), top + t_title_font.line_height() + K_MESSAGE_LINE_GAP + t_hint_font.ascent};
+
+	draw_text_truncated(t_draw_list, t_hint_font, hint_baseline, t_hint, max_width, faded(g_theme.text_faint, t_alpha));
 }
 
 auto controls::region_chip_width(const Font& t_font, std::string_view t_region) -> float

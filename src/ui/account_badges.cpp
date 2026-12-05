@@ -1,0 +1,310 @@
+#include "ui/account_badges.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <ranges>
+
+#include "core/animation.h"
+#include "core/opgg.h"
+#include "core/str.h"
+#include "gfx/assets.h"
+#include "gfx/draw_list.h"
+#include "gfx/font.h"
+#include "ui/controls.h"
+#include "ui/text.h"
+#include "ui/theme.h"
+
+namespace {
+constexpr float K_EXACT_ROUNDNESS      = 1.0f;
+constexpr float K_BLANK_AVATAR_OPACITY = 0.55f;
+constexpr float K_LEVEL_PADDING_X      = 4.0f;
+constexpr float K_LEVEL_DROP           = 5.0f;
+constexpr float K_LEVEL_RADIUS         = 5.0f;
+constexpr float K_CREST_SIZE           = 24.0f;
+constexpr float K_CREST_GAP            = 9.0f;
+constexpr float K_UNRANKED_OPACITY     = 0.55f;
+constexpr float K_LINE_GAP             = 2.0f;
+constexpr float K_PLACEHOLDER_RADIUS   = 4.0f;
+constexpr float K_PLACEHOLDER_SHARE    = 0.08f;
+constexpr float K_SHIMMER_SECONDS      = 1.3f;
+constexpr float K_SHIMMER_SHARE        = 0.1f;
+constexpr float K_SHIMMER_BAND_SHARE   = 0.6f;
+constexpr float K_SHIMMER_MIN_BAND     = 24.0f;
+constexpr Vec2  K_TIER_PLACEHOLDER{76.0f, 11.0f};
+constexpr Vec2  K_LP_PLACEHOLDER{40.0f, 9.0f};
+constexpr Vec2  K_WIN_RATE_PLACEHOLDER{30.0f, 11.0f};
+constexpr Color K_COLOR_IMAGE{255, 255, 255, 255};
+
+constexpr std::string_view K_SEPARATOR      = " \xC2\xB7 ";
+constexpr std::string_view K_NO_WIN_RATE    = "-";
+constexpr std::string_view K_UNRANKED_LABEL = "Unranked";
+constexpr std::string_view K_WIN_RATE_TITLE = "Win rate";
+constexpr std::string_view K_TOP_FOUR_TITLE = "Top 4";
+constexpr std::string_view K_FLEX_NAME      = "flex";
+constexpr std::string_view K_DOUBLE_UP_NAME = "Double Up";
+constexpr std::string_view K_WIDEST_TIER    = "Grandmaster";
+constexpr std::string_view K_WIDEST_RECORD  = "999W 999L";
+
+constexpr std::string_view K_LEAGUE_PRODUCT  = "league_of_legends";
+constexpr std::string_view K_TACTICS_PRODUCT = "teamfighttactics";
+constexpr std::string_view K_DIVISIONS[]{"", "I", "II", "III", "IV"};
+
+[[nodiscard]] auto scaled(u8 t_alpha, float t_amount) -> u8
+{
+	return static_cast<u8>(static_cast<float>(t_alpha) * std::clamp(t_amount, 0.0f, 1.0f));
+}
+
+[[nodiscard]] auto two_line_top(Rect t_cell, const Font& t_upper, const Font& t_lower) -> float
+{
+	const float block = t_upper.line_height() + K_LINE_GAP + t_lower.line_height();
+
+	return snapped_to_pixel(t_cell.center().y - block * 0.5f);
+}
+
+auto draw_two_lines(DrawList* t_draw_list, const Font& t_upper, const Font& t_lower, Vec2 t_top_left, float t_max_width, std::string_view t_first, Color t_first_color, std::string_view t_second, Color t_second_color) -> void
+{
+	const Vec2 first_baseline{t_top_left.x, t_top_left.y + t_upper.ascent};
+	const Vec2 second_baseline{t_top_left.x, t_top_left.y + t_upper.line_height() + K_LINE_GAP + t_lower.ascent};
+
+	draw_text_truncated(t_draw_list, t_upper, first_baseline, t_first, t_max_width, t_first_color);
+
+	if (!t_second.empty()) {
+		draw_text_truncated(t_draw_list, t_lower, second_baseline, t_second, t_max_width, t_second_color);
+	}
+}
+}
+
+auto account_badges::has_profile(const Game& t_game) -> bool
+{
+	return t_game.launch_product == K_LEAGUE_PRODUCT || t_game.launch_product == K_TACTICS_PRODUCT;
+}
+
+auto account_badges::has_ranks(const Game& t_game) -> bool
+{
+	return t_game.launch_product == K_LEAGUE_PRODUCT || t_game.launch_product == K_TACTICS_PRODUCT;
+}
+
+auto account_badges::ranked_game(const Game& t_game) -> RankedGame
+{
+	return t_game.launch_product == K_TACTICS_PRODUCT ? RankedGame::TFT : RankedGame::LEAGUE;
+}
+
+auto account_badges::win_rate_title(const Game& t_game) -> std::string_view
+{
+	return ranked_game(t_game) == RankedGame::TFT ? K_TOP_FOUR_TITLE : K_WIN_RATE_TITLE;
+}
+
+auto account_badges::second_queue_name(const AccountStats& t_stats) -> std::string_view
+{
+	return t_stats.ranked_game == RankedGame::TFT ? K_DOUBLE_UP_NAME : K_FLEX_NAME;
+}
+
+auto account_badges::record_label(const AccountStats& t_stats, const QueueRank& t_rank, char (&t_buffer)[32]) -> std::string_view
+{
+	if (t_stats.ranked_game == RankedGame::TFT) return format_into(t_buffer, "{} games", t_rank.games());
+
+	return format_into(t_buffer, "{}W {}L", t_rank.wins, t_rank.losses);
+}
+
+auto account_badges::standing(const Account& t_account) -> Standing
+{
+	const AccountStats& stats = t_account.stats;
+
+	if (t_account.riot_id[0] == '\0') return Standing::NO_RIOT_ID;
+	if (stats.unknown_riot_id) return Standing::NOT_FOUND;
+	if (stats.was_fetched()) return stats.main_rank().tier == RankTier::UNRANKED ? Standing::UNRANKED : Standing::RANKED;
+	if (t_account.region[0] == '\0' || !opgg::supports_region(t_account.region)) return Standing::NO_REGION;
+
+	return Standing::LOOKING_UP;
+}
+
+auto account_badges::tier_label(const QueueRank& t_rank, char (&t_buffer)[32]) -> std::string_view
+{
+	const std::string_view name = tier_name(t_rank.tier);
+	if (!has_divisions(t_rank.tier) || t_rank.division >= std::size(K_DIVISIONS)) return name;
+
+	return format_into(t_buffer, "{} {}", name, K_DIVISIONS[t_rank.division]);
+}
+
+auto account_badges::ranked_count(const Library& t_library, const VisibleAccounts& t_accounts) -> u32
+{
+	const auto ranked = [&](AccountRef t_account) { return standing(*t_library.account(t_account)) == Standing::RANKED; };
+
+	return static_cast<u32>(std::ranges::count_if(t_accounts.view(), ranked));
+}
+
+auto account_badges::newest_fetch(const Library& t_library, const VisibleAccounts& t_accounts) -> i64
+{
+	i64 newest = 0;
+
+	for (const AccountRef account : t_accounts.view()) {
+		newest = std::max(newest, t_library.account(account)->stats.fetched_at);
+	}
+
+	return newest;
+}
+
+auto account_badges::rank_cell_width(const Fonts* t_fonts) -> float
+{
+	return std::ceil(K_CREST_SIZE + K_CREST_GAP + text_width(t_fonts->body, K_WIDEST_TIER));
+}
+
+auto account_badges::win_rate_cell_width(const Fonts* t_fonts) -> float
+{
+	return std::ceil(std::max(text_width(t_fonts->caption, K_WIN_RATE_TITLE), text_width(t_fonts->caption, K_WIDEST_RECORD)));
+}
+
+auto account_badges::add_riot_id_rect(const Font& t_font, Vec2 t_baseline) -> Rect
+{
+	return Rect{t_baseline.x, t_baseline.y - t_font.ascent, text_width(t_font, K_ADD_RIOT_ID_LABEL), t_font.line_height()};
+}
+
+auto account_badges::draw_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, Color t_level_fill, u8 t_alpha) -> void
+{
+	const RoundnessScope exact{K_EXACT_ROUNDNESS};
+
+	const Standing    state  = standing(t_account);
+	const bool        blank  = state == Standing::NO_RIOT_ID || state == Standing::NOT_FOUND || !t_account.stats.was_fetched();
+	const Texture*    image  = blank ? t_assets->texture(Asset::ICON_DEFAULT_PROFILE) : t_assets->profile_icon(t_account.stats.shown_icon());
+	const u8          shown  = blank ? scaled(t_alpha, K_BLANK_AVATAR_OPACITY) : t_alpha;
+	const CornerRadii circle = rounded(t_icon.w * 0.5f);
+
+	t_draw_list->add_image(t_icon, image, faded(K_COLOR_IMAGE, shown), circle);
+	t_draw_list->add_rounded_outline(t_icon, circle, 1.0f, faded(g_theme.separator, t_alpha));
+
+	if (blank || t_account.stats.level == 0) return;
+
+	char                   digits[16];
+	const std::string_view level  = format_into(digits, "{}", t_account.stats.level);
+	const float            width  = std::ceil(text_width(t_level_font, level) + K_LEVEL_PADDING_X * 2.0f);
+	const float            height = std::ceil(t_level_font.line_height());
+	const float            x      = snapped_to_pixel(t_icon.center().x - width * 0.5f);
+	const float            y      = snapped_to_pixel(t_icon.bottom() + K_LEVEL_DROP - height);
+	const Rect             badge{x, y, width, height};
+
+	t_draw_list->add_bordered_rect(badge, rounded(K_LEVEL_RADIUS), faded(t_level_fill, t_alpha), faded(g_theme.separator, t_alpha), 1.0f);
+	draw_text_centered(t_draw_list, t_level_font, badge, level, faded(g_theme.text_dim, t_alpha));
+}
+
+auto account_badges::draw_subline(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_link, u8 t_alpha) -> void
+{
+	const Standing         state = standing(t_account);
+	const std::string_view note  = t_account.note;
+	const Color            faint = faded(g_theme.text_faint, t_alpha);
+
+	if (state == Standing::NOT_FOUND) {
+		const Vec2 top_left{t_baseline.x, t_baseline.y - t_font.ascent};
+		controls::draw_notice(t_draw_list, t_font, top_left, controls::NoticeKind::ALERT, K_NOT_FOUND_LABEL, faded(controls::caution_color(), t_alpha));
+		return;
+	}
+
+	const bool             linked = state == Standing::NO_RIOT_ID;
+	const std::string_view lead   = linked ? K_ADD_RIOT_ID_LABEL : std::string_view{t_account.riot_id};
+	const Color            color  = linked ? t_link : g_theme.text_dim;
+	const float            lead_w = std::min(text_width(t_font, lead), t_max_width);
+
+	draw_text_truncated(t_draw_list, t_font, t_baseline, lead, t_max_width, faded(color, t_alpha));
+
+	const float room = t_max_width - lead_w - text_width(t_font, K_SEPARATOR);
+	if (note.empty() || room <= 0.0f) return;
+
+	const Vec2 separator_baseline{t_baseline.x + lead_w, t_baseline.y};
+	const Vec2 note_baseline{separator_baseline.x + text_width(t_font, K_SEPARATOR), t_baseline.y};
+
+	draw_text(t_draw_list, t_font, separator_baseline, K_SEPARATOR, faint);
+	draw_text_truncated(t_draw_list, t_font, note_baseline, note, room, faint);
+}
+
+auto account_badges::draw_rank_cell(DrawList* t_draw_list, const Assets* t_assets, const Fonts* t_fonts, Rect t_cell, const Account& t_account, u8 t_alpha) -> void
+{
+	const Standing state = standing(t_account);
+	if (state != Standing::LOOKING_UP && state != Standing::UNRANKED && state != Standing::RANKED) return;
+
+	const Font& body      = t_fonts->body;
+	const Font& secondary = t_fonts->secondary;
+	const float crest_y   = snapped_to_pixel(t_cell.center().y - K_CREST_SIZE * 0.5f);
+	const Rect  crest{t_cell.x, crest_y, K_CREST_SIZE, K_CREST_SIZE};
+	const float text_x = crest.right() + K_CREST_GAP;
+	const float room   = std::max(0.0f, t_cell.right() - text_x);
+	const float top    = two_line_top(t_cell, body, secondary);
+
+	if (state == Standing::LOOKING_UP) {
+		const Rect tier{text_x, top + body.line_height() - K_TIER_PLACEHOLDER.y, K_TIER_PLACEHOLDER.x, K_TIER_PLACEHOLDER.y};
+		const Rect lp{text_x, top + body.line_height() + K_LINE_GAP, K_LP_PLACEHOLDER.x, K_LP_PLACEHOLDER.y};
+
+		draw_placeholder(t_draw_list, crest, t_alpha);
+		draw_placeholder(t_draw_list, tier, t_alpha);
+		draw_placeholder(t_draw_list, lp, t_alpha);
+		return;
+	}
+
+	const AccountStats& stats = t_account.stats;
+	const QueueRank&    rank  = stats.main_rank();
+	char                tier_text[32];
+	char                second_text[32];
+
+	if (state == Standing::UNRANKED) {
+		const std::string_view level = stats.level > 0 ? format_into(second_text, "Level {}", stats.level) : std::string_view{};
+		t_draw_list->add_image(crest, t_assets->texture(rank_crest(RankTier::UNRANKED)), faded(K_COLOR_IMAGE, scaled(t_alpha, K_UNRANKED_OPACITY)));
+		draw_two_lines(t_draw_list, body, secondary, Vec2{text_x, top}, room, K_UNRANKED_LABEL, faded(g_theme.text_dim, t_alpha), level, faded(g_theme.text_dim, t_alpha));
+		return;
+	}
+
+	const std::string_view lp = format_into(second_text, "{} LP", rank.lp);
+	t_draw_list->add_image(crest, t_assets->texture(rank_crest(rank.tier)), faded(K_COLOR_IMAGE, t_alpha));
+	draw_two_lines(t_draw_list, body, secondary, Vec2{text_x, top}, room, tier_label(rank, tier_text), faded(g_theme.text, t_alpha), lp, faded(g_theme.text_dim, t_alpha));
+}
+
+auto account_badges::draw_win_rate_cell(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_cell, const Account& t_account, u8 t_alpha) -> void
+{
+	const Font&     body    = t_fonts->body;
+	const Font&     caption = t_fonts->caption;
+	const Standing  state   = standing(t_account);
+	const QueueRank& rank    = t_account.stats.main_rank();
+
+	if (state == Standing::LOOKING_UP) {
+		const float y = snapped_to_pixel(t_cell.center().y - K_WIN_RATE_PLACEHOLDER.y * 0.5f);
+		draw_placeholder(t_draw_list, Rect{t_cell.x, y, K_WIN_RATE_PLACEHOLDER.x, K_WIN_RATE_PLACEHOLDER.y}, t_alpha);
+		return;
+	}
+
+	const std::optional<u32> percent = state == Standing::RANKED ? rank.win_rate_percent() : std::nullopt;
+
+	if (!percent) {
+		const Vec2 dash_baseline{t_cell.x, t_fonts->secondary.centered_baseline(t_cell)};
+		draw_text(t_draw_list, t_fonts->secondary, dash_baseline, K_NO_WIN_RATE, faded(g_theme.text_faint, t_alpha));
+		return;
+	}
+
+	char                   rate_text[16];
+	char                   record_text[32];
+	const std::string_view rate   = format_into(rate_text, "{}%", *percent);
+	const std::string_view record = record_label(t_account.stats, rank, record_text);
+	const float            top    = two_line_top(t_cell, body, caption);
+
+	draw_two_lines(t_draw_list, body, caption, Vec2{t_cell.x, top}, t_cell.w, rate, faded(g_theme.text, t_alpha), record, faded(g_theme.text_faint, t_alpha));
+}
+
+auto account_badges::draw_placeholder(DrawList* t_draw_list, Rect t_rect, u8 t_alpha) -> void
+{
+	const Color shade = with_alpha(g_theme.text, static_cast<u8>(255.0f * K_PLACEHOLDER_SHARE));
+	t_draw_list->add_rounded_rect(t_rect, rounded(K_PLACEHOLDER_RADIUS), faded(shade, t_alpha));
+
+	if (!animation::is_enabled()) return;
+
+	const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	const auto   phase   = static_cast<float>(std::fmod(seconds, K_SHIMMER_SECONDS) / K_SHIMMER_SECONDS);
+	const float band    = std::max(t_rect.w * K_SHIMMER_BAND_SHARE, K_SHIMMER_MIN_BAND);
+	const float x       = t_rect.x - band + (t_rect.w + band) * phase;
+	const Color peak    = with_alpha(g_theme.text, scaled(t_alpha, K_SHIMMER_SHARE));
+	const Color edge    = with_alpha(g_theme.text, 0);
+	const float half    = band * 0.5f;
+
+	t_draw_list->push_clip(t_rect);
+	t_draw_list->add_gradient(Rect{x, t_rect.y, half, t_rect.h}, edge, peak, edge, peak);
+	t_draw_list->add_gradient(Rect{x + half, t_rect.y, half, t_rect.h}, peak, edge, peak, edge);
+	t_draw_list->pop_clip();
+
+	animation::request_frame();
+}

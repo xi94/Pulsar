@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <limits>
 #include <print>
 #include <ranges>
@@ -14,6 +15,8 @@
 #include "core/animation.h"
 #include "core/app_identity.h"
 #include "core/debug_log.h"
+#include "core/file.h"
+#include "core/opgg.h"
 #include "core/profiler.h"
 #include "core/str.h"
 #include "games.h"
@@ -21,6 +24,7 @@
 #include "os/clipboard.h"
 #include "os/crash_handler.h"
 #include "os/installation.h"
+#include "ui/account_badges.h"
 #include "ui/controls.h"
 #include "ui/text.h"
 #include "ui/text_input.h"
@@ -36,6 +40,8 @@ constexpr float K_IDLE_POLL_SECONDS         = 0.25f;
 constexpr auto  K_RESUME_FRAME_TIME         = std::chrono::microseconds(16667);
 constexpr auto  K_CLIPBOARD_SECRET_LIFETIME = std::chrono::seconds(30);
 constexpr auto  K_GRAPHICS_RETRY            = std::chrono::seconds(1);
+constexpr auto  K_STATS_CHECK_INTERVAL      = std::chrono::minutes(10);
+constexpr i64   K_STATS_MAX_AGE_SECONDS     = 30 * 60;
 constexpr float K_PICKER_POLL_SECONDS       = 0.1f;
 constexpr float K_INTRO_SECONDS             = 0.5f;
 constexpr float K_INTRO_MAX_STEP            = 1.0f / 30.0f;
@@ -167,6 +173,35 @@ auto log_startup_phase(const char* t_phase) -> void
 }
 
 // An update that failed to install or was cancelled is still there to get, so the tray offers it again.
+auto describe_standing(const Game& t_game, const Account& t_account, os::TrayAccount* t_item) -> void
+{
+	using account_badges::Standing;
+
+	if (!account_badges::has_profile(t_game)) return;
+
+	const Standing state = account_badges::standing(t_account);
+	const bool     known = state == Standing::RANKED || state == Standing::UNRANKED;
+
+	t_item->show_profile = true;
+	t_item->blank_icon   = !known;
+	t_item->icon         = known ? t_account.stats.shown_icon() : K_DEFAULT_PROFILE_ICON;
+	t_item->looking_up   = state == Standing::LOOKING_UP;
+
+	if (!known || !account_badges::has_ranks(t_game)) return;
+
+	const QueueRank&       rank = t_account.stats.main_rank();
+	char                   tier_text[32];
+	const std::string_view tier = account_badges::tier_label(rank, tier_text);
+
+	t_item->tier = rank.tier;
+
+	if (rank.tier == RankTier::UNRANKED) {
+		copy_to(tier, t_item->rank);
+	} else {
+		std::ignore = format_into(t_item->rank, "{} \xC2\xB7 {} LP", tier, rank.lp);
+	}
+}
+
 [[nodiscard]] auto tray_update(UpdateStage t_stage) -> os::TrayUpdate
 {
 	switch (t_stage) {
@@ -381,6 +416,12 @@ auto App::add_games() -> void
 	}
 
 	m_tray.set_logo(Assets::encoded_bytes(Asset::ICON_LOGO));
+	m_tray.set_profile_icon(K_DEFAULT_PROFILE_ICON, std::vector<u8>(std::from_range, Assets::encoded_bytes(Asset::ICON_DEFAULT_PROFILE)));
+
+	for (const RankTier tier : each<RankTier>()) {
+		m_tray.set_rank_crest(tier, Assets::encoded_bytes(rank_crest(tier)));
+	}
+
 	m_tray.on_menu_open([this](os::TrayMenu* t_menu) { fill_tray_menu(t_menu); });
 	m_tray.on_account_edit([this](u32 t_game, u32 t_row, os::TrayAccountForm* t_form) { fill_tray_account_form(t_game, t_row, t_form); });
 }
@@ -425,6 +466,7 @@ auto App::apply_settings(storage::LoadResult t_load_result) -> void
 auto App::lock() -> void
 {
 	m_locked = true;
+	m_stats_fetcher.forget_pending();
 	m_account_search.close();
 	m_title_bar.m_search_visible = false;
 	m_tray.set_locked(true);
@@ -436,7 +478,9 @@ auto App::unlock() -> void
 	m_title_bar.m_search_visible = true;
 	m_unlock_screen.hide();
 	m_tray.set_locked(false);
-	m_last_activity = Clock::now();
+	m_last_activity   = Clock::now();
+	m_stats_check_due = Clock::now();
+	load_profile_icons();
 }
 
 auto App::lock_vault() -> void
@@ -522,7 +566,110 @@ auto App::save_everything() -> void
 
 auto App::request_save() -> void
 {
-	m_save_due = Clock::now() + K_SAVE_DELAY;
+	m_save_due        = Clock::now() + K_SAVE_DELAY;
+	m_stats_check_due = Clock::now();
+}
+
+auto App::refresh_account_stats() -> void
+{
+	if (m_locked) return;
+
+	bool changed = false;
+	for (const StatsResult& result : m_stats_fetcher.take_results()) {
+		changed = apply_account_stats(result) || changed;
+	}
+
+	if (changed) {
+		request_save();
+		load_profile_icons();
+		m_tray.reload_menu();
+	}
+
+	m_account_modal.set_refreshing(m_stats_fetcher.has_work());
+
+	if (Clock::now() < m_stats_check_due) return;
+
+	m_stats_check_due = Clock::now() + K_STATS_CHECK_INTERVAL;
+	request_stale_stats();
+}
+
+auto App::request_stale_stats() -> void
+{
+	const i64 now = std::time(nullptr);
+
+	for (const Game& game : std::span{m_library.games, m_library.game_count}) {
+		const RankedGame ranked = account_badges::ranked_game(game);
+
+		for (const Account& account : std::span{game.accounts, game.account_count}) {
+			const bool has_lookup = account.riot_id[0] != '\0' && account.region[0] != '\0';
+			const bool fresh      = account.stats.was_fetched() && account.stats.ranked_game == ranked && now - account.stats.fetched_at < K_STATS_MAX_AGE_SECONDS;
+
+			if (has_lookup && !fresh) {
+				m_stats_fetcher.request(StatsLookup{.riot_id = account.riot_id, .region = account.region, .game = ranked});
+			}
+		}
+	}
+}
+
+auto App::refresh_game_stats(u32 t_game) -> void
+{
+	const Game&      game   = m_library.games[t_game];
+	const RankedGame ranked = account_badges::ranked_game(game);
+
+	for (const Account& account : std::span{game.accounts, game.account_count}) {
+		if (account.riot_id[0] != '\0' && account.region[0] != '\0') {
+			m_stats_fetcher.request(StatsLookup{.riot_id = account.riot_id, .region = account.region, .game = ranked});
+		}
+	}
+}
+
+auto App::apply_account_stats(const StatsResult& t_result) -> bool
+{
+	const bool unknown = !t_result.stats && t_result.stats.error() == StatsProblem::NOT_FOUND;
+	if (!t_result.stats && !unknown) return false;
+
+	const AccountStats stats   = t_result.stats ? *t_result.stats : AccountStats{.fetched_at = std::time(nullptr), .unknown_riot_id = true, .ranked_game = t_result.lookup.game};
+	bool               changed = false;
+
+	for (Game& game : std::span{m_library.games, m_library.game_count}) {
+		if (account_badges::ranked_game(game) != t_result.lookup.game) continue;
+
+		for (Account& account : std::span{game.accounts, game.account_count}) {
+			if (t_result.lookup.riot_id != account.riot_id || t_result.lookup.region != account.region) continue;
+
+			account.stats = stats;
+			changed       = true;
+		}
+	}
+
+	return changed;
+}
+
+auto App::load_profile_icons() -> void
+{
+	std::vector<u32> icons;
+
+	for (const Game& game : std::span{m_library.games, m_library.game_count}) {
+		for (const Account& account : std::span{game.accounts, game.account_count}) {
+			if (account.stats.was_fetched()) {
+				icons.push_back(account.stats.shown_icon());
+			}
+		}
+	}
+
+	std::ranges::sort(icons);
+	const auto repeated = std::ranges::unique(icons);
+	icons.erase(repeated.begin(), repeated.end());
+
+	m_assets.load_profile_icons(&m_renderer, icons);
+
+	for (const u32 icon : icons) {
+		std::vector<u8> image;
+
+		if (read_whole_file(profile_icon_path(icon), &image)) {
+			m_tray.set_profile_icon(icon, std::move(image));
+		}
+	}
 }
 
 auto App::save_if_due() -> void
@@ -636,13 +783,6 @@ auto App::take_picked_riot_client() -> void
 	}
 }
 
-// However a game's accounts open, its card lifts into the popup as if it was clicked, so the glass always has the same thing behind it.
-auto App::lift_game_card(u32 t_game) -> void
-{
-	m_carousel.show_game(t_game);
-	m_account_modal.m_art_source = m_carousel.art_source(t_game);
-}
-
 auto App::open_account_search() -> void
 {
 	if (m_locked) return;
@@ -708,8 +848,6 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 
 	t_menu->can_lock = m_settings.master_password_enabled;
 
-	const i64 now = std::time(nullptr);
-
 	for (const u8 game : m_carousel.order()) {
 		if (t_menu->game_count == os::K_TRAY_MAX_GAMES) break;
 
@@ -733,11 +871,13 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 			copy_to(std::string_view{account.username}, item->username);
 			copy_to(std::string_view{account.note}, item->note);
 			copy_to(std::string_view{account.region}, item->region);
-			std::ignore    = last_used_label(account, now, item->last_used);
 			item->favorite = account.favorite;
 			item->game     = game;
 			item->row      = row;
 			item->id       = (u64{listed[row].game} << std::numeric_limits<u32>::digits) | listed[row].index;
+
+			describe_standing(m_library.games[game], account, item);
+			item->has_profile_page = !profile_page_url(listed[row], ProfileSite::OPGG).empty();
 		}
 
 		t_menu->account_count += entry->account_count;
@@ -758,6 +898,7 @@ auto App::fill_tray_account_form(u32 t_game, u32 t_row, os::TrayAccountForm* t_f
 	copy_to(std::string_view{account.password}, t_form->password);
 	copy_to(std::string_view{account.note}, t_form->note);
 	copy_to(std::string_view{account.region}, t_form->region);
+	copy_to(std::string_view{account.riot_id}, t_form->riot_id);
 	t_form->visible_games = account.visible_games(ref->game);
 }
 
@@ -775,6 +916,7 @@ auto App::save_tray_account() -> void
 			.password      = form.password,
 			.note          = form.note,
 			.region        = form.region,
+			.riot_id       = form.riot_id,
 			.visible_games = form.visible_games,
 		};
 
@@ -882,7 +1024,7 @@ auto App::handle_tray_event() -> void
 
 			if (const auto account = m_library.visible_account(event.game, event.row)) {
 				m_account_modal.quick_login(event.game, *account);
-				lift_game_card(event.game);
+				m_carousel.show_game(event.game);
 			}
 
 			break;
@@ -941,6 +1083,17 @@ auto App::handle_tray_event() -> void
 
 			if (const auto account = m_library.visible_account(event.game, event.row)) {
 				copy_password(m_library.account(*account)->password);
+			}
+
+			break;
+		}
+
+		case OPEN_OPGG_PAGE:
+		case OPEN_DPM_PAGE: {
+			if (m_locked) break;
+
+			if (const auto account = m_library.visible_account(event.game, event.row)) {
+				os::open_url(profile_page_url(*account, event.type == OPEN_OPGG_PAGE ? ProfileSite::OPGG : ProfileSite::DPM));
 			}
 
 			break;
@@ -1118,7 +1271,6 @@ auto App::run_command(const Command& t_command) -> void
 			if (!t_command.game) break;
 
 			m_account_modal.open(*t_command.game);
-			m_account_modal.m_art_source = m_carousel.art_source(*t_command.game);
 			break;
 		}
 
@@ -1224,7 +1376,7 @@ auto App::run_command(const Command& t_command) -> void
 			if (m_library.find_account(t_command.account) != nullptr) {
 				m_settings_panel.close();
 				m_account_modal.edit_account(t_command.account);
-				lift_game_card(t_command.account.game);
+				m_carousel.show_game(t_command.account.game);
 			}
 
 			break;
@@ -1234,7 +1386,7 @@ auto App::run_command(const Command& t_command) -> void
 			if (m_library.find_account(t_command.account) != nullptr && t_command.game) {
 				m_settings_panel.close();
 				m_account_modal.quick_login(*t_command.game, t_command.account);
-				lift_game_card(*t_command.game);
+				m_carousel.show_game(*t_command.game);
 			}
 
 			break;
@@ -1283,6 +1435,23 @@ auto App::run_command(const Command& t_command) -> void
 			break;
 		}
 
+		case OPEN_OPGG_PAGE: {
+			os::open_url(profile_page_url(t_command.account, ProfileSite::OPGG));
+			break;
+		}
+
+		case OPEN_DPM_PAGE: {
+			os::open_url(profile_page_url(t_command.account, ProfileSite::DPM));
+			break;
+		}
+
+		case REFRESH_RANKS: {
+			if (t_command.game) {
+				refresh_game_stats(*t_command.game);
+			}
+			break;
+		}
+
 		case LOCATE_RIOT_CLIENT: {
 			locate_riot_client(t_command);
 			break;
@@ -1304,13 +1473,17 @@ auto App::open_account_menu(const Command& t_command) -> void
 
 	if (m_account_modal.account_at_row(t_command.row) == nullptr) return;
 
-	const std::optional<u32> row = t_command.row;
-	const ContextMenuItem    items[]{
+	const std::optional<u32>     row = t_command.row;
+	std::vector<ContextMenuItem> items{
 		{.label = "Edit", .command = Command{.type = CommandType::EDIT_ROW, .row = row}, .icon = Asset::ICON_EDIT_BOX},
 		{.label = "Delete", .command = Command{.type = CommandType::DELETE_ROW, .row = row}, .icon = Asset::ICON_TRASH, .destructive = true},
 		{.label = "Copy username", .command = Command{.type = CommandType::COPY_USERNAME, .row = row}, .icon = Asset::ICON_COPY, .separated = true},
 		{.label = "Copy password", .command = Command{.type = CommandType::COPY_PASSWORD, .row = row}, .icon = Asset::ICON_KEY},
 	};
+
+	if (const std::optional<AccountRef> account = m_account_modal.row_account(row)) {
+		add_profile_items(*account, &items);
+	}
 
 	m_context_menu.open(t_command.position, items, m_window.size());
 }
@@ -1320,17 +1493,39 @@ auto App::open_library_account_menu(const Command& t_command) -> void
 	const Account* account = m_library.find_account(t_command.account);
 	if (account == nullptr) return;
 
-	const AccountRef      target = t_command.account;
-	const Command         remove{.type = CommandType::DELETE_ACCOUNT_IN_PLACE, .account = target};
-	const Command         copy_username{.type = CommandType::COPY_ACCOUNT_USERNAME, .account = target};
-	const ContextMenuItem items[]{
+	const AccountRef             target = t_command.account;
+	const Command                remove{.type = CommandType::DELETE_ACCOUNT_IN_PLACE, .account = target};
+	const Command                copy_username{.type = CommandType::COPY_ACCOUNT_USERNAME, .account = target};
+	std::vector<ContextMenuItem> items{
 		{.label = "Edit", .command = Command{.type = CommandType::EDIT_ACCOUNT_IN_PLACE, .account = target}, .icon = Asset::ICON_EDIT_BOX},
 		{.label = "Delete", .command = remove, .icon = Asset::ICON_TRASH, .destructive = true},
 		{.label = "Copy username", .command = copy_username, .icon = Asset::ICON_COPY, .separated = true},
 		{.label = "Copy password", .command = Command{.type = CommandType::COPY_ACCOUNT_PASSWORD, .account = target}, .icon = Asset::ICON_KEY},
 	};
 
+	add_profile_items(target, &items);
 	m_context_menu.open(t_command.position, items, m_window.size());
+}
+
+auto App::add_profile_items(AccountRef t_account, std::vector<ContextMenuItem>* t_items) const -> void
+{
+	if (profile_page_url(t_account, ProfileSite::OPGG).empty()) return;
+
+	t_items->push_back({.label = "Open on OP.GG", .command = Command{.type = CommandType::OPEN_OPGG_PAGE, .account = t_account}, .icon = Asset::ICON_ACCOUNT, .separated = true});
+	t_items->push_back({.label = "Open on DPM.LOL", .command = Command{.type = CommandType::OPEN_DPM_PAGE, .account = t_account}, .icon = Asset::ICON_ACCOUNT});
+}
+
+auto App::profile_page_url(AccountRef t_account, ProfileSite t_site) const -> std::string
+{
+	const Account*              account = m_library.find_account(t_account);
+	const std::optional<RiotId> riot_id = account != nullptr ? parse_riot_id(account->riot_id) : std::nullopt;
+	if (!riot_id || account->region[0] == '\0') return {};
+
+	if (t_site == ProfileSite::DPM) return opgg::dpm_page_url(*riot_id);
+
+	const bool tft = account_badges::ranked_game(m_library.games[t_account.game]) == RankedGame::TFT;
+
+	return tft ? opgg::tft_page_url(*riot_id, account->region) : opgg::league_page_url(*riot_id, account->region);
 }
 
 auto App::open_picked_menu(const Command& t_command) -> void
@@ -1459,6 +1654,7 @@ auto App::recover_graphics() -> void
 	}
 
 	m_assets.restore(&m_renderer);
+	load_profile_icons();
 	m_snowfall.create_texture(&m_renderer);
 	std::ignore = reload_fonts();
 	animation::request_frame();
@@ -1498,13 +1694,6 @@ auto App::frame() -> void
 	}
 
 	m_truncation_hint.update(delta_seconds, m_pointer_down);
-
-	const std::optional<u32> detached_game = m_account_modal.detached_game();
-	if (detached_game) {
-		m_account_modal.m_art_source = m_carousel.art_source(*detached_game);
-	}
-
-	m_carousel.m_detached_game = detached_game;
 
 	if (!m_window.m_mouse_over_resize_border) {
 		m_window.set_cursor(m_widgets.cursor());
@@ -1653,6 +1842,7 @@ auto App::run() -> void
 		take_picked_riot_client();
 		relaunch_if_update_installed();
 		save_if_due();
+		refresh_account_stats();
 		lock_if_idle();
 		wipe_locked_accounts(m_window.is_hidden() || m_window.is_minimized());
 		if (m_clipboard_secret && Clock::now() >= m_clipboard_secret->clear_at) {

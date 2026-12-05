@@ -9,6 +9,7 @@
 #include "core/enum_array.h"
 #include "core/library.h"
 #include "ui/commands.h"
+#include "ui/glide.h"
 #include "ui/row_selection.h"
 #include "ui/text_input.h"
 
@@ -24,19 +25,21 @@ class AccountList {
 	auto set_query(std::string_view t_query) -> bool;
 	[[nodiscard]] auto shows_every_account() const -> bool;
 
-	[[nodiscard]] auto lifted_top(float t_pointer_in_list, float t_row_height) const -> float;
-	auto lift(const VisibleAccounts& t_rows, u32 t_row, float t_pointer_in_list, float t_row_height) -> void;
-	auto drop(float t_lifted_top, float t_row_height) -> void;
-	auto cancel_drag(float t_lifted_top, float t_row_height) -> void;
-	auto update_motion(u32 t_row_count, float t_lifted_top, float t_row_height, float t_delta_seconds) -> void;
+	[[nodiscard]] auto lifted_position(Vec2 t_pointer_in_list, const SlotGrid& t_grid) const -> Vec2;
+	[[nodiscard]] auto block_offset(u32 t_lifted_row, const SlotGrid& t_grid) const -> Vec2;
+	[[nodiscard]] auto lifted_scale() const -> float;
+	auto lift(const VisibleAccounts& t_rows, u32 t_row, Vec2 t_pointer_in_list, const SlotGrid& t_grid) -> void;
+	auto drop(Vec2 t_lifted_position, const SlotGrid& t_grid) -> void;
+	auto cancel_drag(Vec2 t_lifted_position, const SlotGrid& t_grid) -> void;
+	auto update_motion(u32 t_row_count, Vec2 t_lifted_position, const SlotGrid& t_grid, float t_delta_seconds) -> void;
 	auto ease_hover(std::optional<u32> t_hovered_row, u32 t_row_count, float t_delta_seconds) -> void;
-	auto slide_from(const VisibleAccounts& t_before, float t_row_height) -> void;
+	auto slide_from(const VisibleAccounts& t_before, const SlotGrid& t_grid) -> void;
 	auto reset_motion() -> void;
 
 	[[nodiscard]] auto select_with_modifiers(u32 t_row) -> bool;
 	auto select_accounts(std::span<const AccountRef> t_accounts) -> void;
 
-	auto toggle_favorite(AccountRef t_account, float t_row_height) -> void;
+	auto toggle_favorite(AccountRef t_account, const SlotGrid& t_grid) -> void;
 	// The returned spans point into the list and last until its next call.
 	auto delete_accounts(std::span<const AccountRef> t_accounts) -> std::span<const AccountRef>;
 	auto take_picked() -> std::span<const AccountRef>;
@@ -50,7 +53,7 @@ class AccountList {
 	RowDrag            m_drag;
 	RowSelection       m_selection;
 	RowSet             m_raised;
-	float              m_offsets[K_MAX_VISIBLE_ACCOUNTS]{};
+	Glide              m_offsets[K_MAX_VISIBLE_ACCOUNTS]{};
 	float              m_hover[K_MAX_VISIBLE_ACCOUNTS]{};
 	float              m_lift = 0.0f;
 
@@ -79,6 +82,7 @@ class AccountList {
 
 enum class SaveProblem : u8 {
 	MISSING_FIELDS,
+	INVALID_RIOT_ID,
 	NO_ROOM,
 };
 
@@ -102,6 +106,8 @@ class AccountForm {
 	auto toggle_password_shown() -> void;
 
 	[[nodiscard]] auto has_changes(const Library& t_library) const -> bool;
+	[[nodiscard]] static auto is_required(EditField t_field) -> bool;
+	[[nodiscard]] auto field_problem(EditField t_field) const -> std::optional<std::string_view>;
 	[[nodiscard]] auto save(Library* t_library, u32 t_game) -> std::expected<AccountRef, SaveProblem>;
 
 	EnumArray<EditField, TextInput> m_fields{};

@@ -11,6 +11,7 @@ add_executable (pulsar_tests
   "enum_test.cpp"
   "library_test.cpp"
   "login_test.cpp"
+  "opgg_test.cpp"
   "os_test.cpp"
   "riot_test.cpp"
   "text_input_test.cpp"

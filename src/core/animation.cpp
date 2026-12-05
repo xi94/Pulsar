@@ -75,6 +75,38 @@ auto animation::step_toward(float t_value, float t_target, float t_duration_seco
 	return stepped;
 }
 
+auto animation::settle_curve(float t_progress) -> float
+{
+	constexpr float FIRST_X     = 0.22f;
+	constexpr float FIRST_Y     = 0.9f;
+	constexpr float SECOND_X    = 0.3f;
+	constexpr float SECOND_Y    = 1.0f;
+	constexpr int   SOLVE_STEPS = 24;
+
+	if (t_progress <= 0.0f) return 0.0f;
+	if (t_progress >= 1.0f) return 1.0f;
+
+	const auto bezier = [](float t_first, float t_second, float t_along) {
+		const float rest = 1.0f - t_along;
+		return 3.0f * rest * rest * t_along * t_first + 3.0f * rest * t_along * t_along * t_second + t_along * t_along * t_along;
+	};
+
+	float low  = 0.0f;
+	float high = 1.0f;
+
+	for (int step = 0; step < SOLVE_STEPS; step += 1) {
+		const float middle = (low + high) * 0.5f;
+
+		if (bezier(FIRST_X, SECOND_X, middle) < t_progress) {
+			low = middle;
+		} else {
+			high = middle;
+		}
+	}
+
+	return bezier(FIRST_Y, SECOND_Y, (low + high) * 0.5f);
+}
+
 auto animation::request_frame() -> void
 {
 	g_frame_requested = true;

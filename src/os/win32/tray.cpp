@@ -12,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,7 @@
 #include <timeapi.h>
 #include <wrl/client.h>
 
+#include "core/account_stats.h"
 #include "core/animation.h"
 #include "core/app_identity.h"
 #include "core/caret.h"
@@ -108,8 +110,20 @@ constexpr float K_ACCOUNT_HOVER_ALPHA   = 0.06f;
 constexpr float K_ROW_BUTTON_SIZE       = 24.0f;
 constexpr float K_ROW_BUTTON_GLYPH_SIZE = 14.0f;
 constexpr float K_ROW_BUTTON_HOVER      = 0.08f;
-constexpr float K_DETAIL_DOT_SIZE       = 3.0f;
-constexpr float K_DETAIL_DOT_GAP        = 6.0f;
+constexpr float K_NOTE_GAP              = 6.0f;
+constexpr float K_AVATAR_SIZE           = 30.0f;
+constexpr float K_AVATAR_INSET          = 10.0f;
+constexpr float K_AVATAR_GAP            = 10.0f;
+constexpr float K_BLANK_AVATAR_OPACITY  = 0.55f;
+constexpr float K_CREST_SIZE            = 16.0f;
+constexpr float K_CREST_GAP             = 4.0f;
+constexpr float K_UNRANKED_OPACITY      = 0.55f;
+constexpr float K_SKELETON_WIDTH        = 70.0f;
+constexpr float K_SKELETON_HEIGHT       = 8.0f;
+constexpr float K_SKELETON_ALPHA        = 0.08f;
+constexpr float K_SHIMMER_ALPHA         = 0.1f;
+constexpr float K_SHIMMER_WIDTH         = 0.45f;
+constexpr float K_SHIMMER_SECONDS       = 1.3f;
 constexpr float K_DRAG_THRESHOLD        = 4.0f;
 
 constexpr float K_FORM_HEADER_HEIGHT    = 44.0f;
@@ -339,13 +353,17 @@ struct Row {
 	std::wstring       label;
 	std::wstring       detail;
 	std::wstring       note;
-	std::wstring       when;
 	Glyph              glyph = Glyph::NONE;
 	std::optional<u32> item;
 	std::optional<u32> icon;
 	os::TrayEventType  action       = os::TrayEventType::NONE;
 	bool               destructive  = false;
 	bool               favorite     = false;
+	bool               blank_avatar = false;
+	bool               looking_up   = false;
+	std::optional<u32> avatar;
+	RankTier           tier = RankTier::UNRANKED;
+	std::wstring       rank;
 	float              turn         = 0.0f;
 	u64                id           = 0;
 	float              offset       = 0.0f;
@@ -405,7 +423,6 @@ struct Panel {
 	Scroll                 scroll;
 	std::optional<u32>     hot;
 	std::optional<RowPart> hot_part;
-	std::optional<usize>   footer;
 	std::optional<u32>     selected;
 	float                  chevron_degrees = 0.0f;
 };
@@ -503,6 +520,8 @@ auto step_scroll(Scroll* t_scroll, float t_seconds) -> bool
 struct MenuImages {
 	ComPtr<ID2D1Bitmap> logo;
 	ComPtr<ID2D1Bitmap> game_icons[os::K_TRAY_MAX_GAMES];
+	std::unordered_map<u32, ComPtr<ID2D1Bitmap>>  avatars;
+	EnumArray<RankTier, ComPtr<ID2D1Bitmap>> crests{};
 };
 
 enum class SideView : u8 {
@@ -513,13 +532,14 @@ enum class SideView : u8 {
 enum class FormField : u8 {
 	USERNAME,
 	PASSWORD,
+	RIOT_ID,
 	NOTE,
 	COUNT,
 };
 
-constexpr EnumArray<FormField, std::wstring_view> K_FORM_LABELS{{L"Username", L"Password", L"Note"}};
-constexpr EnumArray<FormField, std::wstring_view> K_FORM_PLACEHOLDERS{{L"Riot username", L"", L""}};
-constexpr EnumArray<FormField, usize>             K_FORM_CAPACITIES{{sizeof(os::TrayAccountForm::username), sizeof(os::TrayAccountForm::password), sizeof(os::TrayAccountForm::note)}};
+constexpr EnumArray<FormField, std::wstring_view> K_FORM_LABELS{{L"Username", L"Password", L"Riot ID", L"Note"}};
+constexpr EnumArray<FormField, std::wstring_view> K_FORM_PLACEHOLDERS{{L"Riot username", L"", L"Name#TAG", L""}};
+constexpr EnumArray<FormField, usize>             K_FORM_CAPACITIES{{sizeof(os::TrayAccountForm::username), sizeof(os::TrayAccountForm::password), sizeof(os::TrayAccountForm::riot_id), sizeof(os::TrayAccountForm::note)}};
 constexpr std::wstring_view                       K_OPTIONAL_SUFFIX = L" (optional)";
 
 enum class MenuAction : u8 {
@@ -531,6 +551,8 @@ enum class MenuAction : u8 {
 	DELETE_ACCOUNT,
 	COPY_USERNAME,
 	COPY_PASSWORD,
+	OPEN_OPGG_PAGE,
+	OPEN_DPM_PAGE,
 };
 
 struct MenuItem {
@@ -556,7 +578,16 @@ constexpr MenuItem K_ACCOUNT_MENU_ITEMS[]{
 	{.label = L"Copy password", .action = MenuAction::COPY_PASSWORD, .glyph = Glyph::KEY},
 };
 
-constexpr usize             K_MAX_MENU_ITEMS = 4;
+constexpr MenuItem K_PROFILE_ACCOUNT_MENU_ITEMS[]{
+	K_ACCOUNT_MENU_ITEMS[0],
+	K_ACCOUNT_MENU_ITEMS[1],
+	K_ACCOUNT_MENU_ITEMS[2],
+	K_ACCOUNT_MENU_ITEMS[3],
+	{.label = L"Open on OP.GG", .action = MenuAction::OPEN_OPGG_PAGE, .glyph = Glyph::OPEN, .separated = true},
+	{.label = L"Open on DPM.LOL", .action = MenuAction::OPEN_DPM_PAGE, .glyph = Glyph::OPEN},
+};
+
+constexpr usize             K_MAX_MENU_ITEMS = std::size(K_PROFILE_ACCOUNT_MENU_ITEMS);
 constexpr std::wstring_view K_SHORTCUT_KEY   = L"Ctrl";
 constexpr std::wstring_view K_CONFIRM_LABEL  = L"Confirm";
 
@@ -653,6 +684,21 @@ struct AccountFormState {
 	bool                             regions_open  = false;
 	Panel                            regions;
 };
+
+[[nodiscard]] auto is_optional_field(FormField t_field) -> bool
+{
+	return t_field == FormField::RIOT_ID || t_field == FormField::NOTE;
+}
+
+[[nodiscard]] auto has_field_problem(const AccountFormState& t_state, FormField t_field) -> bool
+{
+	if (!t_state.show_required) return false;
+
+	const std::string_view value = t_state.fields[t_field].value();
+	if (!is_optional_field(t_field) && value.empty()) return true;
+
+	return t_field == FormField::RIOT_ID && !value.empty() && !read_riot_id_input(value);
+}
 
 enum class FormTarget : u8 {
 	BACK,
@@ -782,6 +828,8 @@ struct Painter {
 	float              update_width;
 	float              updating_width;
 	PasswordField      password;
+	const MenuImages*  images  = nullptr;
+	float              shimmer = 0.0f;
 };
 
 [[nodiscard]] auto taskbar_created_message() -> UINT
@@ -1984,31 +2032,79 @@ auto paint_row_button(ID2D1RenderTarget* t_target, const D2D1_RECT_F& t_box, boo
 	t_target->FillEllipse(D2D1::Ellipse(center, radius, radius), t_paint(t_colors.text, K_ROW_BUTTON_HOVER * t_hover));
 }
 
-auto paint_account_details(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
+auto paint_skeleton(ID2D1RenderTarget* t_target, const Painter& t_painter, const D2D1_RECT_F& t_bar, const auto& t_paint) -> void
 {
-	const os::TrayColors& colors  = t_painter.colors;
-	IDWriteTextFormat*    caption = t_painter.formats->caption.Get();
-	const float           room    = t_line.right - t_line.left;
+	const float             radius = (t_bar.bottom - t_bar.top) * 0.5f;
+	const D2D1_ROUNDED_RECT bar{t_bar, radius, radius};
+	const float             width  = t_bar.right - t_bar.left;
+	const float             reach  = width * K_SHIMMER_WIDTH;
+	const float             center = t_bar.left - reach + (width + reach * 2.0f) * t_painter.shimmer;
 
-	if (t_row.note.empty()) {
-		draw_label(t_target, caption, t_row.when, t_line.left, t_line.right, t_line, t_paint(colors.text_disabled));
+	t_target->FillRoundedRectangle(bar, t_paint(t_painter.colors.text, K_SKELETON_ALPHA));
+
+	const D2D1_GRADIENT_STOP stops[]{
+		{0.0f, to_d2d(t_painter.colors.text, 0.0f)},
+		{0.5f, to_d2d(t_painter.colors.text, K_SHIMMER_ALPHA)},
+		{1.0f, to_d2d(t_painter.colors.text, 0.0f)},
+	};
+
+	ComPtr<ID2D1GradientStopCollection> collection;
+	ComPtr<ID2D1LinearGradientBrush>    gleam;
+	if (FAILED(t_target->CreateGradientStopCollection(stops, static_cast<UINT32>(std::size(stops)), &collection))) return;
+
+	const D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES line = D2D1::LinearGradientBrushProperties(D2D1::Point2F(center - reach, t_bar.top), D2D1::Point2F(center + reach, t_bar.top));
+	if (FAILED(t_target->CreateLinearGradientBrush(line, collection.Get(), &gleam))) return;
+
+	t_target->FillRoundedRectangle(bar, gleam.Get());
+}
+
+auto paint_account_name(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
+{
+	IDWriteTextFormat* strong     = t_painter.formats->strong.Get();
+	const float        name_width = std::min(text_width(t_painter.writer, strong, t_row.label), t_line.right - t_line.left);
+	const float        note_left  = t_line.left + name_width + K_NOTE_GAP;
+
+	draw_label(t_target, strong, t_row.label, t_line.left, t_line.left + name_width, t_line, t_paint(t_painter.colors.text));
+
+	if (!t_row.note.empty() && note_left < t_line.right) {
+		draw_label(t_target, t_painter.formats->caption.Get(), t_row.note, note_left, t_line.right, t_line, t_paint(t_painter.colors.text_disabled));
+	}
+}
+
+auto paint_account_rank(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
+{
+	const float middle = (t_line.top + t_line.bottom) * 0.5f;
+
+	if (t_row.looking_up) {
+		const float right = std::min(t_line.left + K_SKELETON_WIDTH, t_line.right);
+		paint_skeleton(t_target, t_painter, D2D1::RectF(t_line.left, middle - K_SKELETON_HEIGHT * 0.5f, right, middle + K_SKELETON_HEIGHT * 0.5f), t_paint);
 		return;
 	}
 
-	const float when_width = t_row.when.empty() ? 0.0f : text_width(t_painter.writer, caption, t_row.when) + K_DETAIL_DOT_GAP * 2.0f + K_DETAIL_DOT_SIZE;
-	const float note_width = std::min(text_width(t_painter.writer, caption, t_row.note), std::max(0.0f, room - when_width));
+	const bool   unranked = t_row.tier == RankTier::UNRANKED;
+	ID2D1Bitmap* crest    = t_painter.images->crests[t_row.tier].Get();
+	float        left     = t_line.left;
 
-	draw_label(t_target, caption, t_row.note, t_line.left, t_line.left + note_width, t_line, t_paint(colors.text_dim));
+	if (crest != nullptr) {
+		draw_bitmap(t_target, crest, left, middle, t_painter.scale, unranked ? K_UNRANKED_OPACITY : 1.0f);
+		left += K_CREST_SIZE + K_CREST_GAP;
+	}
 
-	if (t_row.when.empty()) return;
+	draw_label(t_target, t_painter.formats->caption.Get(), t_row.rank, left, t_line.right, t_line, t_paint(unranked ? t_painter.colors.text_disabled : t_painter.colors.text_dim));
+}
 
-	const float         dot_x   = t_line.left + note_width + K_DETAIL_DOT_GAP;
-	const float         radius  = K_DETAIL_DOT_SIZE * 0.5f;
-	const D2D1_POINT_2F dot     = D2D1::Point2F(dot_x + radius, (t_line.top + t_line.bottom) * 0.5f);
-	const float         when_at = dot_x + K_DETAIL_DOT_SIZE + K_DETAIL_DOT_GAP;
+auto paint_avatar(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, float t_left, float t_middle) -> void
+{
+	const auto& avatars = t_painter.images->avatars;
+	auto        found   = avatars.find(*t_row.avatar);
 
-	t_target->FillEllipse(D2D1::Ellipse(dot, radius, radius), t_paint(colors.text_disabled));
-	draw_label(t_target, caption, t_row.when, when_at, t_line.right, t_line, t_paint(colors.text_disabled));
+	if (found == avatars.end() || !found->second) {
+		found = avatars.find(K_DEFAULT_PROFILE_ICON);
+	}
+
+	if (found != avatars.end() && found->second) {
+		draw_bitmap(t_target, found->second.Get(), t_left, t_middle, t_painter.scale, t_row.blank_avatar ? K_BLANK_AVATAR_OPACITY : 1.0f);
+	}
 }
 
 auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_box, std::optional<RowPart> t_hot_part, const auto& t_paint) -> void
@@ -2019,8 +2115,9 @@ auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, co
 	const float           hover       = t_row.hover;
 	const float           middle      = (t_box.top + t_box.bottom) * 0.5f;
 	const AccountRowParts parts       = account_row_parts(t_row, t_box.right - K_ROW_INSET, scale);
-	const float           text_left   = t_box.left + K_ACCOUNT_TEXT_INSET;
-	const bool            has_details = !t_row.note.empty() || !t_row.when.empty();
+	const float           avatar_left = t_box.left + K_AVATAR_INSET;
+	const float           text_left   = t_row.avatar ? avatar_left + K_AVATAR_SIZE + K_AVATAR_GAP : t_box.left + K_ACCOUNT_TEXT_INSET;
+	const bool            has_details = !t_row.rank.empty() || t_row.looking_up;
 	const float           block       = has_details ? K_NAME_LINE_HEIGHT + K_ACCOUNT_LINE_GAP + K_DETAIL_LINE_HEIGHT : K_NAME_LINE_HEIGHT;
 	const float           name_top    = middle - block * 0.5f;
 	const D2D1_RECT_F     name_line   = D2D1::RectF(text_left, name_top, parts.text_right, name_top + K_NAME_LINE_HEIGHT);
@@ -2034,10 +2131,14 @@ auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, co
 		t_target->FillRoundedRectangle(pill, t_paint(colors.text, K_ACCOUNT_HOVER_ALPHA * hover));
 	}
 
-	draw_label(t_target, formats.strong.Get(), t_row.label, name_line.left, name_line.right, name_line, t_paint(colors.text));
+	if (t_row.avatar) {
+		paint_avatar(t_target, t_painter, t_row, avatar_left, middle);
+	}
+
+	paint_account_name(t_target, t_painter, t_row, name_line, t_paint);
 
 	if (has_details) {
-		paint_account_details(t_target, t_painter, t_row, detail_line, t_paint);
+		paint_account_rank(t_target, t_painter, t_row, detail_line, t_paint);
 	}
 
 	if (!t_row.detail.empty()) {
@@ -2351,7 +2452,7 @@ auto paint_form_text(ID2D1RenderTarget* t_target, const Painter& t_painter, cons
 	const D2D1_RECT_F     box      = t_view.layout.fields[t_field];
 	const TextEditor&     editor   = t_view.state.fields[t_field];
 	const bool            focused  = t_view.state.focus == t_field;
-	const bool            missing  = t_view.state.show_required && t_field != FormField::NOTE && editor.value().empty();
+	const bool            missing  = has_field_problem(t_view.state, t_field);
 	const bool            hovered  = is_hot(t_view, FormTarget::FIELD) && t_view.hot->field == t_field;
 	const Color           resting  = hovered ? colors.border : colors.separator;
 	const Color           focus_to = focused ? colors.accent : resting;
@@ -2504,8 +2605,8 @@ auto paint_form(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1Soli
 	draw_label(t_target, formats.count.Get(), K_ESCAPE_HINT, layout.header.left, layout.header.right, layout.header, t_paint(colors.text_disabled));
 
 	for (const FormField field : each<FormField>()) {
-		const bool missing = state.show_required && field != FormField::NOTE && state.fields[field].value().empty();
-		paint_form_label(t_target, t_painter, layout.labels[field], K_FORM_LABELS[field], field == FormField::NOTE, missing ? colors.error : colors.text_dim, t_paint);
+		const bool missing = has_field_problem(state, field);
+		paint_form_label(t_target, t_painter, layout.labels[field], K_FORM_LABELS[field], is_optional_field(field), missing ? colors.error : colors.text_dim, t_paint);
 		paint_form_text(t_target, t_painter, t_view, field, t_paint);
 	}
 
@@ -2586,15 +2687,98 @@ struct MenuScene {
 	return t_scene.side_left ? D2D1::RectF(area.right - width, area.top, area.right, area.bottom) : D2D1::RectF(area.left, area.top, area.left + width, area.bottom);
 }
 
+[[nodiscard]] auto joined_outline(ID2D1Factory* t_factory, const D2D1_RECT_F& t_games, const D2D1_RECT_F& t_side, float t_radius, bool t_side_left) -> ComPtr<ID2D1PathGeometry>
+{
+	const float mirror = t_side_left ? -1.0f : 1.0f;
+	const auto  facing = [mirror](const D2D1_RECT_F& t_rect) { return mirror > 0.0f ? t_rect : D2D1::RectF(-t_rect.right, t_rect.top, -t_rect.left, t_rect.bottom); };
+
+	const D2D1_RECT_F          games       = facing(t_games);
+	const D2D1_RECT_F          side        = facing(t_side);
+	const float                side_radius = std::min(t_radius, (side.right - side.left) * 0.5f);
+	const float                step        = games.top - side.top;
+	const D2D1_SWEEP_DIRECTION sweep       = t_side_left ? D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE : D2D1_SWEEP_DIRECTION_CLOCKWISE;
+
+	ComPtr<ID2D1PathGeometry> path;
+	ComPtr<ID2D1GeometrySink> sink;
+	if (FAILED(t_factory->CreatePathGeometry(&path)) || FAILED(path->Open(&sink))) return nullptr;
+
+	const auto point = [mirror](float t_x, float t_y) { return D2D1::Point2F(t_x * mirror, t_y); };
+	const auto line  = [&](float t_x, float t_y) { sink->AddLine(point(t_x, t_y)); };
+	const auto arc   = [&](float t_x, float t_y, float t_arc_radius) { sink->AddArc(D2D1::ArcSegment(point(t_x, t_y), D2D1::SizeF(t_arc_radius, t_arc_radius), 0.0f, sweep, D2D1_ARC_SIZE_SMALL)); };
+
+	sink->BeginFigure(point(games.left, games.top + t_radius), D2D1_FIGURE_BEGIN_FILLED);
+	arc(games.left + t_radius, games.top, t_radius);
+
+	if (step > 0.0f) {
+		const float corner = std::min(side_radius, step);
+		line(games.right, games.top);
+		line(side.left, side.top + corner);
+		arc(side.left + corner, side.top, corner);
+	}
+
+	line(side.right - side_radius, side.top);
+	arc(side.right, side.top + side_radius, side_radius);
+	line(side.right, side.bottom - side_radius);
+	arc(side.right - side_radius, side.bottom, side_radius);
+	line(games.left + t_radius, games.bottom);
+	arc(games.left, games.bottom - t_radius, t_radius);
+	sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+
+	return SUCCEEDED(sink->Close()) ? path : nullptr;
+}
+
+auto draw_joined_shadow(ID2D1RenderTarget* t_target, ID2D1Factory* t_factory, ID2D1SolidColorBrush* t_brush, const D2D1_RECT_F& t_games, const D2D1_RECT_F& t_side, bool t_side_left) -> void
+{
+	const float step        = (K_SHADOW_MARGIN - K_SHADOW_DROP) / static_cast<float>(K_SHADOW_LAYERS);
+	const float layer_alpha = K_SHADOW_ALPHA / static_cast<float>(K_SHADOW_LAYERS);
+	t_brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, layer_alpha));
+
+	for (u32 layer = K_SHADOW_LAYERS; layer > 0; layer -= 1) {
+		const float       spread      = static_cast<float>(layer) * step;
+		const float       games_left  = t_side_left ? t_games.left : t_games.left - spread;
+		const float       games_right = t_side_left ? t_games.right + spread : t_games.right;
+		const float       side_left   = t_side_left ? t_side.left - spread : t_side.left;
+		const float       side_right  = t_side_left ? t_side.right : t_side.right + spread;
+		const D2D1_RECT_F games{games_left, t_games.top - spread + K_SHADOW_DROP, games_right, t_games.bottom + spread + K_SHADOW_DROP};
+		const D2D1_RECT_F side{side_left, t_side.top - spread + K_SHADOW_DROP, side_right, t_side.bottom + spread + K_SHADOW_DROP};
+
+		if (const ComPtr<ID2D1PathGeometry> shadow = joined_outline(t_factory, games, side, K_SURFACE_RADIUS + spread, t_side_left)) {
+			t_target->FillGeometry(shadow.Get(), t_brush);
+		}
+	}
+}
+
+auto paint_joined_body(ID2D1RenderTarget* t_target, ID2D1SolidColorBrush* t_brush, const os::TrayColors& t_colors, const D2D1_RECT_F& t_games, const D2D1_RECT_F& t_side, bool t_side_left, float t_scale) -> void
+{
+	ComPtr<ID2D1Factory> factory;
+	t_target->GetFactory(&factory);
+
+	const float half  = 0.5f / t_scale;
+	const auto  inset = [half](const D2D1_RECT_F& t_rect) { return D2D1::RectF(t_rect.left + half, t_rect.top + half, t_rect.right - half, t_rect.bottom - half); };
+
+	draw_joined_shadow(t_target, factory.Get(), t_brush, t_games, t_side, t_side_left);
+
+	const ComPtr<ID2D1PathGeometry> body = joined_outline(factory.Get(), t_games, t_side, K_SURFACE_RADIUS, t_side_left);
+	const ComPtr<ID2D1PathGeometry> edge = joined_outline(factory.Get(), inset(t_games), inset(t_side), K_SURFACE_RADIUS, t_side_left);
+	if (!body || !edge) return;
+
+	t_brush->SetColor(to_d2d(t_colors.background));
+	t_target->FillGeometry(body.Get(), t_brush);
+	t_brush->SetColor(to_d2d(t_colors.border));
+	t_target->DrawGeometry(edge.Get(), t_brush, 1.0f / t_scale);
+}
+
 auto paint_menu_body(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1SolidColorBrush* t_brush, const MenuScene& t_scene, std::optional<D2D1_RECT_F> t_side) -> void
 {
 	const D2D1_RECT_F games = t_scene.games.frame;
-	const D2D1_RECT_F whole = t_side ? D2D1::RectF(std::min(games.left, t_side->left), games.top, std::max(games.right, t_side->right), games.bottom) : games;
 
-	draw_soft_shadow(t_target, t_brush, whole, K_SURFACE_RADIUS);
-	paint_body(t_target, t_brush, t_painter.colors, whole, K_SURFACE_RADIUS, t_painter.colors.border, t_painter.scale);
+	if (!t_side) {
+		draw_soft_shadow(t_target, t_brush, games, K_SURFACE_RADIUS);
+		paint_body(t_target, t_brush, t_painter.colors, games, K_SURFACE_RADIUS, t_painter.colors.border, t_painter.scale);
+		return;
+	}
 
-	if (!t_side) return;
+	paint_joined_body(t_target, t_brush, t_painter.colors, games, *t_side, t_scene.side_left, t_painter.scale);
 
 	const float       seam = snapped(t_scene.side_left ? games.left : games.right, t_painter.scale);
 	const D2D1_RECT_F line = D2D1::RectF(seam, games.top + 1.0f, seam + 1.0f / t_painter.scale, games.bottom - 1.0f);
@@ -2860,6 +3044,9 @@ struct Tray::Native {
 
 	std::span<const u8> game_icon_sources[K_TRAY_MAX_GAMES]{};
 	std::span<const u8> logo_source;
+	std::unordered_map<u32, std::vector<u8>>     avatar_sources;
+	EnumArray<RankTier, std::span<const u8>>     crest_sources{};
+	float                                        shimmer = 0.0f;
 
 	TrayEvent pending_event{};
 
@@ -2887,12 +3074,12 @@ struct Tray::Native {
 	float              scale            = 1.0f;
 	float              appear           = 0.0f;
 	float              slide            = 0.0f;
-	float              games_min_height = 0.0f;
 	RECT               work{};
 	RECT               games_screen{};
 	POINT              menu_origin{};
 	SIZE               menu_size{};
 	D2D1_RECT_F        side_area{};
+	D2D1_RECT_F        form_area{};
 	SideView           side_view = SideView::ACCOUNTS;
 	std::optional<u32> open_game;
 	std::optional<u32> shown_game;
@@ -3254,6 +3441,20 @@ auto Tray::set_logo(std::span<const u8> t_png) -> void
 	m_native->images.logo.Reset();
 }
 
+auto Tray::set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void
+{
+	if (m_native->avatar_sources.contains(t_icon)) return;
+
+	m_native->avatar_sources.emplace(t_icon, std::move(t_image));
+	m_native->images.avatars.erase(t_icon);
+}
+
+auto Tray::set_rank_crest(RankTier t_tier, std::span<const u8> t_png) -> void
+{
+	m_native->crest_sources[t_tier] = t_png;
+	m_native->images.crests[t_tier].Reset();
+}
+
 auto Tray::Native::shown_icon() const -> HICON
 {
 	return locked && locked_icon != nullptr ? locked_icon : icon;
@@ -3374,6 +3575,8 @@ auto Tray::Native::painter(float t_scale) const -> Painter
 				.shift     = shake_offset(),
 				.spin      = spin_seconds / K_SPIN_SECONDS,
 			},
+		.images  = &images,
+		.shimmer = shimmer,
 	};
 }
 
@@ -3404,7 +3607,6 @@ auto Tray::Native::build_games(Panel* t_panel) -> void
 		});
 	}
 
-	t_panel->footer = rows->size();
 	rows->push_back(Row{.kind = RowKind::SEPARATOR});
 	rows->push_back(Row{
 		.kind   = RowKind::ACTION,
@@ -3458,16 +3660,7 @@ auto Tray::Native::lay_out_games() -> void
 		widest = std::max(widest, need);
 	}
 
-	const float content = y + K_PANEL_PADDING;
-	const float stretch = std::max(0.0f, games_min_height - content);
-
-	if (stretch > 0.0f && games.footer) {
-		for (Row& row : std::span{games.rows}.subspan(*games.footer)) {
-			row.top += stretch;
-		}
-	}
-
-	games.content_height = content + stretch;
+	games.content_height = y + K_PANEL_PADDING;
 	games.height         = games.content_height;
 	games.width          = std::ceil(std::clamp(widest, K_GAMES_MIN_WIDTH, K_MAX_WIDTH));
 }
@@ -3490,10 +3683,14 @@ auto Tray::Native::build_side(u32 t_game_row) -> void
 			.label    = win32::to_wide(account.username),
 			.detail   = win32::to_wide(account.region),
 			.note     = win32::to_wide(account.note),
-			.when     = win32::to_wide(account.last_used),
 			.item     = index,
-			.favorite = account.favorite,
-			.id       = account.id,
+			.favorite     = account.favorite,
+			.blank_avatar = account.blank_icon,
+			.looking_up   = account.looking_up,
+			.avatar       = account.show_profile ? std::optional{account.icon} : std::nullopt,
+			.tier         = account.tier,
+			.rank         = win32::to_wide(account.rank),
+			.id           = account.id,
 		});
 	}
 
@@ -3548,14 +3745,19 @@ auto Tray::Native::form_layout(const D2D1_RECT_F& t_area) const -> FormLayout
 	place(second, first_row, &layout.labels[FormField::PASSWORD], &layout.fields[FormField::PASSWORD]);
 
 	const float second_row = layout.fields[FormField::USERNAME].bottom + K_FORM_ROW_GAP;
-	place(left, second_row, &layout.labels[FormField::NOTE], &layout.fields[FormField::NOTE]);
+	place(left, second_row, &layout.labels[FormField::RIOT_ID], &layout.fields[FormField::RIOT_ID]);
 	place(second, second_row, &layout.region_label, &layout.region);
+
+	const float third_row = layout.region.bottom + K_FORM_ROW_GAP;
+	place(left, third_row, &layout.labels[FormField::NOTE], &layout.fields[FormField::NOTE]);
+	layout.labels[FormField::NOTE].right = right;
+	layout.fields[FormField::NOTE].right = right;
 
 	const D2D1_RECT_F& password    = layout.fields[FormField::PASSWORD];
 	const float        reveal_edge = (K_FORM_FIELD_HEIGHT - K_FORM_REVEAL_SIZE) * 0.5f;
 	layout.reveal                  = D2D1::RectF(password.right - reveal_edge - K_FORM_REVEAL_SIZE, password.top + reveal_edge, password.right - reveal_edge, password.bottom - reveal_edge);
 
-	float chips_top    = layout.region.bottom + K_FORM_ROW_GAP + K_FORM_LABEL_HEIGHT;
+	float chips_top    = layout.fields[FormField::NOTE].bottom + K_FORM_ROW_GAP + K_FORM_LABEL_HEIGHT;
 	float chip_left    = left;
 	layout.games_label = D2D1::RectF(left, chips_top - K_FORM_LABEL_HEIGHT, right, chips_top);
 
@@ -3636,20 +3838,22 @@ auto Tray::Native::show_menu_at(POINT t_anchor) -> void
 	build_game_labels();
 	build_games(&games);
 
-	const bool can_manage_accounts = !menu.locked && menu.game_count > 0;
-	games_min_height               = can_manage_accounts ? form_layout(D2D1::RectF(0.0f, 0.0f, K_SIDE_WIDTH, 0.0f)).needed_height : 0.0f;
 	lay_out_games();
 
 	SIZE games_size = pixel_size(games);
 	CalculatePopupWindowPosition(&t_anchor, &games_size, TPM_LEFTALIGN | TPM_BOTTOMALIGN | TPM_WORKAREA, nullptr, &games_screen);
 
-	const auto side_width  = static_cast<LONG>(std::lround(K_SIDE_WIDTH * scale));
-	side_left              = games_screen.right + side_width > work.right;
-	const LONG side_start  = side_left ? games_screen.left - side_width : games_screen.right;
-	const RECT side_screen = RECT{side_start, games_screen.top, side_start + side_width, games_screen.bottom};
+	const bool  can_manage_accounts = !menu.locked && menu.game_count > 0;
+	const float form_height         = can_manage_accounts ? form_layout(D2D1::RectF(0.0f, 0.0f, K_SIDE_WIDTH, 0.0f)).needed_height : 0.0f;
+	const auto  form_height_pixels  = static_cast<LONG>(std::lround(std::max(games.height, form_height) * scale));
+	const auto  side_width          = static_cast<LONG>(std::lround(K_SIDE_WIDTH * scale));
+	side_left                       = games_screen.right + side_width > work.right;
+	const LONG side_start           = side_left ? games_screen.left - side_width : games_screen.right;
+	const LONG form_top             = std::max(work.top, games_screen.bottom - form_height_pixels);
+	const RECT form_screen          = RECT{side_start, form_top, side_start + side_width, games_screen.bottom};
 
 	RECT bounds;
-	UnionRect(&bounds, &games_screen, &side_screen);
+	UnionRect(&bounds, &games_screen, &form_screen);
 
 	const auto margin = static_cast<LONG>(std::ceil(K_SHADOW_MARGIN * scale));
 	InflateRect(&bounds, margin, margin);
@@ -3661,8 +3865,9 @@ auto Tray::Native::show_menu_at(POINT t_anchor) -> void
 	menu_origin           = POINT{bounds.left, bounds.top};
 	menu_size             = SIZE{bounds.right - bounds.left, bounds.bottom - bounds.top};
 	games.frame           = to_menu_space(games_screen);
-	side_area             = to_menu_space(side_screen);
-	form_frame            = form_layout(side_area);
+	form_area             = to_menu_space(form_screen);
+	side_area             = D2D1::RectF(form_area.left, games.frame.top, form_area.right, form_area.bottom);
+	form_frame            = form_layout(form_area);
 	games.chevron_degrees = side_left ? K_CHEVRON_LEFT_DEGREES : 0.0f;
 	games.hot.reset();
 	games.selected.reset();
@@ -3705,7 +3910,7 @@ auto Tray::Native::reload_menu() -> void
 	build_games(&games);
 	lay_out_games();
 	games.frame = frame;
-	form_frame  = form_layout(side_area);
+	form_frame  = form_layout(form_area);
 	drag        = RowDrag{};
 	popup.reset();
 
@@ -3888,6 +4093,7 @@ auto Tray::Native::open_edit_form(u32 t_side_row) -> void
 		form.fields[FormField::USERNAME].set_value(filled.username);
 		form.fields[FormField::PASSWORD].set_value(filled.password);
 		form.fields[FormField::NOTE].set_value(filled.note);
+		form.fields[FormField::RIOT_ID].set_value(filled.riot_id);
 		form.regions.selected = static_cast<u32>(form.region);
 
 		side_view = SideView::FORM;
@@ -3938,13 +4144,20 @@ auto Tray::Native::close_form() -> void
 
 auto Tray::Native::submit_form() -> void
 {
-	const bool missing_username = form.fields[FormField::USERNAME].value().empty();
-	const bool missing_password = form.fields[FormField::PASSWORD].value().empty();
+	const std::string_view           riot_input = trimmed(form.fields[FormField::RIOT_ID].value());
+	const std::optional<RiotIdInput> riot_id    = riot_input.empty() ? std::optional{RiotIdInput{}} : read_riot_id_input(riot_input);
 
-	if (missing_username || missing_password) {
-		form.show_required = true;
-		focus_field(missing_username ? FormField::USERNAME : FormField::PASSWORD);
-		return;
+	form.show_required = true;
+
+	for (const FormField field : each<FormField>()) {
+		if (has_field_problem(form, field)) {
+			focus_field(field);
+			return;
+		}
+	}
+
+	if (form.region == 0 && riot_id) {
+		form.region = region_index(riot_id->region);
 	}
 
 	SecureZeroMemory(&saved_form, sizeof(saved_form));
@@ -3952,6 +4165,7 @@ auto Tray::Native::submit_form() -> void
 	copy_to(form.fields[FormField::USERNAME].value(), saved_form.username);
 	copy_to(form.fields[FormField::PASSWORD].value(), saved_form.password);
 	copy_to(form.fields[FormField::NOTE].value(), saved_form.note);
+	copy_to(riot_id ? std::string_view{riot_id->riot_id} : std::string_view{}, saved_form.riot_id);
 	copy_to(K_REGION_OPTIONS[form.region].code, saved_form.region);
 
 	pending_event = TrayEvent{.type = TrayEventType::SAVE_ACCOUNT};
@@ -4319,7 +4533,7 @@ auto Tray::Native::open_popup(std::span<const MenuItem> t_items, D2D1_POINT_2F t
 		widest                = std::max(widest, std::max(label, confirm) + shortcut);
 	}
 
-	const D2D1_RECT_F bounds = shown_game ? D2D1::RectF(std::min(games.frame.left, side_area.left), games.frame.top, std::max(games.frame.right, side_area.right), games.frame.bottom) : games.frame;
+	const D2D1_RECT_F bounds = shown_game ? D2D1::RectF(std::min(games.frame.left, side_area.left), std::min(games.frame.top, side_area.top), std::max(games.frame.right, side_area.right), games.frame.bottom) : games.frame;
 	const float       width  = std::ceil(std::max(K_POPUP_MIN_WIDTH, widest + popup_label_inset(t_items) + K_POPUP_LABEL_INSET + K_POPUP_PADDING * 2.0f));
 	const float       height = popup_height(t_items);
 	const float       left   = std::clamp(t_at.x, bounds.left + K_PANEL_PADDING, std::max(bounds.left + K_PANEL_PADDING, bounds.right - K_PANEL_PADDING - width));
@@ -4398,6 +4612,16 @@ auto Tray::Native::run_menu_action(MenuAction t_action, std::optional<u32> t_acc
 
 		case MenuAction::COPY_PASSWORD: {
 			pending_event = TrayEvent{.type = TrayEventType::COPY_PASSWORD, .game = account.game, .row = account.row};
+			break;
+		}
+
+		case MenuAction::OPEN_OPGG_PAGE: {
+			pending_event = TrayEvent{.type = TrayEventType::OPEN_OPGG_PAGE, .game = account.game, .row = account.row};
+			break;
+		}
+
+		case MenuAction::OPEN_DPM_PAGE: {
+			pending_event = TrayEvent{.type = TrayEventType::OPEN_DPM_PAGE, .game = account.game, .row = account.row};
 			break;
 		}
 
@@ -4480,6 +4704,23 @@ auto Tray::Native::render_menu() -> void
 		images.game_icons[*row.icon] = make_bitmap(target, game_icon_sources[*row.icon], K_ICON_SIZE, K_ICON_RADIUS, scale);
 	}
 
+	for (const Row& row : side.rows) {
+		if (row.avatar && !images.avatars.contains(*row.avatar)) {
+			const auto source = avatar_sources.find(*row.avatar);
+			if (source != avatar_sources.end()) {
+				images.avatars[*row.avatar] = make_bitmap(target, source->second, K_AVATAR_SIZE, K_AVATAR_SIZE * 0.5f, scale);
+			}
+		}
+
+		if (!row.rank.empty() && !images.crests[row.tier]) {
+			images.crests[row.tier] = make_bitmap(target, crest_sources[row.tier], K_CREST_SIZE, 0.0f, scale);
+		}
+	}
+
+	if (!images.avatars.contains(K_DEFAULT_PROFILE_ICON) && avatar_sources.contains(K_DEFAULT_PROFILE_ICON)) {
+		images.avatars[K_DEFAULT_PROFILE_ICON] = make_bitmap(target, avatar_sources[K_DEFAULT_PROFILE_ICON], K_AVATAR_SIZE, K_AVATAR_SIZE * 0.5f, scale);
+	}
+
 	std::wstring title;
 	std::wstring subtitle;
 	ID2D1Bitmap* icon = nullptr;
@@ -4505,7 +4746,7 @@ auto Tray::Native::render_menu() -> void
 		.side      = side,
 		.images    = images,
 		.badge     = badge,
-		.side_area = side_area,
+		.side_area = side_view == SideView::FORM ? form_area : side_area,
 		.slide     = slide,
 		.side_left = side_left,
 		.view      = side_view,
@@ -4701,7 +4942,8 @@ auto Tray::Native::on_right_click(LPARAM t_lparam) -> void
 		return;
 	}
 
-	open_popup(K_ACCOUNT_MENU_ITEMS, point, row);
+	const bool has_profile_page = side.rows[*row].item && menu.accounts[*side.rows[*row].item].has_profile_page;
+	open_popup(has_profile_page ? std::span<const MenuItem>{K_PROFILE_ACCOUNT_MENU_ITEMS} : std::span<const MenuItem>{K_ACCOUNT_MENU_ITEMS}, point, row);
 }
 
 auto Tray::Native::drag_slots() const -> std::pair<u32, u32>
@@ -4840,7 +5082,7 @@ auto Tray::Native::on_click(LPARAM t_lparam) -> void
 		return;
 	}
 
-	if (side_view == SideView::FORM && side_is_ready() && contains(side_area, point.x, point.y)) {
+	if (side_view == SideView::FORM && side_is_ready() && contains(form_area, point.x, point.y)) {
 		click_form(point);
 		return;
 	}
@@ -5132,6 +5374,12 @@ auto Tray::Native::animate() -> void
 	slide     = approached(slide, target, seconds / (showing ? K_SIDE_OPEN_SECONDS : K_SIDE_CLOSE_SECONDS));
 	moving    = appear < 1.0f || slide != target;
 	moving    = step_badge(seconds, blend) || moving;
+
+	if (shown_game && std::ranges::any_of(side.rows, &Row::looking_up)) {
+		const float turns = shimmer + seconds / K_SHIMMER_SECONDS;
+		shimmer           = turns - std::floor(turns);
+		moving            = true;
+	}
 
 	if (!showing && slide <= 0.0f) {
 		shown_game.reset();

@@ -5,6 +5,7 @@
 #include <thread>
 #include <vector>
 
+#include "core/account_stats.h"
 #include "core/enum_array.h"
 #include "render/renderer.h"
 
@@ -46,13 +47,40 @@ enum class Asset : u8 {
 	ICON_COPY,
 	ICON_KEY,
 	ICON_TRASH,
+	ICON_DEFAULT_PROFILE,
+	ICON_LIST,
+	ICON_SYNC,
 	BANNER_LEAGUE_OF_LEGENDS,
 	BANNER_VALORANT,
 	BANNER_TWO_XKO,
 	BANNER_RUNETERRA,
 	BANNER_TEAMFIGHT_TACTICS,
+	RANK_UNRANKED,
+	RANK_IRON,
+	RANK_BRONZE,
+	RANK_SILVER,
+	RANK_GOLD,
+	RANK_PLATINUM,
+	RANK_EMERALD,
+	RANK_DIAMOND,
+	RANK_MASTER,
+	RANK_GRANDMASTER,
+	RANK_CHALLENGER,
+	CREST_UNRANKED,
+	CREST_IRON,
+	CREST_BRONZE,
+	CREST_SILVER,
+	CREST_GOLD,
+	CREST_PLATINUM,
+	CREST_EMERALD,
+	CREST_DIAMOND,
+	CREST_MASTER,
+	CREST_GRANDMASTER,
+	CREST_CHALLENGER,
 	COUNT,
 };
+[[nodiscard]] auto rank_emblem(RankTier t_tier) -> Asset;
+[[nodiscard]] auto rank_crest(RankTier t_tier) -> Asset;
 
 class Assets {
   public:
@@ -71,6 +99,9 @@ class Assets {
 		return m_textures[t_asset].get();
 	}
 
+	auto load_profile_icons(Renderer* t_renderer, std::span<const u32> t_icons) -> void;
+	[[nodiscard]] auto profile_icon(u32 t_icon) const -> const Texture*;
+
 	[[nodiscard]] static auto encoded_bytes(Asset t_asset) -> std::span<const u8>;
 	[[nodiscard]] static auto create_texture(Renderer* t_renderer, const u8* t_rgba_pixels, u32 t_width, u32 t_height) -> std::unique_ptr<Texture>;
 
@@ -79,6 +110,11 @@ class Assets {
 		u32   width;
 		u32   height;
 		usize offset;
+	};
+
+	struct ProfileIcon {
+		u32                      icon;
+		std::unique_ptr<Texture> texture;
 	};
 
 	struct DecodedImage {
@@ -93,4 +129,5 @@ class Assets {
 	EnumArray<Asset, std::unique_ptr<Texture>> m_textures{};
 	std::thread                                m_decoder;
 	EnumArray<Asset, DecodedImage>             m_decoded{};
+	std::vector<ProfileIcon>                   m_profile_icons;
 };

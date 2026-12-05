@@ -3,11 +3,14 @@
 #include <chrono>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/crypto.h"
 #include "core/library.h"
 #include "core/settings.h"
+#include "core/stats_fetcher.h"
 #include "core/storage.h"
 #include "core/updater.h"
 #include "gfx/assets.h"
@@ -59,6 +62,11 @@ class App {
 		MasterKeyParams params;
 	};
 
+	enum class ProfileSite : u8 {
+		OPGG,
+		DPM,
+	};
+
 	struct ClipboardSecret {
 		u32               sequence;
 		Clock::time_point clear_at;
@@ -79,11 +87,15 @@ class App {
 	auto save_everything() -> void;
 	auto request_save() -> void;
 	auto save_if_due() -> void;
+	auto refresh_account_stats() -> void;
+	auto request_stale_stats() -> void;
+	auto refresh_game_stats(u32 t_game) -> void;
+	auto apply_account_stats(const StatsResult& t_result) -> bool;
+	auto load_profile_icons() -> void;
 	auto commit_new_vault_key() -> void;
 	auto reset_everything() -> void;
 	auto copy_password(std::string_view t_password) -> void;
 	auto open_account_search() -> void;
-	auto lift_game_card(u32 t_game) -> void;
 	auto open_setup() -> void;
 	auto locate_riot_client(const Command& t_command) -> void;
 	auto take_picked_riot_client() -> void;
@@ -99,6 +111,8 @@ class App {
 	auto open_library_account_menu(const Command& t_command) -> void;
 	auto open_picked_menu(const Command& t_command) -> void;
 	auto open_text_menu(const Command& t_command) -> void;
+	auto add_profile_items(AccountRef t_account, std::vector<ContextMenuItem>* t_items) const -> void;
+	[[nodiscard]] auto profile_page_url(AccountRef t_account, ProfileSite t_site) const -> std::string;
 	auto fill_tray_menu(os::TrayMenu* t_menu) -> void;
 	auto fill_tray_account_form(u32 t_game, u32 t_row, os::TrayAccountForm* t_form) -> void;
 	auto save_tray_account() -> void;
@@ -123,6 +137,7 @@ class App {
 	Library                 m_library;
 	MasterKey               m_master_key;
 	Updater                 m_updater;
+	StatsFetcher            m_stats_fetcher;
 	CommandQueue            m_commands;
 	LoginSession            m_login_session;
 
@@ -168,6 +183,7 @@ class App {
 	Clock::time_point                     m_last_activity;
 
 	std::optional<Clock::time_point> m_save_due;
+	Clock::time_point                m_stats_check_due;
 	std::optional<Clock::time_point> m_wipe_due;
 	Clock::time_point                m_graphics_retry_at;
 	std::optional<VaultKey>          m_replaced_vault_key;

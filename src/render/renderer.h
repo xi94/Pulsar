@@ -58,7 +58,7 @@ class Texture {
 class Renderer {
   public:
 	static constexpr u32 K_INVALID_TEXTURE_SLOT = 0xFFFFFFFFu;
-	static constexpr u32 K_MAX_TEXTURES         = 64;
+	static constexpr u32 K_MAX_TEXTURES         = 256;
 
 	Renderer();
 	~Renderer();
