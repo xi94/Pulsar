@@ -301,12 +301,12 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	}
 }
 
-[[nodiscard]] auto read_zoom_stop(const json& t_json, i32 t_fallback) -> i32
+[[nodiscard]] auto read_carousel_first_stop(const json& t_json) -> i32
 {
-	if (t_json.contains("view_zoom")) return t_json.value("view_zoom", t_fallback);
+	if (t_json.contains("view_zoom")) return t_json.value("view_zoom", 0);
 
 	// Older saves used earlier stop layouts: carousel, grid, list, then carousel, shelf, grid, list, icons.
-	const i32 legacy    = t_json.value("carousel_zoom_stop", t_fallback);
+	const i32 legacy    = t_json.value("carousel_zoom_stop", 0);
 	const i32 shelf_era = t_json.value("view_zoom_stop", legacy > 0 ? legacy + 1 : legacy);
 
 	if (shelf_era <= 1) return shelf_era;
@@ -314,6 +314,21 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	if (shelf_era <= 7) return shelf_era + 4;
 
 	return shelf_era - 2;
+}
+
+[[nodiscard]] auto read_zoom_stop(const json& t_json, i32 t_fallback) -> i32
+{
+	constexpr i32 OLD_LIBRARY_STOP = 9;
+	constexpr i32 MAIN_VIEW_COUNT  = 2;
+
+	if (t_json.contains("view_stop")) return t_json.value("view_stop", t_fallback);
+
+	const bool saved_before = t_json.contains("view_zoom") || t_json.contains("view_zoom_stop") || t_json.contains("carousel_zoom_stop");
+	if (!saved_before) return t_fallback;
+
+	const i32 stop = read_carousel_first_stop(t_json);
+
+	return stop >= OLD_LIBRARY_STOP ? stop - OLD_LIBRARY_STOP : stop + MAIN_VIEW_COUNT;
 }
 
 [[nodiscard]] auto read_settings(Settings* t_settings) -> storage::LoadResult
@@ -665,7 +680,7 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"last_run_version", t_settings->last_run_version},
 		{"release_notes_version", t_settings->release_notes_version},
 		{"release_notes", t_settings->release_notes},
-		{"view_zoom", t_settings->zoom_stop},
+		{"view_stop", t_settings->zoom_stop},
 		{"carousel_selected_banner", t_settings->selected_game},
 		{"carousel_order", game_order},
 		{"banner_positions", banner_positions},

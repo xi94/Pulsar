@@ -139,14 +139,15 @@ constexpr u8    K_CARD_BORDER_ALPHA             = 160;
 constexpr u8    K_CARD_BORDER_HIGHLIGHTED_ALPHA = 235;
 
 constexpr i32 K_ZOOM_STOP_COUNT  = 11;
-constexpr i32 K_SHELF_STOP       = 1;
-constexpr i32 K_SPREAD_STOP      = 2;
-constexpr i32 K_GRID_FIRST_STOP  = 3;
-constexpr i32 K_GRID_LAST_STOP   = 5;
-constexpr i32 K_ICONS_FIRST_STOP = 6;
-constexpr i32 K_ICONS_LAST_STOP  = 8;
-constexpr i32 K_LIBRARY_STOP     = 9;
-constexpr i32 K_LIST_STOP        = 10;
+constexpr i32 K_LIBRARY_STOP     = 0;
+constexpr i32 K_LIST_STOP        = 1;
+constexpr i32 K_CAROUSEL_STOP    = 2;
+constexpr i32 K_SHELF_STOP       = 3;
+constexpr i32 K_SPREAD_STOP      = 4;
+constexpr i32 K_GRID_FIRST_STOP  = 5;
+constexpr i32 K_GRID_LAST_STOP   = 7;
+constexpr i32 K_ICONS_FIRST_STOP = 8;
+constexpr i32 K_ICONS_LAST_STOP  = 10;
 
 struct SwitcherRow {
 	std::string_view name;
@@ -156,12 +157,12 @@ struct SwitcherRow {
 };
 
 constexpr SwitcherRow K_SWITCHER_ROWS[]{
-	{"Library", Asset::ICON_LIBRARY, K_LIBRARY_STOP, K_LIBRARY_STOP},
-	{"List", Asset::ICON_LIST, K_LIST_STOP, K_LIST_STOP},
-	{"Carousel", Asset::ICON_CAROUSEL, 0, 0},
-	{"Shelf", Asset::ICON_SHELF, K_SHELF_STOP, K_SPREAD_STOP},
-	{"Grid", Asset::ICON_GRID, K_GRID_FIRST_STOP, K_GRID_LAST_STOP},
 	{"Icons", Asset::ICON_ICONS, K_ICONS_FIRST_STOP, K_ICONS_LAST_STOP},
+	{"Grid", Asset::ICON_GRID, K_GRID_FIRST_STOP, K_GRID_LAST_STOP},
+	{"Shelf", Asset::ICON_SHELF, K_SHELF_STOP, K_SPREAD_STOP},
+	{"Carousel", Asset::ICON_CAROUSEL, K_CAROUSEL_STOP, K_CAROUSEL_STOP},
+	{"List", Asset::ICON_LIST, K_LIST_STOP, K_LIST_STOP},
+	{"Library", Asset::ICON_LIBRARY, K_LIBRARY_STOP, K_LIBRARY_STOP},
 };
 constexpr u32 K_SWITCHER_ROW_COUNT = static_cast<u32>(std::size(K_SWITCHER_ROWS));
 
@@ -191,11 +192,11 @@ constexpr u32 K_SWITCHER_ROW_COUNT = static_cast<u32>(std::size(K_SWITCHER_ROWS)
 
 [[nodiscard]] auto mode_at_stop(i32 t_stop) -> ViewMode
 {
+	if (t_stop <= K_LIST_STOP) return ViewMode::LIBRARY;
 	if (t_stop <= K_SPREAD_STOP) return ViewMode::CAROUSEL;
 	if (t_stop <= K_GRID_LAST_STOP) return ViewMode::GRID;
-	if (t_stop <= K_ICONS_LAST_STOP) return ViewMode::ICONS;
 
-	return ViewMode::LIBRARY;
+	return ViewMode::ICONS;
 }
 
 [[nodiscard]] auto uses_frame(ViewMode t_mode) -> bool
