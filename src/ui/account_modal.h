@@ -10,6 +10,7 @@
 #include "ui/account_form_view.h"
 #include "ui/account_list.h"
 #include "ui/commands.h"
+#include "ui/controls.h"
 #include "ui/list_popup.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
@@ -25,13 +26,18 @@ class Window;
 }
 struct Settings;
 
+enum class AfterLogin : u8 {
+	SHOW_ACCOUNTS,
+	CLOSE,
+};
+
 class AccountModal : public Widget {
   public:
 	AccountModal(Library* t_library, Settings* t_settings, const Fonts* t_fonts, const Assets* t_assets, const os::Window* t_window, Toasts* t_toasts, LoginSession* t_session, CommandQueue* t_commands);
 
 	auto open(u32 t_game) -> void;
 	auto close() -> void;
-	auto quick_login(u32 t_game, AccountRef t_account) -> void;
+	auto quick_login(u32 t_game, AccountRef t_account, AfterLogin t_after) -> void;
 	auto edit_account(AccountRef t_account) -> void;
 	auto edit_row(std::optional<u32> t_row) -> void;
 	auto delete_row(std::optional<u32> t_row) -> void;
@@ -119,7 +125,8 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto riot_id_link_rect(Rect t_row, const Account& t_account) const -> Rect;
 	[[nodiscard]] auto is_row_button_hit(Rect t_row, const Account& t_account, Vec2 t_point) const -> bool;
 	[[nodiscard]] auto add_button_rect(Rect t_header) const -> Rect;
-	[[nodiscard]] auto refresh_button_rect(Rect t_footer) const -> Rect;
+	[[nodiscard]] auto sync_label(char (&t_buffer)[48]) const -> std::string_view;
+	[[nodiscard]] auto sync_pill_rect(Rect t_footer) const -> Rect;
 	[[nodiscard]] auto search_rect(Rect t_header) const -> Rect;
 	[[nodiscard]] auto is_search_visible() const -> bool;
 	[[nodiscard]] auto lifted_top(const ListLayout& t_list) const -> float;
@@ -160,7 +167,6 @@ class AccountModal : public Widget {
 	auto scroll_near_edges(const ListLayout& t_list, float t_delta_seconds) -> void;
 	auto update_list(float t_delta_seconds) -> void;
 	auto update_marquee(const ListLayout& t_list, float t_delta_seconds) -> void;
-	auto update_refresh_spin(float t_delta_seconds) -> void;
 	auto request_tooltip() -> void;
 	auto request_row_tooltip(const Layout& t_layout) -> void;
 
@@ -185,9 +191,10 @@ class AccountModal : public Widget {
 	auto draw_account_rows(DrawList* t_draw_list, const Layout& t_layout, const ListLayout& t_list, u8 t_alpha) -> void;
 	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void;
 	auto draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
-	auto draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, u8 t_alpha) const -> void;
-	auto draw_login_steps(DrawList* t_draw_list, Rect t_row, u8 t_alpha) const -> void;
-	auto draw_login_message(DrawList* t_draw_list, float t_center_x, float t_top, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void;
+	auto draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, float t_room, u8 t_alpha) const -> void;
+	auto draw_login_avatar(DrawList* t_draw_list, Rect t_avatar, const Account& t_account, RankedGame t_ranked, const QueueRank* t_rank, u8 t_alpha) const -> void;
+	auto draw_login_chips(DrawList* t_draw_list, float t_center_x, float t_top, RankedGame t_ranked, const QueueRank& t_rank, u8 t_alpha) const -> void;
+	auto draw_login_steps(DrawList* t_draw_list, Rect t_card, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void;
 	auto draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> void;
 	auto draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 	auto draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
@@ -211,10 +218,12 @@ class AccountModal : public Widget {
 	Tooltip         m_tooltip;
 	ListPopup       m_region_list;
 
-	Mode  m_mode            = Mode::ACCOUNT_LIST;
-	bool  m_open            = false;
-	float m_open_amount     = 0.0f;
-	bool  m_press_swallowed = false;
-	bool  m_refreshing      = false;
-	float m_refresh_spin    = 0.0f;
+	Mode       m_mode            = Mode::ACCOUNT_LIST;
+	AfterLogin m_after_login     = AfterLogin::SHOW_ACCOUNTS;
+	bool       m_open            = false;
+	float      m_open_amount     = 0.0f;
+	bool       m_press_swallowed = false;
+	bool       m_refreshing      = false;
+
+	controls::SyncSpin m_sync_spin;
 };

@@ -90,7 +90,6 @@ class App {
 	auto refresh_account_stats() -> void;
 	auto request_stale_stats() -> void;
 	auto refresh_game_stats(u32 t_game) -> void;
-	[[nodiscard]] auto newest_rank_fetch() const -> i64;
 	auto apply_account_stats(const StatsResult& t_result) -> bool;
 	auto apply_valorant_stats(const StatsResult& t_result) -> bool;
 	auto load_profile_icons() -> void;
@@ -98,6 +97,7 @@ class App {
 	auto reset_everything() -> void;
 	auto copy_password(std::string_view t_password) -> void;
 	auto open_account_search() -> void;
+	auto start_login(u32 t_game, AccountRef t_account) -> void;
 	auto open_setup() -> void;
 	auto locate_riot_client(const Command& t_command) -> void;
 	auto take_picked_riot_client() -> void;

@@ -95,8 +95,6 @@ constexpr u32   K_AUTO_LOCK_STOPS[]{1, 2, 5, 10, 15, 30, 60, 0};
 constexpr u32   K_AUTO_LOCK_STOP_COUNT = static_cast<u32>(std::size(K_AUTO_LOCK_STOPS));
 
 constexpr std::string_view K_PANEL_TITLE            = "Settings";
-constexpr std::string_view K_UPDATE_NOW_LABEL       = "Update now";
-constexpr std::string_view K_UPDATING_RANKS         = "Updating ranks…";
 constexpr float            K_SEARCH_MAX_WIDTH       = 216.0f;
 constexpr float            K_SEARCH_MIN_WIDTH       = 120.0f;
 constexpr float            K_SEARCH_HEADER_GAP      = 16.0f;
@@ -106,17 +104,16 @@ constexpr float            K_GROUP_TITLE_TOP_GAP    = 16.0f;
 constexpr float            K_GROUP_TITLE_BOTTOM_GAP = 10.0f;
 constexpr float            K_KNOB_RING              = 1.5f;
 
-constexpr float K_CONTROL_COLUMN_WIDTH      = 170.0f;
-constexpr float K_CONTROL_RADIUS            = 8.0f;
-constexpr float K_STEPPER_WIDTH             = 96.0f;
-constexpr float K_UPDATE_RANKS_BUTTON_WIDTH = 120.0f;
-constexpr float K_SWATCH_SIZE               = 22.0f;
-constexpr float K_SWATCH_RING_GAP           = 2.0f;
-constexpr float K_SWATCH_RING               = 1.5f;
-constexpr float K_FONT_LIST_WIDTH           = 290.0f;
-constexpr u32   K_FONT_SAMPLE_ATLAS         = 256;
-constexpr u32   K_FONT_SAMPLE_LOADS         = 3;
-constexpr usize K_FONT_SAMPLE_CACHE         = 48;
+constexpr float K_CONTROL_COLUMN_WIDTH = 170.0f;
+constexpr float K_CONTROL_RADIUS       = 8.0f;
+constexpr float K_STEPPER_WIDTH        = 96.0f;
+constexpr float K_SWATCH_SIZE          = 22.0f;
+constexpr float K_SWATCH_RING_GAP      = 2.0f;
+constexpr float K_SWATCH_RING          = 1.5f;
+constexpr float K_FONT_LIST_WIDTH      = 290.0f;
+constexpr u32   K_FONT_SAMPLE_ATLAS    = 256;
+constexpr u32   K_FONT_SAMPLE_LOADS    = 3;
+constexpr usize K_FONT_SAMPLE_CACHE    = 48;
 
 constexpr u32   K_PATTERN_COLUMNS             = 3;
 constexpr float K_PATTERN_SELECT_PADDING      = 10.0f;
@@ -300,11 +297,6 @@ template <auto MEMBER>
 	std::ranges::transform(shown, t_buffer, [](char t_character) { return static_cast<char>(std::toupper(static_cast<unsigned char>(t_character))); });
 
 	return std::string_view{t_buffer, shown.size()};
-}
-
-[[nodiscard]] auto update_ranks_button_rect(Rect t_row, const Fonts* t_fonts) -> Rect
-{
-	return right_aligned_control(t_row, K_UPDATE_RANKS_BUTTON_WIDTH, control_height(t_fonts));
 }
 
 [[nodiscard]] auto slider_control_rect(Rect t_row, const Fonts* t_fonts) -> Rect
@@ -607,7 +599,6 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::launch_game, SettingsGroup::RIOT_CLIENT, "Launch game after login", "Presses Play once you're signed in.", "auto play autoplay start game launch automatically play button"},
 	{&Rows::hide_riot_client, SettingsGroup::RIOT_CLIENT, "Hide Riot Client during login", "Signs in out of sight. Shows the client if it needs you.", "invisible background stealth focus steal hidden window minimized quiet"},
 	{&Rows::look_up_ranks, SettingsGroup::RANKS, "Ranks and icons", "Looks up each Riot ID on OP.GG for its icon, level and rank.", "opgg op.gg profile icon level rank tier lp lookup online stats"},
-	{&Rows::update_ranks, SettingsGroup::RANKS, "Update ranks", "Not updated yet", "refresh sync reload ranks icons now"},
 	{&Rows::ask_for_riot_id, SettingsGroup::ADDING_ACCOUNTS, "Ask for a Riot ID", "New accounts start with the Riot ID and region fields.", "riot id name tag region new add account form"},
 	{&Rows::hide_from_capture, SettingsGroup::PROTECTION, "Hide from screen capture", "Hide Pulsar from screenshares, recordings and screenshots.", "stream record share obs discord"},
 	{&Rows::block_overlay_injection, SettingsGroup::PROTECTION, "Block overlay injection", "Block overlays and keyloggers. Restart to apply.", "security inject dll"},
@@ -1913,14 +1904,6 @@ auto SettingsPanel::handle_click(Vec2 t_point) -> void
 		return;
 	}
 
-	const Rect update_ranks = update_ranks_button_rect(current_rows.update_ranks, m_fonts);
-	if (hits(current, current_rows.update_ranks, update_ranks, t_point)) {
-		if (!m_ranks_refreshing && m_settings->look_up_ranks) {
-			m_commands->push(Command{.type = CommandType::REFRESH_RANKS});
-		}
-		return;
-	}
-
 	const Rect reset_password = master_password_button_rect(current_rows.master_password, m_fonts);
 	if (hits(current, current_rows.master_password, reset_password, t_point)) {
 		m_commands->push(Command{.type = CommandType::REQUEST_NEW_MASTER_PASSWORD});
@@ -2114,7 +2097,6 @@ auto SettingsPanel::cursor() const -> CursorKind
 		{current_rows.accent, swatch_rect(current_rows.accent)},
 		{current_rows.riot_client, riot_client_button_rect(current_rows.riot_client, m_fonts)},
 		{current_rows.master_password, master_password_button_rect(current_rows.master_password, m_fonts)},
-		{current_rows.update_ranks, update_ranks_button_rect(current_rows.update_ranks, m_fonts)},
 	};
 
 	for (const auto& target : clickable) {
@@ -2480,28 +2462,6 @@ auto SettingsPanel::draw_master_password(DrawList* t_draw_list, const Layout& t_
 	controls::draw_button(t_draw_list, m_fonts->body, button, "Reset password", controls::ButtonStyle::NEUTRAL, m_settings->accent, true, !has_popup_open() && hits(t_layout, row, button, m_mouse), t_alpha);
 }
 
-auto SettingsPanel::draw_update_ranks(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
-{
-	const Rect row = t_rows.update_ranks;
-	if (!is_on_screen(t_layout, row)) return;
-
-	const RowSpec& spec   = spec_of(&Rows::update_ranks);
-	const Rect     button = update_ranks_button_rect(row, m_fonts);
-	const bool     usable = !m_ranks_refreshing && m_settings->look_up_ranks;
-	char           relative[32];
-	char           status_text[64];
-	const char*    status = spec.description;
-
-	if (m_ranks_refreshing) {
-		status = K_UPDATING_RANKS.data();
-	} else if (m_ranks_updated_at != 0) {
-		status = format_into(status_text, "Updated {}", relative_time(m_ranks_updated_at, std::time(nullptr), relative)).data();
-	}
-
-	draw_row_label(t_draw_list, m_fonts, row, spec.title, status, label_right_edge(button), t_alpha);
-	controls::draw_button(t_draw_list, m_fonts->body, button, K_UPDATE_NOW_LABEL, controls::ButtonStyle::NEUTRAL, m_settings->accent, usable, usable && !has_popup_open() && hits(t_layout, row, button, m_mouse), t_alpha);
-}
-
 auto SettingsPanel::draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
 	const bool pointer_live = !has_popup_open() && t_layout.rows_region.contains(m_mouse);
@@ -2556,7 +2516,6 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	draw_toggles(t_draw_list, current, current_rows, alpha);
 	draw_riot_client(t_draw_list, current, current_rows, alpha);
 	draw_master_password(t_draw_list, current, current_rows, alpha);
-	draw_update_ranks(t_draw_list, current, current_rows, alpha);
 	draw_sliders(t_draw_list, current, current_rows, alpha);
 	draw_reset_buttons(t_draw_list, current, current_rows, alpha);
 

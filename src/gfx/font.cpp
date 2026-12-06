@@ -21,6 +21,8 @@ constexpr float K_CAPTION_SIZE_RATIO     = 0.85f;
 constexpr float K_TITLE_SIZE_RATIO       = 1.5f;
 constexpr u32   K_ATLAS_PADDING          = 1;
 
+constexpr std::string_view K_DIGITS = "0123456789";
+
 struct FontFace {
 	std::string    path;
 	const u8*      data = nullptr;
@@ -103,11 +105,12 @@ bool                                   g_fallbacks_opened = false;
 }
 
 struct GlyphCache {
-	Texture*                       atlas      = nullptr;
-	u32                            atlas_size = 0;
-	const FontFace*                face       = nullptr;
-	float                          scale      = 0.0f;
-	float                          em_pixels  = 0.0f;
+	Texture*                       atlas         = nullptr;
+	u32                            atlas_size    = 0;
+	const FontFace*                face          = nullptr;
+	float                          scale         = 0.0f;
+	float                          em_pixels     = 0.0f;
+	float                          digit_advance = 0.0f;
 	Glyph                          ascii[128]{};
 	bool                           ascii_ready[128]{};
 	std::unordered_map<u32, Glyph> others;
@@ -167,6 +170,28 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 	return t_cache->face;
 }
 
+[[nodiscard]] auto is_digit(u32 t_codepoint) -> bool
+{
+	return t_codepoint >= '0' && t_codepoint <= '9';
+}
+
+[[nodiscard]] auto widest_digit_advance(const FontFace* t_face, float t_scale) -> float
+{
+	int widest = 0;
+
+	for (const char digit : K_DIGITS) {
+		const int index = stbtt_FindGlyphIndex(&t_face->info, digit);
+		if (index == 0) return 0.0f;
+
+		int advance = 0;
+		int bearing = 0;
+		stbtt_GetGlyphHMetrics(&t_face->info, index, &advance, &bearing);
+		widest = std::max(widest, advance);
+	}
+
+	return static_cast<float>(widest) * t_scale;
+}
+
 [[nodiscard]] auto rasterize(GlyphCache* t_cache, u32 t_codepoint) -> Glyph
 {
 	int             index = 0;
@@ -183,16 +208,20 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 	int y1 = 0;
 	stbtt_GetGlyphBitmapBox(&face->info, index, scale, scale, &x0, &y0, &x1, &y1);
 
+	const float natural = static_cast<float>(advance) * scale;
+	const bool  tabular = face == t_cache->face && is_digit(t_codepoint) && t_cache->digit_advance > 0.0f;
+	const float shift   = tabular ? (t_cache->digit_advance - natural) * 0.5f : 0.0f;
+
 	Glyph glyph{
-		.x0      = static_cast<float>(x0),
+		.x0      = static_cast<float>(x0) + shift,
 		.y0      = static_cast<float>(y0),
-		.x1      = static_cast<float>(x0),
+		.x1      = static_cast<float>(x0) + shift,
 		.y1      = static_cast<float>(y0),
 		.u0      = 0.0f,
 		.v0      = 0.0f,
 		.u1      = 0.0f,
 		.v1      = 0.0f,
-		.advance = static_cast<float>(advance) * scale,
+		.advance = tabular ? t_cache->digit_advance : natural,
 	};
 
 	const auto width  = static_cast<u32>(std::max(0, x1 - x0));
@@ -222,7 +251,7 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 	t_cache->atlas->update(x, y, width, height, t_cache->rgba.data());
 
 	const float size = static_cast<float>(t_cache->atlas_size);
-	glyph.x1         = static_cast<float>(x1);
+	glyph.x1         = static_cast<float>(x1) + shift;
 	glyph.y1         = static_cast<float>(y1);
 	glyph.u0         = static_cast<float>(x) / size;
 	glyph.v0         = static_cast<float>(y) / size;
@@ -261,12 +290,13 @@ auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, 
 
 	const float scale = stbtt_ScaleForPixelHeight(&face->info, baked_pixel_height);
 
-	glyphs             = std::make_unique<GlyphCache>();
-	glyphs->atlas      = atlas.get();
-	glyphs->atlas_size = size;
-	glyphs->face       = face;
-	glyphs->scale      = scale;
-	glyphs->em_pixels  = scale / face->em_scale;
+	glyphs                = std::make_unique<GlyphCache>();
+	glyphs->atlas         = atlas.get();
+	glyphs->atlas_size    = size;
+	glyphs->face          = face;
+	glyphs->scale         = scale;
+	glyphs->em_pixels     = scale / face->em_scale;
+	glyphs->digit_advance = widest_digit_advance(face, scale);
 
 	int ascent_units   = 0;
 	int descent_units  = 0;

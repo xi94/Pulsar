@@ -53,12 +53,6 @@ class SettingsPanel : public Widget {
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
 
-	auto set_ranks_status(i64 t_updated_at, bool t_refreshing) -> void
-	{
-		m_ranks_updated_at = t_updated_at;
-		m_ranks_refreshing = t_refreshing;
-	}
-
   private:
 	struct FontSample {
 		Font font;
@@ -133,7 +127,6 @@ class SettingsPanel : public Widget {
 		Rect                           launch_game;
 		Rect                           hide_riot_client;
 		Rect                           look_up_ranks;
-		Rect                           update_ranks;
 		Rect                           ask_for_riot_id;
 		Rect                           auto_lock;
 		Rect                           master_password;
@@ -391,7 +384,6 @@ class SettingsPanel : public Widget {
 	auto draw_sliders(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_riot_client(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_master_password(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
-	auto draw_update_ranks(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 
@@ -441,7 +433,4 @@ class SettingsPanel : public Widget {
 
 	EnumArray<ResettableSetting, float> m_reset_visible{};
 	EnumArray<ResettableSetting, float> m_reset_spin{};
-
-	i64  m_ranks_updated_at = 0;
-	bool m_ranks_refreshing = false;
 };

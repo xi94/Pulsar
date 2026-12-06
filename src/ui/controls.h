@@ -80,6 +80,32 @@ auto draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSu
 auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void;
 [[nodiscard]] auto tool_button_width(const Font& t_font, std::string_view t_label) -> float;
 auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void;
+constexpr std::string_view K_UPDATE_RANKS_LABEL   = "Update ranks";
+constexpr std::string_view K_UPDATING_RANKS_LABEL = "Updating ranks\xE2\x80\xA6";
+
+enum class SyncPillSurface : u8 {
+	OUTLINED,
+	GLASS,
+};
+
+struct SyncPill {
+	std::string_view resting_label;
+	SyncPillSurface  surface;
+	bool             hovered;
+	bool             busy;
+	float            turn;
+};
+
+struct SyncSpin {
+	float turn = 0.0f;
+
+	auto update(bool t_busy, float t_delta_seconds) -> void;
+};
+
+[[nodiscard]] auto sync_pill_label(i64 t_updated_at, char (&t_buffer)[48]) -> std::string_view;
+[[nodiscard]] auto sync_pill_width(const Font& t_font, std::string_view t_resting_label) -> float;
+auto draw_sync_pill(DrawList* t_draw_list, const Assets* t_assets, const Font& t_font, Rect t_pill, const SyncPill& t_state, Color t_accent, u8 t_alpha) -> void;
+
 auto draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_border, Color t_fill, u8 t_alpha) -> void;
 auto draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remaining, Color t_color) -> void;
 

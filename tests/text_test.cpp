@@ -85,6 +85,24 @@ TEST_CASE("relative times use the largest whole unit")
 	CHECK(relative_time(0, 365 * 86400, buffer) == "1 year ago");
 }
 
+TEST_CASE("short relative times use one or two letter units")
+{
+	char buffer[32];
+
+	CHECK(short_relative_time(1000, 1059, buffer) == "just now");
+	CHECK(short_relative_time(0, 4 * 60 + 30, buffer) == "4m ago");
+	CHECK(short_relative_time(0, 2 * 3600, buffer) == "2h ago");
+	CHECK(short_relative_time(0, 86400 + 3600, buffer) == "1d ago");
+	CHECK(short_relative_time(0, 60 * 86400, buffer) == "2mo ago");
+}
+
+TEST_CASE("longest relative times hold the most of each unit before the next one takes over")
+{
+	const std::vector<std::string> expected{"12 months ago", "4 weeks ago", "6 days ago", "23 hours ago", "59 minutes ago"};
+
+	CHECK(longest_relative_times() == expected);
+}
+
 TEST_CASE("elapsed time reads in seconds, then in minutes and seconds")
 {
 	char buffer[16];

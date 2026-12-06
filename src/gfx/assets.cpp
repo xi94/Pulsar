@@ -248,6 +248,24 @@ static_assert(
 		return true;
 	}(),
 	"K_ENCODED_ASSETS lists the assets in the order Asset declares them");
+
+constexpr Asset K_MUTED_ASSETS[]{Asset::ICON_LEAGUE_OF_LEGENDS, Asset::ICON_VALORANT, Asset::ICON_TWO_XKO, Asset::ICON_RUNETERRA, Asset::ICON_TEAMFIGHT_TACTICS};
+constexpr float K_LUMA_RED   = 0.2126f;
+constexpr float K_LUMA_GREEN = 0.7152f;
+constexpr float K_LUMA_BLUE  = 0.0722f;
+
+auto mute_pixels(std::vector<u8>* t_pixels) -> void
+{
+	for (usize i = 0; i + 3 < t_pixels->size(); i += 4) {
+		u8*         texel = t_pixels->data() + i;
+		const float luma  = texel[0] * K_LUMA_RED + texel[1] * K_LUMA_GREEN + texel[2] * K_LUMA_BLUE;
+		const auto  grey  = static_cast<u8>(std::min(255.0f, luma));
+
+		texel[0] = grey;
+		texel[1] = grey;
+		texel[2] = grey;
+	}
+}
 }
 
 Assets::~Assets()
@@ -368,6 +386,7 @@ auto Assets::finish_upload(Renderer* t_renderer) -> bool
 		all_uploaded = all_uploaded && m_textures[asset] != nullptr && m_textures[asset]->is_valid();
 	}
 
+	upload_muted(t_renderer);
 	m_decoded = {};
 
 	return all_uploaded;
@@ -391,7 +410,32 @@ auto Assets::restore(Renderer* t_renderer) -> void
 		}
 	}
 
+	upload_muted(t_renderer);
 	m_decoded = {};
+}
+
+auto Assets::upload_muted(Renderer* t_renderer) -> void
+{
+	for (const Asset asset : K_MUTED_ASSETS) {
+		DecodedImage image = m_decoded[asset];
+		if (image.levels.empty()) continue;
+
+		mute_pixels(&image.pixels);
+
+		const auto found = std::ranges::find(m_muted, asset, &MutedTexture::asset);
+		if (found == m_muted.end()) {
+			m_muted.push_back(MutedTexture{asset, upload(t_renderer, image)});
+		} else {
+			found->texture->restore(levels_of(image));
+		}
+	}
+}
+
+auto Assets::muted_texture(Asset t_asset) const -> const Texture*
+{
+	const auto found = std::ranges::find(m_muted, t_asset, &MutedTexture::asset);
+
+	return found != m_muted.end() ? found->texture.get() : nullptr;
 }
 
 auto Assets::load_profile_icons(Renderer* t_renderer, std::span<const u32> t_icons) -> void

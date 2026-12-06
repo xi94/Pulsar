@@ -50,6 +50,7 @@ struct Game {
 	float            default_banner_focus_y = 0.0f;
 	const Texture*   banner                 = nullptr;
 	const Texture*   icon                   = nullptr;
+	const Texture*   muted_icon             = nullptr;
 	Account          accounts[K_MAX_ACCOUNTS_PER_GAME]{};
 	u32              account_count = 0;
 };

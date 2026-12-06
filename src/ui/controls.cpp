@@ -7,6 +7,7 @@
 #include <ranges>
 #include <span>
 
+#include "core/animation.h"
 #include "core/library.h"
 #include "core/settings.h"
 #include "core/str.h"
@@ -42,6 +43,13 @@ constexpr float K_TOOL_PADDING_LEFT     = 9.0f;
 constexpr float K_TOOL_PADDING_RIGHT    = 12.0f;
 constexpr float K_TOOL_ICON_SIZE        = 15.0f;
 constexpr float K_TOOL_ICON_GAP         = 6.0f;
+constexpr float K_SYNC_RADIUS           = 8.0f;
+constexpr float K_SYNC_PADDING_LEFT     = 8.0f;
+constexpr float K_SYNC_PADDING_RIGHT    = 10.0f;
+constexpr float K_SYNC_ICON_SIZE        = 16.0f;
+constexpr float K_SYNC_ICON_GAP         = 7.0f;
+constexpr float K_SYNC_TURN_RATE        = 1.2f;
+constexpr float K_SYNC_SETTLE_RATE      = 10.0f;
 constexpr float K_SEARCH_ICON_SIZE      = 13.0f;
 constexpr float K_SEARCH_ICON_GAP       = 7.0f;
 constexpr float K_SEARCH_CLEAR_MARGIN   = 8.0f;
@@ -533,6 +541,68 @@ auto controls::draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect 
 	draw_glass_control(t_draw_list, t_button, K_TOOL_RADIUS, t_lit, t_alpha);
 	t_draw_list->add_image(icon, t_icon, ink);
 	draw_text(t_draw_list, t_font, label_baseline, t_label, ink);
+}
+
+auto controls::SyncSpin::update(bool t_busy, float t_delta_seconds) -> void
+{
+	if (t_busy) {
+		turn = std::fmod(turn + K_SYNC_TURN_RATE * t_delta_seconds, 1.0f);
+		animation::request_frame();
+		return;
+	}
+
+	if (turn == 0.0f) return;
+
+	turn = animation::ease_toward(turn, 1.0f, K_SYNC_SETTLE_RATE, t_delta_seconds);
+	if (turn >= 1.0f) {
+		turn = 0.0f;
+	}
+}
+
+auto controls::sync_pill_label(i64 t_updated_at, char (&t_buffer)[48]) -> std::string_view
+{
+	if (t_updated_at == 0) return K_UPDATE_RANKS_LABEL;
+
+	char relative[32];
+	return format_into(t_buffer, "Updated {}", short_relative_time(t_updated_at, std::time(nullptr), relative));
+}
+
+auto controls::sync_pill_width(const Font& t_font, std::string_view t_resting_label) -> float
+{
+	const float widest = std::max({text_width(t_font, t_resting_label), text_width(t_font, K_UPDATE_RANKS_LABEL), text_width(t_font, K_UPDATING_RANKS_LABEL)});
+
+	return std::ceil(K_SYNC_PADDING_LEFT + K_SYNC_ICON_SIZE + K_SYNC_ICON_GAP + widest + K_SYNC_PADDING_RIGHT);
+}
+
+auto controls::draw_sync_pill(DrawList* t_draw_list, const Assets* t_assets, const Font& t_font, Rect t_pill, const SyncPill& t_state, Color t_accent, u8 t_alpha) -> void
+{
+	const bool  lit    = t_state.hovered && !t_state.busy;
+	const bool  glass  = t_state.surface == SyncPillSurface::GLASS;
+	const float icon_y = snapped_to_pixel(t_pill.center().y - K_SYNC_ICON_SIZE * 0.5f);
+	const Rect  icon{t_pill.x + K_SYNC_PADDING_LEFT, icon_y, K_SYNC_ICON_SIZE, K_SYNC_ICON_SIZE};
+	const Vec2  label_baseline{icon.right() + K_SYNC_ICON_GAP, t_font.centered_baseline(t_pill)};
+	const Color ink   = glass || lit ? g_theme.text : g_theme.text_dim;
+	const Color spin  = t_state.busy ? t_accent : ink;
+	const float angle = t_state.turn * 2.0f * std::numbers::pi_v<float>;
+
+	std::string_view label = t_state.resting_label;
+	if (t_state.busy) {
+		label = K_UPDATING_RANKS_LABEL;
+	} else if (lit) {
+		label = K_UPDATE_RANKS_LABEL;
+	}
+
+	if (glass) {
+		draw_glass_control(t_draw_list, t_pill, K_SYNC_RADIUS, lit, t_alpha);
+	} else if (lit) {
+		t_draw_list->add_rounded_rect(t_pill, rounded(K_SYNC_RADIUS), faded(g_theme.control, t_alpha));
+		t_draw_list->add_rounded_outline(t_pill, rounded(K_SYNC_RADIUS), 1.0f, faded(g_theme.control_hover, t_alpha));
+	} else {
+		t_draw_list->add_rounded_outline(t_pill, rounded(K_SYNC_RADIUS), 1.0f, faded(g_theme.border, t_alpha));
+	}
+
+	t_draw_list->add_rotated_image(icon, angle, t_assets->texture(Asset::ICON_SYNC), faded(spin, t_alpha));
+	draw_text(t_draw_list, t_font, label_baseline, label, faded(ink, t_alpha));
 }
 
 auto controls::draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_border, Color t_fill, u8 t_alpha) -> void

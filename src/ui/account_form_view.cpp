@@ -1,6 +1,7 @@
 #include "ui/account_form_view.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <ranges>
 #include <span>
@@ -61,19 +62,21 @@ constexpr float K_CHEVRON_GAP    = 8.0f;
 constexpr float K_REVEAL_SIZE    = 24.0f;
 constexpr float K_REVEAL_MARGIN  = 7.0f;
 
-constexpr float K_TILE_MIN_HEIGHT        = 44.0f;
-constexpr float K_TILE_TEXT_ROOM         = 22.0f;
-constexpr float K_TILE_GAP               = 8.0f;
-constexpr float K_TILE_RADIUS            = 10.0f;
-constexpr float K_TILE_PADDING_X         = 10.0f;
-constexpr float K_TILE_ICON_SIZE         = 22.0f;
-constexpr float K_TILE_ICON_RADIUS       = 6.0f;
-constexpr float K_TILE_ICON_GAP          = 9.0f;
-constexpr float K_TILE_SELECTED_TINT     = 0.12f;
-constexpr float K_TILE_BORDER_OPACITY    = 0.7f;
-constexpr float K_TILE_BORDER            = 1.5f;
-constexpr float K_HIDDEN_ICON_OPACITY    = 0.5f;
-constexpr float K_HIDDEN_TILE_HOVER_LIFT = 0.04f;
+constexpr float K_TILE_GAP                = 8.0f;
+constexpr float K_TILE_RADIUS             = 12.0f;
+constexpr float K_TILE_PADDING_TOP        = 12.0f;
+constexpr float K_TILE_PADDING_BOTTOM     = 10.0f;
+constexpr float K_TILE_PADDING_X          = 6.0f;
+constexpr float K_TILE_ICON_SIZE          = 36.0f;
+constexpr float K_TILE_ICON_RADIUS        = 9.0f;
+constexpr float K_TILE_LABEL_GAP          = 8.0f;
+constexpr float K_TILE_SHADOW_BLUR        = 2.0f;
+constexpr float K_TILE_SHADOW_DROP        = 1.0f;
+constexpr float K_TILE_SHADOW_OPACITY     = 0.25f;
+constexpr u8    K_TILE_HIGHLIGHT_ALPHA    = 13;
+constexpr float K_TILE_HOVER_FILL_OPACITY = 0.04f;
+constexpr float K_MUTED_ICON_OPACITY      = 0.4f;
+constexpr float K_MUTED_ICON_HOVER        = 0.7f;
 
 constexpr float K_BUTTON_MIN_HEIGHT = 32.0f;
 constexpr float K_BUTTON_TEXT_ROOM  = 10.0f;
@@ -136,6 +139,18 @@ auto draw_input_box(DrawList* t_draw_list, Rect t_rect, Color t_border, bool t_g
 	const float border_width = t_glows ? K_INPUT_FOCUS_BORDER : 1.0f;
 	t_draw_list->add_bordered_rect(t_rect, rounded(K_INPUT_RADIUS), faded(g_theme.field, t_alpha), faded(t_border, t_alpha), border_width);
 }
+
+auto draw_raised_tile(DrawList* t_draw_list, Rect t_tile, Color t_fill, u8 t_alpha) -> void
+{
+	const CornerRadii radii = rounded(K_TILE_RADIUS);
+	const Rect        shadow{t_tile.x, t_tile.y + K_TILE_SHADOW_DROP, t_tile.w, t_tile.h};
+	const Rect        highlight{t_tile.x + K_TILE_RADIUS, t_tile.y + 1.0f, std::max(0.0f, t_tile.w - K_TILE_RADIUS * 2.0f), 1.0f};
+
+	t_draw_list->add_shadow(shadow, K_TILE_RADIUS, K_TILE_SHADOW_BLUR, faded(with_alpha(g_theme.shadow, to_alpha(K_TILE_SHADOW_OPACITY)), t_alpha));
+	t_draw_list->add_rounded_rect(t_tile, radii, faded(t_fill, t_alpha));
+	t_draw_list->add_rect(highlight, faded(Color{255, 255, 255, K_TILE_HIGHLIGHT_ALPHA}, t_alpha));
+	t_draw_list->add_rounded_outline(t_tile, radii, 1.0f, faded(g_theme.separator, t_alpha));
+}
 }
 
 AccountFormView::AccountFormView(const Library* t_library, const Settings* t_settings, const Fonts* t_fonts, const Assets* t_assets)
@@ -167,15 +182,15 @@ auto AccountFormView::tile_min_width() const -> float
 	float widest = 0.0f;
 
 	for (const Game& game : std::span{m_library->games, m_library->game_count}) {
-		widest = std::max(widest, text_width(m_fonts->secondary, tile_title(game)));
+		widest = std::max(widest, text_width(m_fonts->caption, tile_title(game)));
 	}
 
-	return std::ceil(K_TILE_PADDING_X * 2.0f + K_TILE_ICON_SIZE + K_TILE_ICON_GAP + widest);
+	return std::ceil(K_TILE_PADDING_X * 2.0f + std::max(K_TILE_ICON_SIZE, widest));
 }
 
 auto AccountFormView::tile_height() const -> float
 {
-	return std::max(K_TILE_MIN_HEIGHT, m_fonts->secondary.line_height() + K_TILE_TEXT_ROOM);
+	return std::ceil(K_TILE_PADDING_TOP + K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + m_fonts->caption.line_height() + K_TILE_PADDING_BOTTOM);
 }
 
 auto AccountFormView::layout(Rect t_area, FormShape t_shape, bool t_riot_id_shown) const -> FormLayout
@@ -632,49 +647,55 @@ auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, con
 auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void
 {
 	const Font& secondary = m_fonts->secondary;
-	const Color accent    = m_settings->accent;
+	const Font& caption   = m_fonts->caption;
 	const Rect  label     = t_layout.show_in_label;
+	const float baseline  = label.y + secondary.ascent;
 
-	draw_text(t_draw_list, secondary, Vec2{label.x, label.y + secondary.ascent}, K_SHOW_IN_LABEL, faded(g_theme.text_dim, t_alpha));
+	draw_text(t_draw_list, secondary, Vec2{label.x, baseline}, K_SHOW_IN_LABEL, faded(g_theme.text_dim, t_alpha));
+
+	char                   count_buffer[32]{};
+	const int              shown = std::popcount(static_cast<u32>(t_form.m_visible_mask));
+	const std::string_view count = format_into(count_buffer, "{} of {}", shown, m_library->game_count);
+	draw_text(t_draw_list, secondary, Vec2{label.right() - text_width(secondary, count), baseline}, count, faded(g_theme.text_faint, t_alpha));
 
 	for (const u32 index : std::views::iota(0u, m_library->game_count)) {
 		const Game& game     = m_library->games[index];
 		const Rect  tile     = t_layout.games[index];
 		const bool  selected = (t_form.m_visible_mask & (1u << index)) != 0;
 		const bool  hovered  = t_live && !t_form.is_only_game(index) && tile.contains(t_mouse);
-
-		Color fill   = g_theme.field;
-		Color border = hovered ? mix(g_theme.border, g_theme.text_dim, K_HOVER_BORDER_TINT) : g_theme.border;
-		float stroke = 1.0f;
-
-		if (selected) {
-			fill   = mix(g_theme.field, accent, K_TILE_SELECTED_TINT);
-			border = with_alpha(accent, to_alpha(K_TILE_BORDER_OPACITY));
-			stroke = K_TILE_BORDER;
-		} else if (hovered) {
-			fill = mix(g_theme.field, g_theme.text, K_HIDDEN_TILE_HOVER_LIFT);
-		}
+		const Rect  icon{snapped_to_pixel(tile.center().x - K_TILE_ICON_SIZE * 0.5f), tile.y + K_TILE_PADDING_TOP, K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
+		const Rect  name_line{tile.x + K_TILE_PADDING_X, icon.bottom() + K_TILE_LABEL_GAP, tile.w - K_TILE_PADDING_X * 2.0f, caption.line_height()};
 
 		const std::string_view name       = tile_title(game);
-		const float            content    = std::min(K_TILE_ICON_SIZE + K_TILE_ICON_GAP + text_width(secondary, name), tile.w - K_TILE_PADDING_X * 2.0f);
-		const u8               icon_alpha = selected ? t_alpha : scaled_alpha(t_alpha, K_HIDDEN_ICON_OPACITY);
-		const Rect             icon{snapped_to_pixel(tile.center().x - content * 0.5f), snapped_to_pixel(tile.center().y - K_TILE_ICON_SIZE * 0.5f), K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
-		const float            title_x    = icon.right() + K_TILE_ICON_GAP;
-		const float            title_room = std::max(0.0f, tile.right() - K_TILE_PADDING_X - title_x);
-		const Color            title      = selected || hovered ? g_theme.text : g_theme.text_dim;
+		const float            name_width = std::min(text_width(caption, name), name_line.w);
+		const Vec2             name_at{snapped_to_pixel(name_line.center().x - name_width * 0.5f), name_line.y + caption.ascent};
 
-		t_draw_list->add_bordered_rect(tile, rounded(K_TILE_RADIUS), faded(fill, t_alpha), faded(border, t_alpha), stroke);
+		if (selected) {
+			draw_raised_tile(t_draw_list, tile, hovered ? g_theme.control_hover : g_theme.control, t_alpha);
+		} else if (hovered) {
+			t_draw_list->add_rounded_rect(tile, rounded(K_TILE_RADIUS), faded(with_alpha(g_theme.text, to_alpha(K_TILE_HOVER_FILL_OPACITY)), t_alpha));
+		}
 
-		if (game.icon != nullptr) {
-			t_draw_list->add_image(icon, game.icon, faded(K_COLOR_IMAGE, icon_alpha), rounded(K_TILE_ICON_RADIUS));
+		const Texture* image      = selected || game.muted_icon == nullptr ? game.icon : game.muted_icon;
+		const u8       icon_alpha = selected ? t_alpha : scaled_alpha(t_alpha, hovered ? K_MUTED_ICON_HOVER : K_MUTED_ICON_OPACITY);
+
+		if (image != nullptr) {
+			t_draw_list->add_image(icon, image, faded(K_COLOR_IMAGE, icon_alpha), rounded(K_TILE_ICON_RADIUS));
 		} else {
 			t_draw_list->add_rounded_rect(icon, rounded(K_TILE_ICON_RADIUS), faded(game.accent, icon_alpha));
 		}
 
-		draw_text_truncated(t_draw_list, secondary, Vec2{title_x, secondary.centered_baseline(tile)}, name, title_room, faded(title, t_alpha));
+		Color ink = g_theme.text_faint;
+
+		if (selected) {
+			ink = g_theme.text;
+		} else if (hovered) {
+			ink = g_theme.text_dim;
+		}
+
+		draw_text_truncated(t_draw_list, caption, name_at, name, name_line.w, faded(ink, t_alpha));
 	}
 }
-
 auto AccountFormView::draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, Vec2 t_mouse, u8 t_alpha) const -> void
 {
 	const Font& body   = m_fonts->body;

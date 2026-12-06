@@ -127,6 +127,8 @@ class Assets {
 		return m_textures[t_asset].get();
 	}
 
+	[[nodiscard]] auto muted_texture(Asset t_asset) const -> const Texture*;
+
 	auto load_profile_icons(Renderer* t_renderer, std::span<const u32> t_icons) -> void;
 	[[nodiscard]] auto profile_icon(u32 t_icon) const -> const Texture*;
 
@@ -145,10 +147,17 @@ class Assets {
 		std::unique_ptr<Texture> texture;
 	};
 
+	struct MutedTexture {
+		Asset                    asset;
+		std::unique_ptr<Texture> texture;
+	};
+
 	struct DecodedImage {
 		std::vector<u8>       pixels;
 		std::vector<MipLevel> levels;
 	};
+
+	auto upload_muted(Renderer* t_renderer) -> void;
 
 	[[nodiscard]] static auto with_mipmaps(const u8* t_rgba_pixels, u32 t_width, u32 t_height) -> DecodedImage;
 	[[nodiscard]] static auto levels_of(const DecodedImage& t_image) -> std::vector<TextureLevel>;
@@ -158,4 +167,5 @@ class Assets {
 	std::thread                                m_decoder;
 	EnumArray<Asset, DecodedImage>             m_decoded{};
 	std::vector<ProfileIcon>                   m_profile_icons;
+	std::vector<MutedTexture>                  m_muted;
 };

@@ -468,6 +468,7 @@ auto App::add_games() -> void
 			.default_banner_focus_y = info.banner_focus_y,
 			.banner                 = m_assets.texture(info.banner),
 			.icon                   = m_assets.texture(info.icon),
+			.muted_icon             = m_assets.muted_texture(info.icon),
 		};
 		m_library.game_count += 1;
 	}
@@ -643,7 +644,7 @@ auto App::refresh_account_stats() -> void
 	}
 
 	m_account_modal.set_refreshing(m_stats_fetcher.has_work());
-	m_settings_panel.set_ranks_status(newest_rank_fetch(), m_stats_fetcher.has_work());
+	m_carousel.m_library_view.set_refreshing(m_stats_fetcher.has_work());
 
 	if (Clock::now() < m_stats_check_due) return;
 
@@ -668,20 +669,6 @@ auto App::request_stale_stats() -> void
 			}
 		}
 	}
-}
-
-auto App::newest_rank_fetch() const -> i64
-{
-	i64 newest = 0;
-
-	for (const u32 owner : std::views::iota(0u, m_library.game_count)) {
-		const Game& game = m_library.games[owner];
-		if (!account_badges::has_ranks(game)) continue;
-
-		newest = std::max(newest, account_badges::newest_fetch(m_library, m_library.visible_accounts(owner), account_badges::ranked_game(game)));
-	}
-
-	return newest;
 }
 
 auto App::refresh_game_stats(u32 t_game) -> void
@@ -873,14 +860,18 @@ auto App::take_picked_riot_client() -> void
 	request_save();
 
 	if (request->game && m_library.find_account(request->account) != nullptr) {
-		if (m_carousel.is_library() && !m_account_modal.is_blocking()) {
-			m_login_session.request(*request->game, request->account);
-		} else {
-			m_account_modal.quick_login(*request->game, request->account);
-		}
+		start_login(*request->game, request->account);
 	} else {
 		m_toasts.notify(Notification{.message = "Riot Client location saved."});
 	}
+}
+
+auto App::start_login(u32 t_game, AccountRef t_account) -> void
+{
+	const AfterLogin after = m_carousel.is_library() ? AfterLogin::CLOSE : AfterLogin::SHOW_ACCOUNTS;
+
+	m_account_modal.quick_login(t_game, t_account, after);
+	m_carousel.show_game(t_game);
 }
 
 auto App::open_account_search() -> void
@@ -1127,8 +1118,7 @@ auto App::handle_tray_event() -> void
 			if (m_locked) break;
 
 			if (const auto account = m_library.visible_account(event.game, event.row)) {
-				m_account_modal.quick_login(event.game, *account);
-				m_carousel.show_game(event.game);
+				start_login(event.game, *account);
 			}
 
 			break;
@@ -1489,8 +1479,7 @@ auto App::run_command(const Command& t_command) -> void
 		case LOGIN_ACCOUNT: {
 			if (m_library.find_account(t_command.account) != nullptr && t_command.game) {
 				m_settings_panel.close();
-				m_account_modal.quick_login(*t_command.game, t_command.account);
-				m_carousel.show_game(*t_command.game);
+				start_login(*t_command.game, t_command.account);
 			}
 
 			break;

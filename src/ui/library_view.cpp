@@ -17,7 +17,6 @@
 #include "ui/account_badges.h"
 #include "ui/controls.h"
 #include "ui/login_session.h"
-#include "ui/login_steps.h"
 #include "ui/text.h"
 #include "ui/theme.h"
 #include "ui/toasts.h"
@@ -93,11 +92,6 @@ constexpr float K_PILL_HEIGHT                = 26.0f;
 constexpr float K_PILL_RADIUS                = 7.0f;
 constexpr float K_PILL_SLIDE                 = 6.0f;
 constexpr float K_ACTION_GAP                 = 6.0f;
-constexpr float K_CHECK_SIZE                 = 18.0f;
-constexpr float K_LOGIN_MARK_SIZE            = 14.0f;
-constexpr float K_LOGIN_MARK_GAP             = 7.0f;
-constexpr float K_LOGIN_TIME_GAP             = 6.0f;
-constexpr float K_LOGIN_OUTLINE_OPACITY      = 0.55f;
 constexpr u8    K_FLASH_ALPHA                = 46;
 constexpr float K_SCROLLBAR_MARGIN           = 4.0f;
 constexpr float K_APPEAR_SECONDS             = 0.32f;
@@ -116,17 +110,14 @@ constexpr float K_SCRIM_OPACITY              = 0.45f;
 constexpr float K_EDITED_OUTLINE             = 1.5f;
 constexpr float K_EDITED_ROW_TINT            = 0.1f;
 constexpr float K_EDITED_ROW_OUTLINE_OPACITY = 0.5f;
-constexpr float K_SUCCESS_LINGER_SECONDS     = 2.5f;
-constexpr float K_FAILURE_LINGER_SECONDS     = 8.0f;
 constexpr float K_FLASH_SECONDS              = 1.2f;
 constexpr u32   K_FILTER_MAX_LENGTH          = 64;
 constexpr Color K_COLOR_IMAGE{255, 255, 255, 255};
 
 constexpr std::string_view K_LOGIN_LABEL      = "Login";
 constexpr std::string_view K_CANCEL_LABEL     = "Cancel";
-constexpr std::string_view K_RETRY_LABEL      = "Try again";
-constexpr std::string_view K_PERMISSION_LABEL = "Open settings";
 constexpr std::string_view K_ADD_LABEL        = "Add account";
+constexpr std::string_view K_PLAYED_TITLE     = "Last played";
 constexpr std::string_view K_WIDEST_RATE      = "100%";
 constexpr std::string_view K_WIDEST_LP        = "1000 LP";
 constexpr std::string_view K_EMPTY_TITLE      = "No accounts yet";
@@ -193,9 +184,7 @@ auto LibraryView::is_row_target(Target t_target) -> bool
 		case ROW:
 		case STAR:
 		case LOGIN:
-		case ADD_RIOT_ID:
-		case CANCEL_LOGIN:
-		case PERMISSION: {
+		case ADD_RIOT_ID: {
 			return true;
 		}
 
@@ -285,6 +274,13 @@ auto LibraryView::shows_ranks() const -> bool
 	return game != nullptr && account_badges::has_ranks(*game);
 }
 
+auto LibraryView::sync_label(char (&t_buffer)[48]) const -> std::string_view
+{
+	const i64 fetched = account_badges::newest_fetch(*m_library, m_library->visible_accounts(*m_list.m_game), ranked_game());
+
+	return controls::sync_pill_label(fetched, t_buffer);
+}
+
 auto LibraryView::shows_cards() const -> bool
 {
 	return m_arrangement == AccountArrangement::CARDS;
@@ -311,6 +307,19 @@ auto LibraryView::layout() const -> LibraryView::Layout
 
 	layout.add    = Rect{layout.header.right() - K_BANNER_INSET - add_width, control_y, add_width, K_CONTROL_HEIGHT};
 	layout.filter = Rect{layout.add.x - K_CONTROL_GAP - filter_width, control_y, filter_width, K_CONTROL_HEIGHT};
+
+	if (shows_ranks()) {
+		char        label[48];
+		const float sync_width = controls::sync_pill_width(secondary, sync_label(label));
+		const Rect  sync{layout.add.x - K_CONTROL_GAP - sync_width, control_y, sync_width, K_CONTROL_HEIGHT};
+		const Rect  filter{sync.x - K_CONTROL_GAP - filter_width, control_y, filter_width, K_CONTROL_HEIGHT};
+		const float title_end = layout.banner_icon.right() + K_BANNER_ICON_GAP + text_width(title, shown_game()->title);
+
+		if (filter.x - K_TITLE_GAP >= title_end) {
+			layout.sync   = sync;
+			layout.filter = filter;
+		}
+	}
 
 	const auto  button_width = [&](std::string_view t_label) { return std::ceil(text_width(secondary, t_label)) + K_BANNER_BUTTON_PAD * 2.0f; };
 	const float done_width   = button_width(K_DONE_LABEL);
@@ -369,7 +378,7 @@ auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 	columns.account        = columns.show_avatar ? columns.avatar + K_AVATAR_SIZE + K_AVATAR_GAP : columns.avatar;
 	columns.star           = t_row_width - K_ROW_INSET - login_width - K_ACTION_GAP - K_STAR_SIZE;
 	columns.actions        = columns.star;
-	columns.played_width   = std::max(text_width(caption, "Last played"), text_width(secondary, "11 months ago"));
+	columns.played_width   = text_width(caption, K_PLAYED_TITLE);
 	columns.region_width   = std::max(text_width(caption, "Region"), controls::region_chip_width(secondary, "EUNE"));
 	columns.rank_width     = account_badges::rank_cell_width(m_fonts);
 	columns.win_rate_width = account_badges::win_rate_cell_width(m_fonts);
@@ -377,6 +386,10 @@ auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 	columns.show_win_rate  = ranked && ranked_game() != RankedGame::VALORANT;
 	columns.show_region    = true;
 	columns.show_played    = true;
+
+	for (const std::string& played : longest_relative_times()) {
+		columns.played_width = std::max(columns.played_width, text_width(secondary, played));
+	}
 
 	const auto place = [&columns](float t_gap) {
 		float right = columns.actions;
@@ -519,10 +532,29 @@ auto LibraryView::sheet_parts(Rect t_sheet) const -> LibraryView::SheetParts
 	SheetParts parts{};
 	parts.footer  = Rect{t_sheet.x, t_sheet.bottom() - footer_height, t_sheet.w, footer_height};
 	parts.body    = Rect{t_sheet.x, t_sheet.y, t_sheet.w, parts.footer.y - t_sheet.y};
-	parts.form    = m_form_view.layout(parts.body.inset(K_SHEET_PADDING), FormShape::SHEET, m_form.m_riot_id_shown);
+	parts.form    = m_form_view.layout(parts.body.inset(K_SHEET_PADDING).moved(Vec2{0.0f, -m_sheet_scroll.offset()}), FormShape::SHEET, m_form.m_riot_id_shown);
 	parts.buttons = m_form_view.buttons(m_form, parts.footer, K_SHEET_PADDING);
 
 	return parts;
+}
+
+auto LibraryView::sheet_scroll(const SheetParts& t_parts) const -> ScrollGeometry
+{
+	const Rect  body         = t_parts.body;
+	const float track_x      = body.right() - K_SCROLLBAR_WIDTH - K_SCROLLBAR_MARGIN;
+	const float track_height = std::max(0.0f, body.h - K_SCROLLBAR_MARGIN * 2.0f);
+	const Rect  track{track_x, body.y + K_SCROLLBAR_MARGIN, K_SCROLLBAR_WIDTH, track_height};
+	const float content = t_parts.form.bottom + m_sheet_scroll.offset() + K_SHEET_PADDING - body.y;
+
+	return ScrollGeometry{track, content, body.h};
+}
+
+auto LibraryView::reveal_field(EditField t_field) -> void
+{
+	const SheetParts parts = sheet_parts(sheet_rect());
+	const Rect       input = parts.form.fields[t_field];
+
+	m_sheet_scroll.reveal(input.y, input.bottom(), parts.body.y, parts.body.bottom(), sheet_scroll(parts));
 }
 
 auto LibraryView::row_rect(const Layout& t_layout, const VisibleAccounts& t_accounts, u32 t_row) const -> Rect
@@ -589,26 +621,6 @@ auto LibraryView::marquee_area(const Layout& t_layout) const -> Rect
 	return Rect{m_bounds.x, t_layout.rows_area.y, m_bounds.w, t_layout.rows_area.h};
 }
 
-auto LibraryView::shows_login(AccountRef t_account) const -> bool
-{
-	if (!m_list.has_game() || !m_session->shows(*m_list.m_game, t_account)) return false;
-	if (!m_session->is_finished() || m_session->asks_for_permission()) return true;
-
-	const float linger = m_session->stage() == LoginStage::SUCCESS ? K_SUCCESS_LINGER_SECONDS : K_FAILURE_LINGER_SECONDS;
-
-	return m_session->m_finished_seconds < linger;
-}
-
-auto LibraryView::login_button_label(AccountRef t_account) const -> std::string_view
-{
-	if (!shows_login(t_account)) return "";
-	if (!m_session->is_finished()) return K_CANCEL_LABEL;
-	if (m_session->asks_for_permission()) return K_PERMISSION_LABEL;
-	if (m_session->stage() == LoginStage::SUCCESS) return "";
-
-	return K_RETRY_LABEL;
-}
-
 auto LibraryView::hit_at(Vec2 t_point) const -> LibraryView::Hit
 {
 	if (!m_list.has_game() || !m_bounds.contains(t_point)) return Hit{};
@@ -618,7 +630,10 @@ auto LibraryView::hit_at(Vec2 t_point) const -> LibraryView::Hit
 		if (!sheet.contains(t_point)) return Hit{Target::SCRIM};
 
 		const SheetParts parts = sheet_parts(sheet);
-		return Hit{.target = Target::SHEET, .form = m_form_view.hit(parts.form, parts.buttons, t_point)};
+		if (m_sheet_scroll.is_over_track(t_point, sheet_scroll(parts))) return Hit{Target::SHEET};
+
+		const FormLayout reachable = parts.body.contains(t_point) ? parts.form : FormLayout{};
+		return Hit{.target = Target::SHEET, .form = m_form_view.hit(reachable, parts.buttons, t_point)};
 	}
 
 	const Layout layout    = this->layout();
@@ -635,6 +650,7 @@ auto LibraryView::hit_at(Vec2 t_point) const -> LibraryView::Hit
 	if (filtering && controls::search_clear_rect(layout.filter).contains(t_point)) return Hit{Target::FILTER_CLEAR};
 	if (layout.filter.contains(t_point)) return Hit{Target::FILTER};
 	if (layout.add.contains(t_point)) return Hit{Target::ADD};
+	if (layout.sync.contains(t_point)) return Hit{Target::SYNC};
 	if (layout.header.contains(t_point)) return Hit{Target::BANNER};
 
 	const VisibleAccounts accounts = m_list.rows();
@@ -656,15 +672,6 @@ auto LibraryView::hit_at(Vec2 t_point) const -> LibraryView::Hit
 
 auto LibraryView::row_hit(const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, Vec2 t_point) const -> LibraryView::Hit
 {
-	if (shows_login(t_account)) {
-		const std::string_view label = login_button_label(t_account);
-		if (label.empty() || !login_rect(t_row, label).contains(t_point)) return Hit{Target::ROW, t_index};
-		if (label == K_CANCEL_LABEL) return Hit{Target::CANCEL_LOGIN, t_index};
-		if (label == K_PERMISSION_LABEL) return Hit{Target::PERMISSION, t_index};
-
-		return Hit{Target::LOGIN, t_index};
-	}
-
 	const Account& account = *m_library->account(t_account);
 
 	if (star_rect(t_layout, t_row).contains(t_point)) return Hit{Target::STAR, t_index};
@@ -723,18 +730,16 @@ auto LibraryView::click_target(Hit t_hit) -> void
 			break;
 		}
 
-		case CANCEL_LOGIN: {
-			m_session->cancel();
-			break;
-		}
-
-		case PERMISSION: {
-			m_commands->push(Command{.type = CommandType::OPEN_PERMISSION_SETTINGS});
-			break;
-		}
-
 		case ADD: {
 			open_form(std::nullopt);
+			break;
+		}
+
+		case SYNC: {
+			if (!m_refreshing) {
+				m_commands->push(Command{.type = CommandType::REFRESH_RANKS, .game = m_list.m_game});
+			}
+
 			break;
 		}
 
@@ -820,7 +825,7 @@ auto LibraryView::request_login(AccountRef t_account) -> void
 	if (!m_list.has_game()) return;
 
 	unfocus();
-	m_session->request(*m_list.m_game, t_account);
+	m_commands->push(Command{.type = CommandType::LOGIN_ACCOUNT, .game = m_list.m_game, .account = t_account});
 }
 
 auto LibraryView::toggle_favorite(AccountRef t_account) -> void
@@ -856,8 +861,9 @@ auto LibraryView::open_form(std::optional<AccountRef> t_account) -> void
 		close_form(false);
 	}
 
-	m_form_open   = true;
-	m_form_amount = 0.0f;
+	m_form_open    = true;
+	m_form_amount  = 0.0f;
+	m_sheet_scroll = Scrollable{};
 	m_region_list.close();
 	m_form.start(*m_library, t_account, *m_list.m_game, m_settings->ask_for_riot_id);
 	focus_filter(false);
@@ -1174,6 +1180,8 @@ auto LibraryView::update(float t_delta_seconds) -> void
 {
 	m_appear = animation::step_toward(m_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
 	m_scroll.update(t_delta_seconds);
+	m_sheet_scroll.update(t_delta_seconds);
+	m_sync_spin.update(m_refreshing, t_delta_seconds);
 	m_filter.update(t_delta_seconds);
 	m_form.update(t_delta_seconds);
 
@@ -1196,6 +1204,7 @@ auto LibraryView::update(float t_delta_seconds) -> void
 		const float target_amount  = m_form_open ? 1.0f : 0.0f;
 		const float settled_amount = animation::K_SETTLED_PIXELS / K_SHEET_WIDTH;
 		m_form_amount              = animation::ease_toward(m_form_amount, target_amount, K_FORM_EASE_RATE, t_delta_seconds, settled_amount);
+		m_sheet_scroll.scroll_by(0.0f, sheet_scroll(sheet_parts(sheet_rect())));
 
 		if (!m_form_open && m_form_amount == 0.0f) {
 			m_form.clear();
@@ -1207,14 +1216,6 @@ auto LibraryView::update(float t_delta_seconds) -> void
 
 		if (m_flash == 0.0f) {
 			m_flash_account.reset();
-		}
-	}
-
-	if (m_session->is_finished() && m_list.has_game()) {
-		const float linger = m_session->stage() == LoginStage::SUCCESS ? K_SUCCESS_LINGER_SECONDS : K_FAILURE_LINGER_SECONDS;
-
-		if (m_session->m_finished_seconds < linger) {
-			animation::request_frame_after(linger - m_session->m_finished_seconds);
 		}
 	}
 
@@ -1247,6 +1248,7 @@ auto LibraryView::on_pointer_down(Vec2 t_point) -> void
 	const Layout          layout   = this->layout();
 	const VisibleAccounts accounts = m_list.rows();
 	if (!m_form_open && m_scroll.on_pointer_down(t_point, scroll_geometry(layout, accounts))) return;
+	if (m_form_open && m_sheet_scroll.on_pointer_down(t_point, sheet_scroll(sheet_parts(sheet_rect())))) return;
 
 	const Hit hit = hit_at(t_point);
 	m_pressed     = hit;
@@ -1350,6 +1352,11 @@ auto LibraryView::on_pointer_move(Vec2 t_point) -> bool
 		return true;
 	}
 
+	if (m_sheet_scroll.m_dragging) {
+		m_sheet_scroll.on_pointer_move(t_point.y, sheet_scroll(sheet_parts(sheet_rect())));
+		return true;
+	}
+
 	if (m_list.m_selection.m_box) {
 		m_list.m_selection.drag_box(t_point, first_row_y(layout), layout.slot_size.y, accounts.count);
 		return true;
@@ -1393,6 +1400,12 @@ auto LibraryView::on_pointer_up(Vec2 t_point) -> bool
 		m_scroll.on_pointer_up();
 		m_pressed     = Hit{};
 		m_list.m_drag = RowDrag{};
+		return true;
+	}
+
+	if (m_sheet_scroll.m_dragging) {
+		m_sheet_scroll.on_pointer_up();
+		m_pressed = Hit{};
 		return true;
 	}
 
@@ -1482,6 +1495,11 @@ auto LibraryView::on_scroll(float t_wheel_delta) -> void
 		return;
 	}
 
+	if (m_form_open) {
+		m_sheet_scroll.on_scroll(t_wheel_delta, sheet_scroll(sheet_parts(sheet_rect())));
+		return;
+	}
+
 	const ScrollGeometry geometry = scroll_geometry(layout(), m_list.rows());
 	m_scroll.on_scroll(t_wheel_delta, geometry);
 }
@@ -1525,7 +1543,9 @@ auto LibraryView::on_key_down(os::Key t_key) -> bool
 			using enum os::Key;
 
 			case TAB: {
-				m_form.focus(m_form.next_field(os::modifiers().shift));
+				const EditField next = m_form.next_field(os::modifiers().shift);
+				m_form.focus(next);
+				reveal_field(next);
 				return true;
 			}
 
@@ -1638,6 +1658,10 @@ auto LibraryView::cancel_press() -> void
 	if (m_scroll.m_dragging) {
 		m_scroll.on_pointer_up();
 	}
+
+	if (m_sheet_scroll.m_dragging) {
+		m_sheet_scroll.on_pointer_up();
+	}
 }
 
 auto LibraryView::cursor() const -> CursorKind
@@ -1646,7 +1670,7 @@ auto LibraryView::cursor() const -> CursorKind
 	if (m_banner_edit) return banner_edit_cursor();
 	if (m_list.m_drag.lifted) return CursorKind::MOVE;
 	if (m_list.m_selection.m_box) return CursorKind::ARROW;
-	if (m_scroll.m_dragging) return CursorKind::DRAG;
+	if (m_scroll.m_dragging || m_sheet_scroll.m_dragging) return CursorKind::DRAG;
 	if (m_filter.m_selecting || m_form.is_selecting_text()) return CursorKind::I_BEAM;
 
 	const Hit hit = hit_at(m_mouse);
@@ -1658,7 +1682,13 @@ auto LibraryView::cursor() const -> CursorKind
 			return CursorKind::I_BEAM;
 		}
 
+		case SYNC: {
+			return m_refreshing ? CursorKind::ARROW : CursorKind::HAND;
+		}
+
 		case SHEET: {
+			if (m_sheet_scroll.is_over_track(m_mouse, sheet_scroll(sheet_parts(sheet_rect())))) return CursorKind::HAND;
+
 			return m_form_view.cursor(m_form, hit.form);
 		}
 
@@ -1705,6 +1735,13 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 	controls::draw_glass_control(t_draw_list, filter, filter.h * 0.5f, filter_lit, t_alpha);
 	controls::draw_search_contents(t_draw_list, secondary, filter, K_FILTER_INSET, &m_filter, m_mouse, m_settings->accent, t_alpha);
 	controls::draw_tool_button(t_draw_list, secondary, add, m_assets->texture(Asset::ICON_ADD), K_ADD_LABEL, add.contains(m_mouse), t_alpha);
+
+	if (t_layout.sync.w <= 0.0f) return;
+
+	char                     label[48];
+	const controls::SyncPill sync{sync_label(label), controls::SyncPillSurface::GLASS, t_layout.sync.contains(m_mouse), m_refreshing, m_sync_spin.turn};
+
+	controls::draw_sync_pill(t_draw_list, m_assets, secondary, t_layout.sync, sync, m_settings->accent, t_alpha);
 }
 
 auto LibraryView::draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void
@@ -1740,7 +1777,7 @@ auto LibraryView::draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 
 	label(columns.show_rank, columns.rank, "Rank");
 	label(columns.show_win_rate, columns.win_rate, columns.show_win_rate ? account_badges::win_rate_title(*shown_game()) : std::string_view{});
 	label(columns.show_region, columns.region, "Region");
-	label(columns.show_played, columns.played, "Last played");
+	label(columns.show_played, columns.played, K_PLAYED_TITLE);
 
 	const Rect top_edge{labels.x, labels.bottom() - 1.0f, labels.w, 1.0f};
 	t_draw_list->add_rect(top_edge, faded(g_theme.separator, t_alpha));
@@ -1766,7 +1803,7 @@ auto LibraryView::draw_slot_highlights(DrawList* t_draw_list, Rect t_slot, float
 		t_draw_list->add_rounded_rect(highlight, rounded(t_radius), picked);
 	}
 
-	const float lit = shows_login(t_account) ? 1.0f : hover * K_ROW_HOVER_SHARE;
+	const float lit = hover * K_ROW_HOVER_SHARE;
 	if (lit > 0.0f) {
 		const Color glow = faded(controls::glass_highlight(lit), t_alpha);
 		t_draw_list->add_rounded_rect(highlight, rounded(t_radius), glow);
@@ -1808,32 +1845,6 @@ auto LibraryView::draw_star(DrawList* t_draw_list, Rect t_star, const Account& t
 	}
 }
 
-auto LibraryView::draw_login_step(DrawList* t_draw_list, Rect t_line, u8 t_alpha) const -> void
-{
-	const Font&                  secondary = m_fonts->secondary;
-	const Color                  accent    = m_settings->accent;
-	const LoginTimeline          timeline  = m_session->timeline();
-	const WatchClock::time_point now       = WatchClock::now();
-	const bool                   finished  = m_session->is_finished();
-	const LoginStep              step      = login_steps::shown_step(timeline, now);
-	const TimedStep              timed     = timeline.step(step, now);
-	const StepState              state     = finished ? login_steps::outcome_state(m_session->stage(), timeline, now) : timed.state;
-	const std::string_view       label     = finished ? std::string_view{m_session->m_status} : step_label(step, timed.state);
-	const Rect                   mark{t_line.x, snapped_to_pixel(t_line.center().y - K_LOGIN_MARK_SIZE * 0.5f), K_LOGIN_MARK_SIZE, K_LOGIN_MARK_SIZE};
-
-	char                   time_text[16];
-	const std::string_view time        = finished ? std::string_view{} : login_steps::time_label(timed, time_text);
-	const float            time_room   = time.empty() ? 0.0f : K_LOGIN_TIME_GAP + text_width(secondary, time);
-	const float            label_x     = mark.right() + K_LOGIN_MARK_GAP;
-	const float            label_room  = std::max(0.0f, t_line.right() - label_x - time_room);
-	const float            label_width = std::min(text_width(secondary, label), label_room);
-	const float            baseline    = secondary.centered_baseline(t_line);
-
-	login_steps::draw_mark(t_draw_list, m_assets, mark, state, m_session->m_seconds, accent, g_theme.surface, t_alpha);
-	draw_text_truncated(t_draw_list, secondary, Vec2{label_x, baseline}, label, label_room, faded(g_theme.text_dim, t_alpha));
-	draw_text(t_draw_list, secondary, Vec2{label_x + label_width + K_LOGIN_TIME_GAP, baseline}, time, faded(accent, t_alpha));
-}
-
 auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void
 {
 	const Font&    body      = m_fonts->body;
@@ -1841,7 +1852,6 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 	const Columns& columns   = t_layout.columns;
 	const Account& account   = *m_library->account(t_account);
 	const Color    accent    = m_settings->accent;
-	const bool     logging   = shows_login(t_account);
 	const float    hover     = t_raised ? 0.0f : m_list.m_hover[t_index];
 
 	if (t_raised && m_list.m_lift > 0.0f) {
@@ -1860,7 +1870,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 	}
 
 	const float x           = t_row.x + columns.account;
-	const bool  second_line = logging || columns.show_avatar || account.note[0] != '\0';
+	const bool  second_line = columns.show_avatar || account.note[0] != '\0';
 	const float block       = body.line_height() + K_ROW_LINE_GAP + secondary.line_height();
 	const float block_y     = t_row.y + (t_row.h - block) * 0.5f;
 	const float username_y  = second_line ? block_y + body.ascent : body.centered_baseline(t_row);
@@ -1873,9 +1883,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		draw_text_truncated(t_draw_list, body, username_baseline, account.username, columns.account_width, faded(g_theme.text, t_alpha));
 	}
 
-	if (logging) {
-		draw_login_step(t_draw_list, Rect{x, details_baseline.y - secondary.ascent, columns.account_width, secondary.line_height()}, t_alpha);
-	} else if (columns.show_avatar) {
+	if (columns.show_avatar) {
 		const Color link = m_hovered == Hit{Target::ADD_RIOT_ID, t_index} ? hovered(accent) : accent;
 		account_badges::draw_subline(t_draw_list, secondary, details_baseline, columns.account_width, account, ranked_game(), link, t_alpha);
 	} else if (account.note[0] != '\0') {
@@ -1897,12 +1905,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		controls::draw_region_chip(t_draw_list, secondary, chip_x, t_row.center().y, account.region, t_alpha);
 	}
 
-	const std::string_view button_label = logging ? login_button_label(t_account) : std::string_view{};
-	const Rect             button       = button_label.empty() ? Rect{} : login_rect(t_row, button_label);
-	const float            played_right = t_row.x + columns.played + columns.played_width;
-	const bool             covered      = !button_label.empty() && button.x < played_right;
-
-	if (columns.show_played && !covered) {
+	if (columns.show_played) {
 		char             relative[32];
 		std::string_view played = "Never";
 		Color            color  = g_theme.text_faint;
@@ -1916,14 +1919,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		draw_text_truncated(t_draw_list, secondary, played_baseline, played, columns.played_width, faded(color, t_alpha));
 	}
 
-	const Rect star       = star_rect(t_layout, t_row);
-	const bool star_clear = button_label.empty() || button.x > star.right();
-	draw_star(t_draw_list, star, account, t_index, t_raised, star_clear, logging ? 0.0f : hover, t_alpha);
-
-	if (logging) {
-		draw_login_state(t_draw_list, t_row, t_account, t_index, t_alpha);
-		return;
-	}
+	draw_star(t_draw_list, star_rect(t_layout, t_row), account, t_index, t_raised, true, hover, t_alpha);
 
 	if (hover <= 0.0f) return;
 
@@ -1940,7 +1936,6 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	const Account&  account   = *m_library->account(t_account);
 	const Game&     game      = *shown_game();
 	const Color     accent    = m_settings->accent;
-	const bool      logging   = shows_login(t_account);
 	const float     hover     = t_raised ? 0.0f : m_list.m_hover[t_index];
 	const CardParts parts     = card_parts(t_card);
 	const Color     fill      = mix(g_theme.surface, g_theme.text, K_CARD_HOVER_TINT * hover);
@@ -1979,13 +1974,8 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 		draw_card_standing(t_draw_list, t_layout, t_card, parts.standing, account, t_index, t_alpha);
 	}
 
-	draw_card_footer(t_draw_list, t_card, parts.footer, t_account, t_alpha);
-	draw_star(t_draw_list, star_rect(t_layout, t_card), account, t_index, t_raised, true, logging ? 0.0f : hover, t_alpha);
-
-	if (logging) {
-		draw_login_state(t_draw_list, t_card, t_account, t_index, t_alpha);
-		return;
-	}
+	draw_card_footer(t_draw_list, parts.footer, account, t_alpha);
+	draw_star(t_draw_list, star_rect(t_layout, t_card), account, t_index, t_raised, true, hover, t_alpha);
 
 	if (hover <= 0.0f) return;
 
@@ -2119,78 +2109,27 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 	}
 }
 
-auto LibraryView::draw_card_footer(DrawList* t_draw_list, Rect t_card, Rect t_footer, AccountRef t_account, u8 t_alpha) const -> void
+auto LibraryView::draw_card_footer(DrawList* t_draw_list, Rect t_footer, const Account& t_account, u8 t_alpha) const -> void
 {
-	const Font&    secondary = m_fonts->secondary;
-	const Account& account   = *m_library->account(t_account);
-	const float    baseline  = secondary.centered_baseline(t_footer);
+	const Font& secondary = m_fonts->secondary;
+	const float baseline  = secondary.centered_baseline(t_footer);
+	float       x         = t_footer.x;
 
-	if (shows_login(t_account)) {
-		const std::string_view label  = login_button_label(t_account);
-		const Rect             button = login_rect(t_card, label.empty() ? K_LOGIN_LABEL : label);
-		draw_login_step(t_draw_list, Rect{t_footer.x, t_footer.y, std::max(0.0f, button.x - K_CARD_FOOTER_GAP - t_footer.x), t_footer.h}, t_alpha);
-		return;
-	}
-
-	float x = t_footer.x;
-
-	if (account.region[0] != '\0') {
-		controls::draw_region_chip(t_draw_list, secondary, x, t_footer.center().y, account.region, t_alpha);
-		x += controls::region_chip_width(secondary, account.region) + K_CARD_FOOTER_GAP;
+	if (t_account.region[0] != '\0') {
+		controls::draw_region_chip(t_draw_list, secondary, x, t_footer.center().y, t_account.region, t_alpha);
+		x += controls::region_chip_width(secondary, t_account.region) + K_CARD_FOOTER_GAP;
 	}
 
 	char             relative[32];
 	std::string_view played       = "Never";
 	Color            played_color = g_theme.text_faint;
 
-	if (account.last_used != 0) {
-		played       = relative_time(account.last_used, std::time(nullptr), relative);
+	if (t_account.last_used != 0) {
+		played       = relative_time(t_account.last_used, std::time(nullptr), relative);
 		played_color = g_theme.text_dim;
 	}
 
 	draw_text_truncated(t_draw_list, secondary, Vec2{x, baseline}, played, std::max(0.0f, t_footer.right() - x), faded(played_color, t_alpha));
-}
-
-auto LibraryView::draw_login_state(DrawList* t_draw_list, Rect t_row, AccountRef t_account, u32 t_index, u8 t_alpha) const -> void
-{
-	const Font& secondary = m_fonts->secondary;
-	const Color accent    = m_settings->accent;
-	const bool  succeeded = m_session->is_finished() && m_session->stage() == LoginStage::SUCCESS;
-
-	if (shows_cards()) {
-		const Color outline = with_alpha(accent, to_alpha(K_LOGIN_OUTLINE_OPACITY));
-		t_draw_list->add_rounded_outline(t_row, rounded(K_CARD_RADIUS), 1.0f, faded(outline, t_alpha));
-	}
-
-	if (succeeded) {
-		const Rect  login   = login_rect(t_row, K_LOGIN_LABEL);
-		const float check_x = login.right() - K_CHECK_SIZE;
-		const float check_y = snapped_to_pixel(login.center().y - K_CHECK_SIZE * 0.5f);
-		const Rect  check{check_x, check_y, K_CHECK_SIZE, K_CHECK_SIZE};
-
-		controls::draw_check(t_draw_list, m_assets, check, faded(g_theme.success, t_alpha));
-		return;
-	}
-
-	const std::string_view label = login_button_label(t_account);
-	if (label.empty()) return;
-
-	const Rect button        = login_rect(t_row, label);
-	const bool on_row_button = m_hovered.target == Target::LOGIN || m_hovered.target == Target::CANCEL_LOGIN || m_hovered.target == Target::PERMISSION;
-	const bool on_button     = on_row_button && m_hovered.index == t_index;
-
-	if (label == K_CANCEL_LABEL) {
-		const Color border = on_button ? g_theme.border : g_theme.separator;
-		const Color back   = on_button ? g_theme.row_selected : g_theme.row_hover;
-		const Color ink    = on_button ? g_theme.text : g_theme.text_dim;
-
-		t_draw_list->add_bordered_rect(button, rounded(K_PILL_RADIUS), faded(back, t_alpha), faded(border, t_alpha), 1.0f);
-		draw_text_centered(t_draw_list, secondary, button, label, faded(ink, t_alpha));
-		return;
-	}
-
-	const Color pill = on_button ? hovered(accent) : accent;
-	draw_pill(t_draw_list, secondary, button, label, pill, controls::contrasting_theme_text(accent), t_alpha);
 }
 
 auto LibraryView::draw_sheet(DrawList* t_draw_list, u8 t_alpha) -> void
@@ -2209,9 +2148,15 @@ auto LibraryView::draw_sheet(DrawList* t_draw_list, u8 t_alpha) -> void
 	t_draw_list->add_rect(Rect{sheet.x - 1.0f, sheet.y, 1.0f, sheet.h}, faded(g_theme.border, t_alpha));
 	t_draw_list->add_rect(Rect{sheet.x, parts.footer.y, sheet.w, 1.0f}, faded(g_theme.separator, t_alpha));
 
+	const ScrollGeometry scroll       = sheet_scroll(parts);
+	const Vec2           form_pointer = parts.body.contains(m_mouse) ? m_mouse : Vec2{-1.0f, -1.0f};
+
 	t_draw_list->push_clip(parts.body);
-	m_form_view.draw(t_draw_list, &m_form, parts.form, m_library->games[*m_list.m_game], m_mouse, region_open, t_alpha);
+	m_form_view.draw(t_draw_list, &m_form, parts.form, m_library->games[*m_list.m_game], form_pointer, region_open, t_alpha);
+	m_sheet_scroll.draw_edge_fade(t_draw_list, parts.body, scroll, faded(g_theme.popup, t_alpha));
 	t_draw_list->pop_clip();
+
+	m_sheet_scroll.draw(t_draw_list, scroll, m_mouse, t_alpha);
 
 	m_form_view.draw_buttons(t_draw_list, m_form, parts.buttons, pointer, t_alpha);
 	t_draw_list->pop_clip();

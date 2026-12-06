@@ -7,6 +7,7 @@
 #include "ui/draggable.h"
 #include "ui/library_view.h"
 #include "ui/scrollable.h"
+#include "ui/tooltip.h"
 #include "ui/widget.h"
 
 class Assets;
@@ -94,9 +95,10 @@ class Carousel : public Widget {
 	[[nodiscard]] auto grid_slot(u32 t_slot) const -> Rect;
 	[[nodiscard]] auto sidebar_column() const -> Rect;
 	[[nodiscard]] auto library_pane() const -> Rect;
-	[[nodiscard]] auto sidebar_row_height() const -> float;
 	[[nodiscard]] auto library_slot(float t_position) const -> Rect;
 	[[nodiscard]] auto sidebar_icon(Rect t_row) const -> Rect;
+	[[nodiscard]] auto sidebar_marker(Rect t_row, float t_height) const -> Rect;
+	[[nodiscard]] auto rail_art_alpha(ViewMode t_mode, u32 t_game) const -> u8;
 	[[nodiscard]] auto is_library_shown() const -> bool;
 	[[nodiscard]] auto icon_tile_size() const -> Vec2;
 	[[nodiscard]] auto icon_columns() const -> u32;
@@ -199,6 +201,7 @@ class Carousel : public Widget {
 	float      m_shelf        = 0.0f;
 	float      m_spread       = 0.0f;
 	Scrollable m_wrap_scroll;
+	Tooltip    m_rail_tooltip;
 
 	float     m_switcher_hold_seconds = 0.0f;
 	float     m_view_lock             = 0.0f;

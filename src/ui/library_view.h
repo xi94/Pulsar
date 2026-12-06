@@ -9,6 +9,7 @@
 #include "ui/account_form_view.h"
 #include "ui/account_list.h"
 #include "ui/commands.h"
+#include "ui/controls.h"
 #include "ui/list_popup.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
@@ -51,6 +52,11 @@ class LibraryView {
 	auto forget_secrets() -> void;
 	auto reposition_banner() -> void;
 
+	auto set_refreshing(bool t_refreshing) -> void
+	{
+		m_refreshing = t_refreshing;
+	}
+
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
 	[[nodiscard]] auto is_editing_account() const -> bool
@@ -68,9 +74,8 @@ class LibraryView {
 		STAR,
 		LOGIN,
 		ADD_RIOT_ID,
-		CANCEL_LOGIN,
-		PERMISSION,
 		ADD,
+		SYNC,
 		FILTER,
 		FILTER_CLEAR,
 		SCRIM,
@@ -115,6 +120,7 @@ class LibraryView {
 		float    title_baseline;
 		Rect     filter;
 		Rect     add;
+		Rect     sync;
 		Rect     banner_done;
 		Rect     banner_cancel;
 		float    banner_hint_x;
@@ -154,6 +160,7 @@ class LibraryView {
 	[[nodiscard]] auto ranked_game() const -> RankedGame;
 	[[nodiscard]] auto shows_profiles() const -> bool;
 	[[nodiscard]] auto shows_ranks() const -> bool;
+	[[nodiscard]] auto sync_label(char (&t_buffer)[48]) const -> std::string_view;
 	[[nodiscard]] auto shows_cards() const -> bool;
 	[[nodiscard]] auto columns(float t_row_width) const -> Columns;
 	[[nodiscard]] auto card_height() const -> float;
@@ -166,6 +173,7 @@ class LibraryView {
 	[[nodiscard]] auto form_shown() const -> bool;
 	[[nodiscard]] auto sheet_rect() const -> Rect;
 	[[nodiscard]] auto sheet_parts(Rect t_sheet) const -> SheetParts;
+	[[nodiscard]] auto sheet_scroll(const SheetParts& t_parts) const -> ScrollGeometry;
 	[[nodiscard]] auto row_rect(const Layout& t_layout, const VisibleAccounts& t_accounts, u32 t_row) const -> Rect;
 	[[nodiscard]] auto dragged_rect(const Layout& t_layout, u32 t_row) const -> Rect;
 	[[nodiscard]] auto star_rect(const Layout& t_layout, Rect t_row) const -> Rect;
@@ -173,8 +181,6 @@ class LibraryView {
 	[[nodiscard]] auto content_height(const Layout& t_layout, const VisibleAccounts& t_accounts) const -> float;
 	[[nodiscard]] auto scroll_geometry(const Layout& t_layout, const VisibleAccounts& t_accounts) const -> ScrollGeometry;
 	[[nodiscard]] auto marquee_area(const Layout& t_layout) const -> Rect;
-	[[nodiscard]] auto shows_login(AccountRef t_account) const -> bool;
-	[[nodiscard]] auto login_button_label(AccountRef t_account) const -> std::string_view;
 	[[nodiscard]] auto hit_at(Vec2 t_point) const -> Hit;
 	[[nodiscard]] auto row_hit(const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, Vec2 t_point) const -> Hit;
 	[[nodiscard]] auto row_entrance(u32 t_row) const -> float;
@@ -198,6 +204,7 @@ class LibraryView {
 	auto open_region_list() -> void;
 	auto refresh_filter() -> void;
 	auto reveal_row(AccountRef t_account) -> void;
+	auto reveal_field(EditField t_field) -> void;
 	auto lift_row(u32 t_row, Vec2 t_point) -> void;
 	auto drop_row() -> void;
 	auto cancel_drag() -> void;
@@ -212,11 +219,9 @@ class LibraryView {
 	auto draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect t_card, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_card_standing(DrawList* t_draw_list, const Layout& t_layout, Rect t_card, Rect t_area, const Account& t_account, u32 t_index, u8 t_alpha) const -> void;
-	auto draw_card_footer(DrawList* t_draw_list, Rect t_card, Rect t_footer, AccountRef t_account, u8 t_alpha) const -> void;
-	auto draw_login_step(DrawList* t_draw_list, Rect t_line, u8 t_alpha) const -> void;
+	auto draw_card_footer(DrawList* t_draw_list, Rect t_footer, const Account& t_account, u8 t_alpha) const -> void;
 	auto draw_slot_highlights(DrawList* t_draw_list, Rect t_slot, float t_radius, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_star(DrawList* t_draw_list, Rect t_star, const Account& t_account, u32 t_index, bool t_raised, bool t_clear, float t_hover, u8 t_alpha) const -> void;
-	auto draw_login_state(DrawList* t_draw_list, Rect t_row, AccountRef t_account, u32 t_index, u8 t_alpha) const -> void;
 	auto draw_accounts(DrawList* t_draw_list, const Layout& t_layout, const VisibleAccounts& t_accounts, u8 t_header_alpha, u8 t_alpha) const -> void;
 	auto draw_sheet(DrawList* t_draw_list, u8 t_alpha) -> void;
 	auto draw_message(DrawList* t_draw_list, const Layout& t_layout, std::string_view t_title, std::string_view t_hint, u8 t_alpha) const -> void;
@@ -234,6 +239,7 @@ class LibraryView {
 	AccountFormView m_form_view;
 	TextInput       m_filter;
 	Scrollable      m_scroll;
+	Scrollable      m_sheet_scroll;
 	ListPopup       m_region_list;
 
 	AccountArrangement m_arrangement = AccountArrangement::CARDS;
@@ -244,6 +250,9 @@ class LibraryView {
 
 	std::optional<AccountRef> m_flash_account;
 	float                     m_flash = 0.0f;
+
+	bool               m_refreshing = false;
+	controls::SyncSpin m_sync_spin;
 
 	bool  m_form_open   = false;
 	float m_form_amount = 0.0f;

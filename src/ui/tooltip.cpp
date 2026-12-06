@@ -21,7 +21,7 @@ constexpr float K_EDGE_MARGIN        = 6.0f;
 constexpr float K_RISE_DISTANCE      = 4.0f;
 }
 
-auto Tooltip::request(std::string_view t_text, Rect t_anchor) -> void
+auto Tooltip::request(std::string_view t_text, Rect t_anchor, TooltipSide t_side) -> void
 {
 	const std::string_view current{m_text, m_length};
 
@@ -35,6 +35,7 @@ auto Tooltip::request(std::string_view t_text, Rect t_anchor) -> void
 	}
 
 	m_anchor               = t_anchor;
+	m_side                 = t_side;
 	m_requested_this_frame = true;
 }
 
@@ -70,17 +71,24 @@ auto Tooltip::draw(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_bounds, u
 	const float height = font.line_height() + K_PADDING_Y * 2.0f;
 	const float rise   = snapped_to_pixel((1.0f - m_visible_amount) * K_RISE_DISTANCE);
 
+	const float min_x = t_bounds.x + K_EDGE_MARGIN;
+	const float max_x = std::max(min_x, t_bounds.right() - K_EDGE_MARGIN - width);
+	const float min_y = t_bounds.y + K_EDGE_MARGIN;
+	const float max_y = std::max(min_y, t_bounds.bottom() - K_EDGE_MARGIN - height);
+
+	float x = std::clamp(m_anchor.center().x - width * 0.5f, min_x, max_x);
 	float y = m_anchor.y - height - K_ANCHOR_GAP + rise;
-	if (y < t_bounds.y + K_EDGE_MARGIN) {
+
+	if (m_side == TooltipSide::RIGHT) {
+		x = std::min(m_anchor.right() + K_ANCHOR_GAP - rise, max_x);
+		y = std::clamp(snapped_to_pixel(m_anchor.center().y - height * 0.5f), min_y, max_y);
+	} else if (y < min_y) {
 		y = m_anchor.bottom() + K_ANCHOR_GAP - rise;
 	}
 
-	const float min_x = t_bounds.x + K_EDGE_MARGIN;
-	const float max_x = std::max(min_x, t_bounds.right() - K_EDGE_MARGIN - width);
-	const float x     = std::clamp(m_anchor.center().x - width * 0.5f, min_x, max_x);
-	const Rect  bubble{x, y, width, height};
-	const Vec2  baseline{bubble.x + K_PADDING_X, font.centered_baseline(bubble)};
-	const auto  alpha = static_cast<u8>(t_alpha * m_visible_amount);
+	const Rect bubble{x, y, width, height};
+	const Vec2 baseline{bubble.x + K_PADDING_X, font.centered_baseline(bubble)};
+	const auto alpha = static_cast<u8>(t_alpha * m_visible_amount);
 
 	controls::draw_glass(t_draw_list, bubble, rounded(K_CORNER_RADIUS), controls::GlassSurface::SOFT, alpha);
 	draw_text(t_draw_list, font, baseline, text, faded(g_theme.text, alpha));

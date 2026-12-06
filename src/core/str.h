@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 struct Utf8Codepoint {
 	u32 value;
@@ -53,6 +54,8 @@ template <usize Capacity, typename... Args>
 [[nodiscard]] auto find_ignoring_case(std::string_view t_text, std::string_view t_query) -> usize;
 [[nodiscard]] auto trimmed(std::string_view t_text) -> std::string_view;
 [[nodiscard]] auto relative_time(i64 t_then, i64 t_now, char (&t_buffer)[32]) -> std::string_view;
+[[nodiscard]] auto short_relative_time(i64 t_then, i64 t_now, char (&t_buffer)[32]) -> std::string_view;
+[[nodiscard]] auto longest_relative_times() -> std::vector<std::string>;
 
 enum class ElapsedStyle : u8 {
 	WHOLE_SECONDS,

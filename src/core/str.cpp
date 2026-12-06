@@ -39,17 +39,18 @@ constexpr CodepointRange K_BLOCKED_SCRIPTS[]{
 struct TimeUnit {
 	i64         seconds;
 	const char* name;
+	const char* short_name;
 };
 
 constexpr i64 K_SECONDS_PER_DAY = 86400;
 
 constexpr TimeUnit K_TIME_UNITS[]{
-	{365 * K_SECONDS_PER_DAY, "year"},
-	{30 * K_SECONDS_PER_DAY, "month"},
-	{7 * K_SECONDS_PER_DAY, "week"},
-	{K_SECONDS_PER_DAY, "day"},
-	{3600, "hour"},
-	{60, "minute"},
+	{365 * K_SECONDS_PER_DAY, "year", "y"},
+	{30 * K_SECONDS_PER_DAY, "month", "mo"},
+	{7 * K_SECONDS_PER_DAY, "week", "w"},
+	{K_SECONDS_PER_DAY, "day", "d"},
+	{3600, "hour", "h"},
+	{60, "minute", "m"},
 };
 }
 
@@ -189,6 +190,30 @@ constexpr TimeUnit K_TIME_UNITS[]{
 		const std::string_view plural = count == 1 ? "" : "s";
 
 		return format_into(t_buffer, "{} {}{} ago", count, unit.name, plural);
+	}
+
+	return "just now";
+}
+
+[[nodiscard]] auto longest_relative_times() -> std::vector<std::string>
+{
+	std::vector<std::string> labels;
+	char                     buffer[32];
+
+	for (const usize unit : std::views::iota(1uz, std::size(K_TIME_UNITS))) {
+		labels.emplace_back(relative_time(0, K_TIME_UNITS[unit - 1].seconds - 1, buffer));
+	}
+
+	return labels;
+}
+
+[[nodiscard]] auto short_relative_time(i64 t_then, i64 t_now, char (&t_buffer)[32]) -> std::string_view
+{
+	const i64 elapsed = std::max<i64>(0, t_now - t_then);
+
+	for (const TimeUnit& unit : K_TIME_UNITS) {
+		const i64 count = elapsed / unit.seconds;
+		if (count > 0) return format_into(t_buffer, "{}{} ago", count, unit.short_name);
 	}
 
 	return "just now";
