@@ -1,6 +1,8 @@
 #pragma once
 
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/types.h"
 #include "os/input.h"
@@ -18,6 +20,18 @@ enum class TextEdit : u8 {
 struct TextRange {
 	u32 start;
 	u32 end;
+};
+
+enum class EditGroup : u8 {
+	NONE,
+	TYPING,
+	DELETING,
+};
+
+struct TextSnapshot {
+	std::string text;
+	u32         cursor;
+	u32         anchor;
 };
 
 class TextEditor {
@@ -47,6 +61,8 @@ class TextEditor {
 	auto edit(TextEdit t_edit) -> bool;
 	auto type(u32 t_codepoint) -> bool;
 	auto press_key(os::Key t_key, os::Modifiers t_held) -> bool;
+	auto undo() -> bool;
+	auto redo() -> bool;
 
 	auto press_at(u32 t_index, float t_x) -> void;
 	auto drag_to(u32 t_index) -> bool;
@@ -58,9 +74,15 @@ class TextEditor {
 
   private:
 	auto move_cursor(u32 t_index, bool t_extend_selection) -> void;
+	auto collapse_to(u32 t_index) -> void;
 	auto select(TextRange t_range) -> void;
 	auto erase(TextRange t_range) -> void;
+	auto erase_with_history(TextRange t_range) -> void;
 	auto insert(std::string_view t_text) -> void;
+	auto remember(EditGroup t_group) -> void;
+	auto restore(const TextSnapshot& t_snapshot) -> void;
+
+	[[nodiscard]] auto snapshot() const -> TextSnapshot;
 
 	char m_text[K_TEXT_INPUT_CAPACITY]{};
 	u32  m_length     = 0;
@@ -72,4 +94,8 @@ class TextEditor {
 	u32   m_click_count   = 0;
 	u64   m_last_click_ms = 0;
 	float m_last_click_x  = 0.0f;
+
+	std::vector<TextSnapshot> m_undo;
+	std::vector<TextSnapshot> m_redo;
+	EditGroup                 m_group = EditGroup::NONE;
 };

@@ -18,21 +18,22 @@
 #include "ui/toasts.h"
 
 namespace {
-constexpr float K_LIFT_EASE_RATE  = 16.0f;
-constexpr float K_LIFT_GROWTH     = 0.015f;
-constexpr float K_HOVER_EASE_RATE = 20.0f;
-constexpr float K_UNDO_SECONDS    = 6.0f;
+constexpr float K_LIFT_EASE_RATE         = 16.0f;
+constexpr float K_LIFT_GROWTH            = 0.015f;
+constexpr float K_HOVER_EASE_RATE        = 20.0f;
+constexpr float K_UNDO_SECONDS           = 6.0f;
+constexpr float K_REMOVE_CONFIRM_SECONDS = 3.0f;
 
 constexpr u32                       K_RIOT_ID_LENGTH = sizeof(Account::riot_id) - 1;
 constexpr EnumArray<EditField, u32> K_FIELD_LENGTHS{{sizeof(Account::note) - 1, sizeof(Account::username) - 1, sizeof(Account::password) - 1, K_RIOT_ID_LENGTH, K_RIOT_ID_LENGTH}};
-constexpr EditField                 K_FIELD_ORDER[]{EditField::RIOT_ID, EditField::RIOT_TAG, EditField::USERNAME, EditField::PASSWORD, EditField::NOTE};
-constexpr usize                     K_RIOT_ID_FIELD_COUNT = 2;
-constexpr std::string_view          K_REQUIRED_NOTICE     = "Required";
-constexpr std::string_view          K_RIOT_ID_NOTICE      = "Add the name and tag";
-constexpr std::string_view          K_REGION_NOTICE       = "Pick a region";
-constexpr std::string_view          K_NAME_PLACEHOLDER    = "Name";
-constexpr std::string_view          K_TAG_PLACEHOLDER     = "Tag";
-constexpr u32                       K_TAG_SEPARATOR       = '#';
+constexpr EditField                 K_FIELD_ORDER[]{EditField::USERNAME, EditField::PASSWORD, EditField::RIOT_ID, EditField::RIOT_TAG, EditField::NOTE};
+constexpr EditField                 K_SIGN_IN_ORDER[]{EditField::USERNAME, EditField::PASSWORD, EditField::NOTE};
+constexpr std::string_view          K_REQUIRED_NOTICE  = "Required";
+constexpr std::string_view          K_RIOT_ID_NOTICE   = "Add the name and tag";
+constexpr std::string_view          K_REGION_NOTICE    = "Pick a region";
+constexpr std::string_view          K_NAME_PLACEHOLDER = "Name";
+constexpr std::string_view          K_TAG_PLACEHOLDER  = "Tag";
+constexpr u32                       K_TAG_SEPARATOR    = '#';
 
 constexpr i64 K_LOWEST_DIVISION = 4;
 constexpr i64 K_DIVISION_STEPS  = 8;
@@ -177,7 +178,13 @@ auto AccountList::shows_every_account() const -> bool
 
 auto AccountList::can_reorder() const -> bool
 {
-	return shows_every_account() && m_view.sort == AccountSort::YOUR_ORDER;
+	return shows_every_account();
+}
+
+auto AccountList::keep_shown_order() -> void
+{
+	m_library->order_visible_accounts(rows().view());
+	m_view.sort = AccountSort::YOUR_ORDER;
 }
 
 auto AccountList::region_codes() const -> std::vector<std::string_view>
@@ -218,9 +225,9 @@ auto AccountList::shown_tiers() const -> std::vector<RankTier>
 	return tiers;
 }
 
-auto AccountList::lifted_position(Vec2 t_pointer_in_list, const SlotGrid& t_grid) const -> Vec2
+auto AccountList::lifted_position(Vec2 t_pointer_in_list) const -> Vec2
 {
-	return m_drag.clamp_position(t_pointer_in_list - m_drag.grab_offset, t_grid);
+	return t_pointer_in_list - m_drag.grab_offset;
 }
 
 auto AccountList::lifted_scale() const -> float
@@ -235,17 +242,16 @@ auto AccountList::block_offset(u32 t_lifted_row, const SlotGrid& t_grid) const -
 
 auto AccountList::lift(const VisibleAccounts& t_rows, u32 t_row, Vec2 t_pointer_in_list, const SlotGrid& t_grid) -> void
 {
-	const RowRange section = drag_range(t_rows, t_row);
-	const Vec2     held    = t_grid.position(t_row) + m_offsets[t_row].value;
+	const Vec2 held = t_grid.position(t_row) + m_offsets[t_row].value;
 
-	m_drag.lift(t_row, m_selection.m_rows, section.first, section.last);
+	m_drag.lift(t_row, m_selection.m_rows, t_rows.count);
 	m_drag.grab_offset = t_pointer_in_list - held;
 
 	if (m_drag.rows.count() == 1) {
 		m_selection.clear();
 	}
 
-	for (const u32 row : std::views::iota(section.first, section.last + 1)) {
+	for (const u32 row : std::views::iota(0u, t_rows.count)) {
 		if (!m_drag.rows[row]) continue;
 
 		const Vec2 own   = t_grid.position(row) + m_offsets[row].value;
@@ -369,6 +375,13 @@ auto AccountList::slide_from(const VisibleAccounts& t_before, const SlotGrid& t_
 	std::ranges::copy(offsets, m_offsets);
 }
 
+auto AccountList::reflow(u32 t_row_count, const SlotGrid& t_from, const SlotGrid& t_to) -> void
+{
+	for (const u32 row : std::views::iota(0u, t_row_count)) {
+		m_offsets[row].jump_to(t_from.position(row) - t_to.position(row) + m_offsets[row].value);
+	}
+}
+
 auto AccountList::reset_motion() -> void
 {
 	m_drag = RowDrag{};
@@ -404,21 +417,6 @@ auto AccountList::select_accounts(std::span<const AccountRef> t_accounts) -> voi
 	}
 
 	m_selection.set_source_rows(shown);
-}
-
-auto AccountList::toggle_favorite(AccountRef t_account, const SlotGrid& t_grid) -> void
-{
-	Account* account = m_library->find_account(t_account);
-	if (account == nullptr) return;
-
-	const VisibleAccounts before = rows();
-	account->favorite            = !account->favorite;
-	slide_from(before, t_grid);
-
-	if (const std::optional<u32> row = rows().row_of(t_account)) {
-		m_raised.reset();
-		m_raised.set(*row);
-	}
 }
 
 auto AccountList::delete_accounts(std::span<const AccountRef> t_accounts) -> std::span<const AccountRef>
@@ -519,17 +517,6 @@ auto AccountList::forget_secrets() -> void
 	sodium_memzero(m_query, sizeof(m_query));
 }
 
-auto AccountList::drag_range(const VisibleAccounts& t_rows, u32 t_row) const -> RowRange
-{
-	const auto shown          = t_rows.view();
-	const auto first_unstared = std::ranges::find_if(shown, [this](AccountRef t_account) { return !m_library->account(t_account)->favorite; });
-	const auto favorites      = static_cast<u32>(first_unstared - shown.begin());
-
-	if (t_row < favorites) return RowRange{0, favorites - 1};
-
-	return RowRange{favorites, t_rows.count - 1};
-}
-
 AccountForm::AccountForm()
 {
 	for (const EditField field : each<EditField>()) {
@@ -542,9 +529,10 @@ AccountForm::AccountForm()
 
 auto AccountForm::start(const Library& t_library, std::optional<AccountRef> t_account, u32 t_game, bool t_asks_riot_id) -> void
 {
-	m_account       = t_account;
-	m_riot_id_shown = t_account.has_value() || t_asks_riot_id;
-	m_show_required = false;
+	m_account              = t_account;
+	m_riot_id_shown        = t_account.has_value() || t_asks_riot_id;
+	m_show_required        = false;
+	m_remove_armed_seconds = 0.0f;
 
 	if (t_account) {
 		const Account&              account = *t_library.account(*t_account);
@@ -579,7 +567,8 @@ auto AccountForm::clear() -> void
 
 	sodium_memzero(m_region, sizeof(m_region));
 	m_account.reset();
-	m_show_required = false;
+	m_show_required        = false;
+	m_remove_armed_seconds = 0.0f;
 }
 
 auto AccountForm::focused_field() const -> std::optional<EditField>
@@ -612,9 +601,9 @@ auto AccountForm::next_field(bool t_backwards) const -> EditField
 
 auto AccountForm::field_order() const -> std::span<const EditField>
 {
-	const std::span<const EditField> order{K_FIELD_ORDER};
+	if (m_riot_id_shown) return K_FIELD_ORDER;
 
-	return m_riot_id_shown ? order : order.subspan(K_RIOT_ID_FIELD_COUNT);
+	return K_SIGN_IN_ORDER;
 }
 
 auto AccountForm::is_selecting_text() const -> bool
@@ -635,9 +624,49 @@ auto AccountForm::end_text_selection() -> bool
 
 auto AccountForm::update(float t_delta_seconds) -> void
 {
+	split_riot_id();
+
 	for (TextInput& field : m_fields) {
 		field.update(t_delta_seconds);
 	}
+
+	if (m_remove_armed_seconds > 0.0f) {
+		m_remove_armed_seconds = std::max(0.0f, m_remove_armed_seconds - t_delta_seconds);
+		animation::request_frame();
+	}
+}
+
+auto AccountForm::split_riot_id() -> void
+{
+	for (const EditField field : {EditField::RIOT_ID, EditField::RIOT_TAG}) {
+		const std::string_view value     = m_fields[field].value();
+		const usize            separator = value.find(static_cast<char>(K_TAG_SEPARATOR));
+		if (separator == std::string_view::npos) continue;
+
+		const std::string name{trimmed(value.substr(0, separator))};
+		const std::string tag{trimmed(value.substr(separator + 1))};
+
+		if (field == EditField::RIOT_ID || !name.empty()) {
+			m_fields[EditField::RIOT_ID].set_value(name);
+		}
+
+		m_fields[EditField::RIOT_TAG].set_value(tag);
+		focus(EditField::RIOT_TAG);
+		return;
+	}
+}
+
+auto AccountForm::press_remove() -> RemovePress
+{
+	if (m_remove_armed_seconds > 0.0f) return RemovePress::CONFIRMED;
+
+	m_remove_armed_seconds = K_REMOVE_CONFIRM_SECONDS;
+	return RemovePress::ARMED;
+}
+
+auto AccountForm::remove_fuse() const -> float
+{
+	return m_remove_armed_seconds / K_REMOVE_CONFIRM_SECONDS;
 }
 
 auto AccountForm::is_only_game(u32 t_game) const -> bool

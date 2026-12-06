@@ -19,7 +19,6 @@
 #include "embeds/icons/AddIcon.hpp"
 #include "embeds/icons/AppMark.hpp"
 #include "embeds/icons/ArrowBack.hpp"
-#include "embeds/icons/CarouselIcon.hpp"
 #include "embeds/icons/CheckedIcon.hpp"
 #include "embeds/icons/Close.hpp"
 #include "embeds/icons/CopyIcon.hpp"
@@ -29,17 +28,13 @@
 #include "embeds/icons/EditIcon.hpp"
 #include "embeds/icons/EyeHiddenIcon.hpp"
 #include "embeds/icons/EyeVisible.hpp"
-#include "embeds/icons/FavoriteIcon.hpp"
 #include "embeds/icons/FileIcon.hpp"
 #include "embeds/icons/FolderBlankIcon.hpp"
 #include "embeds/icons/FolderOpenIcon.hpp"
 #include "embeds/icons/GridIcon.hpp"
-#include "embeds/icons/IconsIcon.hpp"
 #include "embeds/icons/ImageIcon.hpp"
 #include "embeds/icons/KeyIcon.hpp"
 #include "embeds/icons/LeagueIcon.hpp"
-#include "embeds/icons/LibraryIcon.hpp"
-#include "embeds/icons/ListArrow.hpp"
 #include "embeds/icons/LockIcon.hpp"
 #include "embeds/icons/LogoIcon.hpp"
 #include "embeds/icons/MenuIcon.hpp"
@@ -47,7 +42,6 @@
 #include "embeds/icons/ResetIcon.hpp"
 #include "embeds/icons/RuneterraIcon.hpp"
 #include "embeds/icons/Settings.hpp"
-#include "embeds/icons/ShelfIcon.hpp"
 #include "embeds/icons/TFTIcon.hpp"
 #include "embeds/icons/TrashIcon.hpp"
 #include "embeds/icons/UpdateIcon.hpp"
@@ -174,14 +168,8 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::ICON_EDIT, icon::edit_icon, "EditIcon"},
 	{Asset::ICON_FOLDER_OPEN, icon::folder_open_icon, "FolderOpenIcon"},
 	{Asset::ICON_GRID, icon::grid_icon, "GridIcon"},
-	{Asset::ICON_LIBRARY, icon::library_icon, "LibraryIcon"},
-	{Asset::ICON_CAROUSEL, icon::carousel_icon, "CarouselIcon"},
-	{Asset::ICON_SHELF, icon::shelf_icon, "ShelfIcon"},
-	{Asset::ICON_ICONS, icon::icons_icon, "IconsIcon"},
-	{Asset::ICON_LIST_ARROW, icon::list_arrow, "ListArrow"},
 	{Asset::ICON_EYE_VISIBLE, icon::eye_visible_icon, "EyeVisible"},
 	{Asset::ICON_EYE_HIDDEN, icon::eye_hidden_icon, "EyeHiddenIcon"},
-	{Asset::ICON_FAVORITE, icon::favorite_icon, "FavoriteIcon"},
 	{Asset::ICON_UPDATE, icon::update_icon, "UpdateIcon"},
 	{Asset::ICON_RESET, icon::reset_icon, "ResetIcon"},
 	{Asset::ICON_ACCOUNT, icon::account_icon, "AccountIcon"},

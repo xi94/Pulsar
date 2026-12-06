@@ -330,7 +330,7 @@ auto guard_against_overlays(bool t_block_injection) -> void
 
 App::App()
 	: m_login_session(&m_library, &m_settings, &m_commands)
-	, m_carousel(&m_library, &m_settings, &m_fonts, &m_assets, &m_toasts, &m_login_session, &m_commands)
+	, m_library_screen(&m_library, &m_settings, &m_fonts, &m_assets, &m_toasts, &m_login_session, &m_commands)
 	, m_toasts(&m_settings, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_account_modal(&m_library, &m_settings, &m_fonts, &m_assets, &m_window, &m_toasts, &m_login_session, &m_commands)
 	, m_settings_panel(&m_settings, &m_library, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
@@ -451,6 +451,7 @@ auto App::create_graphics() -> bool
 	}
 
 	m_snowfall.create_texture(&m_renderer);
+	m_rainfall.create_texture(&m_renderer);
 
 	m_unlock_screen.m_app_icon = m_assets.texture(Asset::ICON_LOGO);
 
@@ -496,7 +497,7 @@ auto App::add_games() -> void
 
 auto App::stack_widgets() -> void
 {
-	m_widgets.push(&m_carousel);
+	m_widgets.push(&m_library_screen);
 	m_widgets.push(&m_account_modal);
 	m_widgets.push(&m_settings_panel);
 	m_widgets.push(&m_unlock_screen);
@@ -516,7 +517,7 @@ auto App::apply_settings(storage::LoadResult t_load_result) -> void
 {
 	apply_theme(m_settings.theme);
 	apply_game_order();
-	m_carousel.restore(m_settings.zoom_stop, m_settings.selected_game);
+	m_library_screen.restore(m_settings.selected_game);
 
 	if (t_load_result == storage::LoadResult::FAILED) return;
 
@@ -560,7 +561,7 @@ auto App::lock_vault() -> void
 	clear_clipboard_secret();
 
 	m_account_modal.forget_secrets();
-	m_carousel.m_library_view.forget_secrets();
+	m_library_screen.m_library_view.forget_secrets();
 	m_settings_panel.close();
 	m_app_menu.close();
 	m_context_menu.close();
@@ -607,16 +608,15 @@ auto App::apply_game_order() -> void
 		}
 	}
 
-	m_carousel.set_order({order, count});
+	m_library_screen.set_order({order, count});
 }
 
 auto App::save_settings() -> void
 {
-	m_settings.zoom_stop     = m_carousel.m_zoom_stop;
-	m_settings.selected_game = m_carousel.selected_game();
+	m_settings.selected_game = m_library_screen.selected_game();
 
 	m_settings.game_order_count = 0;
-	for (const u8 game : m_carousel.order()) {
+	for (const u8 game : m_library_screen.order()) {
 		copy_to(m_library.games[game].title, m_settings.game_order[m_settings.game_order_count]);
 		m_settings.game_order_count += 1;
 	}
@@ -654,7 +654,7 @@ auto App::refresh_account_stats() -> void
 	}
 
 	m_account_modal.set_refreshing(m_stats_fetcher.has_work());
-	m_carousel.m_library_view.set_refreshing(m_stats_fetcher.has_work());
+	m_library_screen.m_library_view.set_refreshing(m_stats_fetcher.has_work());
 
 	if (Clock::now() < m_stats_check_due) return;
 
@@ -957,10 +957,7 @@ auto App::remove_banner_image(u32 t_game) -> void
 
 auto App::start_login(u32 t_game, AccountRef t_account) -> void
 {
-	const AfterLogin after = m_carousel.is_library() ? AfterLogin::CLOSE : AfterLogin::SHOW_ACCOUNTS;
-
-	m_account_modal.quick_login(t_game, t_account, after);
-	m_carousel.show_game(t_game);
+	m_account_modal.quick_login(t_game, t_account, AfterLogin::CLOSE);
 }
 
 auto App::open_account_search() -> void
@@ -1031,7 +1028,7 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 
 	t_menu->can_lock = m_settings.master_password_enabled;
 
-	for (const u8 game : m_carousel.order()) {
+	for (const u8 game : m_library_screen.order()) {
 		if (t_menu->game_count == os::K_TRAY_MAX_GAMES) break;
 
 		const VisibleAccounts visible = m_library.visible_accounts(game);
@@ -1055,10 +1052,9 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 			copy_to(std::string_view{account.username}, item->username);
 			copy_to(std::string_view{account.note}, item->note);
 			copy_to(std::string_view{account.region}, item->region);
-			item->favorite = account.favorite;
-			item->game     = game;
-			item->row      = row;
-			item->id       = (u64{listed[row].game} << std::numeric_limits<u32>::digits) | listed[row].index;
+			item->game = game;
+			item->row  = row;
+			item->id   = (u64{listed[row].game} << std::numeric_limits<u32>::digits) | listed[row].index;
 
 			describe_standing(m_library.games[game], account, &item->standing);
 			item->has_profile_page = !profile_page_url(listed[row], ProfileSite::OPGG).empty();
@@ -1208,18 +1204,6 @@ auto App::handle_tray_event() -> void
 
 			if (const auto account = m_library.visible_account(event.game, event.row)) {
 				start_login(event.game, *account);
-			}
-
-			break;
-		}
-
-		case TOGGLE_FAVORITE: {
-			if (m_locked) break;
-
-			if (const auto account = m_library.visible_account(event.game, event.row)) {
-				Account* starred  = m_library.account(*account);
-				starred->favorite = !starred->favorite;
-				finish_tray_account_change();
 			}
 
 			break;
@@ -1559,7 +1543,6 @@ auto App::run_command(const Command& t_command) -> void
 			if (m_library.find_account(t_command.account) != nullptr) {
 				m_settings_panel.close();
 				m_account_modal.edit_account(t_command.account);
-				m_carousel.show_game(t_command.account.game);
 			}
 
 			break;
@@ -1575,13 +1558,13 @@ auto App::run_command(const Command& t_command) -> void
 		}
 
 		case UNDO_LIBRARY_DELETE: {
-			m_carousel.m_library_view.undo_delete();
+			m_library_screen.m_library_view.undo_delete();
 			break;
 		}
 
 		case EDIT_ACCOUNT_IN_PLACE: {
 			if (m_library.find_account(t_command.account) != nullptr) {
-				m_carousel.m_library_view.edit(t_command.account);
+				m_library_screen.m_library_view.edit(t_command.account);
 			}
 
 			break;
@@ -1589,14 +1572,14 @@ auto App::run_command(const Command& t_command) -> void
 
 		case DELETE_ACCOUNT_IN_PLACE: {
 			if (m_library.find_account(t_command.account) != nullptr) {
-				m_carousel.m_library_view.delete_account(t_command.account);
+				m_library_screen.m_library_view.delete_account(t_command.account);
 			}
 
 			break;
 		}
 
 		case DELETE_PICKED_IN_PLACE: {
-			m_carousel.m_library_view.delete_picked();
+			m_library_screen.m_library_view.delete_picked();
 			break;
 		}
 
@@ -1647,7 +1630,7 @@ auto App::run_command(const Command& t_command) -> void
 		}
 
 		case REPOSITION_BANNER: {
-			m_carousel.m_library_view.reposition_banner();
+			m_library_screen.m_library_view.reposition_banner();
 			break;
 		}
 
@@ -1952,6 +1935,7 @@ auto App::recover_graphics() -> void
 
 	load_profile_icons();
 	m_snowfall.create_texture(&m_renderer);
+	m_rainfall.create_texture(&m_renderer);
 	std::ignore = reload_fonts();
 	animation::request_frame();
 }
@@ -1975,10 +1959,10 @@ auto App::frame() -> void
 	}
 
 	// The games stay drawn under the lock screen until it covers them, so locking fades over them instead of blanking first.
-	m_carousel.m_visible = !m_locked || !m_unlock_screen.covers_window();
-	set_chrome_floats(m_carousel.m_visible && m_carousel.is_library());
-	m_carousel.m_rail_top = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
-	m_carousel.m_bounds   = chrome_floats() ? Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y} : content_rect(m_window.size());
+	m_library_screen.m_visible = !m_locked || !m_unlock_screen.covers_window();
+	set_chrome_floats(m_library_screen.m_visible);
+	m_library_screen.m_rail_top = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
+	m_library_screen.m_bounds   = chrome_floats() ? Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y} : content_rect(m_window.size());
 	set_pixel_scale(m_window.m_dpi_scale);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
 	controls::set_glass(m_renderer.supports_backdrop_blur(), m_settings.glass, m_settings.glass_tint, m_settings.glass_blur);
@@ -2002,11 +1986,20 @@ auto App::frame() -> void
 
 	const bool shown = !m_window.is_minimized() && !m_window.is_hidden();
 
-	if (!m_settings.snow || !m_settings.animations_enabled) {
+	const Weather weather = m_settings.animations_enabled ? m_settings.weather : Weather::OFF;
+	const Rect    whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};
+	const Rect    weather_area = chrome_floats() ? whole_window : content_rect(m_window.size());
+
+	if (weather != Weather::SNOW) {
 		m_snowfall.clear();
 	} else if (shown) {
-		const Rect whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};
-		m_snowfall.update(delta_seconds, chrome_floats() ? whole_window : content_rect(m_window.size()), m_window.is_focused());
+		m_snowfall.update(delta_seconds, weather_area, m_window.is_focused(), m_settings.snow_speed, m_settings.snow_angle);
+	}
+
+	if (weather != Weather::RAIN) {
+		m_rainfall.clear();
+	} else if (shown) {
+		m_rainfall.update(delta_seconds, weather_area, m_window.is_focused(), m_settings.rain_speed, m_settings.rain_angle);
 	}
 
 	if (shown) {
@@ -2021,8 +2014,9 @@ auto App::is_title_bar_control(Vec2 t_point) const -> bool
 {
 	const TitleBarLayout layout = m_title_bar.layout();
 	if (layout.button_at(t_point) != TitleBarButton::NONE) return true;
+	if (m_app_menu.is_blocking() || m_context_menu.is_blocking()) return true;
 
-	return layout.floating && (t_point.y >= K_FLOATING_BAR_HEIGHT || m_carousel.is_over_rail_menu(t_point));
+	return layout.floating && (t_point.y >= K_FLOATING_BAR_HEIGHT || m_library_screen.is_over_rail_menu(t_point));
 }
 
 auto App::draw_status_bar() -> void
@@ -2059,11 +2053,6 @@ auto App::draw_status_bar() -> void
 	if (!m_locked && protected_vault && m_settings.auto_lock_minutes != 0) {
 		const float state_end = state_baseline.x + text_width(font, state);
 		draw_auto_lock_countdown(state_end, baseline);
-	}
-
-	const bool panel_open = m_account_modal.is_blocking() || m_settings_panel.is_blocking();
-	if (m_carousel.m_visible && !panel_open) {
-		m_carousel.draw_status_bar(&m_draw_list);
 	}
 }
 
@@ -2111,6 +2100,7 @@ auto App::render() -> void
 	begin_truncation_probe(&m_draw_list, m_mouse);
 	draw_status_bar();
 	m_snowfall.draw(&m_draw_list);
+	m_rainfall.draw(&m_draw_list);
 
 	{
 		PULSAR_PROFILE_SCOPE("Render.BuildGeometry");

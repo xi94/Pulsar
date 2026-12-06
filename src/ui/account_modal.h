@@ -118,7 +118,6 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto row_rect(const Layout& t_layout, const ListLayout& t_list, u32 t_row) const -> Rect;
 	[[nodiscard]] auto row_at(const Layout& t_layout, const ListLayout& t_list, Vec2 t_point) const -> std::optional<u32>;
 	[[nodiscard]] auto login_button_rect(Rect t_row) const -> Rect;
-	[[nodiscard]] auto favorite_button_rect(Rect t_row) const -> Rect;
 	[[nodiscard]] auto region_x(Rect t_row) const -> float;
 	[[nodiscard]] auto rank_cell_rect(Rect t_row) const -> Rect;
 	[[nodiscard]] auto row_text(Rect t_row, const Account& t_account) const -> RowText;
@@ -137,10 +136,11 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto cancel_button_rect(Rect t_primary) const -> Rect;
 	[[nodiscard]] auto asks_for_permission() const -> bool;
 	[[nodiscard]] auto offers_retry() const -> bool;
-	[[nodiscard]] auto login_detail() const -> std::string_view;
 	[[nodiscard]] auto login_account() const -> const Account*;
 	[[nodiscard]] auto shows_login_rank(const Account& t_account) const -> bool;
 	[[nodiscard]] auto login_identity_height() const -> float;
+	[[nodiscard]] auto login_steps_height(float t_width) const -> float;
+	[[nodiscard]] auto login_card_height(float t_width) const -> float;
 	[[nodiscard]] auto login_icon_size(const Account& t_account, RankedGame t_ranked) const -> float;
 	[[nodiscard]] auto login_message_lines(float t_width, std::span<std::string_view> t_lines) const -> u32;
 	[[nodiscard]] auto form_area(Rect t_main) const -> Rect;
@@ -157,7 +157,6 @@ class AccountModal : public Widget {
 	auto reveal_field(EditField t_field) -> void;
 
 	auto request_login(u32 t_game, AccountRef t_account) -> void;
-	auto toggle_favorite(AccountRef t_account) -> void;
 	auto delete_accounts(std::span<const AccountRef> t_accounts) -> void;
 	auto refresh_search() -> void;
 	auto clear_search() -> void;
@@ -169,7 +168,6 @@ class AccountModal : public Widget {
 	auto update_list(float t_delta_seconds) -> void;
 	auto update_marquee(const ListLayout& t_list, float t_delta_seconds) -> void;
 	auto request_tooltip() -> void;
-	auto request_row_tooltip(const Layout& t_layout) -> void;
 
 	auto press_in_list(const Layout& t_layout, Vec2 t_point) -> void;
 	auto click_in_list(const Layout& t_layout, Vec2 t_point) -> void;
@@ -193,9 +191,9 @@ class AccountModal : public Widget {
 	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void;
 	auto draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
 	auto draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, float t_room, u8 t_alpha) const -> void;
-	auto draw_login_avatar(DrawList* t_draw_list, Rect t_avatar, const Account& t_account, RankedGame t_ranked, const QueueRank* t_rank, u8 t_alpha) const -> void;
-	auto draw_login_chips(DrawList* t_draw_list, float t_center_x, float t_top, RankedGame t_ranked, const QueueRank& t_rank, u8 t_alpha) const -> void;
-	auto draw_login_steps(DrawList* t_draw_list, Rect t_card, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void;
+	auto draw_login_avatar(DrawList* t_draw_list, Rect t_avatar, const Account& t_account, RankedGame t_ranked, u8 t_alpha) const -> void;
+	auto draw_login_rank(DrawList* t_draw_list, Rect t_line, RankedGame t_ranked, const QueueRank& t_rank, u8 t_alpha) const -> void;
+	auto draw_login_steps(DrawList* t_draw_list, Rect t_area, std::span<const std::string_view> t_lines, u8 t_alpha) const -> void;
 	auto draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> void;
 	auto draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;
 	auto draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha) const -> void;

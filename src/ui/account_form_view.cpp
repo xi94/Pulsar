@@ -19,6 +19,17 @@
 #include "ui/theme.h"
 
 namespace {
+constexpr float K_SHEET_PADDING_X     = 20.0f;
+constexpr float K_SHEET_BODY_TOP      = 4.0f;
+constexpr float K_SHEET_BODY_BOTTOM   = 6.0f;
+constexpr float K_HEAD_PADDING_TOP    = 18.0f;
+constexpr float K_HEAD_PADDING_BOTTOM = 16.0f;
+constexpr float K_HEAD_AVATAR_SIZE    = 40.0f;
+constexpr float K_HEAD_GAP            = 16.0f;
+constexpr float K_HEAD_LINE_GAP       = 2.0f;
+constexpr float K_CLOSE_SIZE          = 28.0f;
+constexpr float K_CLOSE_ICON_SIZE     = 11.0f;
+
 constexpr float K_IDENTITY_AVATAR_SIZE   = 48.0f;
 constexpr float K_IDENTITY_GAP           = 14.0f;
 constexpr float K_IDENTITY_LINE_GAP      = 3.0f;
@@ -26,89 +37,92 @@ constexpr float K_IDENTITY_BOTTOM_GAP    = 20.0f;
 constexpr float K_IDENTITY_CREST_SIZE    = 18.0f;
 constexpr float K_IDENTITY_CREST_GAP     = 6.0f;
 constexpr float K_UNRANKED_CREST_OPACITY = 0.55f;
-constexpr float K_CLOSE_SIZE             = 28.0f;
-constexpr float K_CLOSE_OUTSET           = 6.0f;
-constexpr float K_CLOSE_ICON_SIZE        = 11.0f;
-constexpr float K_CLOSE_RADIUS           = 8.0f;
 
-constexpr float K_SECTION_GAP     = 16.0f;
-constexpr float K_LABEL_GAP       = 6.0f;
-constexpr float K_HINT_GAP        = 6.0f;
-constexpr u32   K_HINT_MAX_LINES  = 2;
-constexpr float K_GROUP_TITLE_GAP = 8.0f;
-constexpr float K_STACK_GAP       = 10.0f;
-constexpr float K_COLUMN_GAP      = 12.0f;
+constexpr float K_SECTION_PADDING  = 14.0f;
+constexpr float K_CAPTION_GAP      = 9.0f;
+constexpr float K_CAPTION_TRACKING = 0.9f;
 
-constexpr float K_INPUT_MIN_HEIGHT   = 36.0f;
-constexpr float K_INPUT_TEXT_ROOM    = 16.0f;
-constexpr float K_INPUT_RADIUS       = 9.0f;
-constexpr float K_INPUT_PADDING_X    = 12.0f;
-constexpr float K_INPUT_FOCUS_BORDER = 1.5f;
-constexpr float K_FOCUS_GLOW_BLUR    = 8.0f;
-constexpr u8    K_FOCUS_GLOW_ALPHA   = 60;
-constexpr float K_HOVER_BORDER_TINT  = 0.35f;
-constexpr float K_ACTIVE_LABEL_TINT  = 0.6f;
-constexpr float K_SEGMENT_FOCUS_WASH = 0.07f;
-constexpr float K_SEGMENT_ERROR_WASH = 0.08f;
-constexpr float K_REGION_RAISE       = 0.45f;
-constexpr float K_SHARP_CORNER       = 0.0f;
-constexpr float K_HASH_WIDTH         = 20.0f;
-constexpr float K_TAG_WIDTH          = 78.0f;
-constexpr float K_NAME_MAX_WIDTH     = 220.0f;
-constexpr float K_REGION_MIN_WIDTH   = 86.0f;
+constexpr float K_FIELD_GAP        = 8.0f;
+constexpr float K_FIELD_RADIUS     = 3.0f;
+constexpr float K_FIELD_PADDING_X  = 10.0f;
+constexpr float K_INPUT_MIN_HEIGHT = 36.0f;
+constexpr float K_INPUT_TEXT_ROOM  = 16.0f;
+constexpr float K_PREFIX_MIN_WIDTH = 62.0f;
+constexpr float K_PREFIX_GAP       = 6.0f;
+constexpr float K_HASH_GAP         = 4.0f;
+constexpr float K_TAG_WIDTH        = 96.0f;
+constexpr float K_REGION_MIN_WIDTH = 108.0f;
+constexpr float K_HAIR             = 0.07f;
+constexpr float K_HAIR_STRONG      = 0.12f;
+constexpr float K_HAIR_HOVER       = 0.2f;
+constexpr float K_FOCUS_BORDER     = 1.5f;
+constexpr float K_FOCUS_GLOW_BLUR  = 8.0f;
+constexpr float K_FOCUS_GLOW_SHARE = 0.24f;
+constexpr float K_HASH_FOCUS_TINT  = 0.6f;
 constexpr Vec2  K_CHEVRON_SIZE{9.0f, 5.0f};
-constexpr float K_CHEVRON_MARGIN = 12.0f;
-constexpr float K_CHEVRON_GAP    = 8.0f;
-constexpr float K_REVEAL_SIZE    = 24.0f;
-constexpr float K_REVEAL_MARGIN  = 7.0f;
+constexpr float K_CHEVRON_GAP   = 8.0f;
+constexpr float K_REVEAL_SIZE   = 24.0f;
+constexpr float K_REVEAL_MARGIN = 7.0f;
 
-constexpr float K_TILE_GAP                = 8.0f;
-constexpr float K_TILE_RADIUS             = 12.0f;
-constexpr float K_TILE_PADDING_TOP        = 12.0f;
-constexpr float K_TILE_PADDING_BOTTOM     = 10.0f;
-constexpr float K_TILE_PADDING_X          = 6.0f;
-constexpr float K_TILE_ICON_SIZE          = 36.0f;
-constexpr float K_TILE_ICON_RADIUS        = 9.0f;
-constexpr float K_TILE_LABEL_GAP          = 8.0f;
-constexpr float K_TILE_SHADOW_BLUR        = 2.0f;
-constexpr float K_TILE_SHADOW_DROP        = 1.0f;
-constexpr float K_TILE_SHADOW_OPACITY     = 0.25f;
-constexpr u8    K_TILE_HIGHLIGHT_ALPHA    = 13;
-constexpr float K_TILE_HOVER_FILL_OPACITY = 0.04f;
-constexpr float K_MUTED_ICON_OPACITY      = 0.4f;
-constexpr float K_MUTED_ICON_HOVER        = 0.7f;
+constexpr float K_TILE_GAP           = 6.0f;
+constexpr float K_TILE_MIN_HEIGHT    = 64.0f;
+constexpr float K_TILE_PADDING_X     = 6.0f;
+constexpr float K_TILE_PADDING_Y     = 10.0f;
+constexpr float K_TILE_ICON_SIZE     = 24.0f;
+constexpr float K_TILE_ICON_RADIUS   = 3.0f;
+constexpr float K_TILE_LABEL_GAP     = 6.0f;
+constexpr float K_TILE_ON_FILL       = 0.1f;
+constexpr float K_TILE_ON_BORDER     = 0.5f;
+constexpr float K_MUTED_ICON_OPACITY = 0.45f;
+constexpr float K_MUTED_ICON_HOVER   = 0.7f;
 
-constexpr float K_BUTTON_MIN_HEIGHT = 32.0f;
-constexpr float K_BUTTON_TEXT_ROOM  = 10.0f;
-constexpr float K_BUTTON_MIN_WIDTH  = 84.0f;
-constexpr float K_BUTTON_PADDING_X  = 16.0f;
-constexpr float K_BUTTON_GAP        = 8.0f;
-constexpr float K_REMOVE_PADDING_X  = 8.0f;
-constexpr float K_REMOVE_RADIUS     = 8.0f;
-constexpr float K_REMOVE_HOVER_TINT = 0.12f;
+constexpr float K_BUTTON_MIN_HEIGHT  = 32.0f;
+constexpr float K_BUTTON_TEXT_ROOM   = 10.0f;
+constexpr float K_BUTTON_MIN_WIDTH   = 84.0f;
+constexpr float K_BUTTON_PADDING_X   = 16.0f;
+constexpr float K_BUTTON_GAP         = 8.0f;
+constexpr float K_REMOVE_PADDING_X   = 8.0f;
+constexpr float K_REMOVE_HOVER_TINT  = 0.1f;
+constexpr float K_REMOVE_FUSE_GAP    = 3.0f;
+constexpr float K_REMOVE_FUSE_HEIGHT = 1.5f;
+constexpr float K_TRASH_SIZE         = 14.0f;
+constexpr float K_TRASH_GAP          = 6.0f;
+constexpr float K_SAVE_HINT_GAP      = 14.0f;
+constexpr float K_KEYCAP_TEXT_GAP    = 5.0f;
 
-constexpr std::string_view K_NEW_ACCOUNT_TITLE  = "New account";
-constexpr std::string_view K_ADD_RIOT_ID_HINT   = "Add a Riot ID to see the icon and rank";
-constexpr std::string_view K_NO_REGION_HINT     = "Pick a region to look up the rank";
-constexpr std::string_view K_LOOKING_UP_HINT    = "Looking up the rank…";
-constexpr std::string_view K_RIOT_ID_HINT       = "Shown everywhere as the account's name.";
-constexpr std::string_view K_HASH               = "#";
-constexpr std::string_view K_REGION_PLACEHOLDER = "Region";
-constexpr std::string_view K_SIGN_IN_TITLE      = "SIGN IN";
-constexpr std::string_view K_SHOW_IN_LABEL      = "Show in";
-constexpr std::string_view K_CAPS_LOCK_NOTICE   = "Caps Lock is on";
-constexpr std::string_view K_REMOVE_LABEL       = "Delete";
-constexpr std::string_view K_CANCEL_LABEL       = "Cancel";
-constexpr std::string_view K_SAVE_LABEL         = "Save";
-constexpr std::string_view K_ADD_LABEL          = "Add";
+constexpr std::string_view K_NEW_ACCOUNT_TITLE    = "New account";
+constexpr std::string_view K_EDIT_ACCOUNT_TITLE   = "Edit account";
+constexpr std::string_view K_ADD_RIOT_ID_HINT     = "Add a Riot ID to see the icon and rank";
+constexpr std::string_view K_NO_REGION_HINT       = "Pick a region to look up the rank";
+constexpr std::string_view K_LOOKING_UP_HINT      = "Looking up the rank…";
+constexpr std::string_view K_RIOT_ID_HINT         = "Looks up the rank and profile icon";
+constexpr std::string_view K_HASH                 = "#";
+constexpr std::string_view K_REGION_PLACEHOLDER   = "Region";
+constexpr std::string_view K_SIGN_IN_CAPTION      = "Sign in";
+constexpr std::string_view K_RIOT_ID_CAPTION      = "Riot ID";
+constexpr std::string_view K_NOTE_CAPTION         = "Note";
+constexpr std::string_view K_SHOW_IN_CAPTION      = "Show in";
+constexpr std::string_view K_CAPS_LOCK_NOTICE     = "Caps Lock is on";
+constexpr std::string_view K_REMOVE_LABEL         = "Delete";
+constexpr std::string_view K_CONFIRM_REMOVE_LABEL = "Confirm";
+constexpr std::string_view K_CANCEL_LABEL         = "Cancel";
+constexpr std::string_view K_SAVE_LABEL           = "Save";
+constexpr std::string_view K_ADD_LABEL            = "Add";
+constexpr std::string_view K_SAVE_KEY             = "Enter";
+constexpr std::string_view K_SAVE_HINT            = "saves";
 
 constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Username", "Password", "Riot ID", "Tag"}};
-constexpr EditField                              K_PLAIN_FIELDS[]{EditField::USERNAME, EditField::PASSWORD, EditField::NOTE};
+constexpr EditField                              K_PREFIXED_FIELDS[]{EditField::USERNAME, EditField::PASSWORD};
 constexpr Color                                  K_COLOR_IMAGE{255, 255, 255, 255};
 
 [[nodiscard]] auto scaled_alpha(u8 t_alpha, float t_amount) -> u8
 {
 	return static_cast<u8>(static_cast<float>(t_alpha) * t_amount);
+}
+
+[[nodiscard]] auto hair(float t_share) -> Color
+{
+	return with_alpha(g_theme.text, to_alpha(t_share));
 }
 
 [[nodiscard]] auto save_label(const AccountForm& t_form) -> std::string_view
@@ -123,33 +137,15 @@ constexpr Color                                  K_COLOR_IMAGE{255, 255, 255, 25
 
 [[nodiscard]] auto chevron_in(Rect t_box) -> Rect
 {
-	const float x = t_box.right() - K_CHEVRON_MARGIN - K_CHEVRON_SIZE.x;
+	const float x = t_box.right() - K_FIELD_PADDING_X - K_CHEVRON_SIZE.x;
 	const float y = t_box.center().y - K_CHEVRON_SIZE.y * 0.5f;
 
 	return Rect{x, y, K_CHEVRON_SIZE.x, K_CHEVRON_SIZE.y};
 }
 
-auto draw_input_box(DrawList* t_draw_list, Rect t_rect, Color t_border, bool t_glows, Color t_accent, u8 t_alpha) -> void
+[[nodiscard]] auto has_prefix(EditField t_field) -> bool
 {
-	if (t_glows) {
-		const Color glow = with_alpha(t_accent, static_cast<u8>(K_FOCUS_GLOW_ALPHA * t_alpha / 255));
-		t_draw_list->add_shadow(t_rect, K_INPUT_RADIUS, K_FOCUS_GLOW_BLUR, glow);
-	}
-
-	const float border_width = t_glows ? K_INPUT_FOCUS_BORDER : 1.0f;
-	t_draw_list->add_bordered_rect(t_rect, rounded(K_INPUT_RADIUS), faded(g_theme.field, t_alpha), faded(t_border, t_alpha), border_width);
-}
-
-auto draw_raised_tile(DrawList* t_draw_list, Rect t_tile, Color t_fill, u8 t_alpha) -> void
-{
-	const CornerRadii radii = rounded(K_TILE_RADIUS);
-	const Rect        shadow{t_tile.x, t_tile.y + K_TILE_SHADOW_DROP, t_tile.w, t_tile.h};
-	const Rect        highlight{t_tile.x + K_TILE_RADIUS, t_tile.y + 1.0f, std::max(0.0f, t_tile.w - K_TILE_RADIUS * 2.0f), 1.0f};
-
-	t_draw_list->add_shadow(shadow, K_TILE_RADIUS, K_TILE_SHADOW_BLUR, faded(with_alpha(g_theme.shadow, to_alpha(K_TILE_SHADOW_OPACITY)), t_alpha));
-	t_draw_list->add_rounded_rect(t_tile, radii, faded(t_fill, t_alpha));
-	t_draw_list->add_rect(highlight, faded(Color{255, 255, 255, K_TILE_HIGHLIGHT_ALPHA}, t_alpha));
-	t_draw_list->add_rounded_outline(t_tile, radii, 1.0f, faded(g_theme.separator, t_alpha));
+	return std::ranges::contains(K_PREFIXED_FIELDS, t_field);
 }
 }
 
@@ -174,7 +170,18 @@ auto AccountFormView::region_width() const -> float
 		widest = std::max(widest, text_width(m_fonts->body, option.code));
 	}
 
-	return std::max(K_REGION_MIN_WIDTH, std::ceil(K_INPUT_PADDING_X + widest + K_CHEVRON_GAP + K_CHEVRON_SIZE.x + K_CHEVRON_MARGIN));
+	return std::max(K_REGION_MIN_WIDTH, std::ceil(K_FIELD_PADDING_X * 2.0f + widest + K_CHEVRON_GAP + K_CHEVRON_SIZE.x));
+}
+
+auto AccountFormView::prefix_width() const -> float
+{
+	float widest = K_PREFIX_MIN_WIDTH;
+
+	for (const EditField field : K_PREFIXED_FIELDS) {
+		widest = std::max(widest, std::ceil(text_width(m_fonts->secondary, K_FIELD_LABELS[field])));
+	}
+
+	return widest;
 }
 
 auto AccountFormView::tile_min_width() const -> float
@@ -190,106 +197,98 @@ auto AccountFormView::tile_min_width() const -> float
 
 auto AccountFormView::tile_height() const -> float
 {
-	return std::ceil(K_TILE_PADDING_TOP + K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + m_fonts->caption.line_height() + K_TILE_PADDING_BOTTOM);
+	return std::max(K_TILE_MIN_HEIGHT, std::ceil(K_TILE_PADDING_Y * 2.0f + K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + m_fonts->caption.line_height()));
+}
+
+auto AccountFormView::save_hint_width() const -> float
+{
+	const Font& secondary = m_fonts->secondary;
+
+	return std::ceil(controls::keycap_width(secondary, K_SAVE_KEY) + K_KEYCAP_TEXT_GAP + text_width(secondary, K_SAVE_HINT));
 }
 
 auto AccountFormView::layout(Rect t_area, FormShape t_shape, bool t_riot_id_shown) const -> FormLayout
 {
-	const Font& secondary    = m_fonts->secondary;
-	const Font& caption      = m_fonts->caption;
-	const bool  sheet        = t_shape == FormShape::SHEET;
-	const float label_height = secondary.line_height();
-	const float box_height   = input_height();
+	const bool  sheet      = t_shape == FormShape::SHEET;
+	const float box_height = input_height();
+	const float x          = sheet ? t_area.x + K_SHEET_PADDING_X : t_area.x;
+	const float width      = sheet ? std::max(0.0f, t_area.w - K_SHEET_PADDING_X * 2.0f) : t_area.w;
 
 	FormLayout form{};
-	form.avatar = Rect{t_area.x, t_area.y, K_IDENTITY_AVATAR_SIZE, K_IDENTITY_AVATAR_SIZE};
+	form.shape = t_shape;
+	float y    = 0.0f;
 
 	if (sheet) {
-		form.close = Rect{t_area.right() + K_CLOSE_OUTSET - K_CLOSE_SIZE, t_area.y - K_CLOSE_OUTSET, K_CLOSE_SIZE, K_CLOSE_SIZE};
+		form.avatar    = Rect{x, t_area.y + K_HEAD_PADDING_TOP, K_HEAD_AVATAR_SIZE, K_HEAD_AVATAR_SIZE};
+		form.close     = Rect{x + width - K_CLOSE_SIZE, form.avatar.y, K_CLOSE_SIZE, K_CLOSE_SIZE};
+		form.identity  = Rect{form.avatar.right() + K_HEAD_GAP, form.avatar.y, std::max(0.0f, form.close.x - K_HEAD_GAP - form.avatar.right() - K_HEAD_GAP), K_HEAD_AVATAR_SIZE};
+		form.head_rule = Rect{t_area.x, form.avatar.bottom() + K_HEAD_PADDING_BOTTOM, t_area.w, 1.0f};
+		y              = form.head_rule.bottom() + K_SHEET_BODY_TOP + K_SECTION_PADDING;
+	} else {
+		form.avatar   = Rect{x, t_area.y, K_IDENTITY_AVATAR_SIZE, K_IDENTITY_AVATAR_SIZE};
+		form.identity = Rect{form.avatar.right() + K_IDENTITY_GAP, t_area.y, std::max(0.0f, t_area.right() - form.avatar.right() - K_IDENTITY_GAP), K_IDENTITY_AVATAR_SIZE};
+		y             = form.avatar.bottom() + K_IDENTITY_BOTTOM_GAP;
 	}
 
-	const float identity_x     = form.avatar.right() + K_IDENTITY_GAP;
-	const float identity_right = sheet ? form.close.x - K_IDENTITY_GAP : t_area.right();
-	form.identity              = Rect{identity_x, t_area.y, std::max(0.0f, identity_right - identity_x), K_IDENTITY_AVATAR_SIZE};
-
-	float y = form.avatar.bottom() + K_IDENTITY_BOTTOM_GAP;
-
-	const auto place = [&](EditField t_field, float t_x, float t_width) {
-		form.labels[t_field] = Rect{t_x, y, t_width, label_height};
-		form.fields[t_field] = Rect{t_x, y + label_height + K_LABEL_GAP, t_width, box_height};
-	};
-
-	if (t_riot_id_shown) {
-		place(EditField::RIOT_ID, t_area.x, t_area.w);
-
-		const float region_w   = region_width();
-		const float name_width = std::min(K_NAME_MAX_WIDTH, form.fields[EditField::RIOT_ID].w - region_w - K_HASH_WIDTH - K_TAG_WIDTH);
-		const Rect  box{t_area.x, form.fields[EditField::RIOT_ID].y, name_width + K_HASH_WIDTH + K_TAG_WIDTH + region_w, box_height};
-
-		form.riot_id_box                  = box;
-		form.region                       = Rect{box.right() - region_w, box.y, region_w, box_height};
-		form.fields[EditField::RIOT_TAG]  = Rect{form.region.x - K_TAG_WIDTH, box.y, K_TAG_WIDTH, box_height};
-		form.hash                         = Rect{form.fields[EditField::RIOT_TAG].x - K_HASH_WIDTH, box.y, K_HASH_WIDTH, box_height};
-		form.fields[EditField::RIOT_ID]   = Rect{box.x, box.y, form.hash.x - box.x, box_height};
-		form.labels[EditField::RIOT_ID].w = box.w;
-		form.labels[EditField::RIOT_TAG]  = form.labels[EditField::RIOT_ID];
-		y                                 = box.bottom();
-
-		if (sheet) {
-			std::string_view hint_lines[K_HINT_MAX_LINES];
-			const u32        line_count = wrap_text(caption, K_RIOT_ID_HINT, t_area.w, hint_lines);
-
-			form.hint = Rect{t_area.x, y + K_HINT_GAP, t_area.w, caption.line_height() * static_cast<float>(line_count)};
-			y         = form.hint.bottom();
+	const auto open_section = [&](FormSection t_section) {
+		if (t_section != FormSection::SIGN_IN) {
+			form.rules[t_section] = Rect{x, y + K_SECTION_PADDING, width, 1.0f};
+			y                     = form.rules[t_section].bottom() + K_SECTION_PADDING;
 		}
 
-		y += K_SECTION_GAP;
-	}
+		form.captions[t_section] = Rect{x, y, width, m_fonts->caption_strong.line_height()};
+		y                        = form.captions[t_section].bottom() + K_CAPTION_GAP;
+	};
 
-	if (sheet) {
-		form.sign_in_title = Rect{t_area.x, y, t_area.w, caption.line_height()};
-		y                  = form.sign_in_title.bottom() + K_GROUP_TITLE_GAP;
+	open_section(FormSection::SIGN_IN);
 
-		place(EditField::USERNAME, t_area.x, t_area.w);
-		y = form.fields[EditField::USERNAME].bottom() + K_STACK_GAP;
-		place(EditField::PASSWORD, t_area.x, t_area.w);
-	} else {
-		const float column = std::floor((t_area.w - K_COLUMN_GAP) * 0.5f);
-
-		place(EditField::USERNAME, t_area.x, column);
-		place(EditField::PASSWORD, t_area.right() - column, column);
-	}
-
-	y = form.fields[EditField::PASSWORD].bottom() + K_SECTION_GAP;
-	place(EditField::NOTE, t_area.x, t_area.w);
-	y = form.fields[EditField::NOTE].bottom();
+	const float column               = std::floor((width - K_FIELD_GAP) * 0.5f);
+	form.fields[EditField::USERNAME] = Rect{x, y, column, box_height};
+	form.fields[EditField::PASSWORD] = Rect{x + width - column, y, column, box_height};
+	y                                = form.fields[EditField::PASSWORD].bottom();
 
 	const Rect password = form.fields[EditField::PASSWORD];
 	form.reveal         = Rect{password.right() - K_REVEAL_MARGIN - K_REVEAL_SIZE, snapped_to_pixel(password.center().y - K_REVEAL_SIZE * 0.5f), K_REVEAL_SIZE, K_REVEAL_SIZE};
 
+	if (t_riot_id_shown) {
+		open_section(FormSection::RIOT_ID);
+
+		const float region_w = region_width();
+		const float hash_w   = std::ceil(text_width(m_fonts->body, K_HASH));
+
+		form.riot_id_box                 = Rect{x, y, width, box_height};
+		form.region                      = Rect{x + width - region_w, y, region_w, box_height};
+		form.fields[EditField::RIOT_TAG] = Rect{form.region.x - K_FIELD_GAP - K_TAG_WIDTH, y, K_TAG_WIDTH, box_height};
+		form.fields[EditField::RIOT_ID]  = Rect{x, y, std::max(0.0f, form.fields[EditField::RIOT_TAG].x - K_FIELD_GAP - x), box_height};
+		form.hash                        = Rect{form.fields[EditField::RIOT_TAG].x + K_FIELD_PADDING_X, y, hash_w, box_height};
+		y                                = form.riot_id_box.bottom();
+	}
+
+	open_section(FormSection::NOTE);
+	form.fields[EditField::NOTE] = Rect{x, y, width, box_height};
+	y                            = form.fields[EditField::NOTE].bottom();
+
 	form.has_games = m_library->game_count > 1;
 
 	if (form.has_games) {
-		y += K_SECTION_GAP;
-		form.show_in_label = Rect{t_area.x, y, t_area.w, label_height};
+		open_section(FormSection::SHOW_IN);
 
-		const u32   count   = m_library->game_count;
-		const u32   fitting = std::max(1u, static_cast<u32>((t_area.w + K_TILE_GAP) / (tile_min_width() + K_TILE_GAP)));
-		const u32   columns = std::min(count, fitting);
-		const float width   = std::floor((t_area.w - K_TILE_GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns));
-		const float height  = tile_height();
-		const float top     = form.show_in_label.bottom() + K_LABEL_GAP;
+		const u32   count       = m_library->game_count;
+		const u32   fitting     = std::max(1u, static_cast<u32>((width + K_TILE_GAP) / (tile_min_width() + K_TILE_GAP)));
+		const u32   columns     = std::min(count, fitting);
+		const float tile_width  = std::floor((width - K_TILE_GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+		const float tile_height = this->tile_height();
 
 		for (const u32 game : std::views::iota(0u, count)) {
-			const auto column = static_cast<float>(game % columns);
-			const auto line   = static_cast<float>(game / columns);
-			form.games[game]  = Rect{t_area.x + column * (width + K_TILE_GAP), top + line * (height + K_TILE_GAP), width, height};
+			const auto column_index = static_cast<float>(game % columns);
+			const auto line         = static_cast<float>(game / columns);
+			form.games[game]        = Rect{x + column_index * (tile_width + K_TILE_GAP), y + line * (tile_height + K_TILE_GAP), tile_width, tile_height};
 		}
 
 		y = form.games[count - 1].bottom();
 	}
 
-	form.bottom = y;
+	form.bottom = sheet ? y + K_SECTION_PADDING + K_SHEET_BODY_BOTTOM : y;
 
 	return form;
 }
@@ -308,9 +307,20 @@ auto AccountFormView::buttons(const AccountForm& t_form, Rect t_footer, float t_
 	buttons.save   = Rect{t_footer.right() - t_inset - save_width, y, save_width, height};
 	buttons.cancel = Rect{buttons.save.x - K_BUTTON_GAP - cancel_width, y, cancel_width, height};
 
+	float leading = t_footer.x + t_inset;
+
 	if (t_form.m_account) {
-		const float remove_width = std::ceil(text_width(body, K_REMOVE_LABEL)) + K_REMOVE_PADDING_X * 2.0f;
+		const float label_width  = std::max(text_width(body, K_REMOVE_LABEL), text_width(body, K_CONFIRM_REMOVE_LABEL));
+		const float remove_width = std::ceil(K_TRASH_SIZE + K_TRASH_GAP + label_width) + K_REMOVE_PADDING_X * 2.0f;
 		buttons.remove           = Rect{t_footer.x + t_inset - K_REMOVE_PADDING_X, y, remove_width, height};
+		leading                  = buttons.remove.right();
+	}
+
+	const float hint_width = save_hint_width();
+	const float hint_x     = buttons.cancel.x - K_SAVE_HINT_GAP - hint_width;
+
+	if (hint_x >= leading + K_SAVE_HINT_GAP) {
+		buttons.hint = Rect{hint_x, y, hint_width, height};
 	}
 
 	return buttons;
@@ -318,32 +328,17 @@ auto AccountFormView::buttons(const AccountForm& t_form, Rect t_footer, float t_
 
 auto AccountFormView::field_text_rect(const FormLayout& t_layout, EditField t_field) const -> Rect
 {
-	const Rect field = t_layout.fields[t_field];
+	const Rect  field = t_layout.fields[t_field];
+	const float right = t_field == EditField::PASSWORD ? t_layout.reveal.x : field.right() - K_FIELD_PADDING_X;
+	float       left  = field.x + K_FIELD_PADDING_X;
 
-	switch (t_field) {
-		using enum EditField;
-
-		case PASSWORD: {
-			const float x = field.x + K_INPUT_PADDING_X;
-			return Rect{x, field.y, std::max(0.0f, t_layout.reveal.x - x), field.h};
-		}
-
-		case RIOT_ID: {
-			return Rect{field.x + K_INPUT_PADDING_X, field.y, std::max(0.0f, field.w - K_INPUT_PADDING_X), field.h};
-		}
-
-		case RIOT_TAG: {
-			return Rect{field.x, field.y, std::max(0.0f, field.w - K_INPUT_PADDING_X), field.h};
-		}
-
-		case NOTE:
-		case USERNAME:
-		case COUNT: {
-			break;
-		}
+	if (has_prefix(t_field)) {
+		left += prefix_width() + K_PREFIX_GAP;
+	} else if (t_field == EditField::RIOT_TAG) {
+		left = t_layout.hash.right() + K_HASH_GAP;
 	}
 
-	return field.inset(K_INPUT_PADDING_X, 0.0f);
+	return Rect{left, field.y, std::max(0.0f, right - left), field.h};
 }
 
 auto AccountFormView::hit(const FormLayout& t_layout, const FormButtons& t_buttons, Vec2 t_point) const -> FormHit
@@ -351,7 +346,6 @@ auto AccountFormView::hit(const FormLayout& t_layout, const FormButtons& t_butto
 	if (t_layout.close.contains(t_point)) return FormHit{FormPart::CLOSE};
 	if (t_layout.reveal.contains(t_point)) return FormHit{FormPart::REVEAL};
 	if (t_layout.region.contains(t_point)) return FormHit{FormPart::REGION};
-	if (t_layout.hash.contains(t_point)) return FormHit{.part = FormPart::FIELD, .field = EditField::RIOT_TAG};
 
 	for (const EditField field : each<EditField>()) {
 		if (t_layout.fields[field].contains(t_point)) return FormHit{.part = FormPart::FIELD, .field = field};
@@ -408,48 +402,96 @@ auto AccountFormView::cursor(const AccountForm& t_form, FormHit t_hit) const -> 
 	return CursorKind::ARROW;
 }
 
-auto AccountFormView::box_look(bool t_problem, bool t_active, bool t_hovered) const -> AccountFormView::BoxLook
-{
-	if (t_problem) return BoxLook{g_theme.error, g_theme.error, false};
-	if (t_active) return BoxLook{mix(g_theme.text_dim, m_settings->accent, K_ACTIVE_LABEL_TINT), m_settings->accent, true};
-
-	return BoxLook{g_theme.text_dim, t_hovered ? mix(g_theme.border, g_theme.text_dim, K_HOVER_BORDER_TINT) : g_theme.border, false};
-}
-
 auto AccountFormView::draw(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void
 {
-	const Font& caption = m_fonts->caption;
-	const bool  live    = !t_region_open;
+	const bool live = !t_region_open;
 
-	draw_identity(t_draw_list, *t_form, t_layout, t_game, t_mouse, t_alpha);
+	if (t_layout.shape == FormShape::SHEET) {
+		draw_head(t_draw_list, *t_form, t_layout, t_game, t_mouse, t_alpha);
+		t_draw_list->add_rect(t_layout.head_rule, faded(hair(K_HAIR), t_alpha));
+	} else {
+		draw_identity(t_draw_list, *t_form, t_layout, t_game, t_alpha);
+	}
+
+	for (const Rect rule : t_layout.rules) {
+		if (rule.w > 0.0f) {
+			t_draw_list->add_rect(rule, faded(hair(K_HAIR), t_alpha));
+		}
+	}
+
+	const auto sign_in_problem = t_form->field_problem(EditField::USERNAME).or_else([&] { return t_form->field_problem(EditField::PASSWORD); });
+	const bool caps_lock       = t_form->m_fields[EditField::PASSWORD].m_focused && os::is_caps_lock_on();
+
+	draw_caption(t_draw_list, t_layout.captions[FormSection::SIGN_IN], K_SIGN_IN_CAPTION, {}, sign_in_problem, caps_lock, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::USERNAME, t_mouse, live, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::PASSWORD, t_mouse, live, t_alpha);
+
+	const bool  shown_password = !t_form->m_fields[EditField::PASSWORD].m_masked;
+	const Color eye            = live && t_layout.reveal.contains(t_mouse) ? g_theme.text : g_theme.text_faint;
+	controls::draw_eye(t_draw_list, m_assets, t_layout.reveal, shown_password, faded(eye, t_alpha));
+
 	if (t_layout.riot_id_box.w > 0.0f) {
 		draw_riot_id(t_draw_list, t_form, t_layout, t_mouse, t_region_open, t_alpha);
 	}
 
-	if (t_layout.hint.h > 0.0f) {
-		const Vec2 hint_baseline{t_layout.hint.x, t_layout.hint.y + caption.ascent};
-		draw_wrapped_text(t_draw_list, caption, hint_baseline, t_layout.hint.w, K_RIOT_ID_HINT, faded(g_theme.text_faint, t_alpha), K_HINT_MAX_LINES);
-	}
-
-	if (t_layout.sign_in_title.h > 0.0f) {
-		const Vec2 title_baseline{t_layout.sign_in_title.x, t_layout.sign_in_title.y + caption.ascent};
-		draw_text(t_draw_list, caption, title_baseline, K_SIGN_IN_TITLE, faded(g_theme.text_faint, t_alpha));
-	}
-
-	for (const EditField field : K_PLAIN_FIELDS) {
-		draw_field(t_draw_list, t_form, t_layout, field, t_mouse, live, t_alpha);
-	}
-
-	const bool  shown_password = !t_form->m_fields[EditField::PASSWORD].m_masked;
-	const Color eye            = live && t_layout.reveal.contains(t_mouse) ? g_theme.text : g_theme.text_dim;
-	controls::draw_eye(t_draw_list, m_assets, t_layout.reveal, shown_password, faded(eye, t_alpha));
+	draw_caption(t_draw_list, t_layout.captions[FormSection::NOTE], K_NOTE_CAPTION, {}, t_form->field_problem(EditField::NOTE), false, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::NOTE, t_mouse, live, t_alpha);
 
 	if (t_layout.has_games) {
 		draw_games(t_draw_list, *t_form, t_layout, t_mouse, live, t_alpha);
 	}
 }
 
-auto AccountFormView::draw_identity(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void
+auto AccountFormView::draw_avatar(DrawList* t_draw_list, const Account* t_account, Rect t_avatar, RankedGame t_ranked, u8 t_alpha) const -> void
+{
+	if (t_account != nullptr) {
+		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, t_avatar, *t_account, t_ranked, g_theme.popup, t_alpha);
+		return;
+	}
+
+	const Account blank{};
+	account_badges::draw_face(t_draw_list, m_assets, t_avatar, blank, t_ranked, t_alpha);
+}
+
+auto AccountFormView::draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void
+{
+	const Font&    title     = m_fonts->title_strong;
+	const Font&    secondary = m_fonts->secondary;
+	const Account* account   = t_form.m_account ? m_library->find_account(*t_form.m_account) : nullptr;
+
+	draw_avatar(t_draw_list, account, t_layout.avatar, account_badges::ranked_game(t_game), t_alpha);
+
+	const bool on_close = t_layout.close.contains(t_mouse);
+
+	if (on_close) {
+		t_draw_list->add_rounded_rect(t_layout.close, rounded(K_FIELD_RADIUS), faded(g_theme.control_hover, t_alpha));
+	}
+
+	controls::draw_x(t_draw_list, t_layout.close.centered(K_CLOSE_ICON_SIZE, K_CLOSE_ICON_SIZE), faded(on_close ? g_theme.text : g_theme.text_faint, t_alpha));
+
+	const Rect  text  = t_layout.identity;
+	const float block = title.line_height() + K_HEAD_LINE_GAP + secondary.line_height();
+	const float top   = snapped_to_pixel(text.center().y - block * 0.5f);
+
+	draw_text_truncated(t_draw_list, title, Vec2{text.x, top + title.ascent}, account != nullptr ? K_EDIT_ACCOUNT_TITLE : K_NEW_ACCOUNT_TITLE, text.w, faded(g_theme.text, t_alpha));
+
+	const Vec2 subline_at{text.x, top + title.line_height() + K_HEAD_LINE_GAP + secondary.ascent};
+	const bool named = account != nullptr && account->riot_id[0] != '\0';
+
+	if (!named) {
+		draw_text_truncated(t_draw_list, secondary, subline_at, K_ADD_RIOT_ID_HINT, text.w, faded(g_theme.text_faint, t_alpha));
+		return;
+	}
+
+	char                   subline_text[K_RIOT_ID_CAPACITY + sizeof(Account::region) + 8];
+	const std::string_view riot_id = account->riot_id;
+	const std::string_view region  = account->region;
+	const std::string_view subline = region.empty() ? riot_id : format_into(subline_text, "{} \xC2\xB7 {}", riot_id, region);
+
+	draw_text_truncated(t_draw_list, secondary, subline_at, subline, text.w, faded(g_theme.text_dim, t_alpha));
+}
+
+auto AccountFormView::draw_identity(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, u8 t_alpha) const -> void
 {
 	const Font&      body      = m_fonts->body;
 	const Font&      secondary = m_fonts->secondary;
@@ -457,23 +499,7 @@ auto AccountFormView::draw_identity(DrawList* t_draw_list, const AccountForm& t_
 	const bool       profiles  = account_badges::has_profile(t_game);
 	const Account*   account   = t_form.m_account ? m_library->find_account(*t_form.m_account) : nullptr;
 
-	if (account != nullptr) {
-		account_badges::draw_avatar(t_draw_list, m_assets, m_fonts->caption, t_layout.avatar, *account, ranked, g_theme.popup, t_alpha);
-	} else {
-		const Account blank{};
-		account_badges::draw_face(t_draw_list, m_assets, t_layout.avatar, blank, ranked, t_alpha);
-	}
-
-	if (t_layout.close.w > 0.0f) {
-		const bool on_close = t_layout.close.contains(t_mouse);
-		const Rect cross    = t_layout.close.centered(K_CLOSE_ICON_SIZE, K_CLOSE_ICON_SIZE);
-
-		if (on_close) {
-			t_draw_list->add_rounded_rect(t_layout.close, rounded(K_CLOSE_RADIUS), faded(g_theme.control_hover, t_alpha));
-		}
-
-		controls::draw_x(t_draw_list, cross, faded(on_close ? g_theme.text : g_theme.text_dim, t_alpha));
-	}
+	draw_avatar(t_draw_list, account, t_layout.avatar, ranked, t_alpha);
 
 	const Rect  text           = t_layout.identity;
 	const bool  has_note       = account != nullptr && account->note[0] != '\0';
@@ -557,73 +583,82 @@ auto AccountFormView::draw_standing(DrawList* t_draw_list, const Account& t_acco
 	draw_text_truncated(t_draw_list, secondary, Vec2{text_x, baseline.y}, line, std::max(0.0f, t_line.right() - text_x), unranked ? faint : faded(g_theme.text_dim, t_alpha));
 }
 
-auto AccountFormView::draw_label(DrawList* t_draw_list, Rect t_label, std::string_view t_text, Color t_color, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void
+auto AccountFormView::draw_caption(DrawList* t_draw_list, Rect t_caption, std::string_view t_title, std::string_view t_aside, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void
 {
-	const Font& secondary = m_fonts->secondary;
+	const Font& strong   = m_fonts->caption_strong;
+	const Font& caption  = m_fonts->caption;
+	const float baseline = t_caption.y + strong.ascent;
+	char        title_text[32];
 
-	draw_text(t_draw_list, secondary, Vec2{t_label.x, t_label.y + secondary.ascent}, t_text, faded(t_color, t_alpha));
+	draw_tracked_text(t_draw_list, strong, Vec2{t_caption.x, baseline}, uppercased(t_title, title_text), K_CAPTION_TRACKING, faded(g_theme.text_faint, t_alpha));
 
-	if (!t_problem && !t_caps_lock) return;
+	if (t_problem || t_caps_lock) {
+		const controls::NoticeKind kind   = t_problem ? controls::NoticeKind::ALERT : controls::NoticeKind::CAPS_LOCK;
+		const std::string_view     notice = t_problem ? *t_problem : K_CAPS_LOCK_NOTICE;
+		const Color                color  = t_problem ? g_theme.error : controls::caution_color();
+		const Vec2                 notice_at{t_caption.right() - controls::notice_width(caption, notice), snapped_to_pixel(t_caption.center().y - caption.line_height() * 0.5f)};
 
-	const controls::NoticeKind kind   = t_problem ? controls::NoticeKind::ALERT : controls::NoticeKind::CAPS_LOCK;
-	const std::string_view     notice = t_problem ? *t_problem : K_CAPS_LOCK_NOTICE;
-	const Color                color  = t_problem ? g_theme.error : controls::caution_color();
-	const Vec2                 notice_at{t_label.right() - controls::notice_width(secondary, notice), t_label.y};
+		controls::draw_notice(t_draw_list, caption, notice_at, kind, notice, faded(color, t_alpha));
+		return;
+	}
 
-	controls::draw_notice(t_draw_list, secondary, notice_at, kind, notice, faded(color, t_alpha));
+	if (!t_aside.empty()) {
+		draw_text(t_draw_list, caption, Vec2{t_caption.right() - text_width(caption, t_aside), baseline}, t_aside, faded(g_theme.text_faint, t_alpha));
+	}
 }
 
-auto AccountFormView::draw_segment_wash(DrawList* t_draw_list, Rect t_segment, CornerRadii t_corners, Color t_color, u8 t_alpha) const -> void
+auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, bool t_focused, bool t_hovered, u8 t_alpha) const -> void
 {
-	t_draw_list->add_rounded_rect(t_segment.inset(0.0f, 1.0f), t_corners, faded(t_color, t_alpha));
+	const Color       accent = m_settings->accent;
+	const CornerRadii radii  = rounded(K_FIELD_RADIUS);
+	const float       width  = t_focused ? K_FOCUS_BORDER : 1.0f;
+	Color             border = hair(t_hovered ? K_HAIR_HOVER : K_HAIR_STRONG);
+
+	if (t_problem) {
+		border = g_theme.error;
+	} else if (t_focused) {
+		border = accent;
+	}
+
+	if (t_focused) {
+		const Color glow = with_alpha(border, to_alpha(K_FOCUS_GLOW_SHARE));
+		t_draw_list->add_shadow(t_box, K_FIELD_RADIUS, K_FOCUS_GLOW_BLUR, faded(glow, t_alpha));
+	}
+
+	t_draw_list->add_rounded_rect(t_box, radii, faded(g_theme.field, t_alpha));
+	t_draw_list->add_rounded_outline(t_box, radii, width, faded(border, t_alpha));
 }
 
 auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void
 {
-	const Font&       body           = m_fonts->body;
-	const Color       accent         = m_settings->accent;
-	TextInput*        name           = &t_form->m_fields[EditField::RIOT_ID];
-	TextInput*        tag            = &t_form->m_fields[EditField::RIOT_TAG];
-	const Rect        box            = t_layout.riot_id_box;
-	const Rect        region         = t_layout.region;
-	const Rect        tag_field      = t_layout.fields[EditField::RIOT_TAG];
-	const auto        region_problem = t_form->region_problem();
-	const auto        problem        = t_form->field_problem(EditField::RIOT_ID).or_else([&] { return region_problem; });
-	const bool        live           = !t_region_open;
-	const bool        typing         = name->m_focused || tag->m_focused;
-	const BoxLook     look           = box_look(problem.has_value(), typing || t_region_open, live && box.contains(t_mouse));
-	const float       inner_radius   = K_INPUT_RADIUS - 1.0f;
-	const CornerRadii left_corners   = rounded(inner_radius, K_SHARP_CORNER, K_SHARP_CORNER, inner_radius);
-	const CornerRadii right_corners  = rounded(K_SHARP_CORNER, inner_radius, inner_radius, K_SHARP_CORNER);
-	const Color       focus_wash     = with_alpha(accent, to_alpha(K_SEGMENT_FOCUS_WASH));
-	const Color       region_fill    = region_problem ? with_alpha(g_theme.error, to_alpha(K_SEGMENT_ERROR_WASH)) : with_alpha(g_theme.popup, to_alpha(K_REGION_RAISE));
-	const Color       divider        = region_problem ? g_theme.error : look.border;
-	const Color       hash_color     = typing ? mix(g_theme.text_faint, accent, K_ACTIVE_LABEL_TINT) : g_theme.text_faint;
+	const Font& body           = m_fonts->body;
+	const Color accent         = m_settings->accent;
+	TextInput*  name           = &t_form->m_fields[EditField::RIOT_ID];
+	TextInput*  tag            = &t_form->m_fields[EditField::RIOT_TAG];
+	const Rect  name_box       = t_layout.fields[EditField::RIOT_ID];
+	const Rect  tag_box        = t_layout.fields[EditField::RIOT_TAG];
+	const Rect  region         = t_layout.region;
+	const auto  riot_problem   = t_form->field_problem(EditField::RIOT_ID);
+	const auto  region_problem = t_form->region_problem();
+	const bool  live           = !t_region_open;
+	const auto  hovered        = [&](Rect t_box) { return live && t_box.contains(t_mouse); };
+	const Color hash_color     = tag->m_focused ? mix(g_theme.text_faint, accent, K_HASH_FOCUS_TINT) : g_theme.text_faint;
 
-	draw_label(t_draw_list, t_layout.labels[EditField::RIOT_ID], K_FIELD_LABELS[EditField::RIOT_ID], look.label, problem, false, t_alpha);
-	draw_input_box(t_draw_list, box, look.border, look.glows, accent, t_alpha);
+	draw_caption(t_draw_list, t_layout.captions[FormSection::RIOT_ID], K_RIOT_ID_CAPTION, K_RIOT_ID_HINT, riot_problem.or_else([&] { return region_problem; }), false, t_alpha);
 
-	if (name->m_focused) {
-		draw_segment_wash(t_draw_list, t_layout.fields[EditField::RIOT_ID].inset(1.0f, 0.0f), left_corners, focus_wash, t_alpha);
-	}
+	draw_box(t_draw_list, name_box, riot_problem.has_value(), name->m_focused, hovered(name_box), t_alpha);
+	draw_box(t_draw_list, tag_box, riot_problem.has_value(), tag->m_focused, hovered(tag_box), t_alpha);
+	draw_box(t_draw_list, region, region_problem.has_value(), t_region_open, hovered(region), t_alpha);
 
-	if (tag->m_focused) {
-		const Rect tag_segment{t_layout.hash.x, box.y, tag_field.right() - t_layout.hash.x, box.h};
-		draw_segment_wash(t_draw_list, tag_segment, rounded(K_SHARP_CORNER), focus_wash, t_alpha);
-	}
-
-	draw_segment_wash(t_draw_list, Rect{region.x, region.y, region.w - 1.0f, region.h}, right_corners, region_fill, t_alpha);
-	t_draw_list->add_rect(Rect{region.x, box.y + 1.0f, 1.0f, box.h - 2.0f}, faded(divider, t_alpha));
-	draw_text_centered(t_draw_list, body, t_layout.hash, K_HASH, faded(hash_color, t_alpha));
-
+	draw_text(t_draw_list, body, Vec2{t_layout.hash.x, body.centered_baseline(t_layout.hash)}, K_HASH, faded(hash_color, t_alpha));
 	name->draw(t_draw_list, body, field_text_rect(t_layout, EditField::RIOT_ID), faded(g_theme.text, t_alpha), faded(accent, t_alpha));
 	tag->draw(t_draw_list, body, field_text_rect(t_layout, EditField::RIOT_TAG), faded(g_theme.text, t_alpha), faded(accent, t_alpha));
 
 	const u32              choice  = region_index(t_form->m_region);
 	const bool             chosen  = choice != 0;
 	const std::string_view value   = chosen ? K_REGION_OPTIONS[choice].code : K_REGION_PLACEHOLDER;
-	const Color            chevron = t_region_open || (live && region.contains(t_mouse)) ? g_theme.text : g_theme.text_dim;
-	const Vec2             region_baseline{region.x + K_INPUT_PADDING_X, body.centered_baseline(region)};
+	const Color            chevron = t_region_open || hovered(region) ? g_theme.text : g_theme.text_faint;
+	const Vec2             region_baseline{region.x + K_FIELD_PADDING_X, body.centered_baseline(region)};
 
 	draw_text(t_draw_list, body, region_baseline, value, faded(chosen ? g_theme.text : g_theme.text_faint, t_alpha));
 	controls::draw_chevron(t_draw_list, chevron_in(region), t_region_open, faded(chevron, t_alpha));
@@ -631,56 +666,54 @@ auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, c
 
 auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void
 {
-	const Color   accent    = m_settings->accent;
-	TextInput*    input     = &t_form->m_fields[t_field];
-	const Rect    box       = t_layout.fields[t_field];
-	const bool    focused   = input->m_focused;
-	const auto    problem   = t_form->field_problem(t_field);
-	const bool    caps_lock = t_field == EditField::PASSWORD && focused && os::is_caps_lock_on();
-	const BoxLook look      = box_look(problem.has_value(), focused, t_live && box.contains(t_mouse));
+	const Font& body  = m_fonts->body;
+	TextInput*  input = &t_form->m_fields[t_field];
+	const Rect  box   = t_layout.fields[t_field];
 
-	draw_label(t_draw_list, t_layout.labels[t_field], K_FIELD_LABELS[t_field], look.label, problem, caps_lock, t_alpha);
-	draw_input_box(t_draw_list, box, look.border, look.glows, accent, t_alpha);
-	input->draw(t_draw_list, m_fonts->body, field_text_rect(t_layout, t_field), faded(g_theme.text, t_alpha), faded(accent, t_alpha));
+	draw_box(t_draw_list, box, t_form->field_problem(t_field).has_value(), input->m_focused, t_live && box.contains(t_mouse), t_alpha);
+
+	if (has_prefix(t_field)) {
+		const Font& secondary = m_fonts->secondary;
+		draw_text(t_draw_list, secondary, Vec2{box.x + K_FIELD_PADDING_X, secondary.centered_baseline(box)}, K_FIELD_LABELS[t_field], faded(g_theme.text_faint, t_alpha));
+	}
+
+	input->draw(t_draw_list, body, field_text_rect(t_layout, t_field), faded(g_theme.text, t_alpha), faded(m_settings->accent, t_alpha));
 }
 
 auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void
 {
-	const Font& secondary = m_fonts->secondary;
-	const Font& caption   = m_fonts->caption;
-	const Rect  label     = t_layout.show_in_label;
-	const float baseline  = label.y + secondary.ascent;
-
-	draw_text(t_draw_list, secondary, Vec2{label.x, baseline}, K_SHOW_IN_LABEL, faded(g_theme.text_dim, t_alpha));
+	const Font&       caption = m_fonts->caption;
+	const Color       accent  = m_settings->accent;
+	const CornerRadii radii   = rounded(K_FIELD_RADIUS);
 
 	char                   count_buffer[32]{};
 	const int              shown = std::popcount(static_cast<u32>(t_form.m_visible_mask));
 	const std::string_view count = format_into(count_buffer, "{} of {}", shown, m_library->game_count);
-	draw_text(t_draw_list, secondary, Vec2{label.right() - text_width(secondary, count), baseline}, count, faded(g_theme.text_faint, t_alpha));
+	draw_caption(t_draw_list, t_layout.captions[FormSection::SHOW_IN], K_SHOW_IN_CAPTION, count, std::nullopt, false, t_alpha);
 
 	for (const u32 index : std::views::iota(0u, m_library->game_count)) {
 		const Game& game     = m_library->games[index];
 		const Rect  tile     = t_layout.games[index];
 		const bool  selected = (t_form.m_visible_mask & (1u << index)) != 0;
 		const bool  hovered  = t_live && !t_form.is_only_game(index) && tile.contains(t_mouse);
-		const Rect  icon{snapped_to_pixel(tile.center().x - K_TILE_ICON_SIZE * 0.5f), tile.y + K_TILE_PADDING_TOP, K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
+		const float block    = K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + caption.line_height();
+		const float top      = snapped_to_pixel(tile.center().y - block * 0.5f);
+		const Rect  icon{snapped_to_pixel(tile.center().x - K_TILE_ICON_SIZE * 0.5f), top, K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
 		const Rect  name_line{tile.x + K_TILE_PADDING_X, icon.bottom() + K_TILE_LABEL_GAP, tile.w - K_TILE_PADDING_X * 2.0f, caption.line_height()};
 
-		const std::string_view name       = tile_title(game);
-		const float            name_width = std::min(text_width(caption, name), name_line.w);
-		const Vec2             name_at{snapped_to_pixel(name_line.center().x - name_width * 0.5f), name_line.y + caption.ascent};
-
 		if (selected) {
-			draw_raised_tile(t_draw_list, tile, hovered ? g_theme.control_hover : g_theme.control, t_alpha);
-		} else if (hovered) {
-			t_draw_list->add_rounded_rect(tile, rounded(K_TILE_RADIUS), faded(with_alpha(g_theme.text, to_alpha(K_TILE_HOVER_FILL_OPACITY)), t_alpha));
+			t_draw_list->add_rounded_rect(tile, radii, faded(with_alpha(accent, to_alpha(K_TILE_ON_FILL)), t_alpha));
+			t_draw_list->add_rounded_outline(tile, radii, 1.0f, faded(with_alpha(accent, to_alpha(K_TILE_ON_BORDER)), t_alpha));
+		} else {
+			t_draw_list->add_rounded_outline(tile, radii, 1.0f, faded(hair(hovered ? K_HAIR_HOVER : K_HAIR), t_alpha));
 		}
 
 		const Texture* image      = selected || game.muted_icon == nullptr ? game.icon : game.muted_icon;
 		const u8       icon_alpha = selected ? t_alpha : scaled_alpha(t_alpha, hovered ? K_MUTED_ICON_HOVER : K_MUTED_ICON_OPACITY);
+		const Color    icon_tint  = selected ? K_COLOR_IMAGE : g_theme.text;
 
 		if (image != nullptr) {
-			t_draw_list->add_image(icon, image, faded(K_COLOR_IMAGE, icon_alpha), rounded(K_TILE_ICON_RADIUS));
+			t_draw_list->add_image(icon, image, faded(icon_tint, icon_alpha), rounded(K_TILE_ICON_RADIUS));
 		} else {
 			t_draw_list->add_rounded_rect(icon, rounded(K_TILE_ICON_RADIUS), faded(game.accent, icon_alpha));
 		}
@@ -693,21 +726,62 @@ auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_for
 			ink = g_theme.text_dim;
 		}
 
+		const std::string_view name       = tile_title(game);
+		const float            name_width = std::min(text_width(caption, name), name_line.w);
+		const Vec2             name_at{snapped_to_pixel(name_line.center().x - name_width * 0.5f), name_line.y + caption.ascent};
+
 		draw_text_truncated(t_draw_list, caption, name_at, name, name_line.w, faded(ink, t_alpha));
 	}
 }
+
+auto AccountFormView::draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, Vec2 t_mouse, u8 t_alpha) const -> void
+{
+	const Font&            body    = m_fonts->body;
+	const float            fuse    = t_form.remove_fuse();
+	const bool             armed   = fuse > 0.0f;
+	const bool             hovered = t_button.contains(t_mouse);
+	const Color            danger  = armed ? controls::confirm_red() : g_theme.error;
+	const std::string_view label   = armed ? K_CONFIRM_REMOVE_LABEL : K_REMOVE_LABEL;
+	const Color            ink     = armed || hovered ? danger : g_theme.text_faint;
+
+	if (armed || hovered) {
+		t_draw_list->add_rounded_rect(t_button, rounded(K_FIELD_RADIUS), faded(with_alpha(danger, to_alpha(K_REMOVE_HOVER_TINT)), t_alpha));
+	}
+
+	const Rect  trash{t_button.x + K_REMOVE_PADDING_X, snapped_to_pixel(t_button.center().y - K_TRASH_SIZE * 0.5f), K_TRASH_SIZE, K_TRASH_SIZE};
+	const float label_x  = trash.right() + K_TRASH_GAP;
+	const float baseline = body.centered_baseline(t_button);
+
+	t_draw_list->add_image(trash, m_assets->texture(Asset::ICON_TRASH), faded(ink, t_alpha));
+	draw_text(t_draw_list, body, Vec2{label_x, baseline}, label, faded(ink, t_alpha));
+
+	if (armed) {
+		const Rect bar{label_x, baseline + K_REMOVE_FUSE_GAP, text_width(body, label) * fuse, K_REMOVE_FUSE_HEIGHT};
+		t_draw_list->add_rounded_rect(bar, rounded(K_REMOVE_FUSE_HEIGHT * 0.5f), faded(danger, t_alpha));
+	}
+}
+
+auto AccountFormView::draw_save_hint(DrawList* t_draw_list, Rect t_hint, u8 t_alpha) const -> void
+{
+	const Font& secondary = m_fonts->secondary;
+	const float cap       = controls::keycap_height(secondary);
+	const Rect  keycap{t_hint.x, snapped_to_pixel(t_hint.center().y - cap * 0.5f), controls::keycap_width(secondary, K_SAVE_KEY), cap};
+
+	controls::draw_keycap(t_draw_list, secondary, keycap, K_SAVE_KEY, g_theme.surface, t_alpha);
+	draw_text(t_draw_list, secondary, Vec2{keycap.right() + K_KEYCAP_TEXT_GAP, secondary.centered_baseline(keycap)}, K_SAVE_HINT, faded(g_theme.text_faint, t_alpha));
+}
+
 auto AccountFormView::draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, Vec2 t_mouse, u8 t_alpha) const -> void
 {
 	const Font& body   = m_fonts->body;
 	const Color accent = m_settings->accent;
 
 	if (t_buttons.remove.w > 0.0f) {
-		if (t_buttons.remove.contains(t_mouse)) {
-			const Color wash = with_alpha(g_theme.error, to_alpha(K_REMOVE_HOVER_TINT));
-			t_draw_list->add_rounded_rect(t_buttons.remove, rounded(K_REMOVE_RADIUS), faded(wash, t_alpha));
-		}
+		draw_remove(t_draw_list, t_form, t_buttons.remove, t_mouse, t_alpha);
+	}
 
-		draw_text_centered(t_draw_list, body, t_buttons.remove, K_REMOVE_LABEL, faded(g_theme.error, t_alpha));
+	if (t_buttons.hint.w > 0.0f) {
+		draw_save_hint(t_draw_list, t_buttons.hint, t_alpha);
 	}
 
 	controls::draw_button(t_draw_list, body, t_buttons.cancel, K_CANCEL_LABEL, controls::ButtonStyle::GHOST, accent, true, t_buttons.cancel.contains(t_mouse), t_alpha);

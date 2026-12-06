@@ -71,7 +71,6 @@ auto draw_alert(DrawList* t_draw_list, Rect t_rect, Color t_color) -> void;
 [[nodiscard]] auto notice_width(const Font& t_font, std::string_view t_text) -> float;
 auto draw_notice(DrawList* t_draw_list, const Font& t_font, Vec2 t_top_left, NoticeKind t_kind, std::string_view t_text, Color t_color) -> void;
 auto draw_eye(DrawList* t_draw_list, const Assets* t_assets, Rect t_rect, bool t_revealed, Color t_color) -> void;
-auto draw_favorite(DrawList* t_draw_list, const Assets* t_assets, Rect t_rect, bool t_filled, Color t_color) -> void;
 
 auto draw_lift(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_glow, u8 t_alpha) -> void;
 auto draw_circular_hover(DrawList* t_draw_list, Rect t_rect, Color t_glow, Color t_fill, u8 t_alpha) -> void;
@@ -119,7 +118,6 @@ auto draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remai
 
 [[nodiscard]] auto search_text_rect(Rect t_search, float t_inset) -> Rect;
 [[nodiscard]] auto search_clear_rect(Rect t_search) -> Rect;
-auto draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void;
 auto draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha, PlaceholderPlacement t_placement = PlaceholderPlacement::CENTERED) -> void;
 auto draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, bool t_hovered, u8 t_alpha) -> void;
 

@@ -1,7 +1,6 @@
 #include "ui/library_view.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <numbers>
 #include <ctime>
@@ -60,9 +59,9 @@ constexpr float K_LIFT_SHARE           = 0.04f;
 constexpr float K_LIFT_STRONG          = 0.08f;
 constexpr float K_HAIR                 = 0.07f;
 constexpr float K_HAIR_STRONG          = 0.12f;
-constexpr float K_FOCUS_BORDER         = 0.7f;
-constexpr float K_FOCUS_RING           = 3.0f;
-constexpr float K_FOCUS_RING_SHARE     = 0.16f;
+constexpr float K_FOCUS_BORDER         = 1.5f;
+constexpr float K_FOCUS_GLOW_BLUR      = 8.0f;
+constexpr float K_FOCUS_GLOW_SHARE     = 0.24f;
 constexpr float K_CHEVRON_SHARE        = 0.7f;
 constexpr float K_HOVER_EASE_RATE      = 18.0f;
 constexpr float K_REGION_TRACKING      = 0.7f;
@@ -111,7 +110,6 @@ constexpr float K_PLAY_SIZE          = 9.0f;
 constexpr float K_PLAY_GAP           = 7.0f;
 constexpr float K_TOOL_SIZE          = 26.0f;
 constexpr float K_TOOL_ICON          = 14.0f;
-constexpr float K_TOOL_GAP           = 2.0f;
 constexpr float K_CARD_EMBLEM        = 44.0f;
 constexpr float K_LIST_EMBLEM        = 40.0f;
 constexpr float K_EMBLEM_BOX         = 36.0f;
@@ -122,6 +120,7 @@ constexpr float K_LINE_GAP           = 4.0f;
 constexpr float K_LP_BAR_HEIGHT      = 2.0f;
 constexpr float K_LP_BAR_GAP         = 8.0f;
 constexpr float K_LP_BAR_MIN         = 30.0f;
+constexpr float K_LP_BAR_MAX         = 48.0f;
 constexpr float K_LP_GLOW_BLUR       = 8.0f;
 constexpr u8    K_LP_GLOW_ALPHA      = 60;
 constexpr float K_APEX_BAR_START     = 0.4f;
@@ -132,6 +131,7 @@ constexpr Vec2  K_TIER_PLACEHOLDER{76.0f, 10.0f};
 constexpr Vec2  K_LP_PLACEHOLDER{40.0f, 9.0f};
 
 constexpr float K_TABLE_PADDING       = 4.0f;
+constexpr float K_EDGE_SHADE          = 0.45f;
 constexpr float K_THEAD_HEIGHT        = 34.0f;
 constexpr float K_ROW_HEIGHT          = 66.0f;
 constexpr float K_ROW_RADIUS          = 3.0f;
@@ -237,17 +237,6 @@ struct ColumnTitle {
 	return 1.0f - K_ART_SIDE_SHADE * (1.0f - t_x / K_ART_SIDE_STOP);
 }
 
-[[nodiscard]] auto uppercased(std::string_view t_text, char (&t_buffer)[32]) -> std::string_view
-{
-	const usize length = std::min(t_text.size(), sizeof(t_buffer) - 1);
-
-	for (const usize i : std::views::iota(usize{0}, length)) {
-		t_buffer[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(t_text[i])));
-	}
-
-	return std::string_view{t_buffer, length};
-}
-
 [[nodiscard]] auto lp_share(const QueueRank& t_rank) -> float
 {
 	if (has_divisions(t_rank.tier)) return std::clamp(t_rank.lp / K_DIVISION_LP, 0.0f, 1.0f);
@@ -255,9 +244,18 @@ struct ColumnTitle {
 	return std::min(1.0f, K_APEX_BAR_START + t_rank.lp / K_APEX_LP_SPAN);
 }
 
+[[nodiscard]] auto on_pixels(Rect t_rect) -> Rect
+{
+	const float left = snapped_to_pixel(t_rect.x);
+	const float top  = snapped_to_pixel(t_rect.y);
+
+	return Rect{left, top, snapped_to_pixel(t_rect.right()) - left, snapped_to_pixel(t_rect.bottom()) - top};
+}
+
 [[nodiscard]] auto icon_button_rect(Rect t_area, float t_icon) -> Rect
 {
-	return t_area.centered(t_icon, t_icon);
+	const Rect icon = t_area.centered(t_icon, t_icon);
+	return Rect{snapped_to_pixel(icon.x), snapped_to_pixel(icon.y), t_icon, t_icon};
 }
 
 auto draw_play(DrawList* t_draw_list, Vec2 t_left_center, Color t_color) -> void
@@ -316,7 +314,6 @@ auto LibraryView::is_row_target(Target t_target) -> bool
 		using enum Target;
 
 		case ROW:
-		case STAR:
 		case EDIT:
 		case LOGIN:
 		case ADD_RIOT_ID: {
@@ -400,7 +397,9 @@ auto LibraryView::show_game(std::optional<u32> t_game) -> void
 	m_list.m_view = AccountView{.sort = m_settings->account_sort};
 	m_search.set_value("");
 
-	m_appear  = 0.0f;
+	m_appear      = 0.0f;
+	m_game_appear = 0.0f;
+	m_shown_grid.reset();
 	m_scroll  = Scrollable{};
 	m_pressed = Hit{};
 	m_hovered = Hit{};
@@ -419,9 +418,10 @@ auto LibraryView::set_arrangement(AccountArrangement t_arrangement) -> void
 
 	m_arrangement = t_arrangement;
 	m_appear      = 0.0f;
-	m_scroll      = Scrollable{};
-	m_pressed     = Hit{};
-	m_hovered     = Hit{};
+	m_shown_grid.reset();
+	m_scroll  = Scrollable{};
+	m_pressed = Hit{};
+	m_hovered = Hit{};
 }
 
 auto LibraryView::shown_game() const -> const Game*
@@ -529,23 +529,23 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	layout.title_baseline = Vec2{left, title.centered_baseline(head)};
 
 	const float add_width = std::ceil(K_BUTTON_PAD_X * 2.0f + K_BUTTON_ICON + K_BUTTON_ICON_GAP + text_width(m_fonts->secondary_strong, K_ADD_LABEL));
-	layout.add            = Rect{right - add_width, control_y, add_width, K_CONTROL_HEIGHT};
+	layout.add            = on_pixels(Rect{right - add_width, control_y, add_width, K_CONTROL_HEIGHT});
 
 	if (shows_ranks()) {
-		layout.sync = Rect{layout.add.x - K_HEAD_BUTTON_GAP - K_CONTROL_HEIGHT, control_y, K_CONTROL_HEIGHT, K_CONTROL_HEIGHT};
+		layout.sync = on_pixels(Rect{layout.add.x - K_HEAD_BUTTON_GAP - K_CONTROL_HEIGHT, control_y, K_CONTROL_HEIGHT, K_CONTROL_HEIGHT});
 	}
 
 	const auto  button_width = [&](std::string_view t_label) { return std::ceil(text_width(secondary, t_label)) + K_BUTTON_PAD_X * 2.0f; };
 	const float done_width   = std::ceil(text_width(m_fonts->secondary_strong, K_DONE_LABEL)) + K_BUTTON_PAD_X * 2.0f;
 	const float cancel_width = button_width(K_CANCEL_LABEL);
-	layout.banner_done       = Rect{right - done_width, control_y, done_width, K_CONTROL_HEIGHT};
-	layout.banner_cancel     = Rect{layout.banner_done.x - K_HEAD_BUTTON_GAP - cancel_width, control_y, cancel_width, K_CONTROL_HEIGHT};
+	layout.banner_done       = on_pixels(Rect{right - done_width, control_y, done_width, K_CONTROL_HEIGHT});
+	layout.banner_cancel     = on_pixels(Rect{layout.banner_done.x - K_HEAD_BUTTON_GAP - cancel_width, control_y, cancel_width, K_CONTROL_HEIGHT});
 	layout.banner_hint_x     = layout.banner_cancel.x - K_TITLE_GAP - std::ceil(text_width(secondary, K_REPOSITION_HINT));
 
-	const float toolbar_y = head.bottom() + K_TOOLBAR_GAP;
+	const float toolbar_y = snapped_to_pixel(head.bottom() + K_TOOLBAR_GAP);
 	layout.header         = Rect{m_bounds.x, m_bounds.y, m_bounds.w, toolbar_y - m_bounds.y};
-	layout.list_view      = Rect{right - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON};
-	layout.cards_view     = Rect{layout.list_view.x - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON};
+	layout.list_view      = on_pixels(Rect{right - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
+	layout.cards_view     = on_pixels(Rect{layout.list_view.x - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
 
 	const float room      = layout.cards_view.x - K_CONTROL_GAP - left;
 	const float search_w  = std::clamp(width * K_SEARCH_SHARE, K_SEARCH_MIN, K_SEARCH_MAX);
@@ -574,7 +574,7 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	const float body_bottom = std::max(body_top, m_bounds.bottom());
 
 	if (shows_cards()) {
-		const u32   fitting    = static_cast<u32>((width + K_CARD_GAP) / (K_CARD_MIN_WIDTH + K_CARD_GAP));
+		const u32   fitting    = static_cast<u32>((width + K_CARD_GAP) / (card_min_width() + K_CARD_GAP));
 		const u32   columns    = std::max(fitting, 1u);
 		const float gaps       = K_CARD_GAP * static_cast<float>(columns - 1);
 		const float card_width = std::floor((width - gaps) / static_cast<float>(columns));
@@ -608,8 +608,7 @@ auto LibraryView::row_actions(const Layout& t_layout, Rect t_row) const -> Libra
 
 	RowActions actions{};
 	actions.login = Rect{t_row.right() - K_ROW_PAD_RIGHT - login_width, snapped_to_pixel(t_row.center().y - K_LOGIN_HEIGHT * 0.5f), login_width, K_LOGIN_HEIGHT};
-	actions.star  = Rect{actions.login.x - K_ACTION_GAP - K_TOOL_SIZE, tool_y, K_TOOL_SIZE, K_TOOL_SIZE};
-	actions.edit  = Rect{actions.star.x - K_ACTION_GAP - K_TOOL_SIZE, tool_y, K_TOOL_SIZE, K_TOOL_SIZE};
+	actions.edit  = Rect{actions.login.x - K_ACTION_GAP - K_TOOL_SIZE, tool_y, K_TOOL_SIZE, K_TOOL_SIZE};
 
 	return actions;
 }
@@ -628,7 +627,7 @@ auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 	columns.actions        = actions;
 	columns.played_width   = text_width(caption, "LAST PLAYED");
 	columns.region_width   = std::max(text_width(caption, "REGION"), text_width(caption, "EUNE"));
-	columns.rank_width     = std::ceil(K_LIST_EMBLEM + K_EMBLEM_GAP + std::max(account_badges::widest_tier_width(m_fonts->body), text_width(secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MIN));
+	columns.rank_width     = std::ceil(K_LIST_EMBLEM + K_EMBLEM_GAP + std::max(account_badges::widest_tier_width(m_fonts->body), text_width(secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX));
 	columns.win_rate_width = account_badges::win_rate_cell_width(m_fonts);
 	columns.show_rank      = ranked;
 	columns.show_win_rate  = ranked && ranked_game() != RankedGame::VALORANT;
@@ -715,11 +714,21 @@ auto LibraryView::card_parts(Rect t_card) const -> LibraryView::CardParts
 	}
 
 	parts.login  = Rect{t_card.x + K_CARD_INSET, below + K_LOGIN_GAP, inner_w, K_LOGIN_HEIGHT};
-	parts.star   = Rect{t_card.right() - K_CARD_CORNER_RIGHT - K_TOOL_SIZE, t_card.y + K_CARD_CORNER.y, K_TOOL_SIZE, K_TOOL_SIZE};
-	parts.edit   = Rect{parts.star.x - K_TOOL_GAP - K_TOOL_SIZE, parts.star.y, K_TOOL_SIZE, K_TOOL_SIZE};
-	parts.region = Rect{t_card.x + K_CARD_CORNER.x, parts.star.y, parts.edit.x - t_card.x - K_CARD_CORNER.x, K_TOOL_SIZE};
+	parts.edit   = Rect{t_card.right() - K_CARD_CORNER_RIGHT - K_TOOL_SIZE, t_card.y + K_CARD_CORNER.y, K_TOOL_SIZE, K_TOOL_SIZE};
+	parts.region = Rect{t_card.x + K_CARD_CORNER.x, parts.edit.y, parts.edit.x - t_card.x - K_CARD_CORNER.x, K_TOOL_SIZE};
 
 	return parts;
+}
+
+auto LibraryView::card_min_width() const -> float
+{
+	if (!shows_ranks()) return K_CARD_MIN_WIDTH;
+
+	const float rate  = ranked_game() == RankedGame::VALORANT ? 0.0f : account_badges::win_rate_cell_width(m_fonts) + K_EMBLEM_GAP;
+	const float lines = std::max(account_badges::widest_tier_width(m_fonts->body), text_width(m_fonts->secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX);
+	const float rank  = K_EMBLEM_BOX + K_EMBLEM_GAP + lines;
+
+	return std::max(K_CARD_MIN_WIDTH, std::ceil(K_CARD_INSET * 2.0f + rank + rate));
 }
 
 auto LibraryView::card_height() const -> float
@@ -739,7 +748,7 @@ auto LibraryView::pointer_in_list(const Layout& t_layout, Vec2 t_point) const ->
 
 auto LibraryView::lifted_position(const Layout& t_layout) const -> Vec2
 {
-	return m_list.lifted_position(pointer_in_list(t_layout, m_mouse), t_layout.grid);
+	return m_list.lifted_position(pointer_in_list(t_layout, m_mouse));
 }
 
 auto LibraryView::riot_id_link_rect(const Layout& t_layout, Rect t_slot, const Account& t_account) const -> Rect
@@ -776,8 +785,8 @@ auto LibraryView::dialog_parts() const -> LibraryView::DialogParts
 	const Rect       area     = m_bounds;
 	const float      width    = std::max(0.0f, std::min(K_DIALOG_WIDTH, area.w - K_DIALOG_MARGIN * 2.0f));
 	const float      footer_h = std::max(K_DIALOG_FOOTER_MIN, m_fonts->body.line_height() + K_DIALOG_FOOTER_ROOM);
-	const FormLayout measured = m_form_view.layout(Rect{0.0f, 0.0f, std::max(0.0f, width - K_DIALOG_PADDING * 2.0f), area.h}, FormShape::SHEET, m_form.m_riot_id_shown);
-	const float      content  = measured.bottom + K_DIALOG_PADDING * 2.0f;
+	const FormLayout measured = m_form_view.layout(Rect{0.0f, 0.0f, width, area.h}, FormShape::SHEET, m_form.m_riot_id_shown);
+	const float      content  = measured.bottom;
 	const float      height   = std::max(0.0f, std::min(content + footer_h, area.h - K_DIALOG_MARGIN * 2.0f));
 	const float      rise     = (1.0f - eased_out(m_form_amount)) * K_DIALOG_RISE;
 	const Rect       dialog{snapped_to_pixel(area.center().x - width * 0.5f), snapped_to_pixel(area.center().y - height * 0.5f + rise), width, height};
@@ -786,7 +795,7 @@ auto LibraryView::dialog_parts() const -> LibraryView::DialogParts
 	parts.dialog  = dialog;
 	parts.footer  = Rect{dialog.x, dialog.bottom() - footer_h, dialog.w, footer_h};
 	parts.body    = Rect{dialog.x, dialog.y, dialog.w, parts.footer.y - dialog.y};
-	parts.form    = m_form_view.layout(parts.body.inset(K_DIALOG_PADDING).moved(Vec2{0.0f, -m_dialog_scroll.offset()}), FormShape::SHEET, m_form.m_riot_id_shown);
+	parts.form    = m_form_view.layout(parts.body.moved(Vec2{0.0f, -m_dialog_scroll.offset()}), FormShape::SHEET, m_form.m_riot_id_shown);
 	parts.buttons = m_form_view.buttons(m_form, parts.footer, K_DIALOG_PADDING);
 
 	return parts;
@@ -798,7 +807,7 @@ auto LibraryView::dialog_scroll(const DialogParts& t_parts) const -> ScrollGeome
 	const float track_x      = body.right() - K_SCROLLBAR_WIDTH - K_SCROLLBAR_MARGIN;
 	const float track_height = std::max(0.0f, body.h - K_SCROLLBAR_MARGIN * 2.0f);
 	const Rect  track{track_x, body.y + K_SCROLLBAR_MARGIN, K_SCROLLBAR_WIDTH, track_height};
-	const float content = t_parts.form.bottom + m_dialog_scroll.offset() + K_DIALOG_PADDING - body.y;
+	const float content = t_parts.form.bottom + m_dialog_scroll.offset() - body.y;
 
 	return ScrollGeometry{track, content, body.h};
 }
@@ -950,13 +959,11 @@ auto LibraryView::row_hit(const Layout& t_layout, Rect t_row, AccountRef t_accou
 	if (shows_cards()) {
 		const CardParts parts = card_parts(t_row);
 
-		if (parts.star.contains(t_point)) return Hit{Target::STAR, t_index};
 		if (parts.edit.contains(t_point)) return Hit{Target::EDIT, t_index};
 		if (parts.login.contains(t_point)) return Hit{Target::LOGIN, t_index};
 	} else {
 		const RowActions actions = row_actions(t_layout, t_row);
 
-		if (actions.star.contains(t_point)) return Hit{Target::STAR, t_index};
 		if (actions.edit.contains(t_point)) return Hit{Target::EDIT, t_index};
 		if (actions.login.contains(t_point)) return Hit{Target::LOGIN, t_index};
 	}
@@ -993,14 +1000,6 @@ auto LibraryView::click_target(Hit t_hit) -> void
 		case LOGIN: {
 			if (on_row) {
 				request_login(account);
-			}
-
-			break;
-		}
-
-		case STAR: {
-			if (on_row) {
-				toggle_favorite(account);
 			}
 
 			break;
@@ -1133,7 +1132,7 @@ auto LibraryView::click_form(FormHit t_hit) -> void
 		}
 
 		case REMOVE: {
-			if (m_form.m_account) {
+			if (m_form.m_account && m_form.press_remove() == RemovePress::CONFIRMED) {
 				delete_account(*m_form.m_account);
 			}
 
@@ -1158,11 +1157,6 @@ auto LibraryView::request_login(AccountRef t_account) -> void
 
 	unfocus();
 	m_commands->push(Command{.type = CommandType::LOGIN_ACCOUNT, .game = m_list.m_game, .account = t_account});
-}
-
-auto LibraryView::toggle_favorite(AccountRef t_account) -> void
-{
-	m_list.toggle_favorite(t_account, layout().grid);
 }
 
 auto LibraryView::edit(AccountRef t_account) -> void
@@ -1558,6 +1552,11 @@ auto LibraryView::lift_row(u32 t_row, Vec2 t_point) -> void
 {
 	const Layout layout = this->layout();
 
+	if (m_list.m_view.sort != AccountSort::YOUR_ORDER) {
+		m_list.keep_shown_order();
+		m_commands->push(Command{.type = CommandType::SET_ACCOUNT_SORT, .row = std::to_underlying(AccountSort::YOUR_ORDER)});
+	}
+
 	if (shows_cards()) {
 		m_list.m_selection.clear();
 	}
@@ -1682,7 +1681,8 @@ auto LibraryView::menu_anchor(const Layout& t_layout) const -> Rect
 
 auto LibraryView::update(float t_delta_seconds) -> void
 {
-	m_appear = animation::step_toward(m_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
+	m_appear      = animation::step_toward(m_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
+	m_game_appear = animation::step_toward(m_game_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
 	m_scroll.update(t_delta_seconds);
 	m_dialog_scroll.update(t_delta_seconds);
 	m_sync_spin.update(m_refreshing, t_delta_seconds);
@@ -1696,6 +1696,12 @@ auto LibraryView::update(float t_delta_seconds) -> void
 	const VisibleAccounts accounts = m_list.rows();
 
 	m_list.m_selection.clear_if_rows_changed(accounts);
+
+	if (m_shown_grid && m_shown_grid->columns != layout.grid.columns && !m_list.m_drag.lifted) {
+		m_list.reflow(accounts.count, *m_shown_grid, layout.grid);
+	}
+
+	m_shown_grid = layout.grid;
 	if (!can_select()) {
 		m_list.m_selection.clear();
 	}
@@ -1888,7 +1894,7 @@ auto LibraryView::on_pointer_move(Vec2 t_point) -> bool
 		const bool  past_threshold = dx * dx + dy * dy > K_DRAG_THRESHOLD * K_DRAG_THRESHOLD;
 
 		if (past_threshold && *drag.pressed_row < accounts.count) {
-			lift_row(*drag.pressed_row, t_point);
+			lift_row(*drag.pressed_row, drag.press_point);
 		}
 	}
 
@@ -2253,7 +2259,7 @@ auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 	if (game == nullptr || game->banner == nullptr || t_alpha == 0) return;
 
 	const Rect   art     = art_rect();
-	const float  opacity = (is_light_theme() ? K_ART_LIGHT_OPACITY : K_ART_OPACITY) * eased_out(m_appear) * static_cast<float>(t_alpha) / 255.0f;
+	const float  opacity = (is_light_theme() ? K_ART_LIGHT_OPACITY : K_ART_OPACITY) * eased_out(m_game_appear) * static_cast<float>(t_alpha) / 255.0f;
 	const UvRect crop    = cover_uv_from(art.w / art.h, game->banner->aspect(), game->banner_focus_y);
 
 	const auto shade = [&](float t_x, float t_y) { return with_alpha(K_COLOR_IMAGE, to_alpha(opacity * art_mask(t_y) * art_side(t_x))); };
@@ -2278,7 +2284,7 @@ auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 
 	t_draw_list->pop_clip();
 
-	const Color shade_top = with_alpha(g_theme.window, to_alpha(K_TOP_SHADE_SHARE * eased_out(m_appear) * static_cast<float>(t_alpha) / 255.0f));
+	const Color shade_top = with_alpha(g_theme.window, to_alpha(K_TOP_SHADE_SHARE * eased_out(m_game_appear) * static_cast<float>(t_alpha) / 255.0f));
 	const Color clear     = with_alpha(g_theme.window, 0);
 	t_draw_list->add_gradient(Rect{m_bounds.x, art.y, art.right() - m_bounds.x, K_TOP_SHADE_HEIGHT}, shade_top, shade_top, clear, clear);
 }
@@ -2299,15 +2305,12 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 		return;
 	}
 
-	const Rect  add      = t_layout.add;
-	const Color add_fill = mix(accent, hovered(accent), m_target_hover[Target::ADD]);
-	const Color add_ink  = controls::contrasting_theme_text(accent);
-	const Rect  add_icon{add.x + K_BUTTON_PAD_X, snapped_to_pixel(add.center().y - K_BUTTON_ICON * 0.5f), K_BUTTON_ICON, K_BUTTON_ICON};
+	const Rect add = t_layout.add;
+	const Rect add_icon{snapped_to_pixel(add.x + K_BUTTON_PAD_X), snapped_to_pixel(add.center().y - K_BUTTON_ICON * 0.5f), K_BUTTON_ICON, K_BUTTON_ICON};
 
-	draw_control_shadow(t_draw_list, add, t_alpha);
-	t_draw_list->add_rounded_rect(add, rounded(K_CONTROL_RADIUS), faded(add_fill, t_alpha));
-	t_draw_list->add_image(add_icon, m_assets->texture(Asset::ICON_ADD), faded(add_ink, t_alpha));
-	draw_text(t_draw_list, label, Vec2{add_icon.right() + K_BUTTON_ICON_GAP, label.centered_baseline(add)}, K_ADD_LABEL, faded(add_ink, t_alpha));
+	draw_quiet_surface(t_draw_list, add, m_target_hover[Target::ADD], t_alpha);
+	t_draw_list->add_image(add_icon, m_assets->texture(Asset::ICON_ADD), faded(g_theme.text, t_alpha));
+	draw_text(t_draw_list, label, Vec2{snapped_to_pixel(add_icon.right() + K_BUTTON_ICON_GAP), label.centered_baseline(add)}, K_ADD_LABEL, faded(g_theme.text, t_alpha));
 
 	if (t_layout.sync.w <= 0.0f) return;
 
@@ -2376,16 +2379,16 @@ auto LibraryView::draw_search(DrawList* t_draw_list, Rect t_search, u8 t_alpha) 
 	const CornerRadii radii   = rounded(K_CONTROL_RADIUS);
 	const Color       accent  = m_settings->accent;
 	const bool        focused = m_search.m_focused;
-	const Color       border  = focused ? with_alpha(accent, to_alpha(K_FOCUS_BORDER)) : lift_fill(K_HAIR_STRONG);
+	const Color       border  = focused ? accent : lift_fill(K_HAIR_STRONG);
 
 	draw_control_shadow(t_draw_list, t_search, t_alpha);
-	controls::draw_glass(t_draw_list, t_search, radii, controls::GlassSurface::SOFT, t_alpha, false);
-	t_draw_list->add_rounded_outline(t_search, radii, 1.0f, faded(border, t_alpha));
 
 	if (focused) {
-		const Rect ring = t_search.inset(-K_FOCUS_RING);
-		t_draw_list->add_rounded_outline(ring, rounded(K_CONTROL_RADIUS + K_FOCUS_RING), K_FOCUS_RING, faded(with_alpha(accent, to_alpha(K_FOCUS_RING_SHARE)), t_alpha));
+		t_draw_list->add_shadow(t_search, K_CONTROL_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha));
 	}
+
+	controls::draw_glass(t_draw_list, t_search, radii, controls::GlassSurface::SOFT, t_alpha, false);
+	t_draw_list->add_rounded_outline(t_search, radii, focused ? K_FOCUS_BORDER : 1.0f, faded(border, t_alpha));
 
 	controls::draw_search_contents(t_draw_list, m_fonts->secondary, t_search, K_SEARCH_INSET, &m_search, m_mouse, accent, t_alpha, controls::PlaceholderPlacement::LEADING);
 }
@@ -2427,21 +2430,6 @@ auto LibraryView::draw_tool(DrawList* t_draw_list, Rect t_tool, Asset t_icon, Co
 	t_draw_list->add_image(icon_button_rect(t_tool, K_TOOL_ICON), m_assets->texture(t_icon), faded(mix(t_ink, g_theme.text, t_hover), t_alpha));
 }
 
-auto LibraryView::draw_star(DrawList* t_draw_list, Rect t_star, const Account& t_account, u32 t_index, bool t_raised, float t_hover, u8 t_alpha) const -> void
-{
-	const float star_hover = t_raised ? 0.0f : hover_amount(Target::STAR, t_index);
-	const Rect  icon       = icon_button_rect(t_star, K_TOOL_ICON);
-
-	draw_lift(t_draw_list, t_star, K_LIFT_STRONG, star_hover, t_alpha);
-
-	if (t_account.favorite) {
-		controls::draw_favorite(t_draw_list, m_assets, icon, true, faded(m_settings->accent, t_alpha));
-	} else if (t_hover > 0.0f) {
-		const Color outline = mix(g_theme.text_faint, g_theme.text, star_hover);
-		controls::draw_favorite(t_draw_list, m_assets, icon, false, faded(outline, scaled_alpha(t_alpha, t_hover)));
-	}
-}
-
 auto LibraryView::draw_login_button(DrawList* t_draw_list, Rect t_button, float t_hover, u8 t_alpha) const -> void
 {
 	const Font&       font   = m_fonts->secondary_strong;
@@ -2449,7 +2437,8 @@ auto LibraryView::draw_login_button(DrawList* t_draw_list, Rect t_button, float 
 	const CornerRadii radii  = rounded(K_CONTROL_RADIUS);
 	const Color       ink    = mix(g_theme.text, controls::contrasting_theme_text(accent), t_hover);
 
-	t_draw_list->add_bordered_rect(t_button, radii, faded(lift_fill(K_LIFT_SHARE), t_alpha), faded(lift_fill(K_HAIR), t_alpha), 1.0f);
+	t_draw_list->add_rounded_rect(t_button, radii, faded(lift_fill(K_LIFT_SHARE), t_alpha));
+	t_draw_list->add_rounded_outline(t_button, radii, 1.0f, faded(lift_fill(K_HAIR), t_alpha));
 	t_draw_list->add_rounded_rect(t_button, radii, faded(accent, scaled_alpha(t_alpha, t_hover)));
 
 	const float label_w = text_width(font, K_LOGIN_LABEL);
@@ -2567,13 +2556,12 @@ auto LibraryView::draw_rank_block(DrawList* t_draw_list, Rect t_area, float t_em
 	account_badges::draw_rank_image(t_draw_list, m_assets, emblem, account_badges::emblem_image(ranked_game(), rank), t_alpha);
 	draw_caps(t_draw_list, m_fonts->caption_strong, first, title, K_TIER_TRACKING, room, faded(shown, t_alpha));
 
-	const float lp_width = std::min(text_width(secondary, lp), room);
 	draw_text_truncated(t_draw_list, secondary, second, lp, room, faded(g_theme.text_dim, t_alpha));
 
 	if (ranked_game() == RankedGame::VALORANT) return;
 
-	const float bar_x = second.x + lp_width + K_LP_BAR_GAP;
-	const float bar_w = t_area.right() - bar_x;
+	const float bar_x = second.x + text_width(secondary, K_WIDEST_LP) + K_LP_BAR_GAP;
+	const float bar_w = std::min(t_area.right() - bar_x, K_LP_BAR_MAX);
 	if (bar_w < K_LP_BAR_MIN) return;
 
 	const float bar_y = snapped_to_pixel(second.y - secondary.ascent * 0.5f - K_LP_BAR_HEIGHT * 0.5f);
@@ -2707,7 +2695,6 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 		draw_tool(t_draw_list, actions.edit, Asset::ICON_EDIT, g_theme.text_faint, hover_amount(Target::EDIT, t_index), scaled_alpha(t_alpha, hover));
 	}
 
-	draw_star(t_draw_list, actions.star, account, t_index, t_raised, hover, t_alpha);
 	draw_login_button(t_draw_list, actions.login, t_raised ? 0.0f : hover_amount(Target::LOGIN, t_index), t_alpha);
 }
 
@@ -2740,8 +2727,6 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	if (hover > 0.0f) {
 		draw_tool(t_draw_list, parts.edit, Asset::ICON_EDIT, g_theme.text_faint, hover_amount(Target::EDIT, t_index), scaled_alpha(t_alpha, hover));
 	}
-
-	draw_star(t_draw_list, parts.star, account, t_index, t_raised, hover, t_alpha);
 
 	if (shows_profiles()) {
 		account_badges::draw_framed_avatar(t_draw_list, m_assets, caption, parts.avatar, account, ranked_game(), account_badges::FrameSize::FULL, g_theme.popup, t_alpha);
@@ -2900,7 +2885,7 @@ auto LibraryView::draw(DrawList* t_draw_list, u8 t_alpha) -> void
 
 	const Layout          layout   = this->layout();
 	const VisibleAccounts accounts = m_list.rows();
-	const u8              header   = scaled_alpha(t_alpha, eased_out(m_appear));
+	const u8              header   = scaled_alpha(t_alpha, eased_out(m_game_appear));
 
 	draw_header(t_draw_list, layout, header);
 
@@ -2972,7 +2957,20 @@ auto LibraryView::draw_accounts(DrawList* t_draw_list, const Layout& t_layout, c
 		}
 	}
 
-	m_scroll.draw_edge_shadows(t_draw_list, t_layout.rows_area, geometry, faded(g_theme.shadow, t_alpha));
+	const Color edge_shade = faded(with_alpha(g_theme.shadow, to_alpha(K_EDGE_SHADE)), t_alpha);
+
+	if (shows_cards()) {
+		for (const u32 row : std::views::iota(0u, t_accounts.count)) {
+			if (const std::optional<Rect> rect = resting_rect(row)) {
+				t_draw_list->push_clip(*rect);
+				m_scroll.draw_edge_shadows(t_draw_list, Rect{rect->x, t_layout.rows_area.y, rect->w, t_layout.rows_area.h}, geometry, edge_shade);
+				t_draw_list->pop_clip();
+			}
+		}
+	} else {
+		const Rect inside{t_layout.labels.x, t_layout.rows_area.y, t_layout.labels.w, t_layout.rows_area.h};
+		m_scroll.draw_edge_shadows(t_draw_list, inside, geometry, edge_shade);
+	}
 
 	// Lifted rows go on top, with all their shadows first so none falls across another lifted row.
 	const auto  raised_rect = [&](u32 t_row) { return m_list.m_drag.lifted ? dragged_rect(t_layout, t_row) : row_rect(t_layout, t_accounts, t_row); };

@@ -107,7 +107,6 @@ constexpr float K_ACCOUNT_TEXT_INSET    = 16.0f;
 constexpr float K_NAME_LINE_HEIGHT      = 18.0f;
 constexpr float K_DETAIL_LINE_HEIGHT    = 16.0f;
 constexpr float K_ACCOUNT_HOVER_ALPHA   = 0.06f;
-constexpr float K_ROW_BUTTON_SIZE       = 24.0f;
 constexpr float K_ROW_BUTTON_GLYPH_SIZE = 14.0f;
 constexpr float K_ROW_BUTTON_HOVER      = 0.08f;
 constexpr float K_NOTE_GAP              = 6.0f;
@@ -364,7 +363,6 @@ struct Row {
 	std::optional<u32> icon;
 	os::TrayEventType  action       = os::TrayEventType::NONE;
 	bool               destructive  = false;
-	bool               favorite     = false;
 	bool               blank_avatar = false;
 	bool               looking_up   = false;
 	std::optional<u32> avatar;
@@ -416,23 +414,17 @@ struct Scroll {
 	bool                 was_held   = false;
 };
 
-enum class RowPart : u8 {
-	BODY,
-	STAR,
-};
-
 struct Panel {
-	std::vector<Row>       rows;
-	D2D1_RECT_F            frame{};
-	float                  width          = 0.0f;
-	float                  height         = 0.0f;
-	float                  content_height = 0.0f;
-	float                  gutter         = 0.0f;
-	Scroll                 scroll;
-	std::optional<u32>     hot;
-	std::optional<RowPart> hot_part;
-	std::optional<u32>     selected;
-	float                  chevron_degrees = 0.0f;
+	std::vector<Row>   rows;
+	D2D1_RECT_F        frame{};
+	float              width          = 0.0f;
+	float              height         = 0.0f;
+	float              content_height = 0.0f;
+	float              gutter         = 0.0f;
+	Scroll             scroll;
+	std::optional<u32> hot;
+	std::optional<u32> selected;
+	float              chevron_degrees = 0.0f;
 };
 
 [[nodiscard]] auto max_scroll(const Panel& t_panel) -> float
@@ -1595,32 +1587,6 @@ auto draw_glyph(ID2D1RenderTarget* t_target, const Painter& t_painter, Glyph t_g
 	}
 }
 
-auto draw_star(ID2D1RenderTarget* t_target, const Painter& t_painter, const D2D1_RECT_F& t_box, bool t_filled, ID2D1Brush* t_brush) -> void
-{
-	constexpr D2D1_POINT_2F K_STAR_POINTS[]{{12.0f, 17.75f}, {5.828f, 20.995f}, {7.007f, 14.122f}, {2.007f, 9.255f}, {8.907f, 8.255f}, {11.993f, 2.002f}, {15.079f, 8.255f}, {21.979f, 9.255f}, {16.979f, 14.122f}, {18.158f, 20.995f}};
-
-	const float unit = (t_box.right - t_box.left) / 24.0f;
-	const auto  at   = [&](D2D1_POINT_2F t_point) { return D2D1::Point2F(t_box.left + t_point.x * unit, t_box.top + t_point.y * unit); };
-
-	ComPtr<ID2D1PathGeometry> star;
-	ComPtr<ID2D1GeometrySink> sink;
-	if (FAILED(t_painter.factory->CreatePathGeometry(&star)) || FAILED(star->Open(&sink))) return;
-
-	sink->BeginFigure(at(K_STAR_POINTS[0]), t_filled ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
-	for (const D2D1_POINT_2F point : std::span{K_STAR_POINTS}.subspan(1)) {
-		sink->AddLine(at(point));
-	}
-	sink->EndFigure(D2D1_FIGURE_END_CLOSED);
-
-	if (FAILED(sink->Close())) return;
-
-	if (t_filled) {
-		t_target->FillGeometry(star.Get(), t_brush);
-	}
-
-	t_target->DrawGeometry(star.Get(), t_brush, 2.0f * unit, t_painter.stroke);
-}
-
 auto draw_turned_glyph(ID2D1RenderTarget* t_target, const Painter& t_painter, Glyph t_glyph, const D2D1_RECT_F& t_box, float t_degrees, ID2D1Brush* t_brush) -> void
 {
 	const D2D1_POINT_2F center = D2D1::Point2F((t_box.left + t_box.right) * 0.5f, (t_box.top + t_box.bottom) * 0.5f);
@@ -2014,26 +1980,18 @@ auto paint_password_field(ID2D1RenderTarget* t_target, const Painter& t_painter,
 }
 
 struct AccountRowParts {
-	D2D1_RECT_F star;
-	float       chip_left;
-	float       chip_right;
-	float       text_right;
+	float chip_left;
+	float chip_right;
+	float text_right;
 };
 
-[[nodiscard]] auto account_row_parts(const Row& t_row, float t_row_right, float t_scale) -> AccountRowParts
+[[nodiscard]] auto account_row_parts(const Row& t_row, float t_row_right) -> AccountRowParts
 {
-	const float       middle     = t_row.top + t_row.height * 0.5f;
-	const D2D1_RECT_F star       = centered_box(t_row_right - K_ROW_BUTTON_SIZE, middle, K_ROW_BUTTON_SIZE, t_scale);
-	const float       chip_right = star.left - K_CHIP_GAP;
-	const float       chip_left  = chip_right - t_row.detail_width;
-	const float       text_right = (t_row.detail.empty() ? star.left : chip_left) - K_CHIP_GAP;
+	const float chip_right = t_row_right;
+	const float chip_left  = chip_right - t_row.detail_width;
+	const float text_right = t_row.detail.empty() ? t_row_right : chip_left - K_CHIP_GAP;
 
-	return AccountRowParts{.star = star, .chip_left = chip_left, .chip_right = chip_right, .text_right = text_right};
-}
-
-[[nodiscard]] auto account_part_at(const AccountRowParts& t_parts, float t_x, float t_y) -> RowPart
-{
-	return contains(t_parts.star, t_x, t_y) ? RowPart::STAR : RowPart::BODY;
+	return AccountRowParts{.chip_left = chip_left, .chip_right = chip_right, .text_right = text_right};
 }
 
 [[nodiscard]] auto row_box(const Panel& t_panel, const Row& t_row) -> D2D1_RECT_F
@@ -2131,14 +2089,14 @@ auto paint_avatar(ID2D1RenderTarget* t_target, const Painter& t_painter, const R
 	}
 }
 
-auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_box, std::optional<RowPart> t_hot_part, const auto& t_paint) -> void
+auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_box, const auto& t_paint) -> void
 {
 	const os::TrayColors& colors      = t_painter.colors;
 	const TextFormats&    formats     = *t_painter.formats;
 	const float           scale       = t_painter.scale;
 	const float           hover       = t_row.hover;
 	const float           middle      = (t_box.top + t_box.bottom) * 0.5f;
-	const AccountRowParts parts       = account_row_parts(t_row, t_box.right - K_ROW_INSET, scale);
+	const AccountRowParts parts       = account_row_parts(t_row, t_box.right - K_ROW_INSET);
 	const float           avatar_left = t_box.left + K_AVATAR_INSET;
 	const float           text_left   = t_row.avatar ? avatar_left + K_AVATAR_SIZE + K_AVATAR_GAP : t_box.left + K_ACCOUNT_TEXT_INSET;
 	const bool            has_details = !t_row.rank.empty() || t_row.looking_up;
@@ -2147,8 +2105,6 @@ auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, co
 	const D2D1_RECT_F     name_line   = D2D1::RectF(text_left, name_top, parts.text_right, name_top + K_NAME_LINE_HEIGHT);
 	const float           detail_top  = name_line.bottom + K_ACCOUNT_LINE_GAP;
 	const D2D1_RECT_F     detail_line = D2D1::RectF(text_left, detail_top, parts.text_right, detail_top + K_DETAIL_LINE_HEIGHT);
-	const D2D1_RECT_F     star_glyph  = centered_box(parts.star.left + (K_ROW_BUTTON_SIZE - K_ROW_BUTTON_GLYPH_SIZE) * 0.5f, middle, K_ROW_BUTTON_GLYPH_SIZE, scale);
-	const bool            star_lit    = t_hot_part == RowPart::STAR;
 
 	if (hover > 0.0f) {
 		const D2D1_ROUNDED_RECT pill{D2D1::RectF(t_box.left, t_box.top + 1.0f, t_box.right, t_box.bottom - 1.0f), K_ROW_RADIUS, K_ROW_RADIUS};
@@ -2171,14 +2127,6 @@ auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, co
 
 		t_target->FillRoundedRectangle(chip, t_paint(colors.text, K_CHIP_ALPHA));
 		draw_label(t_target, formats.chip.Get(), t_row.detail, chip.rect.left, chip.rect.right, chip.rect, t_paint(colors.text_dim));
-	}
-
-	paint_row_button(t_target, parts.star, star_lit, hover, t_paint, colors);
-
-	if (t_row.favorite) {
-		draw_star(t_target, t_painter, star_glyph, true, t_paint(colors.accent));
-	} else if (hover > 0.0f) {
-		draw_star(t_target, t_painter, star_glyph, false, t_paint(star_lit ? colors.text : colors.text_disabled, hover));
 	}
 }
 
@@ -2208,7 +2156,7 @@ auto paint_raised_row(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2
 		t_target->DrawRoundedRectangle(edge, t_paint(t_painter.colors.border, t_raised.lift), 1.0f / t_painter.scale);
 	}
 
-	paint_account_row(t_target, t_painter, shown, box, std::nullopt, t_paint);
+	paint_account_row(t_target, t_painter, shown, box, t_paint);
 }
 
 auto paint_panel(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1SolidColorBrush* t_brush, const Panel& t_panel, const MenuImages& t_images, const UpdateBadge* t_badge, std::optional<RaisedRow> t_raised, const D2D1::Matrix3x2F& t_base) -> void
@@ -2289,8 +2237,7 @@ auto paint_panel(ID2D1RenderTarget* t_target, const Painter& t_painter, ID2D1Sol
 			}
 
 			case ACCOUNT: {
-				const std::optional<RowPart> hot_part = t_panel.hot == index ? t_panel.hot_part : std::nullopt;
-				paint_account_row(t_target, t_painter, row, box, hot_part, paint);
+				paint_account_row(t_target, t_painter, row, box, paint);
 
 				const bool last_account = index + 1 == t_panel.rows.size() || t_panel.rows[index + 1].kind != ACCOUNT;
 				if (!last_account) {
@@ -3269,8 +3216,6 @@ struct Tray::Native {
 	[[nodiscard]] auto side_is_ready() const -> bool;
 	[[nodiscard]] auto row_at(const Panel& t_panel, float t_y) const -> std::optional<u32>;
 	[[nodiscard]] auto panel_at(D2D1_POINT_2F t_point) -> Panel*;
-	[[nodiscard]] auto side_row_right() const -> float;
-	[[nodiscard]] auto side_part_at(u32 t_row, float t_x, float t_content_y) const -> RowPart;
 	[[nodiscard]] auto side_header() const -> D2D1_RECT_F;
 	[[nodiscard]] auto over_add_button(D2D1_POINT_2F t_point) const -> bool;
 	[[nodiscard]] auto menu_point(LPARAM t_lparam) const -> D2D1_POINT_2F;
@@ -3289,9 +3234,9 @@ struct Tray::Native {
 	auto click_form(D2D1_POINT_2F t_point) -> void;
 	auto build_region_list() -> void;
 	auto open_regions() -> void;
-	auto toggle_favorite(u32 t_side_row) -> void;
 
 	[[nodiscard]] auto focused_text() -> std::optional<FocusedText>;
+	auto split_riot_id() -> void;
 	[[nodiscard]] auto text_at(D2D1_POINT_2F t_point) -> bool;
 	[[nodiscard]] auto text_index_at(const FocusedText& t_text, float t_x) const -> u32;
 	[[nodiscard]] auto follow_caret(float t_seconds) -> bool;
@@ -3785,7 +3730,6 @@ auto Tray::Native::build_side(u32 t_game_row) -> void
 
 	side.rows.clear();
 	side.hot.reset();
-	side.hot_part.reset();
 
 	const TrayGame& game = menu.games[*games.rows[t_game_row].item];
 
@@ -3798,7 +3742,6 @@ auto Tray::Native::build_side(u32 t_game_row) -> void
 			.detail       = win32::to_wide(account.region),
 			.note         = win32::to_wide(account.note),
 			.item         = index,
-			.favorite     = account.favorite,
 			.blank_avatar = account.standing.blank_icon,
 			.looking_up   = account.standing.looking_up,
 			.avatar       = account.standing.show_profile ? std::optional{account.standing.icon} : std::nullopt,
@@ -4153,7 +4096,6 @@ auto Tray::Native::close_side() -> void
 	side_view    = SideView::ACCOUNTS;
 	drag         = RowDrag{};
 	side.hot.reset();
-	side.hot_part.reset();
 	form_hot.reset();
 	popup.reset();
 	wipe_form();
@@ -4333,17 +4275,6 @@ auto Tray::Native::submit_form() -> void
 
 	pending_event = TrayEvent{.type = TrayEventType::SAVE_ACCOUNT};
 	close_form();
-}
-
-auto Tray::Native::toggle_favorite(u32 t_side_row) -> void
-{
-	Row& row = side.rows[t_side_row];
-	if (!row.item) return;
-
-	const TrayAccount& account = menu.accounts[*row.item];
-	row.favorite               = !row.favorite;
-	pending_event              = TrayEvent{.type = TrayEventType::TOGGLE_FAVORITE, .game = account.game, .row = account.row};
-	start_animation();
 }
 
 auto Tray::Native::toggle_form_game(usize t_index) -> void
@@ -4620,6 +4551,30 @@ auto Tray::Native::edited_text(bool t_changed) -> void
 	wrong_password = false;
 	caret_epoch    = Clock::now();
 	start_animation();
+
+	if (side_view == SideView::FORM) {
+		split_riot_id();
+	}
+}
+
+auto Tray::Native::split_riot_id() -> void
+{
+	for (const FormField field : {FormField::RIOT_NAME, FormField::RIOT_TAG}) {
+		const std::string_view value     = form.fields[field].value();
+		const usize            separator = value.find(static_cast<char>(K_TAG_SEPARATOR));
+		if (separator == std::string_view::npos) continue;
+
+		const std::string name{trimmed(value.substr(0, separator))};
+		const std::string tag{trimmed(value.substr(separator + 1))};
+
+		if (field == FormField::RIOT_NAME || !name.empty()) {
+			form.fields[FormField::RIOT_NAME].set_value(name);
+		}
+
+		form.fields[FormField::RIOT_TAG].set_value(tag);
+		focus_field(FormField::RIOT_TAG);
+		return;
+	}
 }
 
 auto Tray::Native::press_text(D2D1_POINT_2F t_point) -> void
@@ -4823,16 +4778,6 @@ auto Tray::Native::panel_at(D2D1_POINT_2F t_point) -> Panel*
 	return nullptr;
 }
 
-auto Tray::Native::side_row_right() const -> float
-{
-	return side.frame.right - side.frame.left - K_PANEL_PADDING - side.gutter - K_ROW_INSET;
-}
-
-auto Tray::Native::side_part_at(u32 t_row, float t_x, float t_content_y) const -> RowPart
-{
-	return account_part_at(account_row_parts(side.rows[t_row], side_row_right(), scale), t_x, t_content_y);
-}
-
 auto Tray::Native::side_header() const -> D2D1_RECT_F
 {
 	return D2D1::RectF(side_area.left, side_area.top, side_area.right, side_area.top + K_SIDE_HEADER_HEIGHT);
@@ -4947,7 +4892,7 @@ auto Tray::Native::menu_cursor() const -> LPCWSTR
 	const bool over_field = side_view == SideView::FORM && form_hot && form_hot->target == FormTarget::FIELD;
 	if (is_selecting_text() || over_field) return IDC_IBEAM;
 
-	const bool over_row  = side.hot.has_value() && side.hot_part.has_value();
+	const bool over_row  = side.hot.has_value();
 	const bool form_part = side_view == SideView::FORM && form_hot.has_value();
 
 	return update_hot || over_row || form_part || add_hot ? IDC_HAND : IDC_ARROW;
@@ -5026,19 +4971,16 @@ auto Tray::Native::point_at_side(std::optional<D2D1_POINT_2F> t_point) -> void
 			side.hot.reset();
 		}
 
-		side.hot_part.reset();
 		return;
 	}
 
 	const bool               bar   = over_scrollbar(side, *t_point);
-	const float              x     = t_point->x - side.frame.left;
 	const float              y     = t_point->y - side.frame.top + side.scroll.offset;
 	const std::optional<u32> row   = bar ? std::nullopt : row_at(side, y);
 	const D2D1_RECT_F        thumb = bar ? thumb_rect(side) : D2D1_RECT_F{};
 	const bool               lit   = row && is_selectable(side.rows[*row]);
 
 	side.hot               = lit ? row : std::nullopt;
-	side.hot_part          = lit ? std::optional{side_part_at(*row, x, y)} : std::nullopt;
 	side.scroll.over_bar   = bar;
 	side.scroll.over_thumb = bar && t_point->y - side.frame.top >= thumb.top && t_point->y - side.frame.top < thumb.bottom;
 	side_focused           = false;
@@ -5079,10 +5021,9 @@ auto Tray::Native::on_press(LPARAM t_lparam) -> void
 		return;
 	}
 
-	const float              x   = point.x - side.frame.left;
 	const float              y   = point.y - side.frame.top + side.scroll.offset;
 	const std::optional<u32> row = row_at(side, y);
-	if (!row || side.rows[*row].kind != RowKind::ACCOUNT || side_part_at(*row, x, y) != RowPart::BODY) return;
+	if (!row || side.rows[*row].kind != RowKind::ACCOUNT) return;
 
 	const Row& pressed = side.rows[*row];
 	drag               = RowDrag{.pressed = row, .press_y = y, .grab = y - pressed.top - pressed.offset, .insert = *row};
@@ -5120,12 +5061,7 @@ auto Tray::Native::on_right_click(LPARAM t_lparam) -> void
 
 auto Tray::Native::drag_slots() const -> std::pair<u32, u32>
 {
-	const auto favorites = static_cast<u32>(std::ranges::count_if(side.rows, &Row::favorite));
-	const auto count     = static_cast<u32>(side.rows.size());
-
-	if (side.rows[*drag.pressed].favorite) return {0, favorites - 1};
-
-	return {favorites, count - 1};
+	return {0, static_cast<u32>(side.rows.size()) - 1};
 }
 
 auto Tray::Native::drag_row(float t_content_y) -> void
@@ -5136,7 +5072,6 @@ auto Tray::Native::drag_row(float t_content_y) -> void
 		drag.lifted = true;
 		raised      = side.rows[*drag.pressed].id;
 		side.hot.reset();
-		side.hot_part.reset();
 	}
 
 	const auto [first, last] = drag_slots();
@@ -5267,13 +5202,7 @@ auto Tray::Native::on_click(LPARAM t_lparam) -> void
 	const std::optional<u32> row = row_at(*panel, y);
 	if (!row) return;
 
-	if (panel == &side) {
-		if (side.rows[*row].kind == RowKind::ACCOUNT && side_part_at(*row, x, y) == RowPart::STAR) {
-			toggle_favorite(*row);
-		}
-
-		return;
-	}
+	if (panel == &side) return;
 
 	const Row& clicked = games.rows[*row];
 

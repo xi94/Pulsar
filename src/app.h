@@ -24,11 +24,12 @@
 #include "ui/account_modal.h"
 #include "ui/account_search.h"
 #include "ui/app_menu.h"
-#include "ui/carousel.h"
 #include "ui/commands.h"
 #include "ui/context_menu.h"
+#include "ui/library_screen.h"
 #include "ui/login_session.h"
 #include "ui/profiler_overlay.h"
+#include "ui/rainfall.h"
 #include "ui/settings_panel.h"
 #include "ui/snowfall.h"
 #include "ui/title_bar.h"
@@ -159,8 +160,9 @@ class App {
 	os::Tray   m_tray;
 	DrawList   m_draw_list;
 
-	Carousel       m_carousel;
+	LibraryScreen  m_library_screen;
 	Snowfall       m_snowfall;
+	Rainfall       m_rainfall;
 	Toasts         m_toasts;
 	AccountModal   m_account_modal;
 	SettingsPanel  m_settings_panel;

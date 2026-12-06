@@ -117,7 +117,11 @@ class SettingsPanel : public Widget {
 		Rect                           background;
 		Rect                           background_light;
 		Rect                           background_grain;
-		Rect                           snow;
+		Rect                           weather;
+		Rect                           snow_speed;
+		Rect                           snow_angle;
+		Rect                           rain_speed;
+		Rect                           rain_angle;
 		Rect                           banners;
 		Rect                           notifications;
 		Rect                           animations;
@@ -136,7 +140,6 @@ class SettingsPanel : public Widget {
 		Rect                           master_password;
 		Rect                           live_view;
 		Rect                           diagnostic_log;
-		Rect                           heading;
 		float                          content_height;
 		float                          row_width;
 		EnumArray<SettingsGroup, Rect> cards;
@@ -169,6 +172,10 @@ class SettingsPanel : public Widget {
 		PATTERN_STRENGTH,
 		LIGHT_STRENGTH,
 		GRAIN_STRENGTH,
+		SNOW_SPEED,
+		SNOW_ANGLE,
+		RAIN_SPEED,
+		RAIN_ANGLE,
 		TRAIL_STRENGTH,
 		GLASS_BLUR,
 		GLASS_TINT,
@@ -177,18 +184,18 @@ class SettingsPanel : public Widget {
 		COUNT,
 	};
 
-	// A slider sits in a row of its own, or inline in a row with another control. Inline sliders in Appearance all end where the Pattern select starts, so they line up whatever their row's control is. The animation speed slider sits against its toggle.
+	// A slider sits in a row of its own, or inline in a row with another control. Inline sliders in Appearance all end where the Pattern select starts, so they line up whatever their row's control is. The animation speed slider sits against its toggle. An option row opens under the setting it belongs to while that setting is on, and its slider lines up with the inline ones.
 	enum class SliderPlace : u8 {
 		OWN_ROW,
 		INLINE,
 		BESIDE_TOGGLE,
+		OPTION_ROW,
 	};
 
 	// A slider and the setting it moves. Auto-lock moves between fixed stops rather than over a range, so it has no value here.
 	struct SliderSpec {
-		Rect Rows::*     row;
-		SliderPlace      place;
-		std::string_view caption;
+		Rect Rows::* row;
+		SliderPlace  place;
 		float Settings::* value;
 		float             min;
 		float             max;
@@ -201,6 +208,7 @@ class SettingsPanel : public Widget {
 		CLOSE_TO_TRAY,
 		RENDERER,
 		RANK_BORDER,
+		WEATHER,
 		COUNT,
 	};
 
@@ -225,7 +233,6 @@ class SettingsPanel : public Widget {
 		{&Settings::block_overlay_injection, &Rows::block_overlay_injection},
 		{&Settings::background_light, &Rows::background_light},
 		{&Settings::background_grain, &Rows::background_grain},
-		{&Settings::snow, &Rows::snow},
 		{&Settings::launch_game_after_login, &Rows::launch_game},
 		{&Settings::hide_riot_client_during_login, &Rows::hide_riot_client},
 		{&Settings::look_up_ranks, &Rows::look_up_ranks},
@@ -249,7 +256,11 @@ class SettingsPanel : public Widget {
 		LIGHT_STRENGTH,
 		GRAIN,
 		GRAIN_STRENGTH,
-		SNOW,
+		WEATHER,
+		SNOW_SPEED,
+		SNOW_ANGLE,
+		RAIN_SPEED,
+		RAIN_ANGLE,
 		CARET_STYLE,
 		CARET_TRAIL,
 		TRAIL_STRENGTH,
@@ -325,6 +336,7 @@ class SettingsPanel : public Widget {
 	[[nodiscard]] auto row_extent(const RowSpec& t_spec) const -> float;
 
 	[[nodiscard]] static auto slider_on(Rect Rows::* t_row) -> std::optional<SliderKind>;
+	[[nodiscard]] static auto is_option_row(Rect Rows::* t_row) -> bool;
 	[[nodiscard]] auto slider_offered(SliderKind t_slider) const -> bool;
 	[[nodiscard]] auto inline_slider_left(Rect t_row) const -> float;
 	[[nodiscard]] auto slider_rect(const Rows& t_rows, SliderKind t_slider) const -> Rect;
@@ -401,7 +413,6 @@ class SettingsPanel : public Widget {
 	auto draw_sliders(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_riot_client(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_master_password(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
-	auto draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_banners(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 

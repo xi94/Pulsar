@@ -31,6 +31,7 @@ class TitleBar : public Widget {
 	auto draw_search_pill(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void;
 	[[nodiscard]] auto identity_width() const -> float;
 	auto draw_identity(DrawList* t_draw_list, float t_amount) const -> void;
+	[[nodiscard]] auto status_leading() const -> float;
 	auto draw_update_status(DrawList* t_draw_list, float t_amount) const -> void;
 	auto draw_maximize_glyph(DrawList* t_draw_list, Color t_color) const -> void;
 	auto draw_window_controls(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void;
@@ -47,4 +48,5 @@ class TitleBar : public Widget {
 	float m_update_reveal   = 0.0f;
 	float m_status_emphasis = 0.0f;
 	float m_status_spin     = 0.0f;
+	float m_status_hover    = 0.0f;
 };

@@ -29,6 +29,7 @@ constexpr const char* K_LOG_CATEGORY = "gfx";
 constexpr u32  K_INITIAL_VERTEX_CAPACITY = 1024;
 constexpr u32  K_INITIAL_INDEX_CAPACITY  = 1536;
 constexpr UINT K_MSAA_SAMPLE_COUNT       = 4;
+constexpr UINT K_QUEUED_FRAMES           = 1;
 
 [[nodiscard]] auto compile_shader(const char* t_entry_point, const char* t_target, ComPtr<ID3DBlob>* t_out_blob) -> bool
 {
@@ -204,6 +205,10 @@ auto D3D11Backend::init(const os::Window* t_window) -> bool
 
 	if (FAILED(D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, device_flags, &feature_level, 1, D3D11_SDK_VERSION, &swap_chain_desc, &swap_chain, &device, nullptr, &context))) {
 		return false;
+	}
+
+	if (ComPtr<IDXGIDevice1> dxgi_device; SUCCEEDED(device.As(&dxgi_device))) {
+		dxgi_device->SetMaximumFrameLatency(K_QUEUED_FRAMES);
 	}
 
 	const auto pipeline_start = std::chrono::steady_clock::now();

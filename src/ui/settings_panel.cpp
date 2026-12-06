@@ -13,6 +13,7 @@
 #include <type_traits>
 
 #include "core/animation.h"
+#include "core/app_identity.h"
 #include "core/library.h"
 #include "core/profiler.h"
 #include "core/str.h"
@@ -35,39 +36,37 @@ constexpr float K_VALUE_EASE_RATE   = 16.0f;
 constexpr float K_RESET_APPEAR_RATE = 20.0f;
 constexpr float K_RESET_SPIN_RATE   = 6.0f;
 
-constexpr Vec2  K_PANEL_MAX_SIZE{720.0f, 480.0f};
+constexpr Vec2  K_PANEL_MAX_SIZE{860.0f, 580.0f};
 constexpr Vec2  K_PANEL_MIN_SIZE{580.0f, 380.0f};
 constexpr float K_REFERENCE_BODY_PIXEL_HEIGHT      = 24.0f;
 constexpr float K_REFERENCE_SECONDARY_PIXEL_HEIGHT = 20.0f;
 constexpr float K_PANEL_MARGIN                     = 48.0f;
 constexpr float K_PANEL_CLOSED_SCALE               = 0.94f;
-constexpr float K_PANEL_RADIUS                     = 16.0f;
+constexpr float K_PANEL_RADIUS                     = 8.0f;
 constexpr float K_PANEL_BORDER                     = 1.5f;
 
-constexpr float K_ROW_PADDING_X           = 26.0f;
-constexpr float K_BACK_BUTTON_SIZE        = 32.0f;
-constexpr float K_BACK_BUTTON_MARGIN      = 12.0f;
-constexpr float K_BACK_ICON_SIZE          = 18.0f;
-constexpr float K_TITLE_GAP               = 10.0f;
-constexpr float K_LABEL_LINE_GAP          = 3.0f;
+constexpr float K_HEADER_PADDING_Y        = 14.0f;
+constexpr float K_CLOSE_BUTTON_SIZE       = 28.0f;
+constexpr float K_CLOSE_BUTTON_MARGIN     = 14.0f;
+constexpr float K_CLOSE_ICON_SIZE         = 11.0f;
+constexpr float K_LABEL_LINE_GAP          = 2.0f;
 constexpr float K_LABEL_CONTROL_GAP       = 16.0f;
 constexpr float K_HIGHLIGHT_INSET_X       = 4.0f;
 constexpr float K_HIGHLIGHT_INSET_Y       = 3.0f;
-constexpr float K_ROW_INSET_X             = 16.0f;
-constexpr float K_TWO_LINE_PADDING_Y      = 10.0f;
-constexpr float K_SINGLE_ROW_PADDING_Y    = 6.0f;
-constexpr float K_CARD_MARGIN_X           = 18.0f;
-constexpr float K_CARD_RADIUS             = 10.0f;
+constexpr float K_ROW_INSET_X             = 14.0f;
+constexpr float K_TWO_LINE_PADDING_Y      = 9.0f;
+constexpr float K_SINGLE_ROW_PADDING_Y    = 8.0f;
+constexpr float K_CARD_MARGIN_X           = 22.0f;
+constexpr float K_CARD_RADIUS             = 6.0f;
 constexpr float K_GROUP_GAP               = 6.0f;
 constexpr float K_REVEAL_EASE_RATE        = 16.0f;
-constexpr float K_ROWS_TOP_PADDING        = 8.0f;
-constexpr float K_RAIL_WIDTH              = 150.0f;
-constexpr float K_RAIL_PADDING            = 10.0f;
+constexpr float K_ROWS_TOP_PADDING        = 2.0f;
+constexpr float K_RAIL_WIDTH              = 200.0f;
+constexpr float K_RAIL_PADDING            = 12.0f;
+constexpr float K_RAIL_SEARCH_GAP         = 12.0f;
 constexpr float K_TAB_ICON_INSET          = 10.0f;
 constexpr float K_TAB_ICON_SIZE           = 16.0f;
 constexpr float K_TAB_ICON_GAP            = 10.0f;
-constexpr float K_ACTIVE_TAB_TINT         = 0.14f;
-constexpr float K_HAIRLINE_OPACITY        = 0.6f;
 constexpr usize K_GROUP_TITLE_CAPACITY    = 48;
 constexpr float K_GROUP_TITLE_TRACKING    = 0.9f;
 constexpr float K_TAB_GAP                 = 4.0f;
@@ -76,7 +75,16 @@ constexpr float K_HOVERED_TAB_FILL        = 0.5f;
 constexpr float K_HEADER_SHADOW_HEIGHT    = 14.0f;
 constexpr float K_HEADER_SHADOW_ALPHA     = 0.35f;
 constexpr float K_HEADER_SHADOW_TRAVEL    = 24.0f;
-constexpr float K_CARD_WASH               = 0.35f;
+constexpr float K_CARD_FILL               = 0.04f;
+constexpr float K_PANEL_DIM               = 0.45f;
+constexpr float K_RAIL_FILL               = 0.015f;
+constexpr float K_CARD_BORDER             = 0.08f;
+constexpr float K_ACTIVE_TAB_FILL         = 0.08f;
+constexpr float K_FOCUS_BORDER            = 1.5f;
+constexpr float K_FOCUS_GLOW_BLUR         = 8.0f;
+constexpr float K_FOCUS_GLOW_SHARE        = 0.24f;
+constexpr float K_SELECT_PADDING          = 10.0f;
+constexpr float K_SELECT_CHEVRON_GAP      = 8.0f;
 constexpr float K_HOVERED_TAB_BRIGHTENING = 0.5f;
 constexpr float K_SCROLLBAR_MARGIN        = 4.0f;
 
@@ -85,29 +93,31 @@ constexpr float K_RESET_BUTTON_GAP  = 10.0f;
 constexpr float K_RESET_ICON_SIZE   = 18.0f;
 constexpr float K_RESET_COLUMN      = K_RESET_BUTTON_GAP + K_RESET_BUTTON_SIZE;
 
-constexpr float K_SLIDER_BAR_HEIGHT      = 4.0f;
-constexpr float K_SLIDER_REST_BAR_HEIGHT = 2.0f;
-constexpr float K_SLIDER_TEXT_CLEARANCE  = 7.0f;
-constexpr float K_SLIDER_THUMB_RADIUS    = 6.0f;
-constexpr float K_SLIDER_THUMB_RING      = 2.0f;
-constexpr float K_SLIDER_TICK_SIZE       = 3.0f;
-constexpr float K_SLIDER_HOVER_RATE      = 14.0f;
-constexpr float K_SLIDER_CAPTION_GAP     = 8.0f;
-constexpr u32   K_AUTO_LOCK_STOPS[]{1, 2, 5, 10, 15, 30, 60, 0};
-constexpr u32   K_AUTO_LOCK_STOP_COUNT = static_cast<u32>(std::size(K_AUTO_LOCK_STOPS));
+constexpr float            K_SLIDER_BAR_HEIGHT   = 4.0f;
+constexpr float            K_SLIDER_WIDTH        = 130.0f;
+constexpr float            K_SLIDER_READOUT_GAP  = 10.0f;
+constexpr float            K_SLIDER_THUMB_RADIUS = 6.5f;
+constexpr float            K_SLIDER_THUMB_GROW   = 1.5f;
+constexpr float            K_SLIDER_THUMB_BLUR   = 4.0f;
+constexpr float            K_SLIDER_THUMB_SHADOW = 0.35f;
+constexpr float            K_SLIDER_TICK_SIZE    = 3.0f;
+constexpr float            K_SLIDER_HOVER_RATE   = 14.0f;
+constexpr u32              K_AUTO_LOCK_STOPS[]{1, 2, 5, 10, 15, 30, 60, 0};
+constexpr u32              K_AUTO_LOCK_STOP_COUNT = static_cast<u32>(std::size(K_AUTO_LOCK_STOPS));
+constexpr std::string_view K_SLIDER_READOUT_SAMPLES[]{"100%", "15 min", "1 hour", "Never", "2.00x"};
+constexpr Color            K_SLIDER_THUMB_COLOR{255, 255, 255, 255};
 
 constexpr std::string_view K_PANEL_TITLE            = "Settings";
-constexpr float            K_SEARCH_MAX_WIDTH       = 216.0f;
-constexpr float            K_SEARCH_MIN_WIDTH       = 120.0f;
-constexpr float            K_SEARCH_HEADER_GAP      = 16.0f;
+constexpr std::string_view K_SEARCH_HEADING         = "Search results";
+constexpr std::string_view K_VERSION_LABEL          = PULSAR_APP_NAME " " PULSAR_VERSION_STRING;
 constexpr float            K_SEARCH_INSET           = 11.0f;
 constexpr u32              K_SEARCH_MAX_LENGTH      = 48;
-constexpr float            K_GROUP_TITLE_TOP_GAP    = 16.0f;
-constexpr float            K_GROUP_TITLE_BOTTOM_GAP = 10.0f;
+constexpr float            K_GROUP_TITLE_TOP_GAP    = 14.0f;
+constexpr float            K_GROUP_TITLE_BOTTOM_GAP = 7.0f;
 constexpr float            K_KNOB_RING              = 1.5f;
 
 constexpr float K_CONTROL_COLUMN_WIDTH = 170.0f;
-constexpr float K_CONTROL_RADIUS       = 8.0f;
+constexpr float K_CONTROL_RADIUS       = 4.0f;
 constexpr float K_STEPPER_WIDTH        = 96.0f;
 constexpr float K_SWATCH_SIZE          = 22.0f;
 constexpr float K_SWATCH_RING_GAP      = 2.0f;
@@ -149,12 +159,13 @@ constexpr Color K_IMAGE_TINT{255, 255, 255, 255};
 
 constexpr std::string_view K_CHOOSE_BANNER_LABEL = "Choose image";
 constexpr std::string_view K_CUSTOM_BANNER_TAG   = "CUSTOM";
-constexpr float            K_RESET_BUTTON_RADIUS = 7.0f;
+constexpr float            K_RESET_BUTTON_RADIUS = 4.0f;
 
 constexpr std::string_view K_CLOSE_CHOICE_LABELS[]{"Minimize to tray", "Quit"};
 constexpr std::string_view K_CARET_STYLE_LABELS[]{"Bar", "Block", "Underline"};
 constexpr std::string_view K_STARTUP_LABELS[]{"Off", "Minimized", "Open"};
 constexpr std::string_view K_RANK_BORDER_NAMES[]{K_RANK_BORDER_LABELS[RankBorder::WINGS].name, K_RANK_BORDER_LABELS[RankBorder::OFF].name};
+constexpr std::string_view K_WEATHER_NAMES[]{K_WEATHER_LABELS[Weather::OFF].name, K_WEATHER_LABELS[Weather::SNOW].name, K_WEATHER_LABELS[Weather::RAIN].name};
 const std::string_view     K_RENDERER_LABELS[]{graphics_api_name(GraphicsApi::NATIVE), graphics_api_name(GraphicsApi::OPENGL)};
 constexpr float            K_THEME_LIST_WIDTH = 300.0f;
 
@@ -204,7 +215,7 @@ template <auto MEMBER>
 
 [[nodiscard]] auto header_height(const Fonts* t_fonts) -> float
 {
-	return t_fonts->body.line_height() + 20.0f;
+	return std::max(K_CLOSE_BUTTON_SIZE, t_fonts->title_strong.line_height()) + K_HEADER_PADDING_Y * 2.0f;
 }
 
 [[nodiscard]] auto label_block_height(const Fonts* t_fonts) -> float
@@ -224,12 +235,12 @@ template <auto MEMBER>
 
 [[nodiscard]] auto tab_height(const Fonts* t_fonts) -> float
 {
-	return std::max(34.0f, t_fonts->body.line_height() + 12.0f);
+	return std::max(30.0f, t_fonts->body.line_height() + 10.0f);
 }
 
 [[nodiscard]] auto control_height(const Fonts* t_fonts) -> float
 {
-	return std::max(30.0f, t_fonts->body.line_height() + 10.0f);
+	return std::max(28.0f, t_fonts->body.line_height() + 8.0f);
 }
 
 [[nodiscard]] auto single_row_height(const Fonts* t_fonts) -> float
@@ -252,9 +263,9 @@ template <auto MEMBER>
 	return Rect{t_row.right() - K_ROW_INSET_X - t_width, t_row.center().y - t_height * 0.5f, t_width, t_height};
 }
 
-[[nodiscard]] auto back_button_rect(Rect t_header) -> Rect
+[[nodiscard]] auto close_button_rect(Rect t_header) -> Rect
 {
-	return Rect{t_header.x + K_BACK_BUTTON_MARGIN, t_header.center().y - K_BACK_BUTTON_SIZE * 0.5f, K_BACK_BUTTON_SIZE, K_BACK_BUTTON_SIZE};
+	return Rect{t_header.right() - K_CLOSE_BUTTON_MARGIN - K_CLOSE_BUTTON_SIZE, t_header.center().y - K_CLOSE_BUTTON_SIZE * 0.5f, K_CLOSE_BUTTON_SIZE, K_CLOSE_BUTTON_SIZE};
 }
 
 [[nodiscard]] auto dropdown_rect(Rect t_row, const Fonts* t_fonts) -> Rect
@@ -289,7 +300,7 @@ template <auto MEMBER>
 
 [[nodiscard]] auto toggle_rect(Rect t_row) -> Rect
 {
-	return right_aligned_control(t_row, 36.0f, 20.0f);
+	return right_aligned_control(t_row, 32.0f, 18.0f);
 }
 
 [[nodiscard]] auto swatch_rect(Rect t_row) -> Rect
@@ -316,9 +327,22 @@ template <auto MEMBER>
 	return std::string_view{t_buffer, shown.size()};
 }
 
+[[nodiscard]] auto slider_readout_room(const Fonts* t_fonts) -> float
+{
+	float widest = 0.0f;
+
+	for (const std::string_view sample : K_SLIDER_READOUT_SAMPLES) {
+		widest = std::max(widest, text_width(t_fonts->secondary, sample));
+	}
+
+	return std::ceil(K_SLIDER_READOUT_GAP + widest);
+}
+
 [[nodiscard]] auto slider_control_rect(Rect t_row, const Fonts* t_fonts) -> Rect
 {
-	return right_aligned_control(t_row, K_CONTROL_COLUMN_WIDTH, control_height(t_fonts));
+	const Rect control = right_aligned_control(t_row, K_SLIDER_WIDTH + slider_readout_room(t_fonts), control_height(t_fonts));
+
+	return Rect{control.x, control.y, K_SLIDER_WIDTH, control.h};
 }
 
 [[nodiscard]] auto reset_button_rect(Rect t_control, Rect t_row) -> Rect
@@ -334,9 +358,10 @@ template <auto MEMBER>
 [[nodiscard]] auto inline_slider_rect(Rect t_row, Rect t_control, float t_left, const Fonts* t_fonts) -> Rect
 {
 	const float height = control_height(t_fonts);
-	const float right  = t_control.x - K_RESET_COLUMN - K_LABEL_CONTROL_GAP;
+	const float right  = t_control.x - K_RESET_COLUMN - K_LABEL_CONTROL_GAP - slider_readout_room(t_fonts);
+	const float width  = std::clamp(right - t_left, 0.0f, K_SLIDER_WIDTH);
 
-	return Rect{t_left, t_row.center().y - height * 0.5f, std::max(0.0f, right - t_left), height};
+	return Rect{right - width, t_row.center().y - height * 0.5f, width, height};
 }
 
 [[nodiscard]] auto slider_fraction_at(Rect t_slider, float t_x) -> float
@@ -351,21 +376,27 @@ template <auto MEMBER>
 
 auto draw_row_label(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_row, const char* t_title, const char* t_description, float t_right_edge, u8 t_alpha) -> void
 {
-	const Font& body = t_fonts->body;
-	const float x    = t_row.x + K_ROW_INSET_X;
-	const float room = t_right_edge - x;
+	const Font& title = t_fonts->body;
+	const float x     = t_row.x + K_ROW_INSET_X;
+	const float room  = t_right_edge - x;
 
 	if (*t_description == '\0') {
-		const Vec2 centered_baseline{x, body.centered_baseline(t_row)};
-		draw_text_truncated(t_draw_list, body, centered_baseline, t_title, room, faded(g_theme.text, t_alpha));
+		const Vec2 centered_baseline{x, title.centered_baseline(t_row)};
+		draw_text_truncated(t_draw_list, title, centered_baseline, t_title, room, faded(g_theme.text, t_alpha));
 		return;
 	}
 
 	const Vec2 title_at{x, title_baseline(t_row, t_fonts)};
 	const Vec2 description_at{x, description_baseline(t_row, t_fonts)};
 
-	draw_text_truncated(t_draw_list, body, title_at, t_title, room, faded(g_theme.text, t_alpha));
+	draw_text_truncated(t_draw_list, title, title_at, t_title, room, faded(g_theme.text, t_alpha));
 	draw_text_truncated(t_draw_list, t_fonts->secondary, description_at, t_description, room, faded(g_theme.text_dim, t_alpha));
+}
+
+[[nodiscard]] auto accent_for_theme(ThemeKind t_from, Color t_accent, ThemeKind t_to) -> Color
+{
+	const bool follows_theme = t_accent == theme_preset(t_from).default_accent;
+	return follows_theme ? theme_preset(t_to).default_accent : t_accent;
 }
 
 auto draw_knob(DrawList* t_draw_list, Rect t_knob, Color t_fill, u8 t_alpha) -> void
@@ -391,7 +422,6 @@ auto draw_inset_control(DrawList* t_draw_list, Rect t_rect, Color t_border, u8 t
 
 struct SliderLook {
 	std::string_view readout;
-	std::string_view caption;
 	float            fraction;
 	float            hover;
 	Color            accent;
@@ -400,38 +430,23 @@ struct SliderLook {
 
 auto draw_slider(DrawList* t_draw_list, const Font& t_font, Rect t_slider, const SliderLook& t_look, u8 t_alpha) -> void
 {
-	const float hover     = t_look.hover;
-	const float thickness = K_SLIDER_REST_BAR_HEIGHT + (K_SLIDER_BAR_HEIGHT - K_SLIDER_REST_BAR_HEIGHT) * hover;
-	const Rect  bar{t_slider.x, t_slider.bottom() - thickness, t_slider.w, thickness};
-	const Rect  filled{bar.x, bar.y, bar.w * std::clamp(t_look.fraction, 0.0f, 1.0f), bar.h};
-	const Vec2  thumb{filled.right(), bar.center().y};
+	const float          hover = t_look.hover;
+	const Rect           bar{t_slider.x, snapped_to_pixel(t_slider.center().y - K_SLIDER_BAR_HEIGHT * 0.5f), t_slider.w, K_SLIDER_BAR_HEIGHT};
+	const Rect           filled{bar.x, bar.y, bar.w * std::clamp(t_look.fraction, 0.0f, 1.0f), bar.h};
+	const Vec2           thumb{filled.right(), bar.center().y};
+	const float          radius = K_SLIDER_THUMB_RADIUS + K_SLIDER_THUMB_GROW * hover;
+	const Rect           knob   = circle_at(thumb, radius);
+	const Vec2           readout_at{bar.right() + K_SLIDER_READOUT_GAP, t_font.centered_baseline(t_slider)};
+	const auto           hover_alpha = static_cast<u8>(t_alpha * hover);
+	const RoundnessScope circles{K_CIRCLE_ROUNDNESS};
 
-	const Rect  text_band{t_slider.x, t_slider.y, t_slider.w, t_slider.h - K_SLIDER_TEXT_CLEARANCE};
-	const float baseline      = t_font.centered_baseline(text_band);
-	const float readout_width = text_width(t_font, t_look.readout);
-	const float riding_x      = std::clamp(thumb.x - readout_width * 0.5f, t_slider.x, std::max(t_slider.x, t_slider.right() - readout_width));
-	const float caption_right = t_slider.x + text_width(t_font, t_look.caption) + K_SLIDER_CAPTION_GAP;
-	const float crowding      = std::clamp((caption_right - riding_x) / K_SLIDER_CAPTION_GAP, 0.0f, 1.0f);
-	const auto  hover_alpha   = static_cast<u8>(t_alpha * hover);
+	t_draw_list->add_rounded_rect(bar, rounded(bar.h * 0.5f), faded(g_theme.control, t_alpha));
 
-	const Vec2  caption_baseline{t_slider.x, baseline};
-	const Vec2  resting_readout{t_slider.right() - readout_width, baseline};
-	const Vec2  riding_readout{snapped_to_pixel(riding_x), baseline};
-	const Color caption_color = faded(g_theme.text_faint, static_cast<u8>(t_alpha * (1.0f - hover * crowding)));
-	const Color readout_color = faded(g_theme.text, static_cast<u8>(t_alpha * (1.0f - hover)));
-	const Color bar_color     = faded(mix(g_theme.popup, g_theme.track, 0.55f + 0.45f * hover), t_alpha);
-
-	draw_text(t_draw_list, t_font, caption_baseline, t_look.caption, caption_color);
-	draw_text(t_draw_list, t_font, resting_readout, t_look.readout, readout_color);
-
-	t_draw_list->add_rounded_rect(bar, rounded(thickness * 0.5f), bar_color);
 	if (filled.w > 0.0f) {
-		t_draw_list->add_rounded_rect(filled, rounded(thickness * 0.5f), faded(t_look.accent, t_alpha));
+		t_draw_list->add_rounded_rect(filled, rounded(bar.h * 0.5f), faded(t_look.accent, t_alpha));
 	}
 
-	if (hover_alpha == 0) return;
-
-	if (t_look.steps > 1) {
+	if (t_look.steps > 1 && hover_alpha > 0) {
 		for (const u32 i : std::views::iota(1u, t_look.steps)) {
 			const float x    = bar.x + bar.w * static_cast<float>(i) / static_cast<float>(t_look.steps);
 			const Color tick = x <= filled.right() ? with_alpha(contrasting_text(t_look.accent), 150) : g_theme.text_faint;
@@ -441,34 +456,31 @@ auto draw_slider(DrawList* t_draw_list, const Font& t_font, Rect t_slider, const
 		}
 	}
 
-	const float radius       = K_SLIDER_THUMB_RADIUS * (0.5f + 0.5f * hover);
-	const float inner_radius = std::max(0.0f, radius - K_SLIDER_THUMB_RING);
-
-	t_draw_list->add_rounded_rect(circle_at(thumb, radius), rounded(radius), faded(t_look.accent, hover_alpha));
-	t_draw_list->add_rounded_rect(circle_at(thumb, inner_radius), rounded(inner_radius), faded(Color{255, 255, 255, 255}, hover_alpha));
-	draw_text(t_draw_list, t_font, riding_readout, t_look.readout, faded(g_theme.text, hover_alpha));
+	t_draw_list->add_shadow(knob, radius, K_SLIDER_THUMB_BLUR, faded(with_alpha(g_theme.shadow, to_alpha(K_SLIDER_THUMB_SHADOW)), t_alpha));
+	draw_knob(t_draw_list, knob, K_SLIDER_THUMB_COLOR, t_alpha);
+	draw_text(t_draw_list, t_font, readout_at, t_look.readout, faded(mix(g_theme.text_dim, g_theme.text, hover), t_alpha));
 }
 
 auto draw_select(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, bool t_open, bool t_hovered, Color t_accent, u8 t_alpha) -> void
 {
-	constexpr float PADDING = 10.0f;
-	constexpr Vec2  CHEVRON_SIZE{9.0f, 5.0f};
+	constexpr Vec2 CHEVRON_SIZE{9.0f, 5.0f};
 
-	const Rect  chevron{t_rect.right() - PADDING - CHEVRON_SIZE.x, t_rect.center().y - CHEVRON_SIZE.y * 0.5f, CHEVRON_SIZE.x, CHEVRON_SIZE.y};
-	const Vec2  label_baseline{t_rect.x + PADDING, t_font.centered_baseline(t_rect)};
-	const float label_room = chevron.x - PADDING - label_baseline.x;
-
-	Color border = g_theme.separator;
-	if (t_open) {
-		border = t_accent;
-	} else if (t_hovered) {
-		border = g_theme.border;
-	}
-
+	const float chrome      = K_SELECT_PADDING * 2.0f + K_SELECT_CHEVRON_GAP + CHEVRON_SIZE.x;
+	const float label_width = std::min(text_width(t_font, t_label), std::max(0.0f, t_rect.w - chrome));
+	const float pill_width  = std::ceil(label_width + chrome);
+	const Rect  pill{t_rect.right() - pill_width, t_rect.y, pill_width, t_rect.h};
+	const Rect  chevron{pill.right() - K_SELECT_PADDING - CHEVRON_SIZE.x, pill.center().y - CHEVRON_SIZE.y * 0.5f, CHEVRON_SIZE.x, CHEVRON_SIZE.y};
+	const Vec2  label_baseline{pill.x + K_SELECT_PADDING, t_font.centered_baseline(pill)};
+	const Color fill          = t_open || t_hovered ? g_theme.control_hover : g_theme.control;
 	const Color chevron_color = t_open || t_hovered ? g_theme.text_dim : g_theme.text_faint;
 
-	draw_inset_control(t_draw_list, t_rect, border, t_alpha);
-	draw_text_truncated(t_draw_list, t_font, label_baseline, t_label, label_room, faded(g_theme.text, t_alpha));
+	t_draw_list->add_rounded_rect(pill, rounded(K_CONTROL_RADIUS), faded(fill, t_alpha));
+
+	if (t_open) {
+		t_draw_list->add_rounded_outline(pill, rounded(K_CONTROL_RADIUS), 1.0f, faded(t_accent, t_alpha));
+	}
+
+	draw_text_truncated(t_draw_list, t_font, label_baseline, t_label, std::ceil(label_width), faded(g_theme.text, t_alpha));
 	controls::draw_chevron(t_draw_list, chevron, t_open, faded(chevron_color, t_alpha));
 }
 
@@ -600,7 +612,11 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
      "strength intensity opacity subtle"},
 	{&Rows::background_light, SettingsGroup::BACKGROUND, "Soft light", "", "background backdrop glow gradient top light depth strength intensity"},
 	{&Rows::background_grain, SettingsGroup::BACKGROUND, "Grain", "", "background backdrop noise film texture strength intensity"},
-	{&Rows::snow, SettingsGroup::BACKGROUND, "Snow", "Gently falling snow behind your games. Uses a bit more power.", "weather winter snowfall seasonal christmas effect"},
+	{&Rows::weather, SettingsGroup::BACKGROUND, "Weather", "Snow or rain falling behind your games. Uses a bit more power.", "snow rain winter snowfall rainfall storm seasonal christmas effect"},
+	{&Rows::snow_speed, SettingsGroup::BACKGROUND, "Speed", "", "snow weather fall falling speed fast slow"},
+	{&Rows::snow_angle, SettingsGroup::BACKGROUND, "Direction", "", "snow weather wind direction angle lean slant drift"},
+	{&Rows::rain_speed, SettingsGroup::BACKGROUND, "Speed", "", "rain weather fall falling speed fast slow"},
+	{&Rows::rain_angle, SettingsGroup::BACKGROUND, "Direction", "", "rain weather wind direction angle lean slant"},
 	{&Rows::banners, SettingsGroup::BANNERS, "Banners", "Use your own PNG or JPEG behind any game.", "banner image picture wallpaper custom png jpeg jpg art background game"},
 	{&Rows::font, SettingsGroup::TEXT, "Font", "", "typeface family text"},
 	{&Rows::font_size, SettingsGroup::TEXT, "Font size", "", "text scale zoom bigger interface"},
@@ -608,7 +624,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::caret_style, SettingsGroup::CURSOR, "Cursor style", "", "caret text typing shape bar beam line block underline"},
 	{&Rows::caret_trail, SettingsGroup::CURSOR, "Cursor trail", "", "caret typing smooth smear glide hop neovide kitty strength length"},
 	{&Rows::glass, SettingsGroup::GLASS, "Frosted glass", "", "blur popups menus translucent transparent acrylic vibrancy frost background strength tint opacity"},
-	{&Rows::glass_tint, SettingsGroup::GLASS, "", "", "glass tint popups menus opacity darkness transparency see through"},
+	{&Rows::glass_tint, SettingsGroup::GLASS, "Tint", "", "glass tint popups menus opacity darkness transparency see through"},
 	{&Rows::animations, SettingsGroup::MOTION, "Animations", "", "motion effects reduce animate popups speed fast slow"},
 	{&Rows::notifications, SettingsGroup::GENERAL, "Notifications", "", "toast popup alert confirmation messages"},
 	{&Rows::start_with_system, SettingsGroup::GENERAL, "Start with Windows", "", "startup boot sign in login launch automatically autostart run minimized tray open hidden"},
@@ -630,85 +646,108 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 
 const EnumArray<SettingsPanel::SliderKind, SettingsPanel::SliderSpec> SettingsPanel::K_SLIDERS{{
 	{
-		.row     = &Rows::corner_roundness,
-		.place   = SliderPlace::OWN_ROW,
-		.caption = "",
-		.value   = &Settings::corner_roundness,
-		.min     = K_CORNER_ROUNDNESS_MIN,
-		.max     = K_CORNER_ROUNDNESS_MAX,
-		.shown   = nullptr,
+		.row   = &Rows::corner_roundness,
+		.place = SliderPlace::OWN_ROW,
+		.value = &Settings::corner_roundness,
+		.min   = K_CORNER_ROUNDNESS_MIN,
+		.max   = K_CORNER_ROUNDNESS_MAX,
+		.shown = nullptr,
 	},
 	{
-		.row     = &Rows::background,
-		.place   = SliderPlace::INLINE,
-		.caption = "Strength",
-		.value   = &Settings::background_intensity,
-		.min     = 0.0f,
-		.max     = 1.0f,
-		.shown   = [](const Settings* t_settings) { return t_settings->background_style != BackgroundStyle::NONE; },
+		.row   = &Rows::background,
+		.place = SliderPlace::INLINE,
+		.value = &Settings::background_intensity,
+		.min   = 0.0f,
+		.max   = 1.0f,
+		.shown = [](const Settings* t_settings) { return t_settings->background_style != BackgroundStyle::NONE; },
 	},
 	{
-		.row     = &Rows::background_light,
-		.place   = SliderPlace::INLINE,
-		.caption = "Strength",
-		.value   = &Settings::background_light_intensity,
-		.min     = 0.0f,
-		.max     = 1.0f,
-		.shown   = [](const Settings* t_settings) { return t_settings->background_light; },
+		.row   = &Rows::background_light,
+		.place = SliderPlace::INLINE,
+		.value = &Settings::background_light_intensity,
+		.min   = 0.0f,
+		.max   = 1.0f,
+		.shown = [](const Settings* t_settings) { return t_settings->background_light; },
 	},
 	{
-		.row     = &Rows::background_grain,
-		.place   = SliderPlace::INLINE,
-		.caption = "Strength",
-		.value   = &Settings::background_grain_intensity,
-		.min     = 0.0f,
-		.max     = 1.0f,
-		.shown   = [](const Settings* t_settings) { return t_settings->background_grain; },
+		.row   = &Rows::background_grain,
+		.place = SliderPlace::INLINE,
+		.value = &Settings::background_grain_intensity,
+		.min   = 0.0f,
+		.max   = 1.0f,
+		.shown = [](const Settings* t_settings) { return t_settings->background_grain; },
 	},
 	{
-		.row     = &Rows::caret_trail,
-		.place   = SliderPlace::INLINE,
-		.caption = "Strength",
-		.value   = &Settings::caret_trail_strength,
-		.min     = 0.0f,
-		.max     = 1.0f,
-		.shown   = [](const Settings* t_settings) { return t_settings->caret_trail; },
+		.row   = &Rows::snow_speed,
+		.place = SliderPlace::OPTION_ROW,
+		.value = &Settings::snow_speed,
+		.min   = K_WEATHER_SPEED_MIN,
+		.max   = K_WEATHER_SPEED_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->weather == Weather::SNOW; },
 	},
 	{
-		.row     = &Rows::glass,
-		.place   = SliderPlace::INLINE,
-		.caption = "Blur",
-		.value   = &Settings::glass_blur,
-		.min     = 0.0f,
-		.max     = 1.0f,
-		.shown   = [](const Settings* t_settings) { return t_settings->glass; },
+		.row   = &Rows::snow_angle,
+		.place = SliderPlace::OPTION_ROW,
+		.value = &Settings::snow_angle,
+		.min   = K_WEATHER_ANGLE_MIN,
+		.max   = K_WEATHER_ANGLE_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->weather == Weather::SNOW; },
 	},
 	{
-		.row     = &Rows::glass_tint,
-		.place   = SliderPlace::INLINE,
-		.caption = "Tint",
-		.value   = &Settings::glass_tint,
-		.min     = K_GLASS_TINT_MIN,
-		.max     = K_GLASS_TINT_MAX,
-		.shown   = [](const Settings* t_settings) { return t_settings->glass; },
+		.row   = &Rows::rain_speed,
+		.place = SliderPlace::OPTION_ROW,
+		.value = &Settings::rain_speed,
+		.min   = K_WEATHER_SPEED_MIN,
+		.max   = K_WEATHER_SPEED_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->weather == Weather::RAIN; },
 	},
 	{
-		.row     = &Rows::animations,
-		.place   = SliderPlace::BESIDE_TOGGLE,
-		.caption = "Speed",
-		.value   = &Settings::animation_speed,
-		.min     = K_ANIMATION_SPEED_MIN,
-		.max     = K_ANIMATION_SPEED_MAX,
-		.shown   = [](const Settings* t_settings) { return t_settings->animations_enabled; },
+		.row   = &Rows::rain_angle,
+		.place = SliderPlace::OPTION_ROW,
+		.value = &Settings::rain_angle,
+		.min   = K_WEATHER_ANGLE_MIN,
+		.max   = K_WEATHER_ANGLE_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->weather == Weather::RAIN; },
 	},
 	{
-		.row     = &Rows::auto_lock,
-		.place   = SliderPlace::OWN_ROW,
-		.caption = "",
-		.value   = nullptr,
-		.min     = 0.0f,
-		.max     = 0.0f,
-		.shown   = nullptr,
+		.row   = &Rows::caret_trail,
+		.place = SliderPlace::INLINE,
+		.value = &Settings::caret_trail_strength,
+		.min   = 0.0f,
+		.max   = 1.0f,
+		.shown = [](const Settings* t_settings) { return t_settings->caret_trail; },
+	},
+	{
+		.row   = &Rows::glass,
+		.place = SliderPlace::INLINE,
+		.value = &Settings::glass_blur,
+		.min   = 0.0f,
+		.max   = 1.0f,
+		.shown = [](const Settings* t_settings) { return t_settings->glass; },
+	},
+	{
+		.row   = &Rows::glass_tint,
+		.place = SliderPlace::OPTION_ROW,
+		.value = &Settings::glass_tint,
+		.min   = K_GLASS_TINT_MIN,
+		.max   = K_GLASS_TINT_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->glass; },
+	},
+	{
+		.row   = &Rows::animations,
+		.place = SliderPlace::BESIDE_TOGGLE,
+		.value = &Settings::animation_speed,
+		.min   = K_ANIMATION_SPEED_MIN,
+		.max   = K_ANIMATION_SPEED_MAX,
+		.shown = [](const Settings* t_settings) { return t_settings->animations_enabled; },
+	},
+	{
+		.row   = &Rows::auto_lock,
+		.place = SliderPlace::OWN_ROW,
+		.value = nullptr,
+		.min   = 0.0f,
+		.max   = 0.0f,
+		.shown = nullptr,
 	},
 }};
 
@@ -750,6 +789,12 @@ const EnumArray<SettingsPanel::ChoiceKind, SettingsPanel::ChoiceSpec> SettingsPa
 		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->rank_border); },
 		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->rank_border = enum_at<RankBorder>(t_segment); },
 	},
+	{
+		.row    = &Rows::weather,
+		.labels = K_WEATHER_NAMES,
+		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->weather); },
+		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->weather = enum_at<Weather>(t_segment); },
+	},
 }};
 
 template <auto MEMBER>
@@ -775,7 +820,11 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::background_light, ResetAnchor::SLIDER, at_default<&Settings::background_light_intensity>, restore_default<&Settings::background_light_intensity>},
 	{&Rows::background_grain, ResetAnchor::TOGGLE, at_default<&Settings::background_grain>, restore_default<&Settings::background_grain>},
 	{&Rows::background_grain, ResetAnchor::SLIDER, at_default<&Settings::background_grain_intensity>, restore_default<&Settings::background_grain_intensity>},
-	{&Rows::snow, ResetAnchor::TOGGLE, at_default<&Settings::snow>, restore_default<&Settings::snow>},
+	{&Rows::weather, ResetAnchor::DROPDOWN, at_default<&Settings::weather>, restore_default<&Settings::weather>},
+	{&Rows::snow_speed, ResetAnchor::SLIDER, at_default<&Settings::snow_speed>, restore_default<&Settings::snow_speed>},
+	{&Rows::snow_angle, ResetAnchor::SLIDER, at_default<&Settings::snow_angle>, restore_default<&Settings::snow_angle>},
+	{&Rows::rain_speed, ResetAnchor::SLIDER, at_default<&Settings::rain_speed>, restore_default<&Settings::rain_speed>},
+	{&Rows::rain_angle, ResetAnchor::SLIDER, at_default<&Settings::rain_angle>, restore_default<&Settings::rain_angle>},
 	{&Rows::caret_style, ResetAnchor::DROPDOWN, at_default<&Settings::caret_style>, restore_default<&Settings::caret_style>},
 	{&Rows::caret_trail, ResetAnchor::TOGGLE, at_default<&Settings::caret_trail>, restore_default<&Settings::caret_trail>},
 	{&Rows::caret_trail, ResetAnchor::SLIDER, at_default<&Settings::caret_trail_strength>, restore_default<&Settings::caret_trail_strength>},
@@ -926,10 +975,12 @@ auto SettingsPanel::layout() const -> SettingsPanel::Layout
 	result.panel  = result.docked ? content_rect(m_window->size()).inset(0.0f, 1.0f) : Rect{0.0f, 0.0f, window.x, window.y}.centered(width, height);
 	result.inner  = result.panel.inset(K_PANEL_BORDER);
 
-	Rect remaining     = result.inner;
-	result.header      = remaining.split_top(header_height(m_fonts));
-	result.rail        = Rect{remaining.x, remaining.y, K_RAIL_WIDTH, remaining.h};
-	result.rows_region = Rect{result.rail.right() + 1.0f, remaining.y, remaining.right() - result.rail.right() - 1.0f, remaining.h};
+	const Rect  inner   = result.inner;
+	const float content = std::min(inner.right(), inner.x + K_RAIL_WIDTH + 1.0f);
+
+	result.rail        = Rect{inner.x, inner.y, content - 1.0f - inner.x, inner.h};
+	result.header      = Rect{content, inner.y, inner.right() - content, header_height(m_fonts)};
+	result.rows_region = Rect{content, result.header.bottom(), result.header.w, std::max(0.0f, inner.bottom() - result.header.bottom())};
 
 	return result;
 }
@@ -946,12 +997,6 @@ auto SettingsPanel::rows(const Layout& t_layout) const -> SettingsPanel::Rows
 	for (const SettingsGroup group : each<SettingsGroup>()) {
 		result.cards[group]        = hidden;
 		result.group_titles[group] = hidden;
-	}
-
-	result.heading = hidden;
-
-	if (!is_searching()) {
-		result.heading = cursor.split_top(m_fonts->title.line_height());
 	}
 
 	std::optional<SettingsGroup> open_group;
@@ -1029,7 +1074,9 @@ auto SettingsPanel::row_extent(const RowSpec& t_spec) const -> float
 
 	const float height = *t_spec.description == '\0' ? single_row_height(m_fonts) : row_height(m_fonts);
 
-	return t_spec.row == &Rows::glass_tint ? height * m_slider_reveal[SliderKind::GLASS_TINT] : height;
+	const std::optional<SliderKind> slider = slider_on(t_spec.row);
+
+	return is_option_row(t_spec.row) ? height * m_slider_reveal[*slider] : height;
 }
 
 auto SettingsPanel::slider_on(Rect Rows::* t_row) -> std::optional<SettingsPanel::SliderKind>
@@ -1039,6 +1086,13 @@ auto SettingsPanel::slider_on(Rect Rows::* t_row) -> std::optional<SettingsPanel
 	}
 
 	return std::nullopt;
+}
+
+auto SettingsPanel::is_option_row(Rect Rows::* t_row) -> bool
+{
+	const std::optional<SliderKind> slider = slider_on(t_row);
+
+	return slider && K_SLIDERS[*slider].place == SliderPlace::OPTION_ROW;
 }
 
 auto SettingsPanel::slider_offered(SliderKind t_slider) const -> bool
@@ -1073,7 +1127,8 @@ auto SettingsPanel::slider_rect(const Rows& t_rows, SliderKind t_slider) const -
 			return slider_control_rect(row, m_fonts);
 		}
 
-		case INLINE: {
+		case INLINE:
+		case OPTION_ROW: {
 			return inline_slider_rect(row, pattern_select_rect(row, m_fonts), inline_slider_left(row), m_fonts);
 		}
 
@@ -1115,7 +1170,8 @@ auto SettingsPanel::slider_readout(SliderKind t_slider, char (&t_buffer)[16]) co
 	if (t_slider == SliderKind::AUTO_LOCK) return auto_lock_label(m_settings->auto_lock_minutes, t_buffer);
 
 	const float shown = m_slider_shown[t_slider];
-	if (t_slider == SliderKind::ANIMATION_SPEED) return format_into(t_buffer, "{:.2f}x", shown);
+	if (t_slider == SliderKind::ANIMATION_SPEED || t_slider == SliderKind::SNOW_SPEED || t_slider == SliderKind::RAIN_SPEED) return format_into(t_buffer, "{:.2f}x", shown);
+	if (t_slider == SliderKind::SNOW_ANGLE || t_slider == SliderKind::RAIN_ANGLE) return format_into(t_buffer, "{}°", std::lround(shown));
 
 	return format_into(t_buffer, "{:.0f}%", shown * 100.0f);
 }
@@ -1217,15 +1273,10 @@ auto SettingsPanel::pattern_at(Rect t_popup, Vec2 t_point) const -> std::optiona
 
 auto SettingsPanel::search_rect(const Layout& t_layout) const -> Rect
 {
-	const Rect& header = t_layout.header;
-	const float left   = back_button_rect(header).right() + K_TITLE_GAP + text_width(m_fonts->body_strong, K_PANEL_TITLE) + K_SEARCH_HEADER_GAP;
-	const float right  = header.right() - K_ROW_PADDING_X;
-	const float width  = std::min(K_SEARCH_MAX_WIDTH, right - left);
-	if (width < K_SEARCH_MIN_WIDTH) return Rect{};
-
+	const Rect& rail   = t_layout.rail;
 	const float height = std::max(26.0f, m_fonts->secondary.line_height() + 9.0f);
 
-	return Rect{snapped_to_pixel(left + (right - left - width) * 0.5f), header.center().y - height * 0.5f, width, height};
+	return Rect{rail.x + K_RAIL_PADDING, t_layout.header.bottom(), std::max(0.0f, rail.w - K_RAIL_PADDING * 2.0f), height};
 }
 
 auto SettingsPanel::refresh_search() -> void
@@ -1257,7 +1308,9 @@ auto SettingsPanel::tab_rect(const Layout& t_layout, SettingsTab t_tab) const ->
 	const float height = tab_height(m_fonts);
 	const Rect& rail   = t_layout.rail;
 
-	return Rect{rail.x + K_RAIL_PADDING, rail.y + K_RAIL_PADDING + static_cast<float>(enum_index(t_tab)) * height, rail.w - K_RAIL_PADDING * 2.0f, height};
+	const float top = search_rect(t_layout).bottom() + K_RAIL_SEARCH_GAP;
+
+	return Rect{rail.x + K_RAIL_PADDING, top + static_cast<float>(enum_index(t_tab)) * height, rail.w - K_RAIL_PADDING * 2.0f, height};
 }
 
 auto SettingsPanel::tab_at(const Layout& t_layout, Vec2 t_point) const -> std::optional<SettingsPanel::SettingsTab>
@@ -1431,7 +1484,7 @@ auto SettingsPanel::shows_reset_on_hover(ResettableSetting t_setting) const -> b
 {
 	const std::optional<SliderKind> slider = reset_slider(t_setting);
 
-	return slider && K_SLIDERS[*slider].place != SliderPlace::OWN_ROW;
+	return slider && (K_SLIDERS[*slider].place == SliderPlace::INLINE || K_SLIDERS[*slider].place == SliderPlace::BESIDE_TOGGLE);
 }
 
 auto SettingsPanel::settle_resets() -> void
@@ -1585,13 +1638,13 @@ auto SettingsPanel::show_theme(ThemeChoice t_choice) -> void
 auto SettingsPanel::select_theme(ThemeKind t_theme) -> void
 {
 	m_theme_before_preview.reset();
-	show_theme(ThemeChoice{t_theme, theme_preset(t_theme).default_accent});
+	show_theme(ThemeChoice{t_theme, accent_for_theme(m_settings->theme, m_settings->accent, t_theme)});
 }
 
 auto SettingsPanel::choose_theme(ThemeKind t_theme) -> void
 {
-	const bool  kept_original = m_theme_before_preview && m_theme_before_preview->theme == t_theme;
-	const Color accent        = kept_original ? m_theme_before_preview->accent : theme_preset(t_theme).default_accent;
+	const ThemeChoice original = m_theme_before_preview.value_or(ThemeChoice{m_settings->theme, m_settings->accent});
+	const Color       accent   = accent_for_theme(original.theme, original.accent, t_theme);
 
 	m_theme_before_preview.reset();
 	show_theme(ThemeChoice{t_theme, accent});
@@ -1609,7 +1662,7 @@ auto SettingsPanel::update_theme_preview() -> void
 	} else if (const std::optional<u32> previewed = m_theme_list.previewed_item()) {
 		const auto kind = enum_at<ThemeKind>(*previewed);
 		if (kind != original.theme) {
-			shown = ThemeChoice{kind, theme_preset(kind).default_accent};
+			shown = ThemeChoice{kind, accent_for_theme(original.theme, original.accent, kind)};
 		}
 	}
 
@@ -1715,9 +1768,9 @@ auto SettingsPanel::update_hover_hints(float t_delta_seconds) -> void
 	const Rows   current_rows = rows(current);
 	const bool   pointer_live = is_blocking() && !has_popup_open() && current.rows_region.contains(m_mouse);
 
-	const Rect back = back_button_rect(current.header);
-	if (is_blocking() && !has_popup_open() && back.contains(m_mouse)) {
-		m_tooltip.request("Back", back);
+	const Rect close_button = close_button_rect(current.header);
+	if (is_blocking() && !has_popup_open() && close_button.contains(m_mouse)) {
+		m_tooltip.request("Close", close_button);
 	}
 
 	if (const std::optional<BannerHit> banner = pointer_live ? banner_at(current, current_rows, m_mouse) : std::nullopt; banner && banner->remove) {
@@ -1889,7 +1942,7 @@ auto SettingsPanel::handle_click(Vec2 t_point) -> void
 		return;
 	}
 
-	if (back_button_rect(current.header).contains(t_point) || !current.panel.contains(t_point)) {
+	if (close_button_rect(current.header).contains(t_point) || !current.panel.contains(t_point)) {
 		close();
 		return;
 	}
@@ -2142,7 +2195,7 @@ auto SettingsPanel::cursor() const -> CursorKind
 	}
 
 	const Layout current = layout();
-	if (back_button_rect(current.header).contains(m_mouse)) return CursorKind::HAND;
+	if (close_button_rect(current.header).contains(m_mouse)) return CursorKind::HAND;
 
 	const Rect search = search_rect(current);
 	if (is_searching() && controls::search_clear_rect(search).contains(m_mouse)) return CursorKind::HAND;
@@ -2200,32 +2253,39 @@ auto SettingsPanel::cursor() const -> CursorKind
 
 auto SettingsPanel::draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void
 {
-	const Font& body = m_fonts->body;
-
-	if (t_layout.docked) {
-		controls::draw_glass(t_draw_list, t_layout.panel, rounded(0.0f), controls::GlassSurface::SHEET, t_alpha, false);
-	} else {
+	{
 		const RoundnessScope corners{controls::K_POPUP_ROUNDNESS};
+		const float          radius = t_layout.docked ? 0.0f : K_PANEL_RADIUS;
+		const float          inner  = std::max(0.0f, radius - K_PANEL_BORDER);
 
-		controls::draw_glass(t_draw_list, t_layout.panel, rounded(K_PANEL_RADIUS), controls::GlassSurface::SHEET, t_alpha, false);
-		t_draw_list->add_rounded_outline(t_layout.panel, rounded(K_PANEL_RADIUS), K_PANEL_BORDER, faded(g_theme.border, t_alpha));
+		controls::draw_glass(t_draw_list, t_layout.panel, rounded(radius), controls::GlassSurface::SHEET, t_alpha, false);
+		t_draw_list->add_rounded_rect(t_layout.panel, rounded(radius), faded(with_alpha(g_theme.window, to_alpha(K_PANEL_DIM)), t_alpha));
+		t_draw_list->add_rounded_rect(t_layout.rail, rounded(inner, 0.0f, 0.0f, inner), faded(with_alpha(g_theme.text, to_alpha(K_RAIL_FILL)), t_alpha));
+
+		if (!t_layout.docked) {
+			t_draw_list->add_rounded_outline(t_layout.panel, rounded(radius), K_PANEL_BORDER, faded(g_theme.border, t_alpha));
+		}
 	}
 
-	const Rect  back         = back_button_rect(t_layout.header);
-	const Rect  arrow        = back.centered(K_BACK_ICON_SIZE, K_BACK_ICON_SIZE);
-	const bool  back_hovered = back.contains(m_mouse);
-	const Color back_fill    = back_hovered ? g_theme.control_hover : g_theme.control;
-	const Color arrow_color  = back_hovered ? g_theme.text : g_theme.text_dim;
-	const Vec2  title_baseline{back.right() + K_TITLE_GAP, body.centered_baseline(t_layout.header)};
+	const Font&            title         = m_fonts->title_strong;
+	const Rect             header        = t_layout.header;
+	const Rect             close_button  = close_button_rect(header);
+	const bool             close_hovered = close_button.contains(m_mouse);
+	const float            heading_x     = header.x + K_CARD_MARGIN_X;
+	const std::string_view heading       = is_searching() ? K_SEARCH_HEADING : K_TAB_NAMES[m_tab];
 
-	t_draw_list->add_rounded_rect(back, rounded(back.w * 0.5f), faded(back_fill, t_alpha));
-	t_draw_list->add_image(arrow, m_assets->texture(Asset::ICON_ARROW_BACK), faded(arrow_color, t_alpha));
-	draw_text(t_draw_list, m_fonts->body_strong, title_baseline, K_PANEL_TITLE, faded(g_theme.text, t_alpha));
+	if (close_hovered) {
+		t_draw_list->add_rounded_rect(close_button, rounded(K_CONTROL_RADIUS), faded(g_theme.control_hover, t_alpha));
+	}
+
+	controls::draw_x(t_draw_list, close_button.centered(K_CLOSE_ICON_SIZE, K_CLOSE_ICON_SIZE), faded(close_hovered ? g_theme.text : g_theme.text_faint, t_alpha));
+	draw_text(t_draw_list, title, Vec2{t_layout.rail.x + K_RAIL_PADDING, title.centered_baseline(header)}, K_PANEL_TITLE, faded(g_theme.text, t_alpha));
+	draw_text_truncated(t_draw_list, title, Vec2{heading_x, title.centered_baseline(header)}, heading, std::max(0.0f, close_button.x - K_CLOSE_BUTTON_MARGIN - heading_x), faded(g_theme.text, t_alpha));
 }
 
 auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void
 {
-	const Font& body         = m_fonts->body;
+	const Font& label_font   = m_fonts->body;
 	const Color accent       = m_settings->accent;
 	const bool  pointer_live = is_blocking() && !has_popup_open();
 	const bool  searching    = is_searching();
@@ -2233,6 +2293,10 @@ auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 
 
 	const Rect edge{t_layout.rail.right(), t_layout.rail.y, 1.0f, t_layout.rail.h};
 	t_draw_list->add_rect(edge, faded(g_theme.separator, t_alpha));
+
+	const Font& caption = m_fonts->caption;
+	const Vec2  version_at{t_layout.rail.x + K_RAIL_PADDING, t_layout.rail.bottom() - K_RAIL_PADDING - caption.descent};
+	draw_text(t_draw_list, caption, version_at, K_VERSION_LABEL, faded(g_theme.text_faint, t_alpha));
 
 	for (const SettingsTab tab : each<SettingsTab>()) {
 		const Rect item      = tab_rect(t_layout, tab);
@@ -2247,7 +2311,7 @@ auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 
 	if (!searching) {
 		const Rect  first_tab = tab_rect(t_layout, SettingsTab::APPEARANCE);
 		const Rect  active{first_tab.x, snapped_to_pixel(first_tab.y + m_tab_indicator * height), first_tab.w, height};
-		const Color tint = with_alpha(accent, to_alpha(K_ACTIVE_TAB_TINT));
+		const Color tint = with_alpha(g_theme.text, to_alpha(K_ACTIVE_TAB_FILL));
 		t_draw_list->add_rounded_rect(active.inset(0.0f, K_TAB_GAP * 0.5f), rounded(K_CONTROL_RADIUS), faded(tint, t_alpha));
 	}
 
@@ -2267,11 +2331,11 @@ auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 
 		}
 
 		const Rect  glyph{item.x + K_TAB_ICON_INSET, snapped_to_pixel(item.center().y - K_TAB_ICON_SIZE * 0.5f), K_TAB_ICON_SIZE, K_TAB_ICON_SIZE};
-		const Vec2  label_baseline{glyph.right() + K_TAB_ICON_GAP, body.centered_baseline(item)};
+		const Vec2  label_baseline{glyph.right() + K_TAB_ICON_GAP, label_font.centered_baseline(item)};
 		const float label_room = std::max(0.0f, item.right() - K_TAB_ICON_INSET - label_baseline.x);
 
 		t_draw_list->add_image(glyph, m_assets->texture(K_TAB_ICONS[tab]), faded(icon, t_alpha));
-		draw_text_truncated(t_draw_list, active ? m_fonts->body_strong : body, label_baseline, K_TAB_NAMES[tab], label_room, faded(label, t_alpha));
+		draw_text_truncated(t_draw_list, active ? m_fonts->body_strong : label_font, label_baseline, K_TAB_NAMES[tab], label_room, faded(label, t_alpha));
 	}
 }
 
@@ -2316,7 +2380,6 @@ auto SettingsPanel::draw_dropdown_row(DrawList* t_draw_list, const Layout& t_lay
 
 auto SettingsPanel::draw_appearance(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
-	const Font& body   = m_fonts->body;
 	const Color accent = m_settings->accent;
 
 	draw_dropdown_row(t_draw_list, t_layout, t_rows, &Rows::theme, K_THEME_LABELS[m_settings->theme].name, m_theme_list.m_open, t_alpha);
@@ -2325,13 +2388,13 @@ auto SettingsPanel::draw_appearance(DrawList* t_draw_list, const Layout& t_layou
 	if (is_on_screen(t_layout, t_rows.font_size)) {
 		const Rect stepper = stepper_rect(t_rows.font_size, m_fonts);
 		draw_label(t_draw_list, t_rows, &Rows::font_size, stepper, t_alpha);
-		draw_stepper(t_draw_list, body, stepper, m_font_size_shown, t_alpha);
+		draw_stepper(t_draw_list, m_fonts->body, stepper, m_font_size_shown, t_alpha);
 	}
 
 	if (is_on_screen(t_layout, t_rows.secondary_font_size)) {
 		const Rect stepper = stepper_rect(t_rows.secondary_font_size, m_fonts);
 		draw_label(t_draw_list, t_rows, &Rows::secondary_font_size, stepper, t_alpha);
-		draw_stepper(t_draw_list, body, stepper, m_secondary_font_size_shown, t_alpha);
+		draw_stepper(t_draw_list, m_fonts->body, stepper, m_secondary_font_size_shown, t_alpha);
 	}
 
 	if (is_on_screen(t_layout, t_rows.accent)) {
@@ -2434,13 +2497,14 @@ auto SettingsPanel::draw_sliders(DrawList* t_draw_list, const Layout& t_layout, 
 		const bool auto_lock = slider == SliderKind::AUTO_LOCK;
 		const Rect bounds    = slider_rect(t_rows, slider);
 
-		if (spec.place == SliderPlace::OWN_ROW) {
-			draw_label(t_draw_list, t_rows, spec.row, bounds, t_alpha);
+		const bool has_no_other_label = spec.place == SliderPlace::OWN_ROW || spec.place == SliderPlace::OPTION_ROW;
+
+		if (has_no_other_label) {
+			draw_label(t_draw_list, t_rows, spec.row, bounds, alpha);
 		}
 
 		const SliderLook look{
 			.readout  = slider_readout(slider, readout),
-			.caption  = spec.caption,
 			.fraction = slider_fraction(slider),
 			.hover    = m_slider_hover[slider],
 			.accent   = auto_lock ? mix(m_settings->accent, g_theme.text_faint, never_amount) : m_settings->accent,
@@ -2456,25 +2520,28 @@ auto SettingsPanel::draw_search(DrawList* t_draw_list, const Layout& t_layout, u
 	const Rect search = search_rect(t_layout);
 	if (search.w <= 0.0f) return;
 
-	controls::draw_search_field(t_draw_list, m_fonts->secondary, search, K_SEARCH_INSET, &m_search, m_mouse, m_settings->accent, t_alpha);
-}
+	const Color accent  = m_settings->accent;
+	const bool  focused = m_search.m_focused;
+	const Color border  = focused ? accent : with_alpha(g_theme.text, to_alpha(K_CARD_BORDER));
 
-auto SettingsPanel::draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
-{
-	const Rect heading = t_rows.heading;
-	if (!is_on_screen(t_layout, heading)) return;
+	if (focused) {
+		t_draw_list->add_shadow(search, K_CONTROL_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha));
+	}
 
-	const Font& title = m_fonts->title_strong;
-	draw_text(t_draw_list, title, Vec2{heading.x + K_ROW_INSET_X * 0.5f, title.centered_baseline(heading)}, K_TAB_NAMES[m_tab], faded(g_theme.text, t_alpha));
+	t_draw_list->add_rounded_rect(search, rounded(K_CONTROL_RADIUS), faded(g_theme.field, t_alpha));
+	t_draw_list->add_rounded_outline(search, rounded(K_CONTROL_RADIUS), focused ? K_FOCUS_BORDER : 1.0f, faded(border, t_alpha));
+	controls::draw_search_contents(t_draw_list, m_fonts->secondary, search, K_SEARCH_INSET, &m_search, m_mouse, accent, t_alpha, controls::PlaceholderPlacement::LEADING);
 }
 
 auto SettingsPanel::draw_cards(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
+	const Color card_border = with_alpha(g_theme.text, to_alpha(K_CARD_BORDER));
+
 	for (const Rect& card : t_rows.cards) {
 		if (!is_on_screen(t_layout, card)) continue;
 
-		const Color wash = faded(controls::glass_highlight(K_CARD_WASH), t_alpha);
-		t_draw_list->add_rounded_rect(card, rounded(K_CARD_RADIUS), wash);
+		t_draw_list->add_rounded_rect(card, rounded(K_CARD_RADIUS), faded(with_alpha(g_theme.text, to_alpha(K_CARD_FILL)), t_alpha));
+		t_draw_list->add_rounded_outline(card, rounded(K_CARD_RADIUS), 1.0f, faded(card_border, t_alpha));
 	}
 
 	std::optional<SettingsGroup> group;
@@ -2486,10 +2553,9 @@ auto SettingsPanel::draw_cards(DrawList* t_draw_list, const Layout& t_layout, co
 		const bool first = group != spec.group;
 		group            = spec.group;
 
-		if (first || spec.row == &Rows::glass_tint || !is_on_screen(t_layout, row)) continue;
+		if (first || is_option_row(spec.row) || !is_on_screen(t_layout, row)) continue;
 
-		const Rect separator{row.x + K_ROW_INSET_X, row.y, t_rows.row_width - K_ROW_INSET_X * 2.0f, 1.0f};
-		t_draw_list->add_rect(separator, faded(with_alpha(g_theme.separator, to_alpha(K_HAIRLINE_OPACITY)), t_alpha));
+		t_draw_list->add_rect(Rect{row.x + 1.0f, row.y, t_rows.row_width - 2.0f, 1.0f}, faded(card_border, t_alpha));
 	}
 }
 
@@ -2637,13 +2703,9 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	draw_search(t_draw_list, current, alpha);
 	draw_rail(t_draw_list, current, alpha);
 
-	const Rect  region            = current.rows_region;
-	const float divider_y         = snapped_to_pixel(current.header.bottom());
-	const float divider_thickness = snapped_to_pixel(1.0f);
-	const Rect  content{region.x, divider_y + divider_thickness, region.w, region.bottom() - divider_y - divider_thickness};
+	const Rect region = current.rows_region;
 
-	t_draw_list->push_clip(content);
-	draw_heading(t_draw_list, current, current_rows, alpha);
+	t_draw_list->push_clip(region);
 	draw_cards(t_draw_list, current, current_rows, alpha);
 	draw_captions(t_draw_list, current, current_rows, alpha);
 	draw_appearance(t_draw_list, current, current_rows, alpha);
@@ -2670,10 +2732,9 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 
 	if (header_shadow > 0.0f) {
 		const Color shadow = faded(g_theme.shadow, static_cast<u8>(alpha * K_HEADER_SHADOW_ALPHA * header_shadow));
-		t_draw_list->add_gradient(Rect{region.x, content.y, region.w, K_HEADER_SHADOW_HEIGHT}, shadow, shadow, faded(shadow, 0), faded(shadow, 0));
+		t_draw_list->add_gradient(Rect{region.x, region.y, region.w, K_HEADER_SHADOW_HEIGHT}, shadow, shadow, faded(shadow, 0), faded(shadow, 0));
 	}
 
-	t_draw_list->add_rect(Rect{current.header.x, divider_y, current.header.w, divider_thickness}, faded(g_theme.separator, alpha));
 	m_rows_scroll.draw(t_draw_list, scroll, m_mouse, alpha);
 
 	if (is_on_screen(current, current_rows.accent)) {

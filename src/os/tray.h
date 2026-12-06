@@ -21,7 +21,6 @@ enum class TrayEventType : u8 {
 	RETRY_LOGIN,
 	SHOW_UPDATES,
 	UNLOCK,
-	TOGGLE_FAVORITE,
 	MOVE_ACCOUNT,
 	SAVE_ACCOUNT,
 	REMOVE_ACCOUNT,
@@ -70,7 +69,6 @@ struct TrayAccount {
 	char         username[64];
 	char         note[32];
 	char         region[8];
-	bool         favorite;
 	u32          game;
 	u32          row;
 	u64          id;

@@ -16,7 +16,6 @@ auto Account::assign(std::string_view t_username, std::string_view t_note, std::
 {
 	Account kept{
 		.visible_game_mask = visible_game_mask,
-		.favorite          = favorite,
 		.order             = order,
 		.stats             = stats,
 	};
@@ -151,12 +150,17 @@ auto Library::move_visible_accounts(u32 t_game, std::span<const u32> t_rows, u32
 	const auto insert = static_cast<std::ptrdiff_t>(std::min<usize>(t_insert, sequence.size()));
 	sequence.insert(sequence.begin() + insert, block.begin(), block.end());
 
-	std::vector<u32> orders(sequence.size());
-	std::ranges::transform(sequence, orders.begin(), [this](AccountRef t_ref) { return account(t_ref)->order; });
+	order_visible_accounts(sequence);
+}
+
+auto Library::order_visible_accounts(std::span<const AccountRef> t_sequence) -> void
+{
+	std::vector<u32> orders(t_sequence.size());
+	std::ranges::transform(t_sequence, orders.begin(), [this](AccountRef t_ref) { return account(t_ref)->order; });
 	std::ranges::sort(orders);
 
-	for (const usize i : std::views::iota(usize{0}, sequence.size())) {
-		account(sequence[i])->order = orders[i];
+	for (const usize i : std::views::iota(usize{0}, t_sequence.size())) {
+		account(t_sequence[i])->order = orders[i];
 	}
 }
 
@@ -212,7 +216,6 @@ auto Library::visible_accounts(u32 t_game) const -> VisibleAccounts
 		const Account* a = account(t_a);
 		const Account* b = account(t_b);
 
-		if (a->favorite != b->favorite) return a->favorite;
 		if (a->order != b->order) return a->order < b->order;
 		if (t_a.game != t_b.game) return t_a.game < t_b.game;
 

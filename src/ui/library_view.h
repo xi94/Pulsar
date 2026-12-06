@@ -72,7 +72,6 @@ class LibraryView {
 	enum class Target : u8 {
 		NONE,
 		ROW,
-		STAR,
 		EDIT,
 		LOGIN,
 		ADD_RIOT_ID,
@@ -161,7 +160,6 @@ class LibraryView {
 		Rect login;
 		Rect region;
 		Rect edit;
-		Rect star;
 	};
 
 	struct CardStage {
@@ -172,7 +170,6 @@ class LibraryView {
 
 	struct RowActions {
 		Rect edit;
-		Rect star;
 		Rect login;
 	};
 
@@ -207,6 +204,7 @@ class LibraryView {
 	[[nodiscard]] auto filter_width(FilterMenu t_menu) const -> float;
 	[[nodiscard]] auto columns(float t_row_width) const -> Columns;
 	[[nodiscard]] auto card_stage() const -> CardStage;
+	[[nodiscard]] auto card_min_width() const -> float;
 	[[nodiscard]] auto card_height() const -> float;
 	[[nodiscard]] auto card_parts(Rect t_card) const -> CardParts;
 	[[nodiscard]] auto row_actions(const Layout& t_layout, Rect t_row) const -> RowActions;
@@ -239,7 +237,6 @@ class LibraryView {
 	[[nodiscard]] auto banner_edit_cursor() const -> CursorKind;
 	auto click_form(FormHit t_hit) -> void;
 	auto request_login(AccountRef t_account) -> void;
-	auto toggle_favorite(AccountRef t_account) -> void;
 	auto open_form(std::optional<AccountRef> t_account) -> void;
 	auto close_form(bool t_animated) -> void;
 	auto save_form() -> void;
@@ -281,7 +278,6 @@ class LibraryView {
 	auto draw_login_button(DrawList* t_draw_list, Rect t_button, float t_hover, u8 t_alpha) const -> void;
 	auto draw_tool(DrawList* t_draw_list, Rect t_tool, Asset t_icon, Color t_ink, float t_hover, u8 t_alpha) const -> void;
 	auto draw_slot_highlights(DrawList* t_draw_list, Rect t_slot, float t_radius, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
-	auto draw_star(DrawList* t_draw_list, Rect t_star, const Account& t_account, u32 t_index, bool t_raised, float t_hover, u8 t_alpha) const -> void;
 	auto draw_accounts(DrawList* t_draw_list, const Layout& t_layout, const VisibleAccounts& t_accounts, u8 t_header_alpha, u8 t_alpha) const -> void;
 	auto draw_dialog(DrawList* t_draw_list, u8 t_alpha) -> void;
 	auto draw_message(DrawList* t_draw_list, const Layout& t_layout, std::string_view t_title, std::string_view t_hint, bool t_clear_button, u8 t_alpha) const -> void;
@@ -312,9 +308,11 @@ class LibraryView {
 
 	AccountArrangement m_arrangement = AccountArrangement::CARDS;
 
-	float m_appear = 0.0f;
-	Hit   m_pressed;
-	Hit   m_hovered;
+	float                   m_appear      = 0.0f;
+	float                   m_game_appear = 0.0f;
+	std::optional<SlotGrid> m_shown_grid;
+	Hit                     m_pressed;
+	Hit                     m_hovered;
 
 	EnumArray<Target, float> m_target_hover{};
 	EnumArray<Target, u32>   m_target_index{};

@@ -13,6 +13,7 @@
 namespace {
 constexpr float K_MULTI_CLICK_SLOP = 4.0f;
 constexpr u32   K_CLICKS_PER_CYCLE = 3;
+constexpr usize K_UNDO_DEPTH       = 100;
 
 enum class CharClass : u8 {
 	SPACE,
@@ -130,6 +131,8 @@ auto TextEditor::set_value(std::string_view t_value) -> void
 	std::memcpy(m_text, t_value.data(), m_length);
 
 	move_cursor(m_length, false);
+	m_undo.clear();
+	m_redo.clear();
 }
 
 auto TextEditor::set_max_length(u32 t_max_length) -> void
@@ -185,6 +188,7 @@ auto TextEditor::edit(TextEdit t_edit) -> bool
 
 		case CUT: {
 			os::set_clipboard_text(selected);
+			remember(EditGroup::NONE);
 			erase(range);
 			break;
 		}
@@ -195,6 +199,7 @@ auto TextEditor::edit(TextEdit t_edit) -> bool
 		}
 
 		case PASTE: {
+			remember(EditGroup::NONE);
 			insert(os::clipboard_text());
 			break;
 		}
@@ -212,6 +217,8 @@ auto TextEditor::type(u32 t_codepoint) -> bool
 {
 	if (!is_printable(t_codepoint)) return false;
 
+	remember(EditGroup::TYPING);
+
 	char      encoded[4];
 	const u32 length = encode_utf8(t_codepoint, encoded);
 	insert(std::string_view{encoded, length});
@@ -221,6 +228,9 @@ auto TextEditor::type(u32 t_codepoint) -> bool
 
 auto TextEditor::press_key(os::Key t_key, os::Modifiers t_held) -> bool
 {
+	if (t_held.shortcut && t_key == os::Key::Z) return t_held.shift ? redo() : undo();
+	if (t_held.shortcut && t_key == os::Key::Y) return redo();
+
 	if (const std::optional<TextEdit> shortcut = t_held.shortcut ? shortcut_for(t_key) : std::nullopt) {
 		edit(*shortcut);
 		return true;
@@ -238,12 +248,12 @@ auto TextEditor::press_key(os::Key t_key, os::Modifiers t_held) -> bool
 		using enum os::Key;
 
 		case BACKSPACE: {
-			erase(has_selection() ? range : TextRange{previous, m_cursor});
+			erase_with_history(has_selection() ? range : TextRange{previous, m_cursor});
 			return true;
 		}
 
 		case FORWARD_DELETE: {
-			erase(has_selection() ? range : TextRange{m_cursor, next});
+			erase_with_history(has_selection() ? range : TextRange{m_cursor, next});
 			return true;
 		}
 
@@ -329,6 +339,7 @@ auto TextEditor::right_click_at(u32 t_index) -> void
 auto TextEditor::move_cursor(u32 t_index, bool t_extend_selection) -> void
 {
 	m_cursor = t_index;
+	m_group  = EditGroup::NONE;
 
 	if (!t_extend_selection) {
 		m_anchor = t_index;
@@ -339,6 +350,7 @@ auto TextEditor::select(TextRange t_range) -> void
 {
 	m_anchor = t_range.start;
 	m_cursor = t_range.end;
+	m_group  = EditGroup::NONE;
 }
 
 auto TextEditor::erase(TextRange t_range) -> void
@@ -349,7 +361,7 @@ auto TextEditor::erase(TextRange t_range) -> void
 	m_length -= removed;
 	std::memset(m_text + m_length, 0, removed);
 
-	move_cursor(t_range.start, false);
+	collapse_to(t_range.start);
 }
 
 auto TextEditor::insert(std::string_view t_text) -> void
@@ -376,5 +388,72 @@ auto TextEditor::insert(std::string_view t_text) -> void
 	std::memcpy(m_text + m_cursor, accepted, accepted_count);
 	m_length += accepted_count;
 
-	move_cursor(m_cursor + accepted_count, false);
+	collapse_to(m_cursor + accepted_count);
+}
+
+auto TextEditor::collapse_to(u32 t_index) -> void
+{
+	m_cursor = t_index;
+	m_anchor = t_index;
+}
+
+auto TextEditor::erase_with_history(TextRange t_range) -> void
+{
+	if (t_range.start == t_range.end) return;
+
+	remember(EditGroup::DELETING);
+	erase(t_range);
+}
+
+auto TextEditor::undo() -> bool
+{
+	if (m_undo.empty()) return false;
+
+	m_redo.push_back(snapshot());
+	restore(m_undo.back());
+	m_undo.pop_back();
+
+	return true;
+}
+
+auto TextEditor::redo() -> bool
+{
+	if (m_redo.empty()) return false;
+
+	m_undo.push_back(snapshot());
+	restore(m_redo.back());
+	m_redo.pop_back();
+
+	return true;
+}
+
+auto TextEditor::remember(EditGroup t_group) -> void
+{
+	const bool continues = t_group != EditGroup::NONE && t_group == m_group;
+	m_group              = t_group;
+	m_redo.clear();
+
+	if (continues) return;
+
+	if (m_undo.size() == K_UNDO_DEPTH) {
+		m_undo.erase(m_undo.begin());
+	}
+
+	m_undo.push_back(snapshot());
+}
+
+auto TextEditor::restore(const TextSnapshot& t_snapshot) -> void
+{
+	std::memset(m_text, 0, sizeof(m_text));
+	std::memcpy(m_text, t_snapshot.text.data(), t_snapshot.text.size());
+
+	m_length = static_cast<u32>(t_snapshot.text.size());
+	m_cursor = t_snapshot.cursor;
+	m_anchor = t_snapshot.anchor;
+	m_group  = EditGroup::NONE;
+}
+
+auto TextEditor::snapshot() const -> TextSnapshot
+{
+	return TextSnapshot{.text = std::string{value()}, .cursor = m_cursor, .anchor = m_anchor};
 }

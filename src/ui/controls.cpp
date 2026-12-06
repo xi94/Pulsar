@@ -449,33 +449,6 @@ auto controls::draw_eye(DrawList* t_draw_list, const Assets* t_assets, Rect t_re
 	t_draw_list->add_image(t_rect, t_assets->texture(eye), t_color);
 }
 
-auto controls::draw_favorite(DrawList* t_draw_list, const Assets* t_assets, Rect t_rect, bool t_filled, Color t_color) -> void
-{
-	if (t_filled) {
-		constexpr u32   STAR_POINTS = 5;
-		constexpr float INNER_RATIO = 0.5f;
-
-		// Sized to sit under the icon's outline, which is drawn on top and keeps the edge crisp.
-		const float size = std::min(t_rect.w, t_rect.h);
-		const Vec2  center{t_rect.x + t_rect.w * 0.5f, t_rect.y + t_rect.h * 0.53f};
-		const float outer = size * 0.31f;
-		const float inner = outer * INNER_RATIO;
-
-		const auto corner = [&](u32 t_index) {
-			const float radius = t_index % 2 == 0 ? outer : inner;
-			const float angle  = -std::numbers::pi_v<float> * 0.5f + t_index * std::numbers::pi_v<float> / STAR_POINTS;
-
-			return Vec2{center.x + radius * std::cos(angle), center.y + radius * std::sin(angle)};
-		};
-
-		for (const u32 i : std::views::iota(0u, STAR_POINTS * 2)) {
-			t_draw_list->add_triangle(center, corner(i), corner(i + 1), t_color);
-		}
-	}
-
-	t_draw_list->add_image(t_rect, t_assets->texture(Asset::ICON_FAVORITE), t_color);
-}
-
 auto controls::draw_lift(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_glow, u8 t_alpha) -> void
 {
 	constexpr float SPREAD   = 9.0f;
@@ -704,16 +677,6 @@ auto controls::search_clear_rect(Rect t_search) -> Rect
 	const float y = t_search.center().y - K_SEARCH_ICON_SIZE * 0.5f;
 
 	return Rect{x, y, K_SEARCH_ICON_SIZE, K_SEARCH_ICON_SIZE};
-}
-
-auto controls::draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void
-{
-	const bool  focused = t_input->m_focused;
-	const Color border  = focused ? g_theme.text_dim : g_theme.control;
-	const Color fill    = focused ? g_theme.row_hover : g_theme.field;
-
-	draw_field(t_draw_list, t_search, t_search.h * 0.5f, border, fill, t_alpha);
-	draw_search_contents(t_draw_list, t_font, t_search, t_inset, t_input, t_mouse, t_accent, t_alpha);
 }
 
 auto controls::draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha, PlaceholderPlacement t_placement) -> void

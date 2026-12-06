@@ -67,6 +67,16 @@ TEST_CASE("moving several accounts keeps their order and puts them together")
 	CHECK(order_of(*library) == "dabec");
 }
 
+TEST_CASE("ordering accounts as they were shown makes that their order")
+{
+	const std::unique_ptr<Library> library = library_with(4);
+	const VisibleAccounts          shown   = library->visible_accounts(0);
+	const AccountRef               sorted[]{shown.refs[2], shown.refs[0], shown.refs[3], shown.refs[1]};
+
+	library->order_visible_accounts(sorted);
+	CHECK(order_of(*library) == "cadb");
+}
+
 TEST_CASE("a move past the end puts the accounts last, and a move of nothing changes nothing")
 {
 	const std::unique_ptr<Library> library = library_with(4);
@@ -77,17 +87,6 @@ TEST_CASE("a move past the end puts the accounts last, and a move of nothing cha
 	move_rows(library.get(), {}, 0);
 	move_rows(library.get(), {7}, 0);
 	CHECK(order_of(*library) == "cdab");
-}
-
-TEST_CASE("favourites stay above the rest when the rest are reordered")
-{
-	const std::unique_ptr<Library> library = library_with(5);
-
-	library->account(AccountRef{0, 3})->favorite = true;
-	CHECK(order_of(*library) == "dabce");
-
-	move_rows(library.get(), {3, 4}, 1);
-	CHECK(order_of(*library) == "dceab");
 }
 
 TEST_CASE("where a row lands after a move matches the move itself")

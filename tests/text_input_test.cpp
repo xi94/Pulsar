@@ -75,3 +75,42 @@ TEST_CASE("blocked scripts and control characters can't be typed")
 
 	CHECK(input.value() == "é");
 }
+
+TEST_CASE("undo takes back a run of typing and redo brings it back")
+{
+	TextInput input;
+	input.set_focused(true);
+	input.set_value("Side");
+	type(&input, " Note");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shortcut = true});
+	CHECK(input.value() == "Side");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shift = true, .shortcut = true});
+	CHECK(input.value() == "Side Note");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shortcut = true});
+	input.on_key_down(os::Key::Y, os::Modifiers{.shortcut = true});
+	CHECK(input.value() == "Side Note");
+}
+
+TEST_CASE("moving the cursor starts a new undo step")
+{
+	TextInput input;
+	input.set_focused(true);
+	type(&input, "ac");
+	input.on_key_down(os::Key::LEFT, os::Modifiers{});
+	type(&input, "b");
+	input.on_key_down(os::Key::END, os::Modifiers{});
+	input.on_key_down(os::Key::BACKSPACE, os::Modifiers{});
+	CHECK(input.value() == "ab");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shortcut = true});
+	CHECK(input.value() == "abc");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shortcut = true});
+	CHECK(input.value() == "ac");
+
+	input.on_key_down(os::Key::Z, os::Modifiers{.shortcut = true});
+	CHECK(input.value().empty());
+}

@@ -1,6 +1,7 @@
 #include "core/str.h"
 
 #include <algorithm>
+#include <cctype>
 #include <ranges>
 
 #include "os/system.h"
@@ -176,6 +177,17 @@ constexpr TimeUnit K_TIME_UNITS[]{
 	if (first == std::string_view::npos) return {};
 
 	return t_text.substr(first, t_text.find_last_not_of(BLANK) - first + 1);
+}
+
+[[nodiscard]] auto uppercased(std::string_view t_text, char (&t_buffer)[32]) -> std::string_view
+{
+	const usize length = std::min(t_text.size(), sizeof(t_buffer) - 1);
+
+	for (const usize i : std::views::iota(usize{0}, length)) {
+		t_buffer[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(t_text[i])));
+	}
+
+	return std::string_view{t_buffer, length};
 }
 
 [[nodiscard]] auto relative_time(i64 t_then, i64 t_now, char (&t_buffer)[32]) -> std::string_view

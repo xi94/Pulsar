@@ -77,6 +77,19 @@ constexpr EnumArray<RankBorder, OptionLabel> K_RANK_BORDER_LABELS{{
 	{"off", "Off"},
 }};
 
+enum class Weather : u8 {
+	OFF,
+	SNOW,
+	RAIN,
+	COUNT,
+};
+
+constexpr EnumArray<Weather, OptionLabel> K_WEATHER_LABELS{{
+	{"off", "Off"},
+	{"snow", "Snow"},
+	{"rain", "Rain"},
+}};
+
 enum class AccountSort : u8 {
 	YOUR_ORDER,
 	RANK,
@@ -117,6 +130,12 @@ constexpr float K_CORNER_ROUNDNESS_MAX    = 1.5f;
 constexpr float K_GLASS_TINT_MIN          = 0.3f;
 constexpr float K_GLASS_TINT_MAX          = 1.0f;
 constexpr float K_GLASS_TINT_DEFAULT      = 0.64f;
+constexpr float K_WEATHER_SPEED_MIN       = 0.25f;
+constexpr float K_WEATHER_SPEED_MAX       = 2.0f;
+constexpr float K_WEATHER_ANGLE_MIN       = -45.0f;
+constexpr float K_WEATHER_ANGLE_MAX       = 45.0f;
+constexpr float K_SNOW_ANGLE_DEFAULT      = 20.0f;
+constexpr float K_RAIN_ANGLE_DEFAULT      = 9.0f;
 constexpr float K_GLASS_BLUR_DEFAULT      = 0.3f;
 constexpr float K_FONT_SIZE_MIN           = 10.0f;
 constexpr float K_FONT_SIZE_MAX           = 24.0f;
@@ -138,7 +157,11 @@ struct Settings {
 	bool            background_grain           = true;
 	float           background_light_intensity = 0.5f;
 	float           background_grain_intensity = 0.5f;
-	bool            snow                       = false;
+	Weather         weather                    = Weather::OFF;
+	float           snow_speed                 = 1.0f;
+	float           snow_angle                 = K_SNOW_ANGLE_DEFAULT;
+	float           rain_speed                 = 1.0f;
+	float           rain_angle                 = K_RAIN_ANGLE_DEFAULT;
 	float           background_intensity       = 0.5f;
 	bool            glass                      = true;
 	float           glass_blur                 = K_GLASS_BLUR_DEFAULT;
@@ -171,7 +194,6 @@ struct Settings {
 	bool show_live_view_of_hidden_client = K_IS_DEBUG_BUILD;
 	bool write_diagnostic_log            = K_IS_DEBUG_BUILD;
 
-	i32  zoom_stop     = 0;
 	u32  selected_game = 0;
 	char game_order[K_MAX_GAME_ORDER][K_MAX_GAME_TITLE]{};
 	u32  game_order_count = 0;

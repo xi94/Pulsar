@@ -80,13 +80,14 @@ auto TitleBarLayout::button_rect(TitleBarButton t_button) const -> Rect
 
 auto TitleBarLayout::floating_button_rect(TitleBarButton t_button) const -> Rect
 {
-	const float trailing = menu_on_right() ? 0.0f : K_FLOATING_BUTTON_WIDTH * 3.0f;
-
 	switch (t_button) {
 		using enum TitleBarButton;
 
 		case UPDATE: {
-			return Rect{width - trailing - update_width, 0.0f, update_width, K_FLOATING_BAR_HEIGHT};
+			const float rail_top = native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
+			const float mark_y   = rail_top + K_RAIL_MARK_TOP + K_RAIL_MARK_SIZE * 0.5f;
+
+			return Rect{K_GAME_RAIL_WIDTH + K_FLOATING_STATUS_GAP, mark_y - K_FLOATING_STATUS_HEIGHT * 0.5f, update_width, K_FLOATING_STATUS_HEIGHT};
 		}
 
 		case MINIMIZE: {

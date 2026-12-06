@@ -165,39 +165,31 @@ auto RowSelection::box_rect(float t_content_top) const -> Rect
 	return Rect{left, t_content_top + top, right - left, bottom - top};
 }
 
-auto RowDrag::lift(u32 t_row, const RowSet& t_picked, u32 t_section_first, u32 t_section_last) -> void
+auto RowDrag::lift(u32 t_row, const RowSet& t_picked, u32 t_row_count) -> void
 {
 	rows.reset();
 
 	if (t_row < K_MAX_VISIBLE_ACCOUNTS && t_picked[t_row] && t_picked.count() > 1) {
-		const u32 last_row = std::min(t_section_last, K_MAX_VISIBLE_ACCOUNTS - 1);
-		for (const u32 row : std::views::iota(t_section_first, last_row + 1)) {
+		const u32 row_count = std::min(t_row_count, K_MAX_VISIBLE_ACCOUNTS);
+		for (const u32 row : std::views::iota(0u, row_count)) {
 			rows[row] = t_picked[row];
 		}
 	} else {
 		rows.set(t_row);
 	}
 
-	lifted       = true;
-	from_row     = t_row;
-	rank         = rows_before(rows, t_row);
-	first_insert = t_section_first;
-	last_insert  = t_section_last + 1 - static_cast<u32>(rows.count());
-	insert       = t_row - rank;
+	lifted      = true;
+	from_row    = t_row;
+	rank        = rows_before(rows, t_row);
+	last_insert = t_row_count - static_cast<u32>(rows.count());
+	insert      = t_row - rank;
 }
 
 auto RowDrag::aim(Vec2 t_held_position, const SlotGrid& t_grid) -> void
 {
-	const float slot    = t_grid.nearest_slot(t_held_position) - static_cast<float>(rank);
-	const float lowest  = static_cast<float>(first_insert);
-	const float highest = static_cast<float>(last_insert);
+	const float slot = t_grid.nearest_slot(t_held_position) - static_cast<float>(rank);
 
-	insert = static_cast<u32>(std::clamp(slot, lowest, highest));
-}
-
-auto RowDrag::clamp_position(Vec2 t_position, const SlotGrid& t_grid) const -> Vec2
-{
-	return t_grid.clamped(t_position, first_insert + rank, last_insert + rank);
+	insert = static_cast<u32>(std::clamp(slot, 0.0f, static_cast<float>(last_insert)));
 }
 
 auto RowDrag::rows_from_held(u32 t_lifted_row) const -> float
@@ -230,15 +222,4 @@ auto SlotGrid::nearest_slot(Vec2 t_position) const -> float
 	const float line        = std::max(0.0f, std::round(t_position.y / pitch.y));
 
 	return line * static_cast<float>(columns) + column;
-}
-
-auto SlotGrid::clamped(Vec2 t_position, u32 t_first_slot, u32 t_last_slot) const -> Vec2
-{
-	const Vec2  first    = position(t_first_slot);
-	const Vec2  last     = position(t_last_slot);
-	const bool  one_line = first.y == last.y;
-	const float left     = one_line ? first.x : 0.0f;
-	const float right    = one_line ? last.x : pitch.x * static_cast<float>(columns - 1);
-
-	return Vec2{std::clamp(t_position.x, left, right), std::clamp(t_position.y, first.y, last.y)};
 }

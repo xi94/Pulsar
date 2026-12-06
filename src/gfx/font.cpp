@@ -18,10 +18,10 @@ namespace {
 constexpr float K_COVERAGE_GAMMA         = 0.8f;
 constexpr float K_SETTING_TO_PIXEL_SCALE = 1.5f;
 constexpr float K_CAPTION_SIZE_RATIO     = 0.85f;
-constexpr float K_TITLE_SIZE_RATIO       = 1.5f;
+constexpr float K_TITLE_SIZE_RATIO       = 1.3f;
 constexpr u32   K_ATLAS_PADDING          = 1;
 constexpr float K_THICKENING_RATIO       = 0.035f;
-constexpr float K_DISPLAY_SIZE_RATIO     = 2.0f;
+constexpr float K_DISPLAY_SIZE_RATIO     = 1.8f;
 
 constexpr std::string_view K_DIGITS = "0123456789";
 

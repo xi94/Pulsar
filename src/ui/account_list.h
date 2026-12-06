@@ -33,10 +33,11 @@ class AccountList {
 	auto set_query(std::string_view t_query) -> bool;
 	[[nodiscard]] auto shows_every_account() const -> bool;
 	[[nodiscard]] auto can_reorder() const -> bool;
+	auto keep_shown_order() -> void;
 	[[nodiscard]] auto region_codes() const -> std::vector<std::string_view>;
 	[[nodiscard]] auto shown_tiers() const -> std::vector<RankTier>;
 
-	[[nodiscard]] auto lifted_position(Vec2 t_pointer_in_list, const SlotGrid& t_grid) const -> Vec2;
+	[[nodiscard]] auto lifted_position(Vec2 t_pointer_in_list) const -> Vec2;
 	[[nodiscard]] auto block_offset(u32 t_lifted_row, const SlotGrid& t_grid) const -> Vec2;
 	[[nodiscard]] auto lifted_scale() const -> float;
 	auto lift(const VisibleAccounts& t_rows, u32 t_row, Vec2 t_pointer_in_list, const SlotGrid& t_grid) -> void;
@@ -45,12 +46,12 @@ class AccountList {
 	auto update_motion(u32 t_row_count, Vec2 t_lifted_position, const SlotGrid& t_grid, float t_delta_seconds) -> void;
 	auto ease_hover(std::optional<u32> t_hovered_row, u32 t_row_count, float t_delta_seconds) -> void;
 	auto slide_from(const VisibleAccounts& t_before, const SlotGrid& t_grid) -> void;
+	auto reflow(u32 t_row_count, const SlotGrid& t_from, const SlotGrid& t_to) -> void;
 	auto reset_motion() -> void;
 
 	[[nodiscard]] auto select_with_modifiers(u32 t_row) -> bool;
 	auto select_accounts(std::span<const AccountRef> t_accounts) -> void;
 
-	auto toggle_favorite(AccountRef t_account, const SlotGrid& t_grid) -> void;
 	// The returned spans point into the list and last until its next call.
 	auto delete_accounts(std::span<const AccountRef> t_accounts) -> std::span<const AccountRef>;
 	auto take_picked() -> std::span<const AccountRef>;
@@ -75,13 +76,6 @@ class AccountList {
 		AccountRef position;
 	};
 
-	struct RowRange {
-		u32 first;
-		u32 last;
-	};
-
-	[[nodiscard]] auto drag_range(const VisibleAccounts& t_rows, u32 t_row) const -> RowRange;
-
 	Library*      m_library;
 	LoginSession* m_session;
 	Toasts*       m_toasts;
@@ -90,6 +84,11 @@ class AccountList {
 	std::vector<DeletedAccount> m_deleted;
 	AccountRef                  m_changed[K_MAX_VISIBLE_ACCOUNTS]{};
 	AccountRef                  m_picked[K_MAX_VISIBLE_ACCOUNTS]{};
+};
+
+enum class RemovePress : u8 {
+	ARMED,
+	CONFIRMED,
 };
 
 enum class SaveProblem : u8 {
@@ -117,6 +116,8 @@ class AccountForm {
 	auto toggle_game(u32 t_game) -> void;
 	auto choose_region(u32 t_index) -> void;
 	auto toggle_password_shown() -> void;
+	[[nodiscard]] auto press_remove() -> RemovePress;
+	[[nodiscard]] auto remove_fuse() const -> float;
 	auto type(u32 t_character) -> void;
 
 	[[nodiscard]] auto riot_id() const -> std::string;
@@ -133,4 +134,9 @@ class AccountForm {
 	bool                            m_show_required = false;
 	bool                            m_riot_id_shown = true;
 	std::optional<AccountRef>       m_account;
+
+  private:
+	auto split_riot_id() -> void;
+
+	float m_remove_armed_seconds = 0.0f;
 };

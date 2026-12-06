@@ -43,7 +43,6 @@ constexpr BoolSetting K_BOOL_SETTINGS[]{
 	{"caret_trail", &Settings::caret_trail},
 	{"background_light", &Settings::background_light},
 	{"background_grain", &Settings::background_grain},
-	{"snow", &Settings::snow},
 	{"glass", &Settings::glass},
 	{"show_notifications", &Settings::show_notifications},
 	{"exclude_account_list_from_capture", &Settings::hide_from_capture},
@@ -69,6 +68,10 @@ constexpr FloatSetting K_FLOAT_SETTINGS[]{
 	{"caret_trail_strength", &Settings::caret_trail_strength, 0.0f, 1.0f},
 	{"glass_blur", &Settings::glass_blur, 0.0f, 1.0f},
 	{"glass_tint", &Settings::glass_tint, K_GLASS_TINT_MIN, K_GLASS_TINT_MAX},
+	{"snow_speed", &Settings::snow_speed, K_WEATHER_SPEED_MIN, K_WEATHER_SPEED_MAX},
+	{"snow_angle", &Settings::snow_angle, K_WEATHER_ANGLE_MIN, K_WEATHER_ANGLE_MAX},
+	{"rain_speed", &Settings::rain_speed, K_WEATHER_SPEED_MIN, K_WEATHER_SPEED_MAX},
+	{"rain_angle", &Settings::rain_angle, K_WEATHER_ANGLE_MIN, K_WEATHER_ANGLE_MAX},
 };
 
 bool g_settings_writable = true;
@@ -272,11 +275,16 @@ auto read_appearance(const json& t_json, Settings* t_settings) -> void
 	t_settings->theme               = read_choice(t_json, "theme", K_THEME_LABELS, t_settings->theme);
 	t_settings->background_style    = read_choice(t_json, "background", K_BACKGROUND_LABELS, t_settings->background_style);
 	t_settings->rank_border         = read_choice(t_json, "rank_border", K_RANK_BORDER_LABELS, t_settings->rank_border);
+	t_settings->weather             = read_choice(t_json, "weather", K_WEATHER_LABELS, t_settings->weather);
 	t_settings->account_sort        = read_choice(t_json, "account_sort", K_ACCOUNT_SORT_LABELS, t_settings->account_sort);
 	t_settings->account_arrangement = read_choice(t_json, "account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS, t_settings->account_arrangement);
 
 	if (t_settings->theme == ThemeKind::DARK && t_settings->accent == K_FORMER_DARK_ACCENT) {
 		t_settings->accent = Settings{}.accent;
+	}
+
+	if (!t_json.contains("weather") && t_json.value("snow", false)) {
+		t_settings->weather = Weather::SNOW;
 	}
 }
 
@@ -312,54 +320,6 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	}
 }
 
-[[nodiscard]] auto read_carousel_first_stop(const json& t_json) -> i32
-{
-	if (t_json.contains("view_zoom")) return t_json.value("view_zoom", 0);
-
-	// Older saves used earlier stop layouts: carousel, grid, list, then carousel, shelf, grid, list, icons.
-	const i32 legacy    = t_json.value("carousel_zoom_stop", 0);
-	const i32 shelf_era = t_json.value("view_zoom_stop", legacy > 0 ? legacy + 1 : legacy);
-
-	if (shelf_era <= 1) return shelf_era;
-	if (shelf_era <= 4) return shelf_era + 1;
-	if (shelf_era <= 7) return shelf_era + 4;
-
-	return shelf_era - 2;
-}
-
-[[nodiscard]] auto read_zoom_stop(const json& t_json, i32 t_fallback) -> i32
-{
-	constexpr i32 OLD_LIBRARY_STOP = 9;
-	constexpr i32 MAIN_VIEW_COUNT  = 2;
-
-	if (t_json.contains("view_stop")) return t_json.value("view_stop", t_fallback);
-
-	const bool saved_before = t_json.contains("view_zoom") || t_json.contains("view_zoom_stop") || t_json.contains("carousel_zoom_stop");
-	if (!saved_before) return t_fallback;
-
-	const i32 stop = read_carousel_first_stop(t_json);
-
-	return stop >= OLD_LIBRARY_STOP ? stop - OLD_LIBRARY_STOP : stop + MAIN_VIEW_COUNT;
-}
-
-auto read_main_view(const json& t_json, Settings* t_settings) -> void
-{
-	constexpr i32 OLD_LIST_STOP = 1;
-
-	if (t_json.contains("main_view_stop")) {
-		t_settings->zoom_stop = t_json.value("main_view_stop", t_settings->zoom_stop);
-		return;
-	}
-
-	const i32 old_stop = read_zoom_stop(t_json, t_settings->zoom_stop);
-
-	if (old_stop == OLD_LIST_STOP) {
-		t_settings->account_arrangement = AccountArrangement::LIST;
-	}
-
-	t_settings->zoom_stop = std::max(0, old_stop - OLD_LIST_STOP);
-}
-
 [[nodiscard]] auto read_settings(Settings* t_settings) -> storage::LoadResult
 {
 	const std::string path = storage_path(K_SETTINGS_FILE_NAME);
@@ -372,10 +332,9 @@ auto read_main_view(const json& t_json, Settings* t_settings) -> void
 		t_settings->window_width      = settings.value("window_width", t_settings->window_width);
 		t_settings->window_height     = settings.value("window_height", t_settings->window_height);
 		t_settings->auto_lock_minutes = settings.value("auto_lock_minutes", t_settings->auto_lock_minutes);
-		read_main_view(settings, t_settings);
-		t_settings->selected_game = settings.value("carousel_selected_banner", t_settings->selected_game);
-		t_settings->renderer      = read_choice(settings, "renderer", K_GRAPHICS_API_IDS, t_settings->renderer);
-		t_settings->caret_style   = read_choice(settings, "caret_style", K_CARET_STYLE_IDS, t_settings->caret_style);
+		t_settings->selected_game     = settings.value("carousel_selected_banner", t_settings->selected_game);
+		t_settings->renderer          = read_choice(settings, "renderer", K_GRAPHICS_API_IDS, t_settings->renderer);
+		t_settings->caret_style       = read_choice(settings, "caret_style", K_CARET_STYLE_IDS, t_settings->caret_style);
 		copy_to(settings.value("riot_client_path", std::string{}), t_settings->riot_client_path);
 		copy_to(settings.value("last_run_version", std::string{}), t_settings->last_run_version);
 		copy_to(settings.value("release_notes_version", std::string{}), t_settings->release_notes_version);
@@ -559,7 +518,6 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 			{"region", account.region},
 			{"riot_id", account.riot_id},
 			{"password", account.password},
-			{"favorite", account.favorite},
 			{"last_played", last_played_by_title(t_library, account)},
 			{"order", account.order},
 		};
@@ -595,7 +553,6 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 		copy_to(entry.value("riot_id", std::string{}), account->riot_id);
 		account->stats             = read_stats(entry.value("stats", json{}));
 		account->visible_game_mask = visible_mask(t_library, entry);
-		account->favorite          = entry.value("favorite", false);
 		account->order             = entry.value("order", u32{0});
 		read_last_played(t_library, entry, owning_game, account);
 
@@ -735,6 +692,7 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"font_name", t_settings->font_name},
 		{"theme", K_THEME_LABELS[t_settings->theme].id},
 		{"rank_border", K_RANK_BORDER_LABELS[t_settings->rank_border].id},
+		{"weather", K_WEATHER_LABELS[t_settings->weather].id},
 		{"account_sort", K_ACCOUNT_SORT_LABELS[t_settings->account_sort].id},
 		{"account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS[t_settings->account_arrangement].id},
 		{"renderer", K_GRAPHICS_API_IDS[t_settings->renderer]},
@@ -744,7 +702,6 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"last_run_version", t_settings->last_run_version},
 		{"release_notes_version", t_settings->release_notes_version},
 		{"release_notes", t_settings->release_notes},
-		{"main_view_stop", t_settings->zoom_stop},
 		{"carousel_selected_banner", t_settings->selected_game},
 		{"carousel_order", game_order},
 		{"banner_positions", banner_positions},

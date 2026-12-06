@@ -56,6 +56,8 @@ constexpr float K_SPIN_TURNS_PER_SECOND    = 0.9f;
 constexpr float K_STATUS_REVEAL_RATE       = 14.0f;
 constexpr float K_STATUS_SHIFT             = 4.0f;
 constexpr float K_STATUS_PADDING_OUTER     = 10.0f;
+constexpr float K_STATUS_HOVER_RATE        = 20.0f;
+constexpr float K_FLOATING_STATUS_RADIUS   = 8.0f;
 constexpr float K_STATUS_EMPHASIS_RATE     = 16.0f;
 constexpr float K_STATUS_EMPHASIS_STRENGTH = 0.75f;
 
@@ -148,11 +150,14 @@ auto TitleBar::update(float t_delta_seconds) -> void
 	const bool emphasized = visible && (m_update_overlay->m_open || layout().button_rect(TitleBarButton::UPDATE).contains(m_mouse));
 	m_status_emphasis     = animation::ease_toward(m_status_emphasis, emphasized ? 1.0f : 0.0f, K_STATUS_EMPHASIS_RATE, t_delta_seconds);
 
+	const bool hovered = chrome_floats() && visible && layout().button_at(m_mouse) == TitleBarButton::UPDATE;
+	m_status_hover     = animation::ease_toward(m_status_hover, hovered ? 1.0f : 0.0f, K_STATUS_HOVER_RATE, t_delta_seconds);
+
 	if (!visible && m_update_reveal <= 0.0f) return;
 
 	char             percent[8];
 	const StatusLook look   = status_look(m_updater, m_update_overlay->m_shown_stage, m_update_overlay->m_showing_release_notes, percent);
-	const float      target = K_IDENTITY_GAP * 0.5f + K_ICON_SIZE + K_STATUS_ICON_GAP + std::ceil(text_width(m_fonts->secondary, look.sizing_label)) + K_STATUS_PADDING_OUTER;
+	const float      target = status_leading() + K_ICON_SIZE + K_STATUS_ICON_GAP + std::ceil(text_width(m_fonts->secondary, look.sizing_label)) + K_STATUS_PADDING_OUTER;
 
 	m_status_width = m_status_width <= 0.0f ? target : animation::ease_toward(m_status_width, target, K_STATUS_WIDTH_RATE, t_delta_seconds, animation::K_SETTLED_PIXELS);
 
@@ -259,6 +264,13 @@ auto TitleBar::draw_identity(DrawList* t_draw_list, float t_amount) const -> voi
 	draw_text(t_draw_list, font, name_baseline, K_APP_NAME, faded(g_theme.text_dim, alpha));
 }
 
+auto TitleBar::status_leading() const -> float
+{
+	const bool padded = chrome_floats() || layout().menu_on_right();
+
+	return padded ? K_STATUS_PADDING_OUTER : K_IDENTITY_GAP * 0.5f;
+}
+
 auto TitleBar::draw_update_status(DrawList* t_draw_list, float t_amount) const -> void
 {
 	char                 percent[8];
@@ -269,8 +281,12 @@ auto TitleBar::draw_update_status(DrawList* t_draw_list, float t_amount) const -
 	const float          shift     = K_STATUS_SHIFT * (1.0f - t_amount);
 	t_draw_list->push_clip(area);
 
+	if (m_status_hover > 0.0f) {
+		t_draw_list->add_rounded_rect(area, rounded(K_FLOATING_STATUS_RADIUS), faded(controls::glass_highlight(m_status_hover), alpha));
+	}
+
 	const Font& font    = m_fonts->secondary;
-	const float padding = title_bar.menu_on_right() ? K_STATUS_PADDING_OUTER : K_IDENTITY_GAP * 0.5f;
+	const float padding = status_leading();
 	const Rect  icon{area.x + padding, area.center().y - K_ICON_SIZE * 0.5f + shift, K_ICON_SIZE, K_ICON_SIZE};
 	const Color icon_color = faded(look.icon_color, alpha);
 

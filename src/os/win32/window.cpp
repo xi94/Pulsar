@@ -14,7 +14,7 @@ namespace {
 constexpr float     K_DEFAULT_DPI                  = 96.0f;
 constexpr ULONGLONG K_ACTIVATE_EXISTING_TIMEOUT_MS = 3000;
 constexpr UINT_PTR  K_MOVE_FRAME_TIMER             = 1;
-constexpr UINT      K_MOVE_FRAME_INTERVAL_MS       = 16;
+constexpr UINT      K_MOVE_FRAME_INTERVAL_MS       = USER_TIMER_MINIMUM;
 
 [[nodiscard]] auto activate_instance_message() -> UINT
 {

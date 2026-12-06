@@ -30,7 +30,6 @@ struct Account {
 	char         region[8]{};
 	char         riot_id[K_RIOT_ID_CAPACITY]{};
 	u16          visible_game_mask = 0;
-	bool         favorite          = false;
 	i64          last_played[K_MAX_GAMES]{};
 	u32          order = 0;
 	AccountStats stats;
@@ -103,6 +102,7 @@ struct Library {
 	auto remove_account(AccountRef t_ref) -> void;
 	// Takes the rows out, keeping their order, and puts them back together starting at t_insert among the rows that are left.
 	auto move_visible_accounts(u32 t_game, std::span<const u32> t_rows, u32 t_insert) -> void;
+	auto order_visible_accounts(std::span<const AccountRef> t_sequence) -> void;
 	auto number_unordered_accounts() -> void;
 	auto wipe_accounts() -> void;
 

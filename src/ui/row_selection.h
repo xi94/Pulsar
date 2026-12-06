@@ -19,25 +19,22 @@ struct SlotGrid {
 	[[nodiscard]] static auto rows(float t_row_height) -> SlotGrid;
 	[[nodiscard]] auto position(u32 t_slot) const -> Vec2;
 	[[nodiscard]] auto nearest_slot(Vec2 t_position) const -> float;
-	[[nodiscard]] auto clamped(Vec2 t_position, u32 t_first_slot, u32 t_last_slot) const -> Vec2;
 };
 
-// Several picked rows lift together and travel as one block that stays in its part of the list, the favourites or the rest. insert is where the block would go among the rows left, and rank is how many of its rows come before the one held.
+// Several picked rows lift together and travel as one block. insert is where the block would go among the rows left, and rank is how many of its rows come before the one held.
 struct RowDrag {
 	std::optional<u32> pressed_row;
 	Vec2               press_point{};
-	bool               lifted       = false;
-	u32                from_row     = 0;
-	u32                insert       = 0;
-	u32                rank         = 0;
-	u32                first_insert = 0;
-	u32                last_insert  = 0;
+	bool               lifted      = false;
+	u32                from_row    = 0;
+	u32                insert      = 0;
+	u32                rank        = 0;
+	u32                last_insert = 0;
 	Vec2               grab_offset{};
 	RowSet             rows;
 
-	auto lift(u32 t_row, const RowSet& t_picked, u32 t_section_first, u32 t_section_last) -> void;
+	auto lift(u32 t_row, const RowSet& t_picked, u32 t_row_count) -> void;
 	auto aim(Vec2 t_held_position, const SlotGrid& t_grid) -> void;
-	[[nodiscard]] auto clamp_position(Vec2 t_position, const SlotGrid& t_grid) const -> Vec2;
 	[[nodiscard]] auto rows_from_held(u32 t_lifted_row) const -> float;
 	[[nodiscard]] auto slot_after_move(u32 t_resting_row) const -> u32;
 };

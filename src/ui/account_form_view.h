@@ -17,6 +17,14 @@ enum class FormShape : u8 {
 	PANEL,
 };
 
+enum class FormSection : u8 {
+	SIGN_IN,
+	RIOT_ID,
+	NOTE,
+	SHOW_IN,
+	COUNT,
+};
+
 enum class FormPart : u8 {
 	NONE,
 	CLOSE,
@@ -38,25 +46,26 @@ struct FormHit {
 };
 
 struct FormLayout {
-	Rect                       avatar;
-	Rect                       identity;
-	Rect                       close;
-	Rect                       riot_id_box;
-	Rect                       hash;
-	Rect                       region;
-	Rect                       hint;
-	Rect                       sign_in_title;
-	EnumArray<EditField, Rect> labels;
-	EnumArray<EditField, Rect> fields;
-	Rect                       reveal;
-	Rect                       show_in_label;
-	Rect                       games[K_MAX_GAMES];
-	bool                       has_games;
-	float                      bottom;
+	FormShape                    shape;
+	Rect                         avatar;
+	Rect                         identity;
+	Rect                         close;
+	Rect                         head_rule;
+	EnumArray<FormSection, Rect> captions;
+	EnumArray<FormSection, Rect> rules;
+	Rect                         riot_id_box;
+	Rect                         hash;
+	Rect                         region;
+	EnumArray<EditField, Rect>   fields;
+	Rect                         reveal;
+	Rect                         games[K_MAX_GAMES];
+	bool                         has_games;
+	float                        bottom;
 };
 
 struct FormButtons {
 	Rect remove;
+	Rect hint;
 	Rect cancel;
 	Rect save;
 };
@@ -76,25 +85,24 @@ class AccountFormView {
 	auto draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, Vec2 t_mouse, u8 t_alpha) const -> void;
 
   private:
-	struct BoxLook {
-		Color label;
-		Color border;
-		bool  glows;
-	};
-
 	[[nodiscard]] auto input_height() const -> float;
 	[[nodiscard]] auto region_width() const -> float;
+	[[nodiscard]] auto prefix_width() const -> float;
 	[[nodiscard]] auto tile_min_width() const -> float;
 	[[nodiscard]] auto tile_height() const -> float;
-	[[nodiscard]] auto box_look(bool t_problem, bool t_active, bool t_hovered) const -> BoxLook;
+	[[nodiscard]] auto save_hint_width() const -> float;
 
-	auto draw_identity(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw_identity(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, u8 t_alpha) const -> void;
+	auto draw_avatar(DrawList* t_draw_list, const Account* t_account, Rect t_avatar, RankedGame t_ranked, u8 t_alpha) const -> void;
 	auto draw_standing(DrawList* t_draw_list, const Account& t_account, RankedGame t_game, Rect t_line, u8 t_alpha) const -> void;
-	auto draw_label(DrawList* t_draw_list, Rect t_label, std::string_view t_text, Color t_color, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void;
+	auto draw_caption(DrawList* t_draw_list, Rect t_caption, std::string_view t_title, std::string_view t_aside, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void;
+	auto draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, bool t_focused, bool t_hovered, u8 t_alpha) const -> void;
 	auto draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void;
-	auto draw_segment_wash(DrawList* t_draw_list, Rect t_segment, CornerRadii t_corners, Color t_color, u8 t_alpha) const -> void;
 	auto draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;
 	auto draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;
+	auto draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw_save_hint(DrawList* t_draw_list, Rect t_hint, u8 t_alpha) const -> void;
 
 	const Library*  m_library;
 	const Settings* m_settings;
