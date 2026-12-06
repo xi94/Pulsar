@@ -97,6 +97,11 @@ auto system_font_path(std::string_view t_file) -> std::string
 	return std::string{K_SYSTEM_FONTS_FOLDER} + std::string{t_file};
 }
 
+auto strong_font_path(std::string_view) -> std::string
+{
+	return {};
+}
+
 auto fallback_font_paths() -> std::vector<std::string>
 {
 	const FallbackSample samples[]{

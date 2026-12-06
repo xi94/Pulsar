@@ -398,7 +398,7 @@ auto UpdateOverlay::content_height(const Content& t_content) const -> float
 
 auto UpdateOverlay::anchored_x() const -> float
 {
-	const TitleBarLayout title_bar{.width = static_cast<float>(m_window->m_width), .native_controls_width = m_window->m_native_controls_width};
+	const TitleBarLayout title_bar{.width = static_cast<float>(m_window->m_width), .native_controls_width = m_window->m_native_controls_width, .floating = chrome_floats()};
 	const Rect           status = title_bar.button_rect(TitleBarButton::UPDATE);
 
 	return title_bar.menu_on_right() ? status.right() - K_POPOVER_WIDTH : status.x;

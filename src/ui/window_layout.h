@@ -10,6 +10,9 @@ constexpr float K_SEARCH_BUTTON_MIN_WIDTH = 150.0f;
 constexpr float K_SEARCH_BUTTON_SIDE_ROOM = 120.0f;
 constexpr float K_SEARCH_BUTTON_MARGIN    = 16.0f;
 constexpr float K_STATUS_BAR_HEIGHT       = 26.0f;
+constexpr float K_FLOATING_BAR_HEIGHT     = 34.0f;
+constexpr float K_FLOATING_BUTTON_WIDTH   = 44.0f;
+constexpr float K_GAME_RAIL_WIDTH         = 60.0f;
 constexpr float K_MIN_WINDOW_WIDTH        = 640.0f;
 constexpr float K_MIN_WINDOW_HEIGHT       = 440.0f;
 constexpr Color K_TITLE_BAR_CLOSE_HOVER{232, 17, 35, 255};
@@ -30,6 +33,7 @@ struct TitleBarLayout {
 	float width                 = 0.0f;
 	float native_controls_width = 0.0f;
 	bool  dialog                = false;
+	bool  floating              = false;
 	bool  update_visible        = false;
 	float update_width          = K_UPDATE_BUTTON_WIDTH;
 	bool  search_visible        = false;
@@ -39,6 +43,12 @@ struct TitleBarLayout {
 	[[nodiscard]] auto menu_on_right() const -> bool;
 	[[nodiscard]] auto button_rect(TitleBarButton t_button) const -> Rect;
 	[[nodiscard]] auto button_at(Vec2 t_point) const -> TitleBarButton;
+
+  private:
+	[[nodiscard]] auto floating_button_rect(TitleBarButton t_button) const -> Rect;
 };
 
 [[nodiscard]] auto content_rect(Vec2 t_window_size) -> Rect;
+
+[[nodiscard]] auto chrome_floats() -> bool;
+auto set_chrome_floats(bool t_floats) -> void;

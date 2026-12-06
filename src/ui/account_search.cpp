@@ -154,7 +154,7 @@ auto AccountSearch::rebuild_results() -> void
 
 		if (a_starts != b_starts) return a_starts;
 
-		return a->last_used > b->last_used;
+		return a->last_played_anywhere() > b->last_played_anywhere();
 	});
 }
 
@@ -785,11 +785,12 @@ auto AccountSearch::draw(DrawList* t_draw_list) -> void
 	const Layout         current = layout();
 	const RoundnessScope corners{controls::K_POPUP_ROUNDNESS};
 
-	const Rect below_title_bar{0.0f, K_TITLE_BAR_HEIGHT, window.x, window.y - K_TITLE_BAR_HEIGHT};
-	const Rect header_line{current.panel.x + 1.0f, current.header.bottom(), current.panel.w - 2.0f, 1.0f};
-	const Rect footer_line{current.panel.x + 1.0f, current.footer.y - 1.0f, current.panel.w - 2.0f, 1.0f};
+	const float backdrop_top = chrome_floats() ? 0.0f : K_TITLE_BAR_HEIGHT;
+	const Rect  backdrop{0.0f, backdrop_top, window.x, window.y - backdrop_top};
+	const Rect  header_line{current.panel.x + 1.0f, current.header.bottom(), current.panel.w - 2.0f, 1.0f};
+	const Rect  footer_line{current.panel.x + 1.0f, current.footer.y - 1.0f, current.panel.w - 2.0f, 1.0f};
 
-	controls::draw_popup_backdrop(t_draw_list, below_title_bar, m_open_amount);
+	controls::draw_popup_backdrop(t_draw_list, backdrop, m_open_amount);
 	controls::draw_popup_shadow(t_draw_list, current.panel, K_PANEL_RADIUS, m_open_amount);
 	controls::draw_glass(t_draw_list, current.panel, rounded(K_PANEL_RADIUS), controls::GlassSurface::PANEL, alpha);
 

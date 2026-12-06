@@ -1,5 +1,7 @@
 #include "os/fonts.h"
 
+#include <algorithm>
+
 #include "os/win32/win32.h"
 
 namespace {
@@ -17,6 +19,15 @@ constexpr const char* K_FALLBACK_FONT_FILES[]{
 	"seguisym.ttf",
 	"seguiemj.ttf",
 };
+
+constexpr std::string_view K_STRONG_WEIGHT_SUFFIXES[]{" Semibold", " Demibold", " Bold"};
+
+[[nodiscard]] auto same_letters(std::string_view t_a, std::string_view t_b) -> bool
+{
+	const auto lowered = [](char t_character) { return t_character >= 'A' && t_character <= 'Z' ? static_cast<char>(t_character - 'A' + 'a') : t_character; };
+
+	return std::ranges::equal(t_a, t_b, [&lowered](char t_left, char t_right) { return lowered(t_left) == lowered(t_right); });
+}
 
 [[nodiscard]] auto fonts_folder() -> std::string
 {
@@ -96,6 +107,21 @@ auto system_font_path(std::string_view t_file) -> std::string
 	const std::string folder = fonts_folder();
 
 	return folder.empty() ? std::string{} : folder + std::string{t_file};
+}
+
+auto strong_font_path(std::string_view t_file) -> std::string
+{
+	const std::vector<SystemFont> fonts  = system_fonts();
+	const auto                    chosen = std::ranges::find_if(fonts, [t_file](const SystemFont& t_font) { return same_letters(t_font.file, t_file); });
+	if (chosen == fonts.end()) return {};
+
+	for (const std::string_view weight : K_STRONG_WEIGHT_SUFFIXES) {
+		const std::string wanted = chosen->name + std::string{weight};
+		const auto        strong = std::ranges::find_if(fonts, [&wanted](const SystemFont& t_font) { return same_letters(t_font.name, wanted); });
+		if (strong != fonts.end()) return system_font_path(strong->file);
+	}
+
+	return {};
 }
 
 auto fallback_font_paths() -> std::vector<std::string>

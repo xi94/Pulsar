@@ -77,6 +77,7 @@ struct GlassLook {
 
 constexpr EnumArray<controls::GlassSurface, GlassLook> K_GLASS_LOOKS{{
 	{.spread = 4.0f, .tint = 0.64f},
+	{.spread = 9.0f, .tint = 0.5f},
 	{.spread = 6.0f, .tint = 0.64f},
 	{.spread = 9.0f, .tint = 0.64f},
 	{.spread = 9.0f, .tint = 0.90f},
@@ -641,18 +642,24 @@ auto controls::draw_popup_backdrop(DrawList* t_draw_list, Rect t_rect, float t_a
 	t_draw_list->add_rect(t_rect, scrim);
 }
 
+auto controls::draw_glass_blur(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void
+{
+	if (!g_glass_blurs) return;
+
+	t_draw_list->add_blurred_backdrop(t_rect, t_radii, glass_spread(t_surface), t_alpha);
+}
+
+auto controls::draw_glass_tint(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void
+{
+	const u8 tint = g_glass_available ? glass_tint(t_surface) : 255;
+
+	t_draw_list->add_rounded_rect(t_rect, t_radii, faded(with_alpha(g_theme.popup, tint), t_alpha));
+}
+
 auto controls::draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha, bool t_framed) -> void
 {
-	if (g_glass_available) {
-		if (g_glass_blurs) {
-			t_draw_list->add_blurred_backdrop(t_rect, t_radii, glass_spread(t_surface), t_alpha);
-		}
-
-		const Color tint = faded(with_alpha(g_theme.popup, glass_tint(t_surface)), t_alpha);
-		t_draw_list->add_rounded_rect(t_rect, t_radii, tint);
-	} else {
-		t_draw_list->add_rounded_rect(t_rect, t_radii, faded(g_theme.popup, t_alpha));
-	}
+	draw_glass_blur(t_draw_list, t_rect, t_radii, t_surface, t_alpha);
+	draw_glass_tint(t_draw_list, t_rect, t_radii, t_surface, t_alpha);
 
 	if (!t_framed) return;
 
@@ -709,7 +716,7 @@ auto controls::draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect
 	draw_search_contents(t_draw_list, t_font, t_search, t_inset, t_input, t_mouse, t_accent, t_alpha);
 }
 
-auto controls::draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void
+auto controls::draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha, PlaceholderPlacement t_placement) -> void
 {
 	const bool  has_query = !t_input->value().empty();
 	const Color lens      = t_input->m_focused || has_query ? g_theme.text_dim : g_theme.text_faint;
@@ -717,7 +724,8 @@ auto controls::draw_search_contents(DrawList* t_draw_list, const Font& t_font, R
 	const Rect  icon{t_search.x + t_inset, icon_y, K_SEARCH_ICON_SIZE, K_SEARCH_ICON_SIZE};
 
 	draw_magnifier(t_draw_list, icon, faded(lens, t_alpha));
-	t_input->draw(t_draw_list, t_font, search_text_rect(t_search, t_inset), faded(g_theme.text, t_alpha), faded(t_accent, t_alpha), t_search);
+	const std::optional<Rect> placeholder_box = t_placement == PlaceholderPlacement::CENTERED ? std::optional{t_search} : std::nullopt;
+	t_input->draw(t_draw_list, t_font, search_text_rect(t_search, t_inset), faded(g_theme.text, t_alpha), faded(t_accent, t_alpha), placeholder_box);
 
 	if (!has_query) return;
 
@@ -774,12 +782,12 @@ auto controls::draw_region_chip(DrawList* t_draw_list, const Font& t_font, float
 	draw_text_centered(t_draw_list, t_font, chip, t_region, faded(g_theme.text_dim, t_alpha));
 }
 
-auto controls::draw_account_details(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, u8 t_alpha) -> void
+auto controls::draw_account_details(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, u32 t_game, u8 t_alpha) -> void
 {
 	const std::string_view note = t_account.note;
 
 	char                   last_used[48];
-	const std::string_view when = last_used_label(t_account, std::time(nullptr), last_used);
+	const std::string_view when = last_used_label(t_account, t_game, std::time(nullptr), last_used);
 
 	if (note.empty()) {
 		draw_text_truncated(t_draw_list, t_font, t_baseline, when, t_max_width, faded(g_theme.text_faint, t_alpha));

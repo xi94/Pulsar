@@ -48,6 +48,7 @@ class Carousel : public Widget {
 	auto update(float t_delta_seconds) -> void override;
 	auto draw(DrawList* t_draw_list) -> void override;
 	auto draw_status_bar(DrawList* t_draw_list) const -> void;
+	[[nodiscard]] auto is_over_rail_menu(Vec2 t_point) const -> bool;
 
 	auto on_pointer_down(Vec2 t_point) -> bool override;
 	auto on_pointer_move(Vec2 t_point) -> bool override;
@@ -62,6 +63,7 @@ class Carousel : public Widget {
 	i32         m_zoom_stop = 0;
 	LibraryView m_library_view;
 	Rect        m_bounds{};
+	float       m_rail_top = 0.0f;
 
   private:
 	struct Reorder {
@@ -94,6 +96,10 @@ class Carousel : public Widget {
 	[[nodiscard]] auto overview_slot(u32 t_slot) const -> Rect;
 	[[nodiscard]] auto grid_slot(u32 t_slot) const -> Rect;
 	[[nodiscard]] auto sidebar_column() const -> Rect;
+	[[nodiscard]] auto rail_mark() const -> Rect;
+	[[nodiscard]] auto rail_menu_rect() const -> Rect;
+	[[nodiscard]] auto is_rail_menu_live() const -> bool;
+	[[nodiscard]] auto rail_games_area() const -> Rect;
 	[[nodiscard]] auto library_pane() const -> Rect;
 	[[nodiscard]] auto library_slot(float t_position) const -> Rect;
 	[[nodiscard]] auto sidebar_icon(Rect t_row) const -> Rect;
@@ -153,6 +159,8 @@ class Carousel : public Widget {
 	[[nodiscard]] auto switcher_pointer_up() -> bool;
 
 	auto draw_card(DrawList* t_draw_list, Rect t_rect, const Game& t_game, bool t_highlighted, bool t_centered, u8 t_alpha) const -> void;
+	[[nodiscard]] auto rail_hover(u32 t_game, bool t_highlighted) const -> float;
+	auto draw_rail_menu(DrawList* t_draw_list, u8 t_alpha) const -> void;
 	auto draw_sidebar_row_frame(DrawList* t_draw_list, Rect t_row, u32 t_game, bool t_highlighted, u8 t_alpha) const -> void;
 	auto draw_sidebar_row(DrawList* t_draw_list, Rect t_row, u32 t_game, bool t_highlighted, u8 t_alpha) const -> void;
 	auto draw_sidebar_chrome(DrawList* t_draw_list, Rect t_selection, u8 t_alpha) const -> void;
@@ -211,6 +219,10 @@ class Carousel : public Widget {
 	bool      m_switcher_owns_pointer = false;
 
 	float m_card_hover[K_MAX_GAMES]{};
+	float m_rail_hover[K_MAX_GAMES]{};
+
+	float m_rail_menu_hover      = 0.0f;
+	bool  m_rail_menu_pressed    = false;
 	u32   m_focused_game         = 0;
 	bool  m_keyboard_focus_shown = false;
 

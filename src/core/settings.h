@@ -66,6 +66,47 @@ constexpr EnumArray<BackgroundStyle, OptionLabel> K_BACKGROUND_LABELS{{
 	{"crosshatch", "Crosshatch"},
 }};
 
+enum class RankBorder : u8 {
+	WINGS,
+	OFF,
+	COUNT,
+};
+
+constexpr EnumArray<RankBorder, OptionLabel> K_RANK_BORDER_LABELS{{
+	{"wings", "Wings"},
+	{"off", "Off"},
+}};
+
+enum class AccountSort : u8 {
+	YOUR_ORDER,
+	RANK,
+	LAST_PLAYED,
+	WIN_RATE,
+	LEVEL,
+	NAME,
+	COUNT,
+};
+
+constexpr EnumArray<AccountSort, OptionLabel> K_ACCOUNT_SORT_LABELS{{
+	{"your_order", "Your order"},
+	{"rank", "Rank"},
+	{"last_played", "Last played"},
+	{"win_rate", "Win rate"},
+	{"level", "Level"},
+	{"name", "Name"},
+}};
+
+enum class AccountArrangement : u8 {
+	CARDS,
+	LIST,
+	COUNT,
+};
+
+constexpr EnumArray<AccountArrangement, OptionLabel> K_ACCOUNT_ARRANGEMENT_LABELS{{
+	{"cards", "Cards"},
+	{"list", "List"},
+}};
+
 constexpr EnumArray<GraphicsApi, std::string_view> K_GRAPHICS_API_IDS{{"native", "opengl"}};
 constexpr EnumArray<CaretStyle, std::string_view>  K_CARET_STYLE_IDS{{"bar", "block", "underline"}};
 
@@ -110,19 +151,22 @@ struct Settings {
 	ThemeKind theme = ThemeKind::DARK;
 	Color     accent{176, 178, 248, 255};
 
-	bool        show_notifications            = true;
-	bool        hide_from_capture             = true;
-	bool        block_overlay_injection       = true;
-	bool        close_to_tray                 = false;
-	bool        start_with_system             = false;
-	bool        start_minimized               = true;
-	GraphicsApi renderer                      = GraphicsApi::NATIVE;
-	u32         auto_lock_minutes             = 0;
-	bool        launch_game_after_login       = true;
-	bool        hide_riot_client_during_login = true;
-	char        riot_client_path[K_PATH_CAPACITY]{};
-	bool        look_up_ranks   = true;
-	bool        ask_for_riot_id = true;
+	bool               show_notifications            = true;
+	bool               hide_from_capture             = true;
+	bool               block_overlay_injection       = true;
+	bool               close_to_tray                 = false;
+	bool               start_with_system             = false;
+	bool               start_minimized               = true;
+	GraphicsApi        renderer                      = GraphicsApi::NATIVE;
+	u32                auto_lock_minutes             = 0;
+	bool               launch_game_after_login       = true;
+	bool               hide_riot_client_during_login = true;
+	char               riot_client_path[K_PATH_CAPACITY]{};
+	bool               look_up_ranks       = true;
+	bool               ask_for_riot_id     = true;
+	RankBorder         rank_border         = RankBorder::WINGS;
+	AccountSort        account_sort        = AccountSort::YOUR_ORDER;
+	AccountArrangement account_arrangement = AccountArrangement::CARDS;
 
 	bool show_live_view_of_hidden_client = K_IS_DEBUG_BUILD;
 	bool write_diagnostic_log            = K_IS_DEBUG_BUILD;

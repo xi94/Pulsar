@@ -24,6 +24,11 @@ struct Glyph {
 	float advance;
 };
 
+enum class FontStroke : u8 {
+	NATURAL,
+	THICKENED,
+};
+
 struct Font {
 	std::unique_ptr<Texture>    atlas;
 	std::unique_ptr<GlyphCache> glyphs;
@@ -39,7 +44,7 @@ struct Font {
 	auto operator=(Font&&) noexcept -> Font&;
 
 	[[nodiscard]] auto load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale) -> bool;
-	[[nodiscard]] auto load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size) -> bool;
+	[[nodiscard]] auto load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size, FontStroke t_stroke = FontStroke::NATURAL) -> bool;
 	[[nodiscard]] auto glyph(u32 t_codepoint) const -> const Glyph*;
 
 	[[nodiscard]] auto line_height() const -> float
@@ -67,6 +72,11 @@ struct Fonts {
 	Font body;
 	Font secondary;
 	Font caption;
+	Font display_strong;
+	Font title_strong;
+	Font body_strong;
+	Font secondary_strong;
+	Font caption_strong;
 
 	[[nodiscard]] auto load(Renderer* t_renderer, std::string_view t_file, float t_body_size, float t_secondary_size, float t_dpi_scale) -> bool;
 };

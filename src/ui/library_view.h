@@ -2,7 +2,9 @@
 
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "core/enum_array.h"
 #include "core/library.h"
@@ -13,6 +15,7 @@
 #include "ui/list_popup.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
+#include "ui/tooltip.h"
 
 class Assets;
 class DrawList;
@@ -20,11 +23,7 @@ struct Fonts;
 class LoginSession;
 struct Settings;
 class Toasts;
-
-enum class AccountArrangement : u8 {
-	CARDS,
-	LIST,
-};
+enum class Asset : u8;
 
 class LibraryView {
   public:
@@ -33,6 +32,7 @@ class LibraryView {
 	auto show_game(std::optional<u32> t_game) -> void;
 	auto set_arrangement(AccountArrangement t_arrangement) -> void;
 	auto update(float t_delta_seconds) -> void;
+	auto draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void;
 	auto draw(DrawList* t_draw_list, u8 t_alpha) -> void;
 
 	auto on_pointer_down(Vec2 t_point) -> void;
@@ -65,6 +65,7 @@ class LibraryView {
 	}
 
 	Rect m_bounds{};
+	Rect m_art_bounds{};
 	Vec2 m_mouse{-1.0f, -1.0f};
 
   private:
@@ -72,17 +73,33 @@ class LibraryView {
 		NONE,
 		ROW,
 		STAR,
+		EDIT,
 		LOGIN,
 		ADD_RIOT_ID,
 		ADD,
 		SYNC,
-		FILTER,
-		FILTER_CLEAR,
+		SEARCH,
+		SEARCH_CLEAR,
+		RANK_FILTER,
+		REGION_FILTER,
+		SORT_FILTER,
+		CARDS_VIEW,
+		LIST_VIEW,
+		COLUMN,
+		CLEAR_FILTERS,
 		SCRIM,
-		SHEET,
+		DIALOG,
 		BANNER,
 		BANNER_DONE,
 		BANNER_CANCEL,
+		COUNT,
+	};
+
+	enum class FilterMenu : u8 {
+		NONE,
+		RANK,
+		REGION,
+		SORT,
 	};
 
 	struct Hit {
@@ -95,7 +112,6 @@ class LibraryView {
 
 	struct Columns {
 		float avatar;
-		float star;
 		float account;
 		float account_width;
 		float rank;
@@ -116,18 +132,22 @@ class LibraryView {
 
 	struct Layout {
 		Rect     header;
-		Rect     banner_icon;
-		float    title_baseline;
-		Rect     filter;
+		Vec2     title_baseline;
 		Rect     add;
 		Rect     sync;
 		Rect     banner_done;
 		Rect     banner_cancel;
 		float    banner_hint_x;
+		Rect     search;
+		Rect     rank_filter;
+		Rect     region_filter;
+		Rect     sort_filter;
+		Rect     cards_view;
+		Rect     list_view;
+		Rect     table;
 		Rect     labels;
 		Rect     rows_area;
 		float    slots_x;
-		float    slots_width;
 		SlotGrid grid;
 		Vec2     slot_size;
 		Columns  columns;
@@ -135,9 +155,25 @@ class LibraryView {
 
 	struct CardParts {
 		Rect avatar;
-		Rect names;
+		Rect name;
+		Rect sub;
 		Rect standing;
-		Rect footer;
+		Rect login;
+		Rect region;
+		Rect edit;
+		Rect star;
+	};
+
+	struct CardStage {
+		float icon;
+		float height;
+		float center;
+	};
+
+	struct RowActions {
+		Rect edit;
+		Rect star;
+		Rect login;
 	};
 
 	struct BannerEdit {
@@ -147,7 +183,8 @@ class LibraryView {
 		float                grab_focus = 0.0f;
 	};
 
-	struct SheetParts {
+	struct DialogParts {
+		Rect        dialog;
 		Rect        body;
 		Rect        footer;
 		FormLayout  form;
@@ -155,6 +192,8 @@ class LibraryView {
 	};
 
 	[[nodiscard]] static auto is_row_target(Target t_target) -> bool;
+	[[nodiscard]] static auto filter_target(FilterMenu t_menu) -> Target;
+	[[nodiscard]] auto hover_amount(Target t_target, u32 t_index) const -> float;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto shown_game() const -> const Game*;
 	[[nodiscard]] auto ranked_game() const -> RankedGame;
@@ -162,32 +201,37 @@ class LibraryView {
 	[[nodiscard]] auto shows_ranks() const -> bool;
 	[[nodiscard]] auto sync_label(char (&t_buffer)[48]) const -> std::string_view;
 	[[nodiscard]] auto shows_cards() const -> bool;
+	[[nodiscard]] auto is_filtered() const -> bool;
+	[[nodiscard]] auto art_rect() const -> Rect;
+	[[nodiscard]] auto filter_label(FilterMenu t_menu, char (&t_buffer)[48]) const -> std::string_view;
+	[[nodiscard]] auto filter_width(FilterMenu t_menu) const -> float;
 	[[nodiscard]] auto columns(float t_row_width) const -> Columns;
+	[[nodiscard]] auto card_stage() const -> CardStage;
 	[[nodiscard]] auto card_height() const -> float;
-	[[nodiscard]] auto card_min_width() const -> float;
 	[[nodiscard]] auto card_parts(Rect t_card) const -> CardParts;
+	[[nodiscard]] auto row_actions(const Layout& t_layout, Rect t_row) const -> RowActions;
 	[[nodiscard]] auto first_row_y(const Layout& t_layout) const -> float;
 	[[nodiscard]] auto pointer_in_list(const Layout& t_layout, Vec2 t_point) const -> Vec2;
 	[[nodiscard]] auto lifted_position(const Layout& t_layout) const -> Vec2;
 	[[nodiscard]] auto riot_id_link_rect(const Layout& t_layout, Rect t_slot, const Account& t_account) const -> Rect;
 	[[nodiscard]] auto form_shown() const -> bool;
-	[[nodiscard]] auto sheet_rect() const -> Rect;
-	[[nodiscard]] auto sheet_parts(Rect t_sheet) const -> SheetParts;
-	[[nodiscard]] auto sheet_scroll(const SheetParts& t_parts) const -> ScrollGeometry;
+	[[nodiscard]] auto dialog_parts() const -> DialogParts;
+	[[nodiscard]] auto dialog_scroll(const DialogParts& t_parts) const -> ScrollGeometry;
 	[[nodiscard]] auto row_rect(const Layout& t_layout, const VisibleAccounts& t_accounts, u32 t_row) const -> Rect;
 	[[nodiscard]] auto dragged_rect(const Layout& t_layout, u32 t_row) const -> Rect;
-	[[nodiscard]] auto star_rect(const Layout& t_layout, Rect t_row) const -> Rect;
-	[[nodiscard]] auto login_rect(Rect t_row, std::string_view t_label) const -> Rect;
 	[[nodiscard]] auto content_height(const Layout& t_layout, const VisibleAccounts& t_accounts) const -> float;
 	[[nodiscard]] auto scroll_geometry(const Layout& t_layout, const VisibleAccounts& t_accounts) const -> ScrollGeometry;
 	[[nodiscard]] auto marquee_area(const Layout& t_layout) const -> Rect;
+	[[nodiscard]] auto clear_filters_rect(const Layout& t_layout) const -> Rect;
 	[[nodiscard]] auto hit_at(Vec2 t_point) const -> Hit;
+	[[nodiscard]] auto toolbar_hit(const Layout& t_layout, Vec2 t_point) const -> Hit;
+	[[nodiscard]] auto column_hit(const Layout& t_layout, Vec2 t_point) const -> Hit;
 	[[nodiscard]] auto row_hit(const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, Vec2 t_point) const -> Hit;
 	[[nodiscard]] auto row_entrance(u32 t_row) const -> float;
 	[[nodiscard]] auto can_select() const -> bool;
 
 	auto click_target(Hit t_hit) -> void;
-	[[nodiscard]] auto banner_focus_per_pixel(Rect t_banner) const -> float;
+	[[nodiscard]] auto banner_focus_per_pixel() const -> float;
 	auto set_banner_focus(float t_focus_y) -> void;
 	auto finish_banner_edit(bool t_keep) -> void;
 	auto press_in_banner_edit(Vec2 t_point) -> void;
@@ -200,9 +244,14 @@ class LibraryView {
 	auto close_form(bool t_animated) -> void;
 	auto save_form() -> void;
 	auto delete_accounts(std::span<const AccountRef> t_accounts) -> void;
-	auto focus_filter(bool t_focused) -> void;
+	auto focus_search(bool t_focused) -> void;
 	auto open_region_list() -> void;
-	auto refresh_filter() -> void;
+	auto open_filter_menu(FilterMenu t_menu) -> void;
+	auto choose_from_menu(u32 t_item) -> void;
+	auto choose_sort(AccountSort t_sort) -> void;
+	auto clear_filters() -> void;
+	auto refresh_view() -> void;
+	auto refresh_search() -> void;
 	auto reveal_row(AccountRef t_account) -> void;
 	auto reveal_field(EditField t_field) -> void;
 	auto lift_row(u32 t_row, Vec2 t_point) -> void;
@@ -210,21 +259,32 @@ class LibraryView {
 	auto cancel_drag() -> void;
 	auto update_drag(float t_delta_seconds) -> void;
 	auto update_marquee(float t_delta_seconds) -> void;
+	auto update_tooltip(const Layout& t_layout) -> void;
 	auto scroll_near_edges(const Layout& t_layout, const VisibleAccounts& t_accounts, float t_delta_seconds) -> void;
 
+	[[nodiscard]] auto open_menu() -> ListPopup*;
+	[[nodiscard]] auto menu_anchor(const Layout& t_layout) const -> Rect;
+
 	auto draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
+	auto draw_search(DrawList* t_draw_list, Rect t_search, u8 t_alpha) -> void;
+	auto draw_toolbar(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
+	auto draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_menu, u8 t_alpha) const -> void;
+	auto draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_icon, bool t_on, u8 t_alpha) const -> void;
 	auto draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_slot(DrawList* t_draw_list, const Layout& t_layout, Rect t_slot, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t_row, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect t_card, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
 	auto draw_card_standing(DrawList* t_draw_list, const Layout& t_layout, Rect t_card, Rect t_area, const Account& t_account, u32 t_index, u8 t_alpha) const -> void;
-	auto draw_card_footer(DrawList* t_draw_list, Rect t_footer, const Account& t_account, u8 t_alpha) const -> void;
+	auto draw_rank_block(DrawList* t_draw_list, Rect t_area, float t_emblem_size, const Account& t_account, u8 t_alpha) const -> void;
+	auto draw_win_rate_block(DrawList* t_draw_list, Rect t_area, const Account& t_account, bool t_right_aligned, u8 t_alpha) const -> void;
+	auto draw_login_button(DrawList* t_draw_list, Rect t_button, float t_hover, u8 t_alpha) const -> void;
+	auto draw_tool(DrawList* t_draw_list, Rect t_tool, Asset t_icon, Color t_ink, float t_hover, u8 t_alpha) const -> void;
 	auto draw_slot_highlights(DrawList* t_draw_list, Rect t_slot, float t_radius, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
-	auto draw_star(DrawList* t_draw_list, Rect t_star, const Account& t_account, u32 t_index, bool t_raised, bool t_clear, float t_hover, u8 t_alpha) const -> void;
+	auto draw_star(DrawList* t_draw_list, Rect t_star, const Account& t_account, u32 t_index, bool t_raised, float t_hover, u8 t_alpha) const -> void;
 	auto draw_accounts(DrawList* t_draw_list, const Layout& t_layout, const VisibleAccounts& t_accounts, u8 t_header_alpha, u8 t_alpha) const -> void;
-	auto draw_sheet(DrawList* t_draw_list, u8 t_alpha) -> void;
-	auto draw_message(DrawList* t_draw_list, const Layout& t_layout, std::string_view t_title, std::string_view t_hint, u8 t_alpha) const -> void;
+	auto draw_dialog(DrawList* t_draw_list, u8 t_alpha) -> void;
+	auto draw_message(DrawList* t_draw_list, const Layout& t_layout, std::string_view t_title, std::string_view t_hint, bool t_clear_button, u8 t_alpha) const -> void;
 
 	Library*        m_library;
 	const Settings* m_settings;
@@ -237,16 +297,27 @@ class LibraryView {
 	AccountList     m_list;
 	AccountForm     m_form;
 	AccountFormView m_form_view;
-	TextInput       m_filter;
+	TextInput       m_search;
 	Scrollable      m_scroll;
-	Scrollable      m_sheet_scroll;
+	Scrollable      m_dialog_scroll;
 	ListPopup       m_region_list;
+	ListPopup       m_rank_menu;
+	ListPopup       m_choice_menu;
+	Tooltip         m_tooltip;
+
+	FilterMenu                    m_menu = FilterMenu::NONE;
+	std::vector<std::string_view> m_menu_items;
+	std::vector<RankTier>         m_menu_tiers;
+	std::vector<std::string>      m_menu_regions;
 
 	AccountArrangement m_arrangement = AccountArrangement::CARDS;
 
 	float m_appear = 0.0f;
 	Hit   m_pressed;
 	Hit   m_hovered;
+
+	EnumArray<Target, float> m_target_hover{};
+	EnumArray<Target, u32>   m_target_index{};
 
 	std::optional<AccountRef> m_flash_account;
 	float                     m_flash = 0.0f;

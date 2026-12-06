@@ -32,6 +32,7 @@ constexpr float K_SEPARATOR_BLOCK = K_SEPARATOR_GAP * 2.0f + 1.0f;
 constexpr float K_ICON_SIZE       = 16.0f;
 constexpr float K_ICON_TEXT_GAP   = 9.0f;
 constexpr float K_FOOTER_PADDING  = 6.0f;
+constexpr float K_MENU_DROP       = 4.0f;
 
 struct MenuItem {
 	CommandType command;
@@ -96,8 +97,9 @@ AppMenu::AppMenu(const os::Window* t_window, const Fonts* t_fonts, const Assets*
 	}
 }
 
-auto AppMenu::open(bool t_unlocked, std::string_view t_update_status) -> void
+auto AppMenu::open(bool t_unlocked, std::string_view t_update_status, std::optional<Vec2> t_anchor) -> void
 {
+	m_anchor        = t_anchor;
 	m_unlocked      = t_unlocked;
 	m_update_status = t_update_status;
 	m_open          = true;
@@ -122,7 +124,9 @@ auto AppMenu::menu() const -> Rect
 	const float          height  = K_MENU_PADDING * 2.0f + content + K_SEPARATOR_BLOCK + footer_height(m_fonts);
 	const float          slide   = snapped_to_pixel((1.0f - m_open_amount) * -K_SLIDE_DISTANCE);
 
-	return Rect{x, K_TITLE_BAR_HEIGHT + 4.0f + slide, K_MENU_WIDTH, height};
+	if (m_anchor) return Rect{m_anchor->x + slide, m_anchor->y, K_MENU_WIDTH, height};
+
+	return Rect{x, K_TITLE_BAR_HEIGHT + K_MENU_DROP + slide, K_MENU_WIDTH, height};
 }
 
 auto AppMenu::is_enabled(u32 t_item) const -> bool

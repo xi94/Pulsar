@@ -45,6 +45,9 @@ constexpr auto  K_GRAPHICS_RETRY            = std::chrono::seconds(1);
 constexpr auto  K_STATS_CHECK_INTERVAL      = std::chrono::minutes(10);
 constexpr i64   K_STATS_MAX_AGE_SECONDS     = 30 * 60;
 constexpr float K_PICKER_POLL_SECONDS       = 0.1f;
+constexpr u32   K_MAX_BANNER_WIDTH          = 2560;
+constexpr float K_CUSTOM_BANNER_FOCUS       = 0.5f;
+constexpr auto  K_BANNER_IMAGE_PATTERN      = "*.png;*.jpg;*.jpeg";
 constexpr float K_INTRO_SECONDS             = 0.5f;
 constexpr float K_INTRO_MAX_STEP            = 1.0f / 30.0f;
 constexpr float K_INTRO_START_SCALE         = 0.97f;
@@ -64,6 +67,11 @@ constexpr os::AppMenuItem K_APP_MENU_ITEMS[]{
 
 static_assert(os::K_TRAY_MAX_GAMES >= K_MAX_GAMES);
 static_assert(os::K_TRAY_MAX_LOGIN_STEPS >= K_ENUM_COUNT<LoginStep>);
+
+[[nodiscard]] auto game_info(std::string_view t_launch_product) -> const GameInfo&
+{
+	return *std::ranges::find(K_GAME_INFOS, t_launch_product, &GameInfo::launch_product);
+}
 
 [[nodiscard]] auto tray_step_state(StepState t_state) -> os::TrayStepState
 {
@@ -325,7 +333,7 @@ App::App()
 	, m_carousel(&m_library, &m_settings, &m_fonts, &m_assets, &m_toasts, &m_login_session, &m_commands)
 	, m_toasts(&m_settings, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_account_modal(&m_library, &m_settings, &m_fonts, &m_assets, &m_window, &m_toasts, &m_login_session, &m_commands)
-	, m_settings_panel(&m_settings, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
+	, m_settings_panel(&m_settings, &m_library, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
 	, m_unlock_screen(&m_settings, &m_master_key, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_app_menu(&m_window, &m_fonts, &m_assets, &m_commands)
 	, m_update_overlay(&m_updater, &m_settings, &m_fonts, &m_assets, &m_window)
@@ -358,6 +366,7 @@ auto App::start(bool t_from_startup) -> App::StartResult
 
 	debug_log::set_enabled(m_settings.write_diagnostic_log);
 	account_badges::set_profiles_shown(m_settings.look_up_ranks);
+	account_badges::set_rank_border(m_settings.rank_border);
 
 	log_startup_phase("GuardAgainstOverlays");
 	guard_against_overlays(m_settings.block_overlay_injection);
@@ -428,7 +437,7 @@ auto App::create_graphics() -> bool
 	}
 
 	m_window.set_min_size(Vec2{K_MIN_WINDOW_WIDTH, K_MIN_WINDOW_HEIGHT});
-	m_window.set_title_bar(K_TITLE_BAR_HEIGHT, [this](Vec2 t_point) { return m_title_bar.layout().button_at(t_point) != TitleBarButton::NONE; });
+	m_window.set_title_bar(K_TITLE_BAR_HEIGHT, [this](Vec2 t_point) { return is_title_bar_control(t_point); });
 	m_window.set_app_menu(K_APP_MENU_ITEMS);
 
 	if (!m_renderer.init(&m_window, m_settings.renderer)) {
@@ -460,16 +469,17 @@ auto App::add_games() -> void
 
 		m_tray.set_game_icon(m_library.game_count, Assets::encoded_bytes(info.icon));
 		m_library.games[m_library.game_count] = Game{
-			.title                  = info.title,
-			.short_title            = info.short_title,
-			.launch_product         = info.launch_product,
-			.accent                 = info.accent,
-			.banner_focus_y         = saved_banner_focus(info.title).value_or(info.banner_focus_y),
-			.default_banner_focus_y = info.banner_focus_y,
-			.banner                 = m_assets.texture(info.banner),
-			.icon                   = m_assets.texture(info.icon),
-			.muted_icon             = m_assets.muted_texture(info.icon),
+			.title          = info.title,
+			.short_title    = info.short_title,
+			.launch_product = info.launch_product,
+			.accent         = info.accent,
+			.icon           = m_assets.texture(info.icon),
+			.muted_icon     = m_assets.muted_texture(info.icon),
 		};
+
+		load_custom_banner(m_library.game_count);
+		Game& added          = m_library.games[m_library.game_count];
+		added.banner_focus_y = saved_banner_focus(info.title).value_or(added.default_banner_focus_y);
 		m_library.game_count += 1;
 	}
 
@@ -796,8 +806,9 @@ auto App::reset_everything() -> void
 	fresh.start_with_system = m_settings.start_with_system;
 	m_settings              = fresh;
 
-	for (Game& game : std::span{m_library.games, m_library.game_count}) {
-		game.banner_focus_y = game.default_banner_focus_y;
+	for (const u32 game : std::views::iota(0u, m_library.game_count)) {
+		use_banner(game, nullptr);
+		m_library.games[game].banner_focus_y = m_library.games[game].default_banner_focus_y;
 	}
 
 	apply_settings(storage::LoadResult::NO_FILE);
@@ -864,6 +875,84 @@ auto App::take_picked_riot_client() -> void
 	} else {
 		m_toasts.notify(Notification{.message = "Riot Client location saved."});
 	}
+}
+
+auto App::use_banner(u32 t_game, std::unique_ptr<Texture> t_custom) -> void
+{
+	Game&           game = m_library.games[t_game];
+	const GameInfo& info = game_info(game.launch_product);
+
+	m_custom_banners[t_game]    = std::move(t_custom);
+	game.custom_banner          = m_custom_banners[t_game] != nullptr;
+	game.banner                 = game.custom_banner ? m_custom_banners[t_game].get() : m_assets.texture(info.banner);
+	game.default_banner_focus_y = game.custom_banner ? K_CUSTOM_BANNER_FOCUS : info.banner_focus_y;
+}
+
+auto App::load_custom_banner(u32 t_game) -> void
+{
+	std::vector<u8> bytes;
+	const bool      saved = storage::read_custom_banner(m_library.games[t_game].launch_product, &bytes);
+
+	use_banner(t_game, saved ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr);
+}
+
+auto App::choose_banner_image(u32 t_game) -> void
+{
+	if (m_banner_picker.is_open()) return;
+
+	os::PathRequest request{
+		.kind              = os::PathKind::FILE,
+		.title             = "Choose a banner image",
+		.ok_label          = "Use this image",
+		.file_type_name    = "PNG or JPEG image",
+		.file_type_pattern = K_BANNER_IMAGE_PATTERN,
+	};
+
+	m_banner_picker_game = t_game;
+	m_banner_picker.open(&m_window, std::move(request));
+}
+
+auto App::take_picked_banner_image() -> void
+{
+	if (m_banner_picker.is_open()) {
+		animation::request_frame_after(K_PICKER_POLL_SECONDS);
+		return;
+	}
+
+	const std::optional<std::string> picked = m_banner_picker.take_result();
+	const std::optional<u32>         game   = std::exchange(m_banner_picker_game, std::nullopt);
+	if (!picked || !game) return;
+
+	std::vector<u8>          bytes;
+	std::unique_ptr<Texture> texture = read_whole_file(*picked, &bytes) ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr;
+
+	if (texture == nullptr) {
+		m_toasts.notify(Notification{.message = "That image couldn't be opened - pick a PNG or JPEG file.", .always_show = true});
+		return;
+	}
+
+	if (!storage::save_custom_banner(m_library.games[*game].launch_product, bytes)) {
+		m_toasts.notify(Notification{.message = "The banner image couldn't be saved.", .always_show = true});
+		return;
+	}
+
+	Game& chosen = m_library.games[*game];
+	use_banner(*game, std::move(texture));
+	chosen.banner_focus_y = chosen.default_banner_focus_y;
+	remember_banner_position(*game);
+	animation::request_frame();
+}
+
+auto App::remove_banner_image(u32 t_game) -> void
+{
+	Game& game = m_library.games[t_game];
+	if (!game.custom_banner) return;
+
+	storage::remove_custom_banner(game.launch_product);
+	use_banner(t_game, nullptr);
+	game.banner_focus_y = game.default_banner_focus_y;
+	remember_banner_position(t_game);
+	animation::request_frame();
 }
 
 auto App::start_login(u32 t_game, AccountRef t_account) -> void
@@ -1258,7 +1347,7 @@ auto App::run_shortcut(os::Key t_key) -> bool
 			return true;
 		}
 
-		case S: {
+		case F: {
 			if (m_account_search.m_open) {
 				m_account_search.close();
 				return true;
@@ -1303,7 +1392,7 @@ auto App::run_command(const Command& t_command) -> void
 				m_app_menu.close();
 			} else {
 				m_update_overlay.close();
-				m_app_menu.open(!m_locked, update_status(m_updater.stage()));
+				m_app_menu.open(!m_locked, update_status(m_updater.stage()), t_command.anchor);
 			}
 
 			break;
@@ -1578,6 +1667,40 @@ auto App::run_command(const Command& t_command) -> void
 
 			break;
 		}
+
+		case CHOOSE_BANNER_IMAGE: {
+			if (t_command.game) {
+				choose_banner_image(*t_command.game);
+			}
+
+			break;
+		}
+
+		case REMOVE_BANNER_IMAGE: {
+			if (t_command.game) {
+				remove_banner_image(*t_command.game);
+			}
+
+			break;
+		}
+
+		case SET_ACCOUNT_SORT: {
+			if (t_command.row && *t_command.row < K_ENUM_COUNT<AccountSort>) {
+				m_settings.account_sort = enum_at<AccountSort>(*t_command.row);
+				request_save();
+			}
+
+			break;
+		}
+
+		case SET_ACCOUNT_ARRANGEMENT: {
+			if (t_command.row && *t_command.row < K_ENUM_COUNT<AccountArrangement>) {
+				m_settings.account_arrangement = enum_at<AccountArrangement>(*t_command.row);
+				request_save();
+			}
+
+			break;
+		}
 	}
 }
 
@@ -1690,6 +1813,8 @@ auto App::open_banner_menu(const Command& t_command) -> void
 	const ContextMenuItem items[]{
 		{.label = "Reposition banner", .command = Command{.type = CommandType::REPOSITION_BANNER, .game = t_command.game}, .icon = Asset::ICON_IMAGE},
 		{.label = "Reset position", .command = Command{.type = CommandType::RESET_BANNER_POSITION, .game = t_command.game}, .enabled = game.banner_focus_y != game.default_banner_focus_y, .icon = Asset::ICON_RESET},
+		{.label = "Change banner image", .command = Command{.type = CommandType::CHOOSE_BANNER_IMAGE, .game = t_command.game}, .icon = Asset::ICON_FOLDER_OPEN, .separated = true},
+		{.label = "Use default banner", .command = Command{.type = CommandType::REMOVE_BANNER_IMAGE, .game = t_command.game}, .enabled = game.custom_banner, .icon = Asset::ICON_TRASH},
 	};
 
 	m_context_menu.open(t_command.position, items, m_window.size());
@@ -1820,6 +1945,11 @@ auto App::recover_graphics() -> void
 	}
 
 	m_assets.restore(&m_renderer);
+
+	for (const u32 game : std::views::iota(0u, m_library.game_count)) {
+		load_custom_banner(game);
+	}
+
 	load_profile_icons();
 	m_snowfall.create_texture(&m_renderer);
 	std::ignore = reload_fonts();
@@ -1846,7 +1976,9 @@ auto App::frame() -> void
 
 	// The games stay drawn under the lock screen until it covers them, so locking fades over them instead of blanking first.
 	m_carousel.m_visible = !m_locked || !m_unlock_screen.covers_window();
-	m_carousel.m_bounds  = content_rect(m_window.size());
+	set_chrome_floats(m_carousel.m_visible && m_carousel.is_library());
+	m_carousel.m_rail_top = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
+	m_carousel.m_bounds   = chrome_floats() ? Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y} : content_rect(m_window.size());
 	set_pixel_scale(m_window.m_dpi_scale);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
 	controls::set_glass(m_renderer.supports_backdrop_blur(), m_settings.glass, m_settings.glass_tint, m_settings.glass_blur);
@@ -1873,7 +2005,8 @@ auto App::frame() -> void
 	if (!m_settings.snow || !m_settings.animations_enabled) {
 		m_snowfall.clear();
 	} else if (shown) {
-		m_snowfall.update(delta_seconds, content_rect(m_window.size()), m_window.is_focused());
+		const Rect whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};
+		m_snowfall.update(delta_seconds, chrome_floats() ? whole_window : content_rect(m_window.size()), m_window.is_focused());
 	}
 
 	if (shown) {
@@ -1884,8 +2017,18 @@ auto App::frame() -> void
 	m_in_frame = false;
 }
 
+auto App::is_title_bar_control(Vec2 t_point) const -> bool
+{
+	const TitleBarLayout layout = m_title_bar.layout();
+	if (layout.button_at(t_point) != TitleBarButton::NONE) return true;
+
+	return layout.floating && (t_point.y >= K_FLOATING_BAR_HEIGHT || m_carousel.is_over_rail_menu(t_point));
+}
+
 auto App::draw_status_bar() -> void
 {
+	if (chrome_floats()) return;
+
 	const Vec2 window = m_window.size();
 	const Rect status_bar{0.0f, window.y - K_STATUS_BAR_HEIGHT, window.x, K_STATUS_BAR_HEIGHT};
 	const Rect title_seam{0.0f, K_TITLE_BAR_HEIGHT, window.x, 1.0f};
@@ -2006,6 +2149,7 @@ auto App::run() -> void
 		announce_update_stage();
 		run_commands();
 		take_picked_riot_client();
+		take_picked_banner_image();
 		relaunch_if_update_installed();
 		save_if_due();
 		refresh_account_stats();
@@ -2018,6 +2162,7 @@ auto App::run() -> void
 		m_window.set_excluded_from_capture(m_settings.hide_from_capture);
 		debug_log::set_enabled(m_settings.write_diagnostic_log);
 		account_badges::set_profiles_shown(m_settings.look_up_ranks);
+		account_badges::set_rank_border(m_settings.rank_border);
 
 		if (m_settings.start_with_system != m_start_with_system) {
 			m_start_with_system = m_settings.start_with_system;

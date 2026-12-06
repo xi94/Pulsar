@@ -177,6 +177,33 @@ auto draw_text_centered(DrawList* t_draw_list, const Font& t_font, Rect t_box, s
 	draw_text(t_draw_list, t_font, baseline, t_text, t_color);
 }
 
+auto tracked_text_width(const Font& t_font, std::string_view t_text, float t_tracking) -> float
+{
+	if (t_text.empty()) return 0.0f;
+
+	float width = text_width(t_font, t_text);
+
+	for (usize index = next_codepoint(t_text, 0); index < t_text.size(); index = next_codepoint(t_text, index)) {
+		width += t_tracking;
+	}
+
+	return width;
+}
+
+auto draw_tracked_text(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_tracking, Color t_color) -> void
+{
+	Vec2 pen = t_baseline;
+
+	for (usize index = 0; index < t_text.size();) {
+		const usize            next   = next_codepoint(t_text, index);
+		const std::string_view letter = t_text.substr(index, next - index);
+
+		draw_text(t_draw_list, t_font, pen, letter, t_color);
+		pen.x += text_width(t_font, letter) + t_tracking;
+		index = next;
+	}
+}
+
 auto draw_text_truncated(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_max_width, Color t_color) -> void
 {
 	if (t_max_width <= 0.0f) return;

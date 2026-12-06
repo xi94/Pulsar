@@ -27,7 +27,7 @@ constexpr float            K_SEARCH_PILL_PADDING   = 10.0f;
 constexpr float            K_SEARCH_PILL_ICON_SIZE = 13.0f;
 constexpr float            K_SEARCH_PILL_ICON_GAP  = 8.0f;
 constexpr std::string_view K_SEARCH_PILL_TEXT      = "Search all accounts";
-constexpr std::string_view K_SEARCH_PILL_SHORTCUT  = PULSAR_SHORTCUT_KEY "+S";
+constexpr std::string_view K_SEARCH_PILL_SHORTCUT  = PULSAR_SHORTCUT_KEY "+F";
 
 [[nodiscard]] auto is_update_worth_showing(UpdateStage t_stage) -> bool
 {
@@ -169,6 +169,7 @@ auto TitleBar::layout() const -> TitleBarLayout
 	return TitleBarLayout{
 		.width                 = static_cast<float>(m_window->m_width),
 		.native_controls_width = m_window->m_native_controls_width,
+		.floating              = chrome_floats(),
 		.update_visible        = m_update_visible,
 		.update_width          = m_status_width > 0.0f ? m_status_width : K_UPDATE_BUTTON_WIDTH,
 		.search_visible        = m_search_visible,
@@ -270,7 +271,7 @@ auto TitleBar::draw_update_status(DrawList* t_draw_list, float t_amount) const -
 
 	const Font& font    = m_fonts->secondary;
 	const float padding = title_bar.menu_on_right() ? K_STATUS_PADDING_OUTER : K_IDENTITY_GAP * 0.5f;
-	const Rect  icon{area.x + padding, (K_TITLE_BAR_HEIGHT - K_ICON_SIZE) * 0.5f + shift, K_ICON_SIZE, K_ICON_SIZE};
+	const Rect  icon{area.x + padding, area.center().y - K_ICON_SIZE * 0.5f + shift, K_ICON_SIZE, K_ICON_SIZE};
 	const Color icon_color = faded(look.icon_color, alpha);
 
 	if (look.spinning) {
@@ -344,15 +345,24 @@ auto TitleBar::draw_maximize_glyph(DrawList* t_draw_list, Color t_color) const -
 
 auto TitleBar::draw(DrawList* t_draw_list) -> void
 {
+	const TitleBarButton hovered = layout().button_at(m_mouse);
+
+	if (chrome_floats()) {
+		if (m_update_reveal > 0.001f) {
+			draw_update_status(t_draw_list, m_update_reveal);
+		}
+
+		draw_window_controls(t_draw_list, hovered);
+		return;
+	}
+
 	const Rect bar{0.0f, 0.0f, static_cast<float>(m_window->m_width), K_TITLE_BAR_HEIGHT};
 	t_draw_list->add_rect(bar, g_theme.chrome);
 
-	const TitleBarButton hovered     = layout().button_at(m_mouse);
-	const auto           icon_rect   = [this](TitleBarButton t_button) { return layout().button_rect(t_button).centered(K_ICON_SIZE, K_ICON_SIZE); };
-	const auto           glyph_color = [hovered](TitleBarButton t_button) { return hovered == t_button ? g_theme.text : g_theme.text_dim; };
+	const Rect menu_icon = layout().button_rect(TitleBarButton::MENU).centered(K_ICON_SIZE, K_ICON_SIZE);
 
 	draw_hover(t_draw_list, TitleBarButton::MENU, hovered);
-	t_draw_list->add_image(icon_rect(TitleBarButton::MENU), m_assets->texture(Asset::ICON_MENU), g_theme.text);
+	t_draw_list->add_image(menu_icon, m_assets->texture(Asset::ICON_MENU), g_theme.text);
 
 	// On Windows the update status takes the name's place beside the menu. On macOS they sit at opposite ends, so the name stays.
 	const float identity = layout().menu_on_right() ? 1.0f : 1.0f - m_update_reveal;
@@ -365,17 +375,25 @@ auto TitleBar::draw(DrawList* t_draw_list) -> void
 	}
 
 	draw_search_pill(t_draw_list, hovered);
+	draw_window_controls(t_draw_list, hovered);
+}
 
+auto TitleBar::draw_window_controls(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void
+{
 	if (m_window->m_native_controls_width > 0.0f) return;
 
-	draw_hover(t_draw_list, TitleBarButton::MINIMIZE, hovered);
+	const auto  icon_rect   = [this](TitleBarButton t_button) { return layout().button_rect(t_button).centered(K_ICON_SIZE, K_ICON_SIZE); };
+	const Color resting     = chrome_floats() ? g_theme.text : g_theme.text_dim;
+	const auto  glyph_color = [t_hovered, resting](TitleBarButton t_button) { return t_hovered == t_button ? g_theme.text : resting; };
+
+	draw_hover(t_draw_list, TitleBarButton::MINIMIZE, t_hovered);
 	t_draw_list->add_image(icon_rect(TitleBarButton::MINIMIZE), m_assets->texture(Asset::ICON_MINIMIZE), glyph_color(TitleBarButton::MINIMIZE));
 
-	draw_hover(t_draw_list, TitleBarButton::MAXIMIZE, hovered);
+	draw_hover(t_draw_list, TitleBarButton::MAXIMIZE, t_hovered);
 	draw_maximize_glyph(t_draw_list, glyph_color(TitleBarButton::MAXIMIZE));
 
-	const Color close_glyph = hovered == TitleBarButton::CLOSE ? K_TITLE_BAR_CLOSE_GLYPH_HOVER : g_theme.text;
+	const Color close_glyph = t_hovered == TitleBarButton::CLOSE ? K_TITLE_BAR_CLOSE_GLYPH_HOVER : g_theme.text;
 
-	draw_hover(t_draw_list, TitleBarButton::CLOSE, hovered);
+	draw_hover(t_draw_list, TitleBarButton::CLOSE, t_hovered);
 	t_draw_list->add_image(icon_rect(TitleBarButton::CLOSE), m_assets->texture(Asset::ICON_CLOSE), close_glyph);
 }

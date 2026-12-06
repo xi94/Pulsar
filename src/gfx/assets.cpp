@@ -101,6 +101,26 @@
 #include "embeds/ranks/ValorantImmortal2.hpp"
 #include "embeds/ranks/ValorantImmortal3.hpp"
 #include "embeds/ranks/ValorantRadiant.hpp"
+#include "embeds/ranks/WingsIron.hpp"
+#include "embeds/ranks/WingsBronze.hpp"
+#include "embeds/ranks/WingsSilver.hpp"
+#include "embeds/ranks/WingsGold.hpp"
+#include "embeds/ranks/WingsPlatinum.hpp"
+#include "embeds/ranks/WingsEmerald.hpp"
+#include "embeds/ranks/WingsDiamond.hpp"
+#include "embeds/ranks/WingsMaster.hpp"
+#include "embeds/ranks/WingsGrandmaster.hpp"
+#include "embeds/ranks/WingsChallenger.hpp"
+#include "embeds/ranks/WingsCompactIron.hpp"
+#include "embeds/ranks/WingsCompactBronze.hpp"
+#include "embeds/ranks/WingsCompactSilver.hpp"
+#include "embeds/ranks/WingsCompactGold.hpp"
+#include "embeds/ranks/WingsCompactPlatinum.hpp"
+#include "embeds/ranks/WingsCompactEmerald.hpp"
+#include "embeds/ranks/WingsCompactDiamond.hpp"
+#include "embeds/ranks/WingsCompactMaster.hpp"
+#include "embeds/ranks/WingsCompactGrandmaster.hpp"
+#include "embeds/ranks/WingsCompactChallenger.hpp"
 
 #include "stb/stb_image.h"
 
@@ -237,6 +257,26 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::VALORANT_IMMORTAL_2, rank::valorant_immortal_2, "ValorantImmortal2"},
 	{Asset::VALORANT_IMMORTAL_3, rank::valorant_immortal_3, "ValorantImmortal3"},
 	{Asset::VALORANT_RADIANT, rank::valorant_radiant, "ValorantRadiant"},
+	{Asset::WINGS_IRON, rank::iron_wings, "WingsIron"},
+	{Asset::WINGS_BRONZE, rank::bronze_wings, "WingsBronze"},
+	{Asset::WINGS_SILVER, rank::silver_wings, "WingsSilver"},
+	{Asset::WINGS_GOLD, rank::gold_wings, "WingsGold"},
+	{Asset::WINGS_PLATINUM, rank::platinum_wings, "WingsPlatinum"},
+	{Asset::WINGS_EMERALD, rank::emerald_wings, "WingsEmerald"},
+	{Asset::WINGS_DIAMOND, rank::diamond_wings, "WingsDiamond"},
+	{Asset::WINGS_MASTER, rank::master_wings, "WingsMaster"},
+	{Asset::WINGS_GRANDMASTER, rank::grandmaster_wings, "WingsGrandmaster"},
+	{Asset::WINGS_CHALLENGER, rank::challenger_wings, "WingsChallenger"},
+	{Asset::WINGS_COMPACT_IRON, rank::iron_wings_compact, "WingsCompactIron"},
+	{Asset::WINGS_COMPACT_BRONZE, rank::bronze_wings_compact, "WingsCompactBronze"},
+	{Asset::WINGS_COMPACT_SILVER, rank::silver_wings_compact, "WingsCompactSilver"},
+	{Asset::WINGS_COMPACT_GOLD, rank::gold_wings_compact, "WingsCompactGold"},
+	{Asset::WINGS_COMPACT_PLATINUM, rank::platinum_wings_compact, "WingsCompactPlatinum"},
+	{Asset::WINGS_COMPACT_EMERALD, rank::emerald_wings_compact, "WingsCompactEmerald"},
+	{Asset::WINGS_COMPACT_DIAMOND, rank::diamond_wings_compact, "WingsCompactDiamond"},
+	{Asset::WINGS_COMPACT_MASTER, rank::master_wings_compact, "WingsCompactMaster"},
+	{Asset::WINGS_COMPACT_GRANDMASTER, rank::grandmaster_wings_compact, "WingsCompactGrandmaster"},
+	{Asset::WINGS_COMPACT_CHALLENGER, rank::challenger_wings_compact, "WingsCompactChallenger"},
 }};
 
 static_assert(
@@ -283,6 +323,26 @@ auto Assets::encoded_bytes(Asset t_asset) -> std::span<const u8>
 auto Assets::create_texture(Renderer* t_renderer, const u8* t_rgba_pixels, u32 t_width, u32 t_height) -> std::unique_ptr<Texture>
 {
 	std::unique_ptr<Texture> texture = upload(t_renderer, with_mipmaps(t_rgba_pixels, t_width, t_height));
+
+	return texture->is_valid() ? std::move(texture) : nullptr;
+}
+
+auto Assets::decode_texture_within(Renderer* t_renderer, std::span<const u8> t_encoded, u32 t_max_width) -> std::unique_ptr<Texture>
+{
+	int width    = 0;
+	int height   = 0;
+	int channels = 0;
+	u8* pixels   = stbi_load_from_memory(t_encoded.data(), static_cast<int>(t_encoded.size()), &width, &height, &channels, 4);
+	if (pixels == nullptr) return nullptr;
+
+	DecodedImage image = with_mipmaps(pixels, static_cast<u32>(width), static_cast<u32>(height));
+	stbi_image_free(pixels);
+
+	while (image.levels.size() > 1 && image.levels.front().width > t_max_width) {
+		image.levels.erase(image.levels.begin());
+	}
+
+	std::unique_ptr<Texture> texture = upload(t_renderer, image);
 
 	return texture->is_valid() ? std::move(texture) : nullptr;
 }
@@ -509,6 +569,54 @@ auto rank_crest(RankTier t_tier) -> Asset
 	const auto index = static_cast<usize>(t_tier);
 
 	return index < std::size(CRESTS) ? CRESTS[index] : Asset::CREST_UNRANKED;
+}
+
+namespace {
+constexpr RankTier K_FIRST_WINGS_TIER = RankTier::IRON;
+constexpr RankTier K_LAST_WINGS_TIER  = RankTier::CHALLENGER;
+
+auto wings_index(RankTier t_tier) -> std::optional<usize>
+{
+	if (t_tier < K_FIRST_WINGS_TIER || t_tier > K_LAST_WINGS_TIER) return std::nullopt;
+
+	return static_cast<usize>(t_tier) - static_cast<usize>(K_FIRST_WINGS_TIER);
+}
+}
+
+auto rank_wings(RankTier t_tier) -> std::optional<Asset>
+{
+	constexpr Asset WINGS[]{
+		Asset::WINGS_IRON,
+		Asset::WINGS_BRONZE,
+		Asset::WINGS_SILVER,
+		Asset::WINGS_GOLD,
+		Asset::WINGS_PLATINUM,
+		Asset::WINGS_EMERALD,
+		Asset::WINGS_DIAMOND,
+		Asset::WINGS_MASTER,
+		Asset::WINGS_GRANDMASTER,
+		Asset::WINGS_CHALLENGER,
+	};
+
+	return wings_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
+}
+
+auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>
+{
+	constexpr Asset WINGS[]{
+		Asset::WINGS_COMPACT_IRON,
+		Asset::WINGS_COMPACT_BRONZE,
+		Asset::WINGS_COMPACT_SILVER,
+		Asset::WINGS_COMPACT_GOLD,
+		Asset::WINGS_COMPACT_PLATINUM,
+		Asset::WINGS_COMPACT_EMERALD,
+		Asset::WINGS_COMPACT_DIAMOND,
+		Asset::WINGS_COMPACT_MASTER,
+		Asset::WINGS_COMPACT_GRANDMASTER,
+		Asset::WINGS_COMPACT_CHALLENGER,
+	};
+
+	return wings_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
 }
 
 namespace {

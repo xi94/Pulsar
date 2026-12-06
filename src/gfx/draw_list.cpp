@@ -632,6 +632,22 @@ auto DrawList::add_image(Rect t_rect, const Texture* t_texture, Color t_tint, Co
 	push_rounded(t_rect, t_radii, t_uv, pack(t_tint));
 }
 
+auto DrawList::add_shaded_image(Rect t_rect, const Texture* t_texture, UvRect t_uv, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void
+{
+	if (t_texture == nullptr) return;
+
+	target(ShaderKind::TEXTURED, t_texture);
+
+	const Vertex2D corners[4]{
+		{t_rect.x, t_rect.y, t_uv.u0, t_uv.v0, pack(t_top_left)},
+		{t_rect.right(), t_rect.y, t_uv.u1, t_uv.v0, pack(t_top_right)},
+		{t_rect.right(), t_rect.bottom(), t_uv.u1, t_uv.v1, pack(t_bottom_right)},
+		{t_rect.x, t_rect.bottom(), t_uv.u0, t_uv.v1, pack(t_bottom_left)},
+	};
+
+	push_quad(corners);
+}
+
 auto DrawList::add_rotated_image(Rect t_rect, float t_radians, const Texture* t_texture, Color t_tint) -> void
 {
 	if (t_texture == nullptr) return;

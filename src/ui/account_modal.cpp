@@ -38,7 +38,7 @@ constexpr float K_PANEL_MARGIN                = 48.0f;
 constexpr float K_PANEL_CLOSED_SCALE          = 0.96f;
 constexpr float K_PANEL_BORDER                = 1.5f;
 constexpr float K_EXACT_ROUNDNESS             = 1.0f;
-constexpr float K_PANEL_RADIUS                = 16.0f;
+constexpr float K_PANEL_RADIUS                = 6.0f;
 
 struct HeaderShape {
 	float height;
@@ -88,11 +88,11 @@ constexpr float K_REGION_COLUMN_WIDTH = 44.0f;
 constexpr float K_AVATAR_SIZE         = 40.0f;
 constexpr float K_AVATAR_GAP          = 12.0f;
 constexpr float K_ROW_ICON_INSET      = 5.0f;
-constexpr float K_ROW_RADIUS          = 8.0f;
+constexpr float K_ROW_RADIUS          = 3.0f;
 constexpr float K_SCROLLBAR_MARGIN    = 4.0f;
 constexpr float K_ROW_HOVER_SHARE     = 0.3f;
 constexpr float K_SELECTED_ALPHA      = 38.0f;
-constexpr float K_PILL_RADIUS         = 7.0f;
+constexpr float K_PILL_RADIUS         = 3.0f;
 constexpr float K_PILL_SLIDE          = 6.0f;
 
 constexpr float            K_LIST_FOOTER_HEIGHT = 40.0f;
@@ -121,6 +121,7 @@ constexpr float K_HINT_KEY_GAP     = 5.0f;
 constexpr float K_CANCEL_PADDING   = 32.0f;
 
 constexpr float            K_LOGIN_AVATAR_SIZE      = 84.0f;
+constexpr float            K_LOGIN_FRAMED_ICON      = 76.0f;
 constexpr float            K_LOGIN_RING_GAP         = 3.0f;
 constexpr float            K_LOGIN_RING_THICKNESS   = 1.5f;
 constexpr float            K_LOGIN_RING_OPACITY     = 0.7f;
@@ -132,7 +133,7 @@ constexpr float            K_LOGIN_CHIPS_GAP        = 10.0f;
 constexpr float            K_LOGIN_UNRANKED_OPACITY = 0.55f;
 constexpr float            K_CHIP_HEIGHT            = 26.0f;
 constexpr float            K_CHIP_PADDING_X         = 10.0f;
-constexpr float            K_CHIP_RADIUS            = 8.0f;
+constexpr float            K_CHIP_RADIUS            = 3.0f;
 constexpr float            K_CHIP_GAP               = 6.0f;
 constexpr float            K_CHIP_CONTENT_GAP       = 6.0f;
 constexpr float            K_CHIP_CREST_SIZE        = 20.0f;
@@ -141,7 +142,7 @@ constexpr float            K_CHIP_FILL_OPACITY      = 0.05f;
 constexpr float            K_STEPS_CARD_GAP         = 18.0f;
 constexpr float            K_STEPS_CARD_WIDTH       = 340.0f;
 constexpr Vec2             K_STEPS_CARD_PADDING{16.0f, 8.0f};
-constexpr float            K_STEPS_CARD_RADIUS       = 12.0f;
+constexpr float            K_STEPS_CARD_RADIUS       = 4.0f;
 constexpr float            K_STEPS_CARD_FILL_OPACITY = 0.035f;
 constexpr float            K_STEP_ROW_HEIGHT         = 36.0f;
 constexpr float            K_STEP_MARK_SIZE          = 20.0f;
@@ -479,7 +480,7 @@ auto AccountModal::row_text(Rect t_row, const Account& t_account) const -> Accou
 	const float avatar    = shows_profiles() ? K_AVATAR_SIZE + K_AVATAR_GAP : 0.0f;
 	const float left      = t_row.x + K_ROW_PADDING_X + avatar;
 	const float right     = shows_ranks() ? rank_cell_rect(t_row).x : region_x(t_row);
-	const bool  two_lines = shows_profiles() || t_account.note[0] != '\0' || t_account.last_used != 0;
+	const bool  two_lines = shows_profiles() || t_account.note[0] != '\0' || t_account.last_played[*m_list.m_game] != 0;
 	const float block     = body.line_height() + K_ROW_LINE_GAP + secondary.line_height();
 	const float top       = t_row.y + (t_row.h - block) * 0.5f;
 
@@ -1747,8 +1748,8 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 		const bool  on_link = interactive && riot_id_link_rect(t_row, t_account).contains(m_mouse);
 		const Color link    = on_link ? hovered(accent) : accent;
 		account_badges::draw_subline(t_draw_list, secondary, text.details, text.room, t_account, ranked_game(), link, t_alpha);
-	} else if (t_account.note[0] != '\0' || t_account.last_used != 0) {
-		controls::draw_account_details(t_draw_list, secondary, text.details, text.room, t_account, t_alpha);
+	} else if (t_account.note[0] != '\0' || t_account.last_played[*m_list.m_game] != 0) {
+		controls::draw_account_details(t_draw_list, secondary, text.details, text.room, t_account, *m_list.m_game, t_alpha);
 	}
 
 	if (shows_ranks()) {
@@ -1875,14 +1876,21 @@ auto AccountModal::shows_login_rank(const Account& t_account) const -> bool
 	return state == Standing::RANKED || state == Standing::UNRANKED;
 }
 
+auto AccountModal::login_icon_size(const Account& t_account, RankedGame t_ranked) const -> float
+{
+	return account_badges::frame_image(t_account, t_ranked, account_badges::FrameSize::FULL) ? K_LOGIN_FRAMED_ICON : K_LOGIN_AVATAR_SIZE;
+}
+
 auto AccountModal::login_identity_height() const -> float
 {
 	const Account* account = login_account();
 	if (account == nullptr) return 0.0f;
 
-	const float chips = shows_login_rank(*account) ? K_LOGIN_CHIPS_GAP + K_CHIP_HEIGHT : 0.0f;
+	const RankedGame                 ranked = account_badges::ranked_game(m_library->games[m_session->m_shown_game]);
+	const account_badges::FrameReach reach  = account_badges::frame_reach(*account, ranked, login_icon_size(*account, ranked));
+	const float                      chips  = shows_login_rank(*account) ? K_LOGIN_CHIPS_GAP + K_CHIP_HEIGHT : 0.0f;
 
-	return K_LOGIN_AVATAR_SIZE + K_LOGIN_NAME_GAP + m_fonts->title.line_height() + chips;
+	return std::ceil(reach.up + reach.down) + K_LOGIN_NAME_GAP + m_fonts->title.line_height() + chips;
 }
 
 auto AccountModal::login_message_lines(float t_width, std::span<std::string_view> t_lines) const -> u32
@@ -1920,15 +1928,23 @@ auto AccountModal::draw_login_identity(DrawList* t_draw_list, float t_center_x, 
 	const Account* account = login_account();
 	if (account == nullptr) return;
 
-	const Font&      title  = m_fonts->title;
-	const RankedGame ranked = account_badges::ranked_game(m_library->games[m_session->m_shown_game]);
-	const QueueRank* rank   = shows_login_rank(*account) ? &account->stats.main_rank(ranked) : nullptr;
-	const Rect       avatar{snapped_to_pixel(t_center_x - K_LOGIN_AVATAR_SIZE * 0.5f), t_top, K_LOGIN_AVATAR_SIZE, K_LOGIN_AVATAR_SIZE};
-	const float      name_top   = avatar.bottom() + K_LOGIN_NAME_GAP;
-	const float      name_width = std::min(account_badges::name_width(title, *account), t_room);
-	const Vec2       name_baseline{snapped_to_pixel(t_center_x - name_width * 0.5f), name_top + title.ascent};
+	const Font&                      title  = m_fonts->title;
+	const RankedGame                 ranked = account_badges::ranked_game(m_library->games[m_session->m_shown_game]);
+	const QueueRank*                 rank   = shows_login_rank(*account) ? &account->stats.main_rank(ranked) : nullptr;
+	const float                      icon   = login_icon_size(*account, ranked);
+	const account_badges::FrameReach reach  = account_badges::frame_reach(*account, ranked, icon);
+	const float                      center = t_top + reach.up;
+	const Rect                       avatar{snapped_to_pixel(t_center_x - icon * 0.5f), snapped_to_pixel(center - icon * 0.5f), icon, icon};
+	const float                      name_top   = t_top + std::ceil(reach.up + reach.down) + K_LOGIN_NAME_GAP;
+	const float                      name_width = std::min(account_badges::name_width(title, *account), t_room);
+	const Vec2                       name_baseline{snapped_to_pixel(t_center_x - name_width * 0.5f), name_top + title.ascent};
 
-	draw_login_avatar(t_draw_list, avatar, *account, ranked, rank, t_alpha);
+	if (account_badges::frame_image(*account, ranked, account_badges::FrameSize::FULL)) {
+		account_badges::draw_framed_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, account_badges::FrameSize::FULL, g_theme.popup, t_alpha);
+	} else {
+		draw_login_avatar(t_draw_list, avatar, *account, ranked, rank, t_alpha);
+	}
+
 	account_badges::draw_name(t_draw_list, title, name_baseline, t_room, *account, g_theme.text, t_alpha);
 
 	if (rank != nullptr) {

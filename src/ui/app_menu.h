@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -17,7 +18,7 @@ class AppMenu : public Widget {
   public:
 	AppMenu(const os::Window* t_window, const Fonts* t_fonts, const Assets* t_assets, CommandQueue* t_commands);
 
-	auto open(bool t_unlocked, std::string_view t_update_status) -> void;
+	auto open(bool t_unlocked, std::string_view t_update_status, std::optional<Vec2> t_anchor) -> void;
 	auto close() -> void;
 
 	auto update(float t_delta_seconds) -> void override;
@@ -46,10 +47,11 @@ class AppMenu : public Widget {
 	const Assets*     m_assets;
 	CommandQueue*     m_commands;
 
-	bool             m_unlocked = false;
-	std::string_view m_update_status;
-	float            m_open_amount = 0.0f;
-	float            m_item_hover[K_MAX_ITEMS]{};
-	u32              m_items[K_MAX_ITEMS]{};
-	u32              m_item_count = 0;
+	bool                m_unlocked = false;
+	std::string_view    m_update_status;
+	std::optional<Vec2> m_anchor;
+	float               m_open_amount = 0.0f;
+	float               m_item_hover[K_MAX_ITEMS]{};
+	u32                 m_items[K_MAX_ITEMS]{};
+	u32                 m_item_count = 0;
 };

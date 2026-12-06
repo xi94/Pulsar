@@ -25,9 +25,15 @@ enum class ButtonStyle : u8 {
 	DANGER_CONFIRM,
 };
 
-// Each kind of glass surface blurs and tints by its own amount, and the Glass settings move them all together. Small surfaces over text stay light, menus and panels blur more so they read as one pane, the account popup's large sheet is the most opaque so a long list stays readable, and the window behind a modal blurs most.
+enum class PlaceholderPlacement : u8 {
+	CENTERED,
+	LEADING,
+};
+
+// Each kind of glass surface blurs and tints by its own amount, and the Glass settings move them all together. Small surfaces over text stay light, account cards and the account table let the most game art through, menus and panels blur more so they read as one pane, the account popup's large sheet is the most opaque so a long list stays readable, and the window behind a modal blurs most.
 enum class GlassSurface : u8 {
 	SOFT,
+	CARD,
 	MENU,
 	PANEL,
 	SHEET,
@@ -77,6 +83,8 @@ auto set_glass(bool t_supported, bool t_enabled, float t_tint, float t_blur) -> 
 // Panels over the whole window blur it as well as dimming it, so they need less of the usual scrim.
 auto draw_popup_backdrop(DrawList* t_draw_list, Rect t_rect, float t_amount) -> void;
 auto draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha, bool t_framed = true) -> void;
+auto draw_glass_blur(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void;
+auto draw_glass_tint(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void;
 auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void;
 [[nodiscard]] auto tool_button_width(const Font& t_font, std::string_view t_label) -> float;
 auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void;
@@ -112,7 +120,7 @@ auto draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remai
 [[nodiscard]] auto search_text_rect(Rect t_search, float t_inset) -> Rect;
 [[nodiscard]] auto search_clear_rect(Rect t_search) -> Rect;
 auto draw_search_field(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void;
-auto draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha) -> void;
+auto draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha, PlaceholderPlacement t_placement = PlaceholderPlacement::CENTERED) -> void;
 auto draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, bool t_hovered, u8 t_alpha) -> void;
 
 auto draw_marquee(DrawList* t_draw_list, Rect t_box, Color t_accent, u8 t_alpha) -> void;
@@ -120,6 +128,6 @@ auto draw_empty_message(DrawList* t_draw_list, const Font& t_title_font, const F
 
 [[nodiscard]] auto region_chip_width(const Font& t_font, std::string_view t_region) -> float;
 auto draw_region_chip(DrawList* t_draw_list, const Font& t_font, float t_x, float t_center_y, std::string_view t_region, u8 t_alpha) -> void;
-auto draw_account_details(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, u8 t_alpha) -> void;
+auto draw_account_details(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, u32 t_game, u8 t_alpha) -> void;
 
 }

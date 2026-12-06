@@ -68,21 +68,27 @@ constexpr float K_GRID_PADDING    = 24.0f;
 constexpr float K_HOVER_GROWTH    = 0.06f;
 constexpr float K_HOVER_EASE_RATE = 14.0f;
 
-constexpr float K_SIDEBAR_WIDTH                = 72.0f;
-constexpr float K_SIDEBAR_PADDING_TOP          = 14.0f;
-constexpr float K_SIDEBAR_ROW_GAP              = 6.0f;
-constexpr float K_SIDEBAR_TILE_SIZE            = 48.0f;
-constexpr float K_SIDEBAR_TILE_RADIUS          = 13.0f;
-constexpr float K_SIDEBAR_ICON_SIZE            = 32.0f;
-constexpr float K_SIDEBAR_ICON_RADIUS          = 8.0f;
-constexpr float K_SIDEBAR_SCROLLBAR            = 2.0f;
-constexpr float K_SIDEBAR_IDLE_OPACITY         = 0.5f;
-constexpr float K_SIDEBAR_HOVER_FILL_OPACITY   = 0.05f;
-constexpr float K_SIDEBAR_CHOSEN_FILL_OPACITY  = 0.09f;
-constexpr float K_SIDEBAR_MARKER_WIDTH         = 4.0f;
-constexpr float K_SIDEBAR_MARKER_HEIGHT        = 28.0f;
-constexpr float K_SIDEBAR_HOVER_MARKER_HEIGHT  = 18.0f;
-constexpr float K_SIDEBAR_HOVER_MARKER_OPACITY = 0.55f;
+constexpr float            K_SIDEBAR_WIDTH               = K_GAME_RAIL_WIDTH;
+constexpr float            K_SIDEBAR_PADDING_TOP         = 10.0f;
+constexpr float            K_SIDEBAR_ROW_GAP             = 4.0f;
+constexpr float            K_SIDEBAR_TILE_SIZE           = 40.0f;
+constexpr float            K_SIDEBAR_TILE_RADIUS         = 6.0f;
+constexpr float            K_SIDEBAR_ICON_SIZE           = 24.0f;
+constexpr float            K_SIDEBAR_ICON_RADIUS         = 3.0f;
+constexpr float            K_SIDEBAR_SCROLLBAR           = 2.0f;
+constexpr float            K_SIDEBAR_IDLE_OPACITY        = 0.62f;
+constexpr float            K_SIDEBAR_HOVER_FILL_OPACITY  = 0.04f;
+constexpr float            K_SIDEBAR_CHOSEN_FILL_OPACITY = 0.08f;
+constexpr float            K_SIDEBAR_MARKER_WIDTH        = 3.0f;
+constexpr float            K_SIDEBAR_MARKER_HEIGHT       = 18.0f;
+constexpr float            K_SIDEBAR_HOVER_RATE          = 20.0f;
+constexpr float            K_RAIL_MARK_TOP               = 14.0f;
+constexpr float            K_RAIL_MARK_SIZE              = 22.0f;
+constexpr float            K_RAIL_MARK_GAP               = 14.0f;
+constexpr float            K_RAIL_GAMES_TOP              = K_RAIL_MARK_TOP + K_RAIL_MARK_SIZE + K_RAIL_MARK_GAP + K_SIDEBAR_ROW_GAP - K_SIDEBAR_PADDING_TOP;
+constexpr float            K_RAIL_PADDING_BOTTOM         = 12.0f;
+constexpr float            K_RAIL_MENU_GAP               = 6.0f;
+constexpr std::string_view K_RAIL_MENU_TIP               = "Menu";
 
 constexpr float K_ICON_ART_MIN_SIZE        = 48.0f;
 constexpr float K_ICON_ART_MAX_SIZE        = 96.0f;
@@ -138,16 +144,15 @@ constexpr Color K_COLOR_IMAGE{255, 255, 255, 255};
 constexpr u8    K_CARD_BORDER_ALPHA             = 160;
 constexpr u8    K_CARD_BORDER_HIGHLIGHTED_ALPHA = 235;
 
-constexpr i32 K_ZOOM_STOP_COUNT  = 11;
+constexpr i32 K_ZOOM_STOP_COUNT  = 10;
 constexpr i32 K_LIBRARY_STOP     = 0;
-constexpr i32 K_LIST_STOP        = 1;
-constexpr i32 K_CAROUSEL_STOP    = 2;
-constexpr i32 K_SHELF_STOP       = 3;
-constexpr i32 K_SPREAD_STOP      = 4;
-constexpr i32 K_GRID_FIRST_STOP  = 5;
-constexpr i32 K_GRID_LAST_STOP   = 7;
-constexpr i32 K_ICONS_FIRST_STOP = 8;
-constexpr i32 K_ICONS_LAST_STOP  = 10;
+constexpr i32 K_CAROUSEL_STOP    = 1;
+constexpr i32 K_SHELF_STOP       = 2;
+constexpr i32 K_SPREAD_STOP      = 3;
+constexpr i32 K_GRID_FIRST_STOP  = 4;
+constexpr i32 K_GRID_LAST_STOP   = 6;
+constexpr i32 K_ICONS_FIRST_STOP = 7;
+constexpr i32 K_ICONS_LAST_STOP  = 9;
 
 struct SwitcherRow {
 	std::string_view name;
@@ -161,7 +166,6 @@ constexpr SwitcherRow K_SWITCHER_ROWS[]{
 	{"Grid", Asset::ICON_GRID, K_GRID_FIRST_STOP, K_GRID_LAST_STOP},
 	{"Shelf", Asset::ICON_SHELF, K_SHELF_STOP, K_SPREAD_STOP},
 	{"Carousel", Asset::ICON_CAROUSEL, K_CAROUSEL_STOP, K_CAROUSEL_STOP},
-	{"List", Asset::ICON_LIST, K_LIST_STOP, K_LIST_STOP},
 	{"Library", Asset::ICON_LIBRARY, K_LIBRARY_STOP, K_LIBRARY_STOP},
 };
 constexpr u32 K_SWITCHER_ROW_COUNT = static_cast<u32>(std::size(K_SWITCHER_ROWS));
@@ -192,7 +196,7 @@ constexpr u32 K_SWITCHER_ROW_COUNT = static_cast<u32>(std::size(K_SWITCHER_ROWS)
 
 [[nodiscard]] auto mode_at_stop(i32 t_stop) -> ViewMode
 {
-	if (t_stop <= K_LIST_STOP) return ViewMode::LIBRARY;
+	if (t_stop == K_LIBRARY_STOP) return ViewMode::LIBRARY;
 	if (t_stop <= K_SPREAD_STOP) return ViewMode::CAROUSEL;
 	if (t_stop <= K_GRID_LAST_STOP) return ViewMode::GRID;
 
@@ -555,18 +559,54 @@ auto Carousel::sidebar_column() const -> Rect
 	return Rect{m_bounds.x, m_bounds.y, std::min(K_SIDEBAR_WIDTH, m_bounds.w), m_bounds.h};
 }
 
-auto Carousel::library_pane() const -> Rect
+auto Carousel::rail_mark() const -> Rect
 {
 	const Rect column = sidebar_column();
 
-	return Rect{column.right(), m_bounds.y, std::max(0.0f, m_bounds.right() - column.right()), m_bounds.h};
+	return Rect{snapped_to_pixel(column.center().x - K_RAIL_MARK_SIZE * 0.5f), column.y + m_rail_top + K_RAIL_MARK_TOP, K_RAIL_MARK_SIZE, K_RAIL_MARK_SIZE};
+}
+
+auto Carousel::rail_menu_rect() const -> Rect
+{
+	const Rect  column = sidebar_column();
+	const float x      = snapped_to_pixel(column.center().x - K_SIDEBAR_TILE_SIZE * 0.5f);
+	const float y      = snapped_to_pixel(rail_mark().center().y - K_SIDEBAR_TILE_SIZE * 0.5f);
+
+	return Rect{x, y, K_SIDEBAR_TILE_SIZE, K_SIDEBAR_TILE_SIZE};
+}
+
+auto Carousel::is_rail_menu_live() const -> bool
+{
+	return m_visible && m_mode == ViewMode::LIBRARY && m_mode_transition <= 0.001f;
+}
+
+auto Carousel::is_over_rail_menu(Vec2 t_point) const -> bool
+{
+	return is_rail_menu_live() && rail_menu_rect().contains(t_point);
+}
+
+auto Carousel::rail_games_area() const -> Rect
+{
+	const Rect  column = sidebar_column();
+	const float top    = column.y + m_rail_top + K_RAIL_GAMES_TOP;
+	const float bottom = column.bottom() - K_RAIL_PADDING_BOTTOM;
+
+	return Rect{column.x, top, column.w, std::max(0.0f, bottom - top)};
+}
+
+auto Carousel::library_pane() const -> Rect
+{
+	const Rect  column = sidebar_column();
+	const float top    = m_bounds.y + std::max(m_rail_top, K_FLOATING_BAR_HEIGHT);
+
+	return Rect{column.right(), top, std::max(0.0f, m_bounds.right() - column.right()), std::max(0.0f, m_bounds.bottom() - top)};
 }
 
 auto Carousel::library_slot(float t_position) const -> Rect
 {
-	const Rect  column = sidebar_column();
-	const float x      = snapped_to_pixel(column.center().x - K_SIDEBAR_TILE_SIZE * 0.5f);
-	const float y      = column.y + K_SIDEBAR_PADDING_TOP + t_position * (K_SIDEBAR_TILE_SIZE + K_SIDEBAR_ROW_GAP) - m_wrap_scroll.offset();
+	const Rect  area = rail_games_area();
+	const float x    = snapped_to_pixel(area.center().x - K_SIDEBAR_TILE_SIZE * 0.5f);
+	const float y    = area.y + K_SIDEBAR_PADDING_TOP + t_position * (K_SIDEBAR_TILE_SIZE + K_SIDEBAR_ROW_GAP) - m_wrap_scroll.offset();
 
 	return Rect{x, y, K_SIDEBAR_TILE_SIZE, K_SIDEBAR_TILE_SIZE};
 }
@@ -587,9 +627,7 @@ auto Carousel::rail_art_alpha(ViewMode t_mode, u32 t_game) const -> u8
 {
 	if (t_mode != ViewMode::LIBRARY || t_game == selected_game()) return 255;
 
-	const Rect row = shown_card(ViewMode::LIBRARY, t_game);
-
-	return card_state(ViewMode::LIBRARY, t_game, row).highlighted ? 255 : to_alpha(K_SIDEBAR_IDLE_OPACITY);
+	return to_alpha(K_SIDEBAR_IDLE_OPACITY + (1.0f - K_SIDEBAR_IDLE_OPACITY) * m_rail_hover[t_game]);
 }
 
 auto Carousel::is_library_shown() const -> bool
@@ -651,7 +689,7 @@ auto Carousel::wrap_columns() const -> u32
 
 auto Carousel::wrap_area() const -> Rect
 {
-	return m_mode == ViewMode::LIBRARY ? sidebar_column() : m_bounds;
+	return m_mode == ViewMode::LIBRARY ? rail_games_area() : m_bounds;
 }
 
 auto Carousel::slot_rect(ViewMode t_mode, u32 t_slot) const -> Rect
@@ -798,6 +836,7 @@ auto Carousel::wrap_scroll_geometry() const -> ScrollGeometry
 auto Carousel::game_at(Vec2 t_point) const -> std::optional<u32>
 {
 	if (m_mode != ViewMode::CAROUSEL && (t_point.y < m_bounds.y || t_point.y >= m_bounds.bottom())) return std::nullopt;
+	if (m_mode == ViewMode::LIBRARY && !rail_games_area().contains(t_point)) return std::nullopt;
 
 	std::optional<u32> closest;
 	float              closest_distance = 0.0f;
@@ -846,6 +885,10 @@ auto Carousel::switcher_panel_rect() const -> Rect
 {
 	const float height = K_SWITCHER_PADDING * 2.0f + switcher_row_height() * K_SWITCHER_ROW_COUNT + size_slider_shown_height() + lock_note_shown_height();
 
+	if (m_mode == ViewMode::LIBRARY) {
+		return Rect{sidebar_column().right() + K_SWITCHER_MARGIN, m_bounds.bottom() - height - K_SWITCHER_MARGIN, K_SWITCHER_WIDTH, height};
+	}
+
 	return Rect{m_bounds.right() - K_SWITCHER_WIDTH - K_SWITCHER_MARGIN, m_bounds.bottom() - height - K_SWITCHER_MARGIN, K_SWITCHER_WIDTH, height};
 }
 
@@ -883,6 +926,8 @@ auto Carousel::is_switcher_shown() const -> bool
 
 auto Carousel::is_mouse_over_switcher(Vec2 t_mouse) const -> bool
 {
+	if (m_mode == ViewMode::LIBRARY) return is_switcher_shown() && switcher_panel_rect().contains(t_mouse);
+
 	const Rect indicator = status_indicator_rect();
 	if (indicator.contains(t_mouse)) return true;
 	if (!is_switcher_shown()) return false;
@@ -1267,6 +1312,11 @@ auto Carousel::on_pointer_down(Vec2 t_point) -> bool
 	if (switcher_pointer_down(t_point)) return true;
 	if (m_reorder.active) return true;
 
+	if (is_over_rail_menu(t_point)) {
+		m_rail_menu_pressed = true;
+		return true;
+	}
+
 	if (m_mode == ViewMode::LIBRARY && m_mode_transition <= 0.001f && library_pane().contains(t_point)) {
 		m_library_view.on_pointer_down(t_point);
 		return true;
@@ -1336,6 +1386,15 @@ auto Carousel::on_pointer_up(Vec2 t_point) -> bool
 
 	if (switcher_pointer_up()) return true;
 	if (std::exchange(m_release_ignored, false)) return true;
+
+	if (std::exchange(m_rail_menu_pressed, false)) {
+		if (is_over_rail_menu(t_point)) {
+			const Rect menu = rail_menu_rect();
+			m_commands->push(Command{.type = CommandType::TOGGLE_APP_MENU, .anchor = Vec2{sidebar_column().right() + K_RAIL_MENU_GAP, menu.y}});
+		}
+
+		return true;
+	}
 
 	if (m_reorder.active) {
 		end_reorder(false);
@@ -1501,7 +1560,8 @@ auto Carousel::cursor() const -> CursorKind
 	const bool dragging_cards = m_mode == ViewMode::CAROUSEL && m_card_drag.m_pressed;
 	if (m_switcher_drag.m_pressed || dragging_cards || m_wrap_scroll.m_dragging) return CursorKind::DRAG;
 
-	if (m_library->game_count > 0 && status_indicator_rect().contains(m_mouse)) return CursorKind::HAND;
+	if (m_mode != ViewMode::LIBRARY && m_library->game_count > 0 && status_indicator_rect().contains(m_mouse)) return CursorKind::HAND;
+	if (is_over_rail_menu(m_mouse)) return CursorKind::HAND;
 
 	if (is_switcher_shown()) {
 		const Rect panel  = switcher_panel_rect();
@@ -1550,6 +1610,9 @@ auto Carousel::update(float t_delta_seconds) -> void
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
 		const bool raised  = game == hovered_card || is_focus_shown(game);
 		m_card_hover[game] = animation::ease_toward(m_card_hover[game], raised ? 1.0f : 0.0f, K_HOVER_EASE_RATE, t_delta_seconds);
+
+		const bool on_rail = m_mode == ViewMode::LIBRARY && card_state(ViewMode::LIBRARY, game, shown_card(ViewMode::LIBRARY, game)).highlighted;
+		m_rail_hover[game] = animation::ease_toward(m_rail_hover[game], on_rail ? 1.0f : 0.0f, K_SIDEBAR_HOVER_RATE, t_delta_seconds);
 	}
 
 	if (m_library_view.is_editing_account()) {
@@ -1579,18 +1642,26 @@ auto Carousel::update(float t_delta_seconds) -> void
 
 	if (is_library_shown()) {
 		const bool settled       = m_mode == ViewMode::LIBRARY && m_mode_transition <= 0.0f && !m_reorder.active;
-		const bool over_switcher = is_switcher_shown() && switcher_panel_rect().contains(m_mouse);
+		const bool over_switcher = is_mouse_over_switcher(m_mouse);
 
 		if (const std::optional<u32> hovered_game = settled && !over_switcher ? game_at(m_mouse) : std::nullopt) {
 			m_rail_tooltip.request(m_library->games[*hovered_game].title, shown_card(ViewMode::LIBRARY, *hovered_game), TooltipSide::RIGHT);
 		}
 
+		const bool over_menu = settled && !over_switcher && is_over_rail_menu(m_mouse);
+		m_rail_menu_hover    = animation::ease_toward(m_rail_menu_hover, over_menu ? 1.0f : 0.0f, K_SIDEBAR_HOVER_RATE, t_delta_seconds);
+
+		if (over_menu) {
+			m_rail_tooltip.request(K_RAIL_MENU_TIP, rail_menu_rect(), TooltipSide::RIGHT);
+		}
+
 		m_rail_tooltip.update(t_delta_seconds);
 
-		m_library_view.m_bounds = library_pane();
-		m_library_view.m_mouse  = settled && !over_switcher ? m_mouse : Vec2{-1.0f, -1.0f};
+		m_library_view.m_bounds     = library_pane();
+		m_library_view.m_art_bounds = m_bounds;
+		m_library_view.m_mouse      = settled && !over_switcher ? m_mouse : Vec2{-1.0f, -1.0f};
 		m_library_view.show_game(selected_game());
-		m_library_view.set_arrangement(m_zoom_stop == K_LIST_STOP ? AccountArrangement::LIST : AccountArrangement::CARDS);
+		m_library_view.set_arrangement(m_settings->account_arrangement);
 		m_library_view.update(t_delta_seconds);
 	}
 }
@@ -1704,46 +1775,61 @@ auto Carousel::draw_grid_mode(DrawList* t_draw_list) const -> void
 	draw_wrap_scroll(t_draw_list, 255);
 }
 
+auto Carousel::rail_hover(u32 t_game, bool t_highlighted) const -> float
+{
+	if (t_game == selected_game()) return 0.0f;
+
+	return m_mode == ViewMode::LIBRARY ? m_rail_hover[t_game] : (t_highlighted ? 1.0f : 0.0f);
+}
+
 auto Carousel::draw_sidebar_row_frame(DrawList* t_draw_list, Rect t_row, u32 t_game, bool t_highlighted, u8 t_alpha) const -> void
 {
-	if (!t_highlighted || t_game == selected_game()) return;
+	const float hover = rail_hover(t_game, t_highlighted);
+	if (hover <= 0.0f) return;
 
-	const Rect        marker = sidebar_marker(t_row, K_SIDEBAR_HOVER_MARKER_HEIGHT);
-	const CornerRadii tab    = rounded(0.0f, K_SIDEBAR_MARKER_WIDTH * 0.5f, K_SIDEBAR_MARKER_WIDTH * 0.5f, 0.0f);
-
-	t_draw_list->add_rounded_rect(t_row, rounded(K_SIDEBAR_TILE_RADIUS), faded(with_alpha(g_theme.text, to_alpha(K_SIDEBAR_HOVER_FILL_OPACITY)), t_alpha));
-	t_draw_list->add_rounded_rect(marker, tab, faded(with_alpha(g_theme.text, to_alpha(K_SIDEBAR_HOVER_MARKER_OPACITY)), t_alpha));
+	const Color fill = with_alpha(g_theme.text, to_alpha(K_SIDEBAR_HOVER_FILL_OPACITY * hover));
+	t_draw_list->add_rounded_rect(t_row, rounded(K_SIDEBAR_TILE_RADIUS), faded(fill, t_alpha));
 }
 
 auto Carousel::draw_sidebar_row(DrawList* t_draw_list, Rect t_row, u32 t_game, bool t_highlighted, u8 t_alpha) const -> void
 {
 	draw_sidebar_row_frame(t_draw_list, t_row, t_game, t_highlighted, t_alpha);
 
-	const Rect icon  = sidebar_icon(t_row);
-	const bool lit   = t_highlighted || t_game == selected_game();
-	const u8   alpha = lit ? t_alpha : static_cast<u8>(t_alpha * K_SIDEBAR_IDLE_OPACITY);
+	const Rect  icon    = sidebar_icon(t_row);
+	const float lit     = t_game == selected_game() ? 1.0f : rail_hover(t_game, t_highlighted);
+	const float opacity = K_SIDEBAR_IDLE_OPACITY + (1.0f - K_SIDEBAR_IDLE_OPACITY) * lit;
 
-	draw_framed_art(t_draw_list, icon, m_library->games[t_game], CardLook{}, art_radius(ViewMode::LIBRARY, icon), 1.0f, alpha);
+	draw_framed_art(t_draw_list, icon, m_library->games[t_game], CardLook{}, art_radius(ViewMode::LIBRARY, icon), 1.0f, static_cast<u8>(t_alpha * opacity));
+}
+
+auto Carousel::draw_rail_menu(DrawList* t_draw_list, u8 t_alpha) const -> void
+{
+	const float fill = K_SIDEBAR_HOVER_FILL_OPACITY * m_rail_menu_hover;
+
+	if (fill > 0.0f) {
+		t_draw_list->add_rounded_rect(rail_menu_rect(), rounded(K_SIDEBAR_TILE_RADIUS), faded(with_alpha(g_theme.text, to_alpha(fill)), t_alpha));
+	}
+
+	t_draw_list->add_image(rail_mark(), m_assets->texture(Asset::ICON_APP), faded(m_settings->accent, t_alpha));
 }
 
 auto Carousel::draw_sidebar_chrome(DrawList* t_draw_list, Rect t_selection, u8 t_alpha) const -> void
 {
 	const Rect column = sidebar_column();
-	const Rect fill{column.x, column.y, column.w - 1.0f, column.h};
 	const Rect edge{column.right() - 1.0f, column.y, 1.0f, column.h};
 
-	t_draw_list->add_rect(fill, faded(g_theme.surface, t_alpha));
+	controls::draw_glass(t_draw_list, column, CornerRadii{}, controls::GlassSurface::PANEL, t_alpha, false);
 	t_draw_list->add_rect(edge, faded(g_theme.separator, t_alpha));
+	draw_rail_menu(t_draw_list, t_alpha);
 
 	if (m_library->game_count == 0) return;
 
 	const Rect        marker = sidebar_marker(t_selection, K_SIDEBAR_MARKER_HEIGHT);
 	const CornerRadii tab    = rounded(0.0f, K_SIDEBAR_MARKER_WIDTH * 0.5f, K_SIDEBAR_MARKER_WIDTH * 0.5f, 0.0f);
 
-	t_draw_list->push_clip(column);
+	t_draw_list->push_clip(rail_games_area());
 	t_draw_list->add_rounded_rect(t_selection, rounded(K_SIDEBAR_TILE_RADIUS), faded(with_alpha(g_theme.text, to_alpha(K_SIDEBAR_CHOSEN_FILL_OPACITY)), t_alpha));
-	t_draw_list->add_rounded_outline(t_selection, rounded(K_SIDEBAR_TILE_RADIUS), 1.0f, faded(g_theme.separator, t_alpha));
-	t_draw_list->add_rounded_rect(marker, tab, faded(g_theme.text, t_alpha));
+	t_draw_list->add_rounded_rect(marker, tab, faded(m_settings->accent, t_alpha));
 	t_draw_list->pop_clip();
 }
 
@@ -1807,10 +1893,11 @@ auto Carousel::draw_icons_mode(DrawList* t_draw_list) const -> void
 
 auto Carousel::draw_library_mode(DrawList* t_draw_list) const -> void
 {
+	m_library_view.draw_backdrop(t_draw_list, 255);
 	// The selection slides between rows by following the carousel's eased scroll, which tracks the picked slot.
 	draw_sidebar_chrome(t_draw_list, library_slot(m_scroll), 255);
 
-	t_draw_list->push_clip(sidebar_column());
+	t_draw_list->push_clip(rail_games_area());
 
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
 		if (is_raised(ViewMode::LIBRARY, game)) continue;
@@ -1937,6 +2024,14 @@ auto Carousel::draw_mode_morph(DrawList* t_draw_list) const -> void
 	};
 
 	t_draw_list->push_clip(m_bounds);
+
+	if (m_previous_mode == ViewMode::LIBRARY) {
+		m_library_view.draw_backdrop(t_draw_list, outgoing);
+	}
+
+	if (m_mode == ViewMode::LIBRARY) {
+		m_library_view.draw_backdrop(t_draw_list, incoming);
+	}
 
 	if (m_previous_mode == ViewMode::LIBRARY) {
 		draw_sidebar_chrome(t_draw_list, m_morph_from_frame[selected_game()], outgoing);

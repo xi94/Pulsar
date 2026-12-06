@@ -147,6 +147,7 @@ class DrawList {
 	auto add_blurred_backdrop(Rect t_rect, CornerRadii t_radii, float t_spread, u8 t_alpha) -> void;
 
 	auto add_image(Rect t_rect, const Texture* t_texture, Color t_tint, CornerRadii t_radii = K_SQUARE_CORNERS, UvRect t_uv = K_FULL_UV) -> void;
+	auto add_shaded_image(Rect t_rect, const Texture* t_texture, UvRect t_uv, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
 	auto add_rotated_image(Rect t_rect, float t_radians, const Texture* t_texture, Color t_tint) -> void;
 
 	auto add_color_picker_square(Rect t_rect, float t_hue_degrees) -> void;

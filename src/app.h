@@ -101,6 +101,11 @@ class App {
 	auto open_setup() -> void;
 	auto locate_riot_client(const Command& t_command) -> void;
 	auto take_picked_riot_client() -> void;
+	auto choose_banner_image(u32 t_game) -> void;
+	auto take_picked_banner_image() -> void;
+	auto remove_banner_image(u32 t_game) -> void;
+	auto load_custom_banner(u32 t_game) -> void;
+	auto use_banner(u32 t_game, std::unique_ptr<Texture> t_custom) -> void;
 	auto clear_clipboard_secret() -> void;
 
 	auto pump_input() -> void;
@@ -134,6 +139,7 @@ class App {
 	auto recover_graphics() -> void;
 	auto frame() -> void;
 	auto render() -> void;
+	[[nodiscard]] auto is_title_bar_control(Vec2 t_point) const -> bool;
 	auto draw_status_bar() -> void;
 	auto draw_auto_lock_countdown(float t_x, float t_baseline) -> void;
 
@@ -196,4 +202,8 @@ class App {
 
 	os::PathPicker         m_client_picker;
 	std::optional<Command> m_locate_request;
+
+	os::PathPicker           m_banner_picker;
+	std::optional<u32>       m_banner_picker_game;
+	std::unique_ptr<Texture> m_custom_banners[K_MAX_GAMES];
 };

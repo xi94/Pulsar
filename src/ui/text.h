@@ -14,6 +14,9 @@ struct Font;
 
 auto draw_text(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, Color t_color) -> void;
 auto draw_text_centered(DrawList* t_draw_list, const Font& t_font, Rect t_box, std::string_view t_text, Color t_color) -> void;
+
+[[nodiscard]] auto tracked_text_width(const Font& t_font, std::string_view t_text, float t_tracking) -> float;
+auto draw_tracked_text(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_tracking, Color t_color) -> void;
 auto draw_text_truncated(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_max_width, Color t_color) -> void;
 
 struct TruncatedText {

@@ -14,13 +14,13 @@
 
 auto Account::assign(std::string_view t_username, std::string_view t_note, std::string_view t_password) -> void
 {
-	const Account kept{
+	Account kept{
 		.visible_game_mask = visible_game_mask,
 		.favorite          = favorite,
-		.last_used         = last_used,
 		.order             = order,
 		.stats             = stats,
 	};
+	std::ranges::copy(last_played, kept.last_played);
 
 	sodium_memzero(password, sizeof(password));
 	*this = kept;
@@ -273,12 +273,18 @@ auto Library::visible_account(u32 t_game, u32 t_row) const -> std::optional<Acco
 	return visible.refs[t_row];
 }
 
-auto last_used_label(const Account& t_account, i64 t_now, char (&t_buffer)[48]) -> std::string_view
+auto Account::last_played_anywhere() const -> i64
 {
-	if (t_account.last_used == 0) return {};
+	return std::ranges::max(last_played);
+}
+
+auto last_used_label(const Account& t_account, u32 t_game, i64 t_now, char (&t_buffer)[48]) -> std::string_view
+{
+	const i64 played = t_account.last_played[t_game];
+	if (played == 0) return {};
 
 	char                   relative[32];
-	const std::string_view when = relative_time(t_account.last_used, t_now, relative);
+	const std::string_view when = relative_time(played, t_now, relative);
 
 	if (t_account.note[0] != '\0') return format_into(t_buffer, "{}", when);
 

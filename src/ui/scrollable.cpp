@@ -12,6 +12,8 @@ constexpr float K_PIXELS_PER_NOTCH        = 48.0f;
 constexpr float K_MIN_THUMB_HEIGHT        = 24.0f;
 constexpr float K_THUMB_GRAB_MARGIN       = 4.0f;
 constexpr float K_EDGE_FADE_HEIGHT        = 28.0f;
+constexpr float K_EDGE_SHADOW_HEIGHT      = 14.0f;
+constexpr float K_EDGE_SHADOW_RAMP        = 24.0f;
 constexpr float K_THUMB_HOVER_STRENGTH    = 0.3f;
 constexpr float K_THIN_WIDTH              = 3.0f;
 constexpr float K_GROW_EASE_RATE          = 18.0f;
@@ -131,6 +133,30 @@ auto Scrollable::draw_edge_fade(DrawList* t_draw_list, Rect t_area, const Scroll
 
 	if (fades.bottom.h > 0.0f) {
 		t_draw_list->add_gradient(fades.bottom, clear, clear, t_edge, t_edge);
+	}
+
+	t_draw_list->pop_clip();
+}
+
+auto Scrollable::draw_edge_shadows(DrawList* t_draw_list, Rect t_area, const ScrollGeometry& t_geometry, Color t_shadow) const -> void
+{
+	if (!is_needed(t_geometry)) return;
+
+	const float height = std::min(K_EDGE_SHADOW_HEIGHT, t_area.h * 0.5f);
+	const float above  = std::clamp(m_offset / K_EDGE_SHADOW_RAMP, 0.0f, 1.0f);
+	const float below  = std::clamp((max_offset(t_geometry) - m_offset) / K_EDGE_SHADOW_RAMP, 0.0f, 1.0f);
+	const Color clear  = with_alpha(t_shadow, 0);
+
+	t_draw_list->push_clip(t_area);
+
+	if (above > 0.0f) {
+		const Color edge = faded(t_shadow, to_alpha(above));
+		t_draw_list->add_gradient(Rect{t_area.x, t_area.y, t_area.w, height}, edge, edge, clear, clear);
+	}
+
+	if (below > 0.0f) {
+		const Color edge = faded(t_shadow, to_alpha(below));
+		t_draw_list->add_gradient(Rect{t_area.x, t_area.bottom() - height, t_area.w, height}, clear, clear, edge, edge);
 	}
 
 	t_draw_list->pop_clip();

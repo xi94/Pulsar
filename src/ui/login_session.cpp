@@ -127,7 +127,7 @@ auto LoginSession::record_result() -> void
 	if (!m_login_account || !LoginAttempt::is_terminal(m_login.stage())) return;
 
 	if (m_login.stage() == LoginStage::SUCCESS) {
-		m_library->account(*m_login_account)->last_used = std::time(nullptr);
+		m_library->account(*m_login_account)->last_played[m_login_game] = std::time(nullptr);
 		m_commands->push(Command{.type = CommandType::SAVE_CHANGES});
 	}
 

@@ -141,6 +141,7 @@ class AccountModal : public Widget {
 	[[nodiscard]] auto login_account() const -> const Account*;
 	[[nodiscard]] auto shows_login_rank(const Account& t_account) const -> bool;
 	[[nodiscard]] auto login_identity_height() const -> float;
+	[[nodiscard]] auto login_icon_size(const Account& t_account, RankedGame t_ranked) const -> float;
 	[[nodiscard]] auto login_message_lines(float t_width, std::span<std::string_view> t_lines) const -> u32;
 	[[nodiscard]] auto form_area(Rect t_main) const -> Rect;
 	[[nodiscard]] auto form_layout(Rect t_main) const -> FormLayout;

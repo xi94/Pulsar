@@ -103,10 +103,32 @@ enum class Asset : u8 {
 	VALORANT_IMMORTAL_2,
 	VALORANT_IMMORTAL_3,
 	VALORANT_RADIANT,
+	WINGS_IRON,
+	WINGS_BRONZE,
+	WINGS_SILVER,
+	WINGS_GOLD,
+	WINGS_PLATINUM,
+	WINGS_EMERALD,
+	WINGS_DIAMOND,
+	WINGS_MASTER,
+	WINGS_GRANDMASTER,
+	WINGS_CHALLENGER,
+	WINGS_COMPACT_IRON,
+	WINGS_COMPACT_BRONZE,
+	WINGS_COMPACT_SILVER,
+	WINGS_COMPACT_GOLD,
+	WINGS_COMPACT_PLATINUM,
+	WINGS_COMPACT_EMERALD,
+	WINGS_COMPACT_DIAMOND,
+	WINGS_COMPACT_MASTER,
+	WINGS_COMPACT_GRANDMASTER,
+	WINGS_COMPACT_CHALLENGER,
 	COUNT,
 };
 [[nodiscard]] auto rank_emblem(RankTier t_tier) -> Asset;
 [[nodiscard]] auto rank_crest(RankTier t_tier) -> Asset;
+[[nodiscard]] auto rank_wings(RankTier t_tier) -> std::optional<Asset>;
+[[nodiscard]] auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>;
 [[nodiscard]] auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>;
 [[nodiscard]] auto rank_badge_images() -> std::vector<Asset>;
 
@@ -134,6 +156,7 @@ class Assets {
 
 	[[nodiscard]] static auto encoded_bytes(Asset t_asset) -> std::span<const u8>;
 	[[nodiscard]] static auto create_texture(Renderer* t_renderer, const u8* t_rgba_pixels, u32 t_width, u32 t_height) -> std::unique_ptr<Texture>;
+	[[nodiscard]] static auto decode_texture_within(Renderer* t_renderer, std::span<const u8> t_encoded, u32 t_max_width) -> std::unique_ptr<Texture>;
 
   private:
 	struct MipLevel {

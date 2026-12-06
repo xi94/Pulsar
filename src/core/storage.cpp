@@ -20,9 +20,10 @@
 using nlohmann::json;
 
 namespace {
-constexpr int         K_FORMAT_VERSION     = 1;
-constexpr const char* K_ACCOUNTS_FILE_NAME = "accounts.vault";
-constexpr const char* K_SETTINGS_FILE_NAME = "settings.json";
+constexpr int         K_FORMAT_VERSION      = 1;
+constexpr const char* K_ACCOUNTS_FILE_NAME  = "accounts.vault";
+constexpr const char* K_SETTINGS_FILE_NAME  = "settings.json";
+constexpr const char* K_BANNERS_FOLDER_NAME = "banners";
 constexpr Color       K_FORMER_DARK_ACCENT{203, 166, 247, 255};
 
 struct BoolSetting {
@@ -120,6 +121,13 @@ auto migrate_legacy_file(const std::string& t_root, const std::string& t_directo
 	const std::string directory = storage::data_directory();
 
 	return directory.empty() ? std::string{} : joined_path(directory, t_file_name);
+}
+
+[[nodiscard]] auto custom_banner_path(std::string_view t_game_id) -> std::string
+{
+	const std::string directory = storage::data_directory();
+
+	return directory.empty() ? std::string{} : joined_path(joined_path(directory, K_BANNERS_FOLDER_NAME), t_game_id);
 }
 
 [[nodiscard]] auto to_hex(std::span<const u8> t_bytes) -> std::string
@@ -261,8 +269,11 @@ auto read_appearance(const json& t_json, Settings* t_settings) -> void
 
 	copy_to(t_json.value("font_name", std::string{t_settings->font_name}), t_settings->font_name);
 
-	t_settings->theme            = read_choice(t_json, "theme", K_THEME_LABELS, t_settings->theme);
-	t_settings->background_style = read_choice(t_json, "background", K_BACKGROUND_LABELS, t_settings->background_style);
+	t_settings->theme               = read_choice(t_json, "theme", K_THEME_LABELS, t_settings->theme);
+	t_settings->background_style    = read_choice(t_json, "background", K_BACKGROUND_LABELS, t_settings->background_style);
+	t_settings->rank_border         = read_choice(t_json, "rank_border", K_RANK_BORDER_LABELS, t_settings->rank_border);
+	t_settings->account_sort        = read_choice(t_json, "account_sort", K_ACCOUNT_SORT_LABELS, t_settings->account_sort);
+	t_settings->account_arrangement = read_choice(t_json, "account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS, t_settings->account_arrangement);
 
 	if (t_settings->theme == ThemeKind::DARK && t_settings->accent == K_FORMER_DARK_ACCENT) {
 		t_settings->accent = Settings{}.accent;
@@ -331,6 +342,24 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	return stop >= OLD_LIBRARY_STOP ? stop - OLD_LIBRARY_STOP : stop + MAIN_VIEW_COUNT;
 }
 
+auto read_main_view(const json& t_json, Settings* t_settings) -> void
+{
+	constexpr i32 OLD_LIST_STOP = 1;
+
+	if (t_json.contains("main_view_stop")) {
+		t_settings->zoom_stop = t_json.value("main_view_stop", t_settings->zoom_stop);
+		return;
+	}
+
+	const i32 old_stop = read_zoom_stop(t_json, t_settings->zoom_stop);
+
+	if (old_stop == OLD_LIST_STOP) {
+		t_settings->account_arrangement = AccountArrangement::LIST;
+	}
+
+	t_settings->zoom_stop = std::max(0, old_stop - OLD_LIST_STOP);
+}
+
 [[nodiscard]] auto read_settings(Settings* t_settings) -> storage::LoadResult
 {
 	const std::string path = storage_path(K_SETTINGS_FILE_NAME);
@@ -343,10 +372,10 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 		t_settings->window_width      = settings.value("window_width", t_settings->window_width);
 		t_settings->window_height     = settings.value("window_height", t_settings->window_height);
 		t_settings->auto_lock_minutes = settings.value("auto_lock_minutes", t_settings->auto_lock_minutes);
-		t_settings->zoom_stop         = read_zoom_stop(settings, t_settings->zoom_stop);
-		t_settings->selected_game     = settings.value("carousel_selected_banner", t_settings->selected_game);
-		t_settings->renderer          = read_choice(settings, "renderer", K_GRAPHICS_API_IDS, t_settings->renderer);
-		t_settings->caret_style       = read_choice(settings, "caret_style", K_CARET_STYLE_IDS, t_settings->caret_style);
+		read_main_view(settings, t_settings);
+		t_settings->selected_game = settings.value("carousel_selected_banner", t_settings->selected_game);
+		t_settings->renderer      = read_choice(settings, "renderer", K_GRAPHICS_API_IDS, t_settings->renderer);
+		t_settings->caret_style   = read_choice(settings, "caret_style", K_CARET_STYLE_IDS, t_settings->caret_style);
 		copy_to(settings.value("riot_client_path", std::string{}), t_settings->riot_client_path);
 		copy_to(settings.value("last_run_version", std::string{}), t_settings->last_run_version);
 		copy_to(settings.value("release_notes_version", std::string{}), t_settings->release_notes_version);
@@ -375,6 +404,37 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	}
 
 	return titles;
+}
+
+[[nodiscard]] auto last_played_by_title(const Library* t_library, const Account& t_account) -> json
+{
+	json played = json::object();
+
+	for (const u32 game : std::views::iota(0u, t_library->game_count)) {
+		if (t_account.last_played[game] != 0) {
+			played[std::string{t_library->games[game].title}] = t_account.last_played[game];
+		}
+	}
+
+	return played;
+}
+
+auto read_last_played(const Library* t_library, const json& t_entry, u32 t_owning_game, Account* t_account) -> void
+{
+	const auto played = t_entry.find("last_played");
+
+	if (played == t_entry.end() || !played->is_object()) {
+		t_account->last_played[t_owning_game] = t_entry.value("last_used", i64{0});
+		return;
+	}
+
+	for (const u32 game : std::views::iota(0u, t_library->game_count)) {
+		const auto when = played->find(std::string{t_library->games[game].title});
+
+		if (when != played->end() && when->is_number_integer()) {
+			t_account->last_played[game] = when->get<i64>();
+		}
+	}
 }
 
 [[nodiscard]] auto visible_mask(const Library* t_library, const json& t_account) -> u16
@@ -500,7 +560,7 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 			{"riot_id", account.riot_id},
 			{"password", account.password},
 			{"favorite", account.favorite},
-			{"last_used", account.last_used},
+			{"last_played", last_played_by_title(t_library, account)},
 			{"order", account.order},
 		};
 
@@ -522,7 +582,8 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 {
 	t_game->account_count = 0;
 
-	const auto accounts = t_json.find("accounts");
+	const auto owning_game = static_cast<u32>(t_game - t_library->games);
+	const auto accounts    = t_json.find("accounts");
 	if (accounts == t_json.end() || !accounts->is_array()) return;
 
 	for (const json& entry : *accounts) {
@@ -535,8 +596,8 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 		account->stats             = read_stats(entry.value("stats", json{}));
 		account->visible_game_mask = visible_mask(t_library, entry);
 		account->favorite          = entry.value("favorite", false);
-		account->last_used         = entry.value("last_used", i64{0});
 		account->order             = entry.value("order", u32{0});
+		read_last_played(t_library, entry, owning_game, account);
 
 		t_game->account_count += 1;
 	}
@@ -673,6 +734,9 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"accent_color", json::array({accent.r, accent.g, accent.b, accent.a})},
 		{"font_name", t_settings->font_name},
 		{"theme", K_THEME_LABELS[t_settings->theme].id},
+		{"rank_border", K_RANK_BORDER_LABELS[t_settings->rank_border].id},
+		{"account_sort", K_ACCOUNT_SORT_LABELS[t_settings->account_sort].id},
+		{"account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS[t_settings->account_arrangement].id},
 		{"renderer", K_GRAPHICS_API_IDS[t_settings->renderer]},
 		{"caret_style", K_CARET_STYLE_IDS[t_settings->caret_style]},
 		{"auto_lock_minutes", t_settings->auto_lock_minutes},
@@ -680,7 +744,7 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"last_run_version", t_settings->last_run_version},
 		{"release_notes_version", t_settings->release_notes_version},
 		{"release_notes", t_settings->release_notes},
-		{"view_stop", t_settings->zoom_stop},
+		{"main_view_stop", t_settings->zoom_stop},
 		{"carousel_selected_banner", t_settings->selected_game},
 		{"carousel_order", game_order},
 		{"banner_positions", banner_positions},
@@ -768,6 +832,11 @@ auto storage::delete_all_data() -> bool
 		deleted = deleted && !error;
 	}
 
+	if (const std::string banners = storage_path(K_BANNERS_FOLDER_NAME); !banners.empty()) {
+		std::error_code error;
+		std::filesystem::remove_all(to_path(banners), error);
+	}
+
 	sodium_memzero(g_saved_accounts_digest, sizeof(g_saved_accounts_digest));
 	g_settings_writable = true;
 	g_accounts_writable = true;
@@ -783,4 +852,32 @@ auto storage::can_save_settings() -> bool
 auto storage::can_save_accounts() -> bool
 {
 	return g_accounts_writable;
+}
+
+auto storage::read_custom_banner(std::string_view t_game_id, std::vector<u8>* t_out_bytes) -> bool
+{
+	const std::string path = custom_banner_path(t_game_id);
+
+	return !path.empty() && read_whole_file(path, t_out_bytes);
+}
+
+auto storage::save_custom_banner(std::string_view t_game_id, std::span<const u8> t_bytes) -> bool
+{
+	const std::string path = custom_banner_path(t_game_id);
+	if (path.empty()) return false;
+
+	std::error_code error;
+	std::filesystem::create_directories(to_path(path).parent_path(), error);
+
+	return write_file_atomic(path, std::string_view{reinterpret_cast<const char*>(t_bytes.data()), t_bytes.size()});
+}
+
+auto storage::remove_custom_banner(std::string_view t_game_id) -> void
+{
+	const std::string path = custom_banner_path(t_game_id);
+	if (path.empty()) return;
+
+	std::error_code error;
+	std::filesystem::remove(to_path(path), error);
+	std::filesystem::remove(to_path(backup_path_for(path)), error);
 }

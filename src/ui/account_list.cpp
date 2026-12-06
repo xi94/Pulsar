@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cctype>
 #include <iterator>
 #include <ranges>
 
@@ -10,7 +11,9 @@
 #include "core/animation.h"
 #include "core/str.h"
 #include "core/regions.h"
+#include "core/settings.h"
 #include "os/input.h"
+#include "ui/account_badges.h"
 #include "ui/login_session.h"
 #include "ui/toasts.h"
 
@@ -30,6 +33,81 @@ constexpr std::string_view          K_REGION_NOTICE       = "Pick a region";
 constexpr std::string_view          K_NAME_PLACEHOLDER    = "Name";
 constexpr std::string_view          K_TAG_PLACEHOLDER     = "Tag";
 constexpr u32                       K_TAG_SEPARATOR       = '#';
+
+constexpr i64 K_LOWEST_DIVISION = 4;
+constexpr i64 K_DIVISION_STEPS  = 8;
+constexpr i64 K_LP_STEPS        = 10000;
+constexpr i64 K_NO_STANDING     = -1;
+
+[[nodiscard]] auto shown_tier(const Account& t_account, RankedGame t_game) -> RankTier
+{
+	if (account_badges::standing(t_account, t_game) != account_badges::Standing::RANKED) return RankTier::UNRANKED;
+
+	return t_account.stats.main_rank(t_game).tier;
+}
+
+[[nodiscard]] auto rank_score(const Account& t_account, RankedGame t_game) -> i64
+{
+	if (shown_tier(t_account, t_game) == RankTier::UNRANKED) return K_NO_STANDING;
+
+	const QueueRank& rank     = t_account.stats.main_rank(t_game);
+	const i64        division = t_game == RankedGame::VALORANT ? rank.division : K_LOWEST_DIVISION + 1 - rank.division;
+
+	return (static_cast<i64>(rank.tier) * K_DIVISION_STEPS + division) * K_LP_STEPS + rank.lp;
+}
+
+[[nodiscard]] auto win_rate_score(const Account& t_account, RankedGame t_game) -> i64
+{
+	if (shown_tier(t_account, t_game) == RankTier::UNRANKED) return K_NO_STANDING;
+
+	return t_account.stats.main_rank(t_game).win_rate_percent().value_or(K_NO_STANDING);
+}
+
+[[nodiscard]] auto sort_score(const Account& t_account, u32 t_game, RankedGame t_ranked, AccountSort t_sort) -> i64
+{
+	switch (t_sort) {
+		using enum AccountSort;
+
+		case RANK: {
+			return rank_score(t_account, t_ranked);
+		}
+
+		case LAST_PLAYED: {
+			return t_account.last_played[t_game];
+		}
+
+		case WIN_RATE: {
+			return win_rate_score(t_account, t_ranked);
+		}
+
+		case LEVEL: {
+			return t_account.stats.level_in(t_ranked);
+		}
+
+		case YOUR_ORDER:
+		case NAME:
+		case COUNT: {
+			break;
+		}
+	}
+
+	return 0;
+}
+
+[[nodiscard]] auto sort_name(const Account& t_account) -> std::string_view
+{
+	return t_account.riot_id[0] != '\0' ? std::string_view{t_account.riot_id} : std::string_view{t_account.username};
+}
+
+[[nodiscard]] auto lowered(char t_character) -> int
+{
+	return std::tolower(static_cast<unsigned char>(t_character));
+}
+
+[[nodiscard]] auto comes_before_by_name(const Account& t_first, const Account& t_second) -> bool
+{
+	return std::ranges::lexicographical_compare(sort_name(t_first), sort_name(t_second), {}, lowered, lowered);
+}
 
 [[nodiscard]] auto game_bit(u32 t_game) -> u16
 {
@@ -54,7 +132,34 @@ auto AccountList::rows() const -> VisibleAccounts
 {
 	if (!has_game()) return VisibleAccounts{};
 
-	return m_library->visible_accounts(*m_game, m_query);
+	VisibleAccounts    shown  = m_library->visible_accounts(*m_game, m_query);
+	const RankedGame   ranked = account_badges::ranked_game(m_library->games[*m_game]);
+	const AccountView& view   = m_view;
+
+	const auto filtered_out = [&](AccountRef t_ref) {
+		const Account& account = *m_library->account(t_ref);
+		const bool     tier    = view.tier && shown_tier(account, ranked) != *view.tier;
+		const bool     region  = view.region[0] != '\0' && std::string_view{account.region} != view.region;
+
+		return tier || region;
+	};
+
+	const auto removed = std::ranges::remove_if(std::span{shown.refs, shown.count}, filtered_out);
+	shown.count -= static_cast<u32>(removed.size());
+
+	if (view.sort == AccountSort::YOUR_ORDER) return shown;
+
+	const auto comes_first = [&](AccountRef t_first, AccountRef t_second) {
+		const Account& first  = *m_library->account(t_first);
+		const Account& second = *m_library->account(t_second);
+		if (view.sort == AccountSort::NAME) return comes_before_by_name(first, second);
+
+		return sort_score(first, *m_game, ranked, view.sort) > sort_score(second, *m_game, ranked, view.sort);
+	};
+
+	std::ranges::stable_sort(std::span{shown.refs, shown.count}, comes_first);
+
+	return shown;
 }
 
 auto AccountList::set_query(std::string_view t_query) -> bool
@@ -67,7 +172,50 @@ auto AccountList::set_query(std::string_view t_query) -> bool
 
 auto AccountList::shows_every_account() const -> bool
 {
-	return has_game() && m_query[0] == '\0';
+	return has_game() && m_query[0] == '\0' && !m_view.tier && m_view.region[0] == '\0';
+}
+
+auto AccountList::can_reorder() const -> bool
+{
+	return shows_every_account() && m_view.sort == AccountSort::YOUR_ORDER;
+}
+
+auto AccountList::region_codes() const -> std::vector<std::string_view>
+{
+	std::vector<std::string_view> codes;
+	if (!has_game()) return codes;
+
+	for (const AccountRef ref : m_library->visible_accounts(*m_game).view()) {
+		const std::string_view region = m_library->account(ref)->region;
+
+		if (!region.empty() && std::ranges::find(codes, region) == codes.end()) {
+			codes.push_back(region);
+		}
+	}
+
+	std::ranges::sort(codes);
+
+	return codes;
+}
+
+auto AccountList::shown_tiers() const -> std::vector<RankTier>
+{
+	std::vector<RankTier> tiers;
+	if (!has_game()) return tiers;
+
+	const RankedGame ranked = account_badges::ranked_game(m_library->games[*m_game]);
+
+	for (const AccountRef ref : m_library->visible_accounts(*m_game).view()) {
+		const RankTier tier = shown_tier(*m_library->account(ref), ranked);
+
+		if (std::ranges::find(tiers, tier) == tiers.end()) {
+			tiers.push_back(tier);
+		}
+	}
+
+	std::ranges::sort(tiers, std::ranges::greater{});
+
+	return tiers;
 }
 
 auto AccountList::lifted_position(Vec2 t_pointer_in_list, const SlotGrid& t_grid) const -> Vec2

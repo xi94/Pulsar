@@ -16,6 +16,7 @@ auto TitleBarLayout::button_rect(TitleBarButton t_button) const -> Rect
 	const float trailing      = menu_on_right() ? 0.0f : K_TITLE_BAR_BUTTON_WIDTH * 3.0f;
 
 	if (menu_on_right() && window_button) return Rect{};
+	if (floating) return floating_button_rect(t_button);
 
 	if (dialog) {
 		if (t_button == TitleBarButton::MINIMIZE) {
@@ -77,6 +78,39 @@ auto TitleBarLayout::button_rect(TitleBarButton t_button) const -> Rect
 	return Rect{};
 }
 
+auto TitleBarLayout::floating_button_rect(TitleBarButton t_button) const -> Rect
+{
+	const float trailing = menu_on_right() ? 0.0f : K_FLOATING_BUTTON_WIDTH * 3.0f;
+
+	switch (t_button) {
+		using enum TitleBarButton;
+
+		case UPDATE: {
+			return Rect{width - trailing - update_width, 0.0f, update_width, K_FLOATING_BAR_HEIGHT};
+		}
+
+		case MINIMIZE: {
+			return Rect{width - K_FLOATING_BUTTON_WIDTH * 3.0f, 0.0f, K_FLOATING_BUTTON_WIDTH, K_FLOATING_BAR_HEIGHT};
+		}
+
+		case MAXIMIZE: {
+			return Rect{width - K_FLOATING_BUTTON_WIDTH * 2.0f, 0.0f, K_FLOATING_BUTTON_WIDTH, K_FLOATING_BAR_HEIGHT};
+		}
+
+		case CLOSE: {
+			return Rect{width - K_FLOATING_BUTTON_WIDTH, 0.0f, K_FLOATING_BUTTON_WIDTH, K_FLOATING_BAR_HEIGHT};
+		}
+
+		case NONE:
+		case MENU:
+		case SEARCH: {
+			break;
+		}
+	}
+
+	return Rect{};
+}
+
 auto TitleBarLayout::button_at(Vec2 t_point) const -> TitleBarButton
 {
 	constexpr TitleBarButton BUTTONS[]{
@@ -101,4 +135,18 @@ auto TitleBarLayout::button_at(Vec2 t_point) const -> TitleBarButton
 auto content_rect(Vec2 t_window_size) -> Rect
 {
 	return Rect{0.0f, K_TITLE_BAR_HEIGHT, t_window_size.x, std::max(0.0f, t_window_size.y - K_TITLE_BAR_HEIGHT - K_STATUS_BAR_HEIGHT)};
+}
+
+namespace {
+bool g_chrome_floats = false;
+}
+
+auto chrome_floats() -> bool
+{
+	return g_chrome_floats;
+}
+
+auto set_chrome_floats(bool t_floats) -> void
+{
+	g_chrome_floats = t_floats;
 }

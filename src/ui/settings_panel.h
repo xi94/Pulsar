@@ -22,13 +22,14 @@
 enum class Asset : u8;
 class Assets;
 class Renderer;
+struct Library;
 namespace os {
 class Window;
 }
 
 class SettingsPanel : public Widget {
   public:
-	SettingsPanel(Settings* t_settings, Fonts* t_fonts, Renderer* t_renderer, const os::Window* t_window, const Assets* t_assets, CommandQueue* t_commands);
+	SettingsPanel(Settings* t_settings, const Library* t_library, Fonts* t_fonts, Renderer* t_renderer, const os::Window* t_window, const Assets* t_assets, CommandQueue* t_commands);
 
 	auto open() -> void;
 	auto close() -> void;
@@ -73,6 +74,7 @@ class SettingsPanel : public Widget {
 	enum class SettingsGroup : u8 {
 		LOOK,
 		BACKGROUND,
+		BANNERS,
 		TEXT,
 		CURSOR,
 		GLASS,
@@ -116,6 +118,7 @@ class SettingsPanel : public Widget {
 		Rect                           background_light;
 		Rect                           background_grain;
 		Rect                           snow;
+		Rect                           banners;
 		Rect                           notifications;
 		Rect                           animations;
 		Rect                           hide_from_capture;
@@ -127,6 +130,7 @@ class SettingsPanel : public Widget {
 		Rect                           launch_game;
 		Rect                           hide_riot_client;
 		Rect                           look_up_ranks;
+		Rect                           rank_border;
 		Rect                           ask_for_riot_id;
 		Rect                           auto_lock;
 		Rect                           master_password;
@@ -146,6 +150,11 @@ class SettingsPanel : public Widget {
 		const char*   title;
 		const char*   description;
 		const char*   keywords;
+	};
+
+	struct BannerHit {
+		u32  game;
+		bool remove;
 	};
 
 	struct ThemeChoice {
@@ -191,6 +200,7 @@ class SettingsPanel : public Widget {
 		STARTUP,
 		CLOSE_TO_TRAY,
 		RENDERER,
+		RANK_BORDER,
 		COUNT,
 	};
 
@@ -256,6 +266,7 @@ class SettingsPanel : public Widget {
 		LAUNCH_GAME,
 		HIDE_RIOT_CLIENT,
 		LOOK_UP_RANKS,
+		RANK_BORDER,
 		ASK_FOR_RIOT_ID,
 		HIDE_FROM_CAPTURE,
 		BLOCK_OVERLAY_INJECTION,
@@ -337,6 +348,12 @@ class SettingsPanel : public Widget {
 	auto clear_search() -> void;
 	auto focus_search() -> void;
 
+	[[nodiscard]] auto banner_rows_width() const -> float;
+	[[nodiscard]] auto banners_height() const -> float;
+	[[nodiscard]] auto banner_tile(Rect t_row, u32 t_game) const -> Rect;
+	[[nodiscard]] auto banner_remove_rect(Rect t_tile) const -> Rect;
+	[[nodiscard]] auto banner_at(const Layout& t_layout, const Rows& t_rows, Vec2 t_point) const -> std::optional<BannerHit>;
+
 	[[nodiscard]] auto reset_control(const Rows& t_rows, ResettableSetting t_setting) const -> Rect;
 	[[nodiscard]] auto reset_button(const Rows& t_rows, ResettableSetting t_setting) const -> Rect;
 	[[nodiscard]] auto reset_slider(ResettableSetting t_setting) const -> std::optional<SliderKind>;
@@ -386,8 +403,10 @@ class SettingsPanel : public Widget {
 	auto draw_master_password(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_heading(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 	auto draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
+	auto draw_banners(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void;
 
 	Settings*         m_settings;
+	const Library*    m_library;
 	Fonts*            m_fonts;
 	Renderer*         m_renderer;
 	const os::Window* m_window;

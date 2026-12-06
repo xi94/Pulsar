@@ -178,11 +178,23 @@ TEST_CASE("an account never used has no last used label, and a note drops the pr
 	char    buffer[48];
 	Account account{};
 
-	CHECK(last_used_label(account, 1000, buffer).empty());
+	CHECK(last_used_label(account, 0, 1000, buffer).empty());
 
-	account.last_used = 1000;
-	CHECK(last_used_label(account, 1000 + 2 * 60 * 60, buffer) == "Last used 2 hours ago");
+	account.last_played[0] = 1000;
+	CHECK(last_used_label(account, 0, 1000 + 2 * 60 * 60, buffer) == "Last used 2 hours ago");
 
 	account.assign("haku", "Main", "secret");
-	CHECK(last_used_label(account, 1000 + 2 * 60 * 60, buffer) == "2 hours ago");
+	CHECK(last_used_label(account, 0, 1000 + 2 * 60 * 60, buffer) == "2 hours ago");
+}
+
+TEST_CASE("playing an account in one game leaves it unplayed in the others")
+{
+	char    buffer[48];
+	Account account{};
+
+	account.last_played[1] = 1000;
+
+	CHECK(last_used_label(account, 0, 2000, buffer).empty());
+	CHECK(!last_used_label(account, 1, 2000, buffer).empty());
+	CHECK(account.last_played_anywhere() == 1000);
 }

@@ -20,6 +20,8 @@ constexpr float K_SETTING_TO_PIXEL_SCALE = 1.5f;
 constexpr float K_CAPTION_SIZE_RATIO     = 0.85f;
 constexpr float K_TITLE_SIZE_RATIO       = 1.5f;
 constexpr u32   K_ATLAS_PADDING          = 1;
+constexpr float K_THICKENING_RATIO       = 0.035f;
+constexpr float K_DISPLAY_SIZE_RATIO     = 2.0f;
 
 constexpr std::string_view K_DIGITS = "0123456789";
 
@@ -111,6 +113,7 @@ struct GlyphCache {
 	float                          scale         = 0.0f;
 	float                          em_pixels     = 0.0f;
 	float                          digit_advance = 0.0f;
+	u32                            thickening    = 0;
 	Glyph                          ascii[128]{};
 	bool                           ascii_ready[128]{};
 	std::unordered_map<u32, Glyph> others;
@@ -192,6 +195,20 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 	return static_cast<float>(widest) * t_scale;
 }
 
+auto thicken(GlyphCache* t_cache, u32 t_width, u32 t_height) -> void
+{
+	if (t_cache->thickening == 0) return;
+
+	for (const u32 row : std::views::iota(0u, t_height)) {
+		u8* pixels = t_cache->coverage.data() + static_cast<usize>(row) * t_width;
+
+		for (u32 x = t_width; x-- > 0;) {
+			const u32 first = x >= t_cache->thickening ? x - t_cache->thickening : 0;
+			pixels[x]       = *std::max_element(pixels + first, pixels + x + 1);
+		}
+	}
+}
+
 [[nodiscard]] auto rasterize(GlyphCache* t_cache, u32 t_codepoint) -> Glyph
 {
 	int             index = 0;
@@ -221,11 +238,12 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 		.v0      = 0.0f,
 		.u1      = 0.0f,
 		.v1      = 0.0f,
-		.advance = tabular ? t_cache->digit_advance : natural,
+		.advance = (tabular ? t_cache->digit_advance : natural) + static_cast<float>(t_cache->thickening),
 	};
 
-	const auto width  = static_cast<u32>(std::max(0, x1 - x0));
-	const auto height = static_cast<u32>(std::max(0, y1 - y0));
+	const auto outline_width = static_cast<u32>(std::max(0, x1 - x0));
+	const u32  width         = outline_width == 0 ? 0 : outline_width + t_cache->thickening;
+	const auto height        = static_cast<u32>(std::max(0, y1 - y0));
 	if (width == 0 || height == 0) return glyph;
 
 	u32 x = 0;
@@ -235,9 +253,10 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 		if (!reserve_space(t_cache, width, height, &x, &y)) return glyph;
 	}
 
-	t_cache->coverage.resize(static_cast<usize>(width) * height);
+	t_cache->coverage.assign(static_cast<usize>(width) * height, 0);
 	t_cache->rgba.resize(t_cache->coverage.size() * 4);
-	stbtt_MakeGlyphBitmap(&face->info, t_cache->coverage.data(), static_cast<int>(width), static_cast<int>(height), static_cast<int>(width), scale, scale, index);
+	stbtt_MakeGlyphBitmap(&face->info, t_cache->coverage.data(), static_cast<int>(outline_width), static_cast<int>(height), static_cast<int>(width), scale, scale, index);
+	thicken(t_cache, width, height);
 
 	for (const usize i : std::views::iota(usize{0}, t_cache->coverage.size())) {
 		const float boosted = std::pow(t_cache->coverage[i] / 255.0f, K_COVERAGE_GAMMA) * 255.0f;
@@ -251,7 +270,7 @@ auto forget_glyphs(GlyphCache* t_cache) -> void
 	t_cache->atlas->update(x, y, width, height, t_cache->rgba.data());
 
 	const float size = static_cast<float>(t_cache->atlas_size);
-	glyph.x1         = static_cast<float>(x1) + shift;
+	glyph.x1         = static_cast<float>(x0 + static_cast<int>(width)) + shift;
 	glyph.y1         = static_cast<float>(y1);
 	glyph.u0         = static_cast<float>(x) / size;
 	glyph.v0         = static_cast<float>(y) / size;
@@ -272,7 +291,7 @@ auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, 
 	return load(t_renderer, t_path, t_pixel_height, t_dpi_scale, atlas_size_for(t_pixel_height * t_dpi_scale));
 }
 
-auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size) -> bool
+auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, float t_dpi_scale, u32 t_atlas_size, FontStroke t_stroke) -> bool
 {
 	const FontFace* face = open_face(t_path);
 	if (face == nullptr) {
@@ -297,6 +316,7 @@ auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, 
 	glyphs->scale         = scale;
 	glyphs->em_pixels     = scale / face->em_scale;
 	glyphs->digit_advance = widest_digit_advance(face, scale);
+	glyphs->thickening    = t_stroke == FontStroke::THICKENED ? static_cast<u32>(std::max(1.0f, std::round(baked_pixel_height * K_THICKENING_RATIO))) : 0;
 
 	int ascent_units   = 0;
 	int descent_units  = 0;
@@ -372,26 +392,35 @@ auto Fonts::load(Renderer* t_renderer, std::string_view t_file, float t_body_siz
 	const std::string path = os::system_font_path(t_file);
 	if (path.empty()) return false;
 
+	const std::string strong_path   = os::strong_font_path(t_file);
+	const bool        has_strong    = !strong_path.empty();
+	const char*       strong_source = has_strong ? strong_path.c_str() : path.c_str();
+	const FontStroke  strong_stroke = has_strong ? FontStroke::NATURAL : FontStroke::THICKENED;
+
 	const auto load = [&](Font* t_font, float t_size_setting) {
 		const float pixel_height = t_size_setting * K_SETTING_TO_PIXEL_SCALE;
 		return t_font->load(t_renderer, path.c_str(), pixel_height, t_dpi_scale);
 	};
 
+	const auto load_strong = [&](Font* t_font, float t_size_setting) {
+		const float pixel_height = t_size_setting * K_SETTING_TO_PIXEL_SCALE;
+		const u32   atlas_size   = atlas_size_for(pixel_height * t_dpi_scale) / 2;
+		return t_font->load(t_renderer, strong_source, pixel_height, t_dpi_scale, atlas_size, strong_stroke);
+	};
+
+	const float display_size = t_body_size * K_DISPLAY_SIZE_RATIO;
 	const float title_size   = t_body_size * K_TITLE_SIZE_RATIO;
 	const float caption_size = t_secondary_size * K_CAPTION_SIZE_RATIO;
 
-	Font loaded_title;
-	Font loaded_body;
-	Font loaded_secondary;
-	Font loaded_caption;
+	Fonts loaded;
 
-	const bool all_loaded = load(&loaded_title, title_size) && load(&loaded_body, t_body_size) && load(&loaded_secondary, t_secondary_size) && load(&loaded_caption, caption_size);
-	if (!all_loaded) return false;
+	const bool regular_loaded = load(&loaded.title, title_size) && load(&loaded.body, t_body_size) && load(&loaded.secondary, t_secondary_size) && load(&loaded.caption, caption_size);
+	if (!regular_loaded) return false;
 
-	title     = std::move(loaded_title);
-	body      = std::move(loaded_body);
-	secondary = std::move(loaded_secondary);
-	caption   = std::move(loaded_caption);
+	const bool strong_loaded = load_strong(&loaded.display_strong, display_size) && load_strong(&loaded.title_strong, title_size) && load_strong(&loaded.body_strong, t_body_size) && load_strong(&loaded.secondary_strong, t_secondary_size) && load_strong(&loaded.caption_strong, caption_size);
+	if (!strong_loaded) return false;
+
+	*this = std::move(loaded);
 
 	return true;
 }

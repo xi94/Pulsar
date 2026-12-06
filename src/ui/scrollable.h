@@ -25,6 +25,7 @@ class Scrollable {
 
 	[[nodiscard]] auto edge_fades(Rect t_area, const ScrollGeometry& t_geometry) const -> EdgeFades;
 	auto draw_edge_fade(DrawList* t_draw_list, Rect t_area, const ScrollGeometry& t_geometry, Color t_edge) const -> void;
+	auto draw_edge_shadows(DrawList* t_draw_list, Rect t_area, const ScrollGeometry& t_geometry, Color t_shadow) const -> void;
 
 	auto on_pointer_down(Vec2 t_point, const ScrollGeometry& t_geometry) -> bool;
 	auto on_pointer_move(float t_y, const ScrollGeometry& t_geometry) -> void;

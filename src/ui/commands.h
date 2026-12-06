@@ -49,16 +49,21 @@ enum class CommandType : u8 {
 	REPOSITION_BANNER,
 	RESET_BANNER_POSITION,
 	SAVE_BANNER_POSITION,
+	CHOOSE_BANNER_IMAGE,
+	REMOVE_BANNER_IMAGE,
+	SET_ACCOUNT_SORT,
+	SET_ACCOUNT_ARRANGEMENT,
 };
 
 struct Command {
-	CommandType        type;
-	std::optional<u32> game;
-	std::optional<u32> row;
-	Vec2               position{};
-	TextInput*         text_input = nullptr;
-	TextEdit           text_edit  = TextEdit::COPY;
-	AccountRef         account{};
+	CommandType         type;
+	std::optional<u32>  game;
+	std::optional<u32>  row;
+	Vec2                position{};
+	TextInput*          text_input = nullptr;
+	TextEdit            text_edit  = TextEdit::COPY;
+	AccountRef          account{};
+	std::optional<Vec2> anchor;
 	// For an account menu: how many rows are picked, when the clicked row is one of them.
 	u32 picked = 0;
 };

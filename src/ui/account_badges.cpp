@@ -18,6 +18,33 @@
 namespace {
 bool g_profiles_shown = true;
 
+using account_badges::FrameReach;
+
+RankBorder g_rank_border = RankBorder::WINGS;
+
+struct FrameArt {
+	float width_per_icon;
+	float center_from_top;
+};
+
+constexpr FrameArt   K_WINGS_ART{2.449f, 0.6813f};
+constexpr FrameArt   K_COMPACT_WINGS_ART{2.041f, 0.4902f};
+constexpr float      K_WINGS_SPAN_PER_ICON = 2.915f;
+constexpr RankTier   K_FIRST_WINGED_TIER   = RankTier::IRON;
+constexpr FrameReach K_WIDEST_WINGS_REACH{0.617f, 0.282f};
+constexpr FrameReach K_WINGS_REACH[]{
+	{0.189f, 0.188f},
+	{0.188f, 0.207f},
+	{0.188f, 0.221f},
+	{0.247f, 0.249f},
+	{0.229f, 0.230f},
+	{0.305f, 0.222f},
+	{0.326f, 0.233f},
+	{0.385f, 0.272f},
+	{0.500f, 0.282f},
+	{0.617f, 0.268f},
+};
+
 constexpr float K_EXACT_ROUNDNESS      = 1.0f;
 constexpr float K_BLANK_AVATAR_OPACITY = 0.55f;
 constexpr float K_LEVEL_PADDING_X      = 4.0f;
@@ -284,37 +311,105 @@ auto account_badges::draw_avatar(DrawList* t_draw_list, const Assets* t_assets, 
 	draw_text_centered(t_draw_list, t_level_font, badge, label, faded(g_theme.text_dim, t_alpha));
 }
 
+auto account_badges::set_rank_border(RankBorder t_border) -> void
+{
+	g_rank_border = t_border;
+}
+
+auto account_badges::frames_ranks(RankedGame t_game) -> bool
+{
+	return g_rank_border == RankBorder::WINGS && t_game != RankedGame::VALORANT;
+}
+
+auto account_badges::frame_image(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<Asset>
+{
+	if (!frames_ranks(t_game) || standing(t_account, t_game) != Standing::RANKED) return std::nullopt;
+
+	const RankTier tier = t_account.stats.main_rank(t_game).tier;
+
+	return t_size == FrameSize::FULL ? rank_wings(tier) : rank_wings_compact(tier);
+}
+
+auto account_badges::frame_reach(const Account& t_account, RankedGame t_game, float t_icon_size) -> FrameReach
+{
+	const FrameReach bare{t_icon_size * 0.5f, t_icon_size * 0.5f};
+	if (!frame_image(t_account, t_game, FrameSize::FULL)) return bare;
+
+	const auto       index = static_cast<usize>(t_account.stats.main_rank(t_game).tier) - static_cast<usize>(K_FIRST_WINGED_TIER);
+	const FrameReach reach = K_WINGS_REACH[std::min(index, std::size(K_WINGS_REACH) - 1)];
+	const float      span  = t_icon_size * K_WINGS_SPAN_PER_ICON;
+
+	return FrameReach{std::max(bare.up, reach.up * span), std::max(bare.down, reach.down * span)};
+}
+
+auto account_badges::widest_frame_reach(float t_icon_size) -> FrameReach
+{
+	const float span = t_icon_size * K_WINGS_SPAN_PER_ICON;
+
+	return FrameReach{K_WIDEST_WINGS_REACH.up * span, K_WIDEST_WINGS_REACH.down * span};
+}
+
+auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, FrameSize t_size, Color t_level_fill, u8 t_alpha) -> void
+{
+	const std::optional<Asset> frame = frame_image(t_account, t_game, t_size);
+
+	if (!frame) {
+		draw_avatar(t_draw_list, t_assets, t_level_font, t_icon, t_account, t_game, t_level_fill, t_alpha);
+		return;
+	}
+
+	draw_face(t_draw_list, t_assets, t_icon, t_account, t_game, t_alpha);
+
+	const FrameArt art    = t_size == FrameSize::FULL ? K_WINGS_ART : K_COMPACT_WINGS_ART;
+	const Texture* image  = t_assets->texture(*frame);
+	const float    width  = t_icon.w * art.width_per_icon;
+	const float    height = width / image->aspect();
+	const Vec2     center = t_icon.center();
+
+	t_draw_list->add_image(Rect{center.x - width * 0.5f, center.y - height * art.center_from_top, width, height}, image, faded(K_COLOR_IMAGE, t_alpha));
+}
+
 auto account_badges::name_width(const Font& t_font, const Account& t_account) -> float
 {
+	return name_width(t_font, t_font, t_account);
+}
+
+auto account_badges::name_width(const Font& t_name_font, const Font& t_tag_font, const Account& t_account) -> float
+{
 	const std::optional<RiotId> riot_id = parse_riot_id(t_account.riot_id);
-	if (!riot_id) return text_width(t_font, t_account.username);
+	if (!riot_id) return text_width(t_name_font, t_account.username);
 
 	char                   tag_text[K_TAG_CAPACITY];
 	const std::string_view tag = format_into(tag_text, "#{}", riot_id->tag_line);
 
-	return text_width(t_font, riot_id->game_name) + text_width(t_font, tag);
+	return text_width(t_name_font, riot_id->game_name) + text_width(t_tag_font, tag);
 }
 
 auto account_badges::draw_name(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_color, u8 t_alpha) -> void
 {
+	draw_name(t_draw_list, t_font, t_font, t_baseline, t_max_width, t_account, t_color, t_alpha);
+}
+
+auto account_badges::draw_name(DrawList* t_draw_list, const Font& t_name_font, const Font& t_tag_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_color, u8 t_alpha) -> void
+{
 	const std::optional<RiotId> riot_id = parse_riot_id(t_account.riot_id);
 
 	if (!riot_id) {
-		draw_text_truncated(t_draw_list, t_font, t_baseline, t_account.username, t_max_width, faded(t_color, t_alpha));
+		draw_text_truncated(t_draw_list, t_name_font, t_baseline, t_account.username, t_max_width, faded(t_color, t_alpha));
 		return;
 	}
 
 	char                   tag_text[K_TAG_CAPACITY];
 	const std::string_view tag        = format_into(tag_text, "#{}", riot_id->tag_line);
-	const float            name_width = std::min(text_width(t_font, riot_id->game_name), t_max_width);
+	const float            name_width = std::min(text_width(t_name_font, riot_id->game_name), t_max_width);
 	const float            tag_room   = t_max_width - name_width;
 
-	draw_text_truncated(t_draw_list, t_font, t_baseline, riot_id->game_name, t_max_width, faded(t_color, t_alpha));
+	draw_text_truncated(t_draw_list, t_name_font, t_baseline, riot_id->game_name, t_max_width, faded(t_color, t_alpha));
 
 	if (tag_room <= 0.0f) return;
 
 	const Vec2 tag_baseline{t_baseline.x + name_width, t_baseline.y};
-	draw_text_truncated(t_draw_list, t_font, tag_baseline, tag, tag_room, faded(g_theme.text_faint, t_alpha));
+	draw_text_truncated(t_draw_list, t_tag_font, tag_baseline, tag, tag_room, faded(g_theme.text_faint, t_alpha));
 }
 
 auto account_badges::draw_subline(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, RankedGame t_game, Color t_link, u8 t_alpha) -> void

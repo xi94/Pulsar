@@ -9,6 +9,7 @@
 
 #include "core/enum_array.h"
 #include "core/library.h"
+#include "core/settings.h"
 #include "ui/commands.h"
 #include "ui/glide.h"
 #include "ui/row_selection.h"
@@ -16,6 +17,12 @@
 
 class LoginSession;
 class Toasts;
+
+struct AccountView {
+	AccountSort             sort = AccountSort::YOUR_ORDER;
+	std::optional<RankTier> tier;
+	char                    region[sizeof(Account::region)]{};
+};
 
 class AccountList {
   public:
@@ -25,6 +32,9 @@ class AccountList {
 	[[nodiscard]] auto rows() const -> VisibleAccounts;
 	auto set_query(std::string_view t_query) -> bool;
 	[[nodiscard]] auto shows_every_account() const -> bool;
+	[[nodiscard]] auto can_reorder() const -> bool;
+	[[nodiscard]] auto region_codes() const -> std::vector<std::string_view>;
+	[[nodiscard]] auto shown_tiers() const -> std::vector<RankTier>;
 
 	[[nodiscard]] auto lifted_position(Vec2 t_pointer_in_list, const SlotGrid& t_grid) const -> Vec2;
 	[[nodiscard]] auto block_offset(u32 t_lifted_row, const SlotGrid& t_grid) const -> Vec2;
@@ -51,6 +61,7 @@ class AccountList {
 
 	std::optional<u32> m_game;
 	char               m_query[K_TEXT_INPUT_CAPACITY]{};
+	AccountView        m_view;
 	RowDrag            m_drag;
 	RowSelection       m_selection;
 	RowSet             m_raised;

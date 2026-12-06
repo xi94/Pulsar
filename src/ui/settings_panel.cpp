@@ -13,6 +13,7 @@
 #include <type_traits>
 
 #include "core/animation.h"
+#include "core/library.h"
 #include "core/profiler.h"
 #include "core/str.h"
 #include "gfx/assets.h"
@@ -68,15 +69,16 @@ constexpr float K_TAB_ICON_GAP            = 10.0f;
 constexpr float K_ACTIVE_TAB_TINT         = 0.14f;
 constexpr float K_HAIRLINE_OPACITY        = 0.6f;
 constexpr usize K_GROUP_TITLE_CAPACITY    = 48;
+constexpr float K_GROUP_TITLE_TRACKING    = 0.9f;
 constexpr float K_TAB_GAP                 = 4.0f;
 constexpr float K_TAB_SLIDE_RATE          = 18.0f;
 constexpr float K_HOVERED_TAB_FILL        = 0.5f;
-constexpr float K_CARD_WASH               = 0.35f;
-constexpr float K_HOVERED_TAB_BRIGHTENING = 0.5f;
-constexpr float K_SCROLLBAR_MARGIN        = 4.0f;
 constexpr float K_HEADER_SHADOW_HEIGHT    = 14.0f;
 constexpr float K_HEADER_SHADOW_ALPHA     = 0.35f;
 constexpr float K_HEADER_SHADOW_TRAVEL    = 24.0f;
+constexpr float K_CARD_WASH               = 0.35f;
+constexpr float K_HOVERED_TAB_BRIGHTENING = 0.5f;
+constexpr float K_SCROLLBAR_MARGIN        = 4.0f;
 
 constexpr float K_RESET_BUTTON_SIZE = 28.0f;
 constexpr float K_RESET_BUTTON_GAP  = 10.0f;
@@ -135,9 +137,24 @@ constexpr float K_TILE_RING_GAP               = 2.0f;
 constexpr float K_TILE_RING                   = 2.0f;
 constexpr float K_TILE_RING_RATE              = 16.0f;
 
+constexpr float K_BANNER_TILE_MIN_WIDTH = 132.0f;
+constexpr float K_BANNER_TILE_ASPECT    = 0.5f;
+constexpr float K_BANNER_LABEL_GAP      = 12.0f;
+constexpr float K_BANNER_ROW_PADDING    = 14.0f;
+constexpr float K_BANNER_REMOVE_SIZE    = 22.0f;
+constexpr float K_BANNER_REMOVE_ICON    = 10.0f;
+constexpr float K_BANNER_REMOVE_INSET   = 6.0f;
+constexpr u8    K_BANNER_HOVER_VEIL     = 170;
+constexpr Color K_IMAGE_TINT{255, 255, 255, 255};
+
+constexpr std::string_view K_CHOOSE_BANNER_LABEL = "Choose image";
+constexpr std::string_view K_CUSTOM_BANNER_TAG   = "CUSTOM";
+constexpr float            K_RESET_BUTTON_RADIUS = 7.0f;
+
 constexpr std::string_view K_CLOSE_CHOICE_LABELS[]{"Minimize to tray", "Quit"};
 constexpr std::string_view K_CARET_STYLE_LABELS[]{"Bar", "Block", "Underline"};
 constexpr std::string_view K_STARTUP_LABELS[]{"Off", "Minimized", "Open"};
+constexpr std::string_view K_RANK_BORDER_NAMES[]{K_RANK_BORDER_LABELS[RankBorder::WINGS].name, K_RANK_BORDER_LABELS[RankBorder::OFF].name};
 const std::string_view     K_RENDERER_LABELS[]{graphics_api_name(GraphicsApi::NATIVE), graphics_api_name(GraphicsApi::OPENGL)};
 constexpr float            K_THEME_LIST_WIDTH = 300.0f;
 
@@ -489,7 +506,7 @@ auto draw_reset_button(DrawList* t_draw_list, const Texture* t_icon, Rect t_butt
 	const auto alpha = static_cast<u8>(t_alpha * t_visible);
 
 	if (t_hovered) {
-		t_draw_list->add_rounded_rect(t_button, rounded(7.0f), faded(g_theme.control_hover, alpha));
+		t_draw_list->add_rounded_rect(t_button, rounded(K_RESET_BUTTON_RADIUS), faded(g_theme.control_hover, alpha));
 	}
 
 	const Rect  icon  = t_button.centered(K_RESET_ICON_SIZE, K_RESET_ICON_SIZE);
@@ -560,6 +577,7 @@ const EnumArray<SettingsPanel::SettingsTab, Asset>            SettingsPanel::K_T
 const EnumArray<SettingsPanel::SettingsGroup, SettingsPanel::GroupSpec> SettingsPanel::K_GROUPS{{
 	{SettingsTab::APPEARANCE, "Look"},
 	{SettingsTab::APPEARANCE, "Background"},
+	{SettingsTab::APPEARANCE, "Game banners"},
 	{SettingsTab::APPEARANCE, "Text"},
 	{SettingsTab::APPEARANCE, "Cursor"},
 	{SettingsTab::APPEARANCE, "Glass"},
@@ -583,6 +601,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::background_light, SettingsGroup::BACKGROUND, "Soft light", "", "background backdrop glow gradient top light depth strength intensity"},
 	{&Rows::background_grain, SettingsGroup::BACKGROUND, "Grain", "", "background backdrop noise film texture strength intensity"},
 	{&Rows::snow, SettingsGroup::BACKGROUND, "Snow", "Gently falling snow behind your games. Uses a bit more power.", "weather winter snowfall seasonal christmas effect"},
+	{&Rows::banners, SettingsGroup::BANNERS, "Banners", "Use your own PNG or JPEG behind any game.", "banner image picture wallpaper custom png jpeg jpg art background game"},
 	{&Rows::font, SettingsGroup::TEXT, "Font", "", "typeface family text"},
 	{&Rows::font_size, SettingsGroup::TEXT, "Font size", "", "text scale zoom bigger interface"},
 	{&Rows::secondary_font_size, SettingsGroup::TEXT, "Small text size", "", "secondary font labels hints scale smaller"},
@@ -599,6 +618,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::launch_game, SettingsGroup::RIOT_CLIENT, "Launch game after login", "Presses Play once you're signed in.", "auto play autoplay start game launch automatically play button"},
 	{&Rows::hide_riot_client, SettingsGroup::RIOT_CLIENT, "Hide Riot Client during login", "Signs in out of sight. Shows the client if it needs you.", "invisible background stealth focus steal hidden window minimized quiet"},
 	{&Rows::look_up_ranks, SettingsGroup::RANKS, "Ranks and icons", "Looks up each Riot ID on OP.GG for its icon, level and rank.", "opgg op.gg profile icon level rank tier lp lookup online stats"},
+	{&Rows::rank_border, SettingsGroup::RANKS, "Rank border", "Frames each profile icon with its rank.", "wings frame border emblem crest avatar profile icon tier decoration"},
 	{&Rows::ask_for_riot_id, SettingsGroup::ADDING_ACCOUNTS, "Ask for a Riot ID", "New accounts start with the Riot ID and region fields.", "riot id name tag region new add account form"},
 	{&Rows::hide_from_capture, SettingsGroup::PROTECTION, "Hide from screen capture", "Hide Pulsar from screenshares, recordings and screenshots.", "stream record share obs discord"},
 	{&Rows::block_overlay_injection, SettingsGroup::PROTECTION, "Block overlay injection", "Block overlays and keyloggers. Restart to apply.", "security inject dll"},
@@ -724,6 +744,12 @@ const EnumArray<SettingsPanel::ChoiceKind, SettingsPanel::ChoiceSpec> SettingsPa
 		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->renderer); },
 		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->renderer = enum_at<GraphicsApi>(t_segment); },
 	},
+	{
+		.row    = &Rows::rank_border,
+		.labels = K_RANK_BORDER_NAMES,
+		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->rank_border); },
+		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->rank_border = enum_at<RankBorder>(t_segment); },
+	},
 }};
 
 template <auto MEMBER>
@@ -774,6 +800,7 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::launch_game, ResetAnchor::TOGGLE, at_default<&Settings::launch_game_after_login>, restore_default<&Settings::launch_game_after_login>},
 	{&Rows::hide_riot_client, ResetAnchor::TOGGLE, at_default<&Settings::hide_riot_client_during_login>, restore_default<&Settings::hide_riot_client_during_login>},
 	{&Rows::look_up_ranks, ResetAnchor::TOGGLE, at_default<&Settings::look_up_ranks>, restore_default<&Settings::look_up_ranks>},
+	{&Rows::rank_border, ResetAnchor::DROPDOWN, at_default<&Settings::rank_border>, restore_default<&Settings::rank_border>},
 	{&Rows::ask_for_riot_id, ResetAnchor::TOGGLE, at_default<&Settings::ask_for_riot_id>, restore_default<&Settings::ask_for_riot_id>},
 	{&Rows::hide_from_capture, ResetAnchor::TOGGLE, at_default<&Settings::hide_from_capture>, restore_default<&Settings::hide_from_capture>},
 	{&Rows::block_overlay_injection, ResetAnchor::TOGGLE, at_default<&Settings::block_overlay_injection>, restore_default<&Settings::block_overlay_injection>},
@@ -782,8 +809,9 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::diagnostic_log, ResetAnchor::TOGGLE, at_default<&Settings::write_diagnostic_log>, restore_default<&Settings::write_diagnostic_log>},
 }};
 
-SettingsPanel::SettingsPanel(Settings* t_settings, Fonts* t_fonts, Renderer* t_renderer, const os::Window* t_window, const Assets* t_assets, CommandQueue* t_commands)
+SettingsPanel::SettingsPanel(Settings* t_settings, const Library* t_library, Fonts* t_fonts, Renderer* t_renderer, const os::Window* t_window, const Assets* t_assets, CommandQueue* t_commands)
 	: m_settings(t_settings)
+	, m_library(t_library)
 	, m_fonts(t_fonts)
 	, m_renderer(t_renderer)
 	, m_window(t_window)
@@ -997,6 +1025,8 @@ auto SettingsPanel::is_listed(const RowSpec& t_spec) const -> bool
 
 auto SettingsPanel::row_extent(const RowSpec& t_spec) const -> float
 {
+	if (t_spec.row == &Rows::banners) return banners_height();
+
 	const float height = *t_spec.description == '\0' ? single_row_height(m_fonts) : row_height(m_fonts);
 
 	return t_spec.row == &Rows::glass_tint ? height * m_slider_reveal[SliderKind::GLASS_TINT] : height;
@@ -1188,7 +1218,7 @@ auto SettingsPanel::pattern_at(Rect t_popup, Vec2 t_point) const -> std::optiona
 auto SettingsPanel::search_rect(const Layout& t_layout) const -> Rect
 {
 	const Rect& header = t_layout.header;
-	const float left   = back_button_rect(header).right() + K_TITLE_GAP + text_width(m_fonts->body, K_PANEL_TITLE) + K_SEARCH_HEADER_GAP;
+	const float left   = back_button_rect(header).right() + K_TITLE_GAP + text_width(m_fonts->body_strong, K_PANEL_TITLE) + K_SEARCH_HEADER_GAP;
 	const float right  = header.right() - K_ROW_PADDING_X;
 	const float width  = std::min(K_SEARCH_MAX_WIDTH, right - left);
 	if (width < K_SEARCH_MIN_WIDTH) return Rect{};
@@ -1295,6 +1325,52 @@ auto SettingsPanel::has_popup_open() const -> bool
 auto SettingsPanel::is_row_hovered(const Layout& t_layout, Rect t_row) const -> bool
 {
 	return is_blocking() && !has_popup_open() && t_layout.rows_region.contains(m_mouse) && is_on_screen(t_layout, t_row) && t_row.inset(K_HIGHLIGHT_INSET_X, K_HIGHLIGHT_INSET_Y).contains(m_mouse);
+}
+
+auto SettingsPanel::banner_rows_width() const -> float
+{
+	return std::max(0.0f, layout().rows_region.w - K_CARD_MARGIN_X * 2.0f - K_ROW_INSET_X * 2.0f);
+}
+
+auto SettingsPanel::banner_tile(Rect t_row, u32 t_game) const -> Rect
+{
+	const float width   = banner_rows_width();
+	const u32   fitting = static_cast<u32>((width + K_TILE_GAP) / (K_BANNER_TILE_MIN_WIDTH + K_TILE_GAP));
+	const u32   columns = std::max(fitting, 1u);
+	const float tile_w  = std::floor((width - K_TILE_GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+	const float tile_h  = std::round(tile_w * K_BANNER_TILE_ASPECT) + K_TILE_LABEL_GAP + m_fonts->secondary.line_height();
+	const float top     = t_row.y + K_BANNER_ROW_PADDING + label_block_height(m_fonts) + K_BANNER_LABEL_GAP;
+	const auto  column  = static_cast<float>(t_game % columns);
+	const auto  line    = static_cast<float>(t_game / columns);
+
+	return Rect{t_row.x + K_ROW_INSET_X + column * (tile_w + K_TILE_GAP), top + line * (tile_h + K_TILE_ROW_GAP), tile_w, tile_h};
+}
+
+auto SettingsPanel::banners_height() const -> float
+{
+	if (m_library->game_count == 0) return 0.0f;
+
+	const Rect last = banner_tile(Rect{}, m_library->game_count - 1);
+
+	return last.bottom() + K_BANNER_ROW_PADDING;
+}
+
+auto SettingsPanel::banner_remove_rect(Rect t_tile) const -> Rect
+{
+	return Rect{t_tile.right() - K_BANNER_REMOVE_INSET - K_BANNER_REMOVE_SIZE, t_tile.y + K_BANNER_REMOVE_INSET, K_BANNER_REMOVE_SIZE, K_BANNER_REMOVE_SIZE};
+}
+
+auto SettingsPanel::banner_at(const Layout& t_layout, const Rows& t_rows, Vec2 t_point) const -> std::optional<SettingsPanel::BannerHit>
+{
+	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
+		const Rect tile = banner_tile(t_rows.banners, game);
+		if (!hits(t_layout, t_rows.banners, tile, t_point)) continue;
+
+		const bool remove = m_library->games[game].custom_banner && banner_remove_rect(tile).contains(t_point);
+		return BannerHit{game, remove};
+	}
+
+	return std::nullopt;
 }
 
 auto SettingsPanel::reset_control(const Rows& t_rows, ResettableSetting t_setting) const -> Rect
@@ -1644,6 +1720,10 @@ auto SettingsPanel::update_hover_hints(float t_delta_seconds) -> void
 		m_tooltip.request("Back", back);
 	}
 
+	if (const std::optional<BannerHit> banner = pointer_live ? banner_at(current, current_rows, m_mouse) : std::nullopt; banner && banner->remove) {
+		m_tooltip.request("Use default banner", banner_remove_rect(banner_tile(current_rows.banners, banner->game)));
+	}
+
 	if (const std::optional<ColorPickerHint> hint = m_color_picker.hint(m_mouse)) {
 		m_tooltip.request(hint->text, hint->anchor);
 	}
@@ -1898,6 +1978,12 @@ auto SettingsPanel::handle_click(Vec2 t_point) -> void
 		return;
 	}
 
+	if (const std::optional<BannerHit> banner = banner_at(current, current_rows, t_point)) {
+		const CommandType type = banner->remove ? CommandType::REMOVE_BANNER_IMAGE : CommandType::CHOOSE_BANNER_IMAGE;
+		m_commands->push(Command{.type = type, .game = banner->game});
+		return;
+	}
+
 	const Rect browse_client = riot_client_button_rect(current_rows.riot_client, m_fonts);
 	if (hits(current, current_rows.riot_client, browse_client, t_point)) {
 		m_commands->push(Command{.type = CommandType::LOCATE_RIOT_CLIENT});
@@ -2074,6 +2160,7 @@ auto SettingsPanel::cursor() const -> CursorKind
 	}
 
 	if (slider_at(current, current_rows, m_mouse)) return CursorKind::HAND;
+	if (banner_at(current, current_rows, m_mouse)) return CursorKind::HAND;
 
 	for (const ChoiceKind choice : each<ChoiceKind>()) {
 		const Rect row = current_rows.*K_CHOICES[choice].row;
@@ -2133,7 +2220,7 @@ auto SettingsPanel::draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u
 
 	t_draw_list->add_rounded_rect(back, rounded(back.w * 0.5f), faded(back_fill, t_alpha));
 	t_draw_list->add_image(arrow, m_assets->texture(Asset::ICON_ARROW_BACK), faded(arrow_color, t_alpha));
-	draw_text(t_draw_list, body, title_baseline, K_PANEL_TITLE, faded(g_theme.text, t_alpha));
+	draw_text(t_draw_list, m_fonts->body_strong, title_baseline, K_PANEL_TITLE, faded(g_theme.text, t_alpha));
 }
 
 auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void
@@ -2184,7 +2271,7 @@ auto SettingsPanel::draw_rail(DrawList* t_draw_list, const Layout& t_layout, u8 
 		const float label_room = std::max(0.0f, item.right() - K_TAB_ICON_INSET - label_baseline.x);
 
 		t_draw_list->add_image(glyph, m_assets->texture(K_TAB_ICONS[tab]), faded(icon, t_alpha));
-		draw_text_truncated(t_draw_list, body, label_baseline, K_TAB_NAMES[tab], label_room, faded(label, t_alpha));
+		draw_text_truncated(t_draw_list, active ? m_fonts->body_strong : body, label_baseline, K_TAB_NAMES[tab], label_room, faded(label, t_alpha));
 	}
 }
 
@@ -2377,7 +2464,7 @@ auto SettingsPanel::draw_heading(DrawList* t_draw_list, const Layout& t_layout, 
 	const Rect heading = t_rows.heading;
 	if (!is_on_screen(t_layout, heading)) return;
 
-	const Font& title = m_fonts->title;
+	const Font& title = m_fonts->title_strong;
 	draw_text(t_draw_list, title, Vec2{heading.x + K_ROW_INSET_X * 0.5f, title.centered_baseline(heading)}, K_TAB_NAMES[m_tab], faded(g_theme.text, t_alpha));
 }
 
@@ -2408,7 +2495,7 @@ auto SettingsPanel::draw_cards(DrawList* t_draw_list, const Layout& t_layout, co
 
 auto SettingsPanel::draw_captions(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
 {
-	const Font& caption = m_fonts->caption;
+	const Font& caption = m_fonts->caption_strong;
 
 	for (const SettingsGroup group : each<SettingsGroup>()) {
 		const Rect title = t_rows.group_titles[group];
@@ -2416,7 +2503,7 @@ auto SettingsPanel::draw_captions(DrawList* t_draw_list, const Layout& t_layout,
 
 		char       caps[K_GROUP_TITLE_CAPACITY];
 		const Vec2 title_baseline{title.x + K_ROW_INSET_X * 0.5f, title.bottom() - K_GROUP_TITLE_BOTTOM_GAP - caption.descent};
-		draw_text(t_draw_list, caption, title_baseline, uppercase_into(K_GROUPS[group].title, caps), faded(g_theme.text_faint, t_alpha));
+		draw_tracked_text(t_draw_list, caption, title_baseline, uppercase_into(K_GROUPS[group].title, caps), K_GROUP_TITLE_TRACKING, faded(g_theme.text_faint, t_alpha));
 	}
 }
 
@@ -2474,6 +2561,59 @@ auto SettingsPanel::draw_reset_buttons(DrawList* t_draw_list, const Layout& t_la
 	}
 }
 
+auto SettingsPanel::draw_banners(DrawList* t_draw_list, const Layout& t_layout, const Rows& t_rows, u8 t_alpha) const -> void
+{
+	const Rect row = t_rows.banners;
+	if (!is_on_screen(t_layout, row)) return;
+
+	const Font&                    secondary = m_fonts->secondary;
+	const Font&                    caption   = m_fonts->caption;
+	const RowSpec&                 spec      = spec_of(&Rows::banners);
+	const Rect                     label{row.x, row.y + K_BANNER_ROW_PADDING, row.w, label_block_height(m_fonts)};
+	const std::optional<BannerHit> hovered = has_popup_open() ? std::nullopt : banner_at(t_layout, t_rows, m_mouse);
+	const float                    tag_w   = text_width(caption, K_CUSTOM_BANNER_TAG);
+
+	draw_row_label(t_draw_list, m_fonts, label, spec.title, spec.description, row.right() - K_ROW_INSET_X, t_alpha);
+
+	for (const u32 index : std::views::iota(0u, m_library->game_count)) {
+		const Game& game = m_library->games[index];
+		const Rect  tile = banner_tile(row, index);
+		const Rect  preview{tile.x, tile.y, tile.w, std::round(tile.w * K_BANNER_TILE_ASPECT)};
+		const Rect  image   = preview.inset(1.0f);
+		const bool  lit     = hovered && hovered->game == index;
+		const bool  removal = lit && hovered->remove;
+
+		t_draw_list->add_rounded_rect(preview, rounded(K_TILE_RADIUS), faded(lit ? g_theme.border : g_theme.separator, t_alpha));
+
+		if (game.banner != nullptr) {
+			const UvRect crop = cover_uv_from(image.w / image.h, game.banner->aspect(), game.banner_focus_y);
+			t_draw_list->add_image(image, game.banner, faded(K_IMAGE_TINT, t_alpha), rounded(K_TILE_RADIUS - 1.0f), crop);
+		}
+
+		if (lit && !removal) {
+			t_draw_list->add_rounded_rect(image, rounded(K_TILE_RADIUS - 1.0f), faded(with_alpha(g_theme.window, K_BANNER_HOVER_VEIL), t_alpha));
+			draw_text_centered(t_draw_list, secondary, preview, K_CHOOSE_BANNER_LABEL, faded(g_theme.text, t_alpha));
+		}
+
+		if (lit && game.custom_banner) {
+			const Rect remove = banner_remove_rect(tile);
+
+			controls::draw_glass_control(t_draw_list, remove, K_CONTROL_RADIUS, removal, t_alpha);
+			t_draw_list->add_image(remove.centered(K_BANNER_REMOVE_ICON, K_BANNER_REMOVE_ICON), m_assets->texture(Asset::ICON_CLOSE), faded(removal ? g_theme.text : g_theme.text_dim, t_alpha));
+		}
+
+		const float title_y   = preview.bottom() + K_TILE_LABEL_GAP + secondary.ascent;
+		const float tag_room  = game.custom_banner ? tag_w + K_TILE_LABEL_GAP : 0.0f;
+		const Color title_ink = lit ? g_theme.text : g_theme.text_dim;
+
+		draw_text_truncated(t_draw_list, secondary, Vec2{tile.x, title_y}, game.title, std::max(0.0f, tile.w - tag_room), faded(title_ink, t_alpha));
+
+		if (game.custom_banner) {
+			draw_text(t_draw_list, caption, Vec2{tile.right() - tag_w, title_y}, K_CUSTOM_BANNER_TAG, faded(m_settings->accent, t_alpha));
+		}
+	}
+}
+
 auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 {
 	PULSAR_PROFILE_SCOPE("SettingsPanel.Draw");
@@ -2516,6 +2656,7 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	draw_toggles(t_draw_list, current, current_rows, alpha);
 	draw_riot_client(t_draw_list, current, current_rows, alpha);
 	draw_master_password(t_draw_list, current, current_rows, alpha);
+	draw_banners(t_draw_list, current, current_rows, alpha);
 	draw_sliders(t_draw_list, current, current_rows, alpha);
 	draw_reset_buttons(t_draw_list, current, current_rows, alpha);
 

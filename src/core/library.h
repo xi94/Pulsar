@@ -31,14 +31,15 @@ struct Account {
 	char         riot_id[K_RIOT_ID_CAPACITY]{};
 	u16          visible_game_mask = 0;
 	bool         favorite          = false;
-	i64          last_used         = 0;
-	u32          order             = 0;
+	i64          last_played[K_MAX_GAMES]{};
+	u32          order = 0;
 	AccountStats stats;
 
 	auto assign(std::string_view t_username, std::string_view t_note, std::string_view t_password) -> void;
 	[[nodiscard]] auto visible_games(u32 t_owning_game) const -> u16;
 	[[nodiscard]] auto matches(std::string_view t_query) const -> bool;
 	[[nodiscard]] auto display_name() const -> std::string_view;
+	[[nodiscard]] auto last_played_anywhere() const -> i64;
 };
 
 struct Game {
@@ -49,6 +50,7 @@ struct Game {
 	float            banner_focus_y         = 0.0f;
 	float            default_banner_focus_y = 0.0f;
 	const Texture*   banner                 = nullptr;
+	bool             custom_banner          = false;
 	const Texture*   icon                   = nullptr;
 	const Texture*   muted_icon             = nullptr;
 	Account          accounts[K_MAX_ACCOUNTS_PER_GAME]{};
@@ -75,7 +77,7 @@ struct VisibleAccounts {
 };
 
 // Orders accounts to be removed from the last place in each game to the first. Removing one then never moves those still to go, and inserting them back in the opposite order puts each where it was.
-[[nodiscard]] auto last_used_label(const Account& t_account, i64 t_now, char (&t_buffer)[48]) -> std::string_view;
+[[nodiscard]] auto last_used_label(const Account& t_account, u32 t_game, i64 t_now, char (&t_buffer)[48]) -> std::string_view;
 auto sort_for_removal(std::span<AccountRef> t_refs) -> void;
 auto shift_after_insert(std::optional<AccountRef>* t_ref, AccountRef t_inserted) -> void;
 auto shift_after_removal(std::optional<AccountRef>* t_ref, AccountRef t_removed) -> void;

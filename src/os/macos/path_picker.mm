@@ -1,5 +1,7 @@
 #include "os/path_picker.h"
 
+#include <ranges>
+#include <string_view>
 #include <utility>
 
 #include <fnmatch.h>
@@ -53,7 +55,14 @@ struct PickState {
 
 	if (is_folder.boolValue && !is_package.boolValue) return YES;
 
-	return fnmatch(m_pattern.c_str(), t_url.lastPathComponent.fileSystemRepresentation, FNM_CASEFOLD) == 0;
+	const char* name = t_url.lastPathComponent.fileSystemRepresentation;
+
+	for (const auto part : std::views::split(std::string_view{m_pattern}, ';')) {
+		const std::string pattern{std::string_view{part}};
+		if (fnmatch(pattern.c_str(), name, FNM_CASEFOLD) == 0) return YES;
+	}
+
+	return NO;
 }
 
 @end
