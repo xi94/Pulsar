@@ -1807,7 +1807,7 @@ auto AccountModal::shows_login_rank(const Account& t_account) const -> bool
 
 auto AccountModal::login_icon_size(const Account& t_account, RankedGame t_ranked) const -> float
 {
-	return account_badges::frame_image(t_account, t_ranked, account_badges::FrameSize::FULL) ? K_LOGIN_FRAMED_ICON : K_LOGIN_AVATAR_SIZE;
+	return account_badges::frame_image(t_account, t_ranked) ? K_LOGIN_FRAMED_ICON : K_LOGIN_AVATAR_SIZE;
 }
 
 auto AccountModal::login_identity_height() const -> float
@@ -1880,8 +1880,8 @@ auto AccountModal::draw_login_identity(DrawList* t_draw_list, float t_center_x, 
 	const float                      name_width = std::min(account_badges::name_width(title, *account), t_room);
 	const Vec2                       name_baseline{snapped_to_pixel(t_center_x - name_width * 0.5f), name_top + title.ascent};
 
-	if (account_badges::frame_image(*account, ranked, account_badges::FrameSize::FULL)) {
-		account_badges::draw_framed_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, account_badges::FrameSize::FULL, g_theme.popup, t_alpha);
+	if (account_badges::frame_image(*account, ranked)) {
+		account_badges::draw_framed_avatar(t_draw_list, m_assets, m_fonts->caption, avatar, *account, ranked, g_theme.popup, t_alpha);
 	} else {
 		draw_login_avatar(t_draw_list, avatar, *account, ranked, t_alpha);
 	}

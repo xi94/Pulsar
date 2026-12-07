@@ -123,16 +123,6 @@
 #include "embeds/ranks/WingsMaster.hpp"
 #include "embeds/ranks/WingsGrandmaster.hpp"
 #include "embeds/ranks/WingsChallenger.hpp"
-#include "embeds/ranks/WingsCompactIron.hpp"
-#include "embeds/ranks/WingsCompactBronze.hpp"
-#include "embeds/ranks/WingsCompactSilver.hpp"
-#include "embeds/ranks/WingsCompactGold.hpp"
-#include "embeds/ranks/WingsCompactPlatinum.hpp"
-#include "embeds/ranks/WingsCompactEmerald.hpp"
-#include "embeds/ranks/WingsCompactDiamond.hpp"
-#include "embeds/ranks/WingsCompactMaster.hpp"
-#include "embeds/ranks/WingsCompactGrandmaster.hpp"
-#include "embeds/ranks/WingsCompactChallenger.hpp"
 
 #include "stb/stb_image.h"
 
@@ -273,16 +263,6 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::WINGS_MASTER, rank::master_wings, "WingsMaster"},
 	{Asset::WINGS_GRANDMASTER, rank::grandmaster_wings, "WingsGrandmaster"},
 	{Asset::WINGS_CHALLENGER, rank::challenger_wings, "WingsChallenger"},
-	{Asset::WINGS_COMPACT_IRON, rank::iron_wings_compact, "WingsCompactIron"},
-	{Asset::WINGS_COMPACT_BRONZE, rank::bronze_wings_compact, "WingsCompactBronze"},
-	{Asset::WINGS_COMPACT_SILVER, rank::silver_wings_compact, "WingsCompactSilver"},
-	{Asset::WINGS_COMPACT_GOLD, rank::gold_wings_compact, "WingsCompactGold"},
-	{Asset::WINGS_COMPACT_PLATINUM, rank::platinum_wings_compact, "WingsCompactPlatinum"},
-	{Asset::WINGS_COMPACT_EMERALD, rank::emerald_wings_compact, "WingsCompactEmerald"},
-	{Asset::WINGS_COMPACT_DIAMOND, rank::diamond_wings_compact, "WingsCompactDiamond"},
-	{Asset::WINGS_COMPACT_MASTER, rank::master_wings_compact, "WingsCompactMaster"},
-	{Asset::WINGS_COMPACT_GRANDMASTER, rank::grandmaster_wings_compact, "WingsCompactGrandmaster"},
-	{Asset::WINGS_COMPACT_CHALLENGER, rank::challenger_wings_compact, "WingsCompactChallenger"},
 	{Asset::RING_IRON, rank::iron_ring, "RingIron"},
 	{Asset::RING_BRONZE, rank::bronze_ring, "RingBronze"},
 	{Asset::RING_SILVER, rank::silver_ring, "RingSilver"},
@@ -620,24 +600,6 @@ auto rank_wings(RankTier t_tier) -> std::optional<Asset>
 		Asset::WINGS_MASTER,
 		Asset::WINGS_GRANDMASTER,
 		Asset::WINGS_CHALLENGER,
-	};
-
-	return framed_tier_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
-}
-
-auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>
-{
-	constexpr Asset WINGS[]{
-		Asset::WINGS_COMPACT_IRON,
-		Asset::WINGS_COMPACT_BRONZE,
-		Asset::WINGS_COMPACT_SILVER,
-		Asset::WINGS_COMPACT_GOLD,
-		Asset::WINGS_COMPACT_PLATINUM,
-		Asset::WINGS_COMPACT_EMERALD,
-		Asset::WINGS_COMPACT_DIAMOND,
-		Asset::WINGS_COMPACT_MASTER,
-		Asset::WINGS_COMPACT_GRANDMASTER,
-		Asset::WINGS_COMPACT_CHALLENGER,
 	};
 
 	return framed_tier_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });

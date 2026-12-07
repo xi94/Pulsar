@@ -33,7 +33,6 @@ constexpr usize    K_FRAMED_TIER_COUNT = 10;
 
 struct FrameStyle {
 	FrameArt   full;
-	FrameArt   compact;
 	float      span_per_icon;
 	FrameReach widest;
 	FrameReach reach[K_FRAMED_TIER_COUNT];
@@ -41,7 +40,6 @@ struct FrameStyle {
 
 constexpr FrameStyle K_WINGS_STYLE{
 	.full          = {2.449f, 0.6813f},
-	.compact       = {2.041f, 0.4902f},
 	.span_per_icon = 2.915f,
 	.widest        = {0.617f, 0.282f},
 	.reach         = {
@@ -63,7 +61,6 @@ constexpr FrameReach K_NO_RING_REACH{};
 
 constexpr FrameStyle K_HELMET_STYLE{
 	.full          = K_RING_ART,
-	.compact       = K_RING_ART,
 	.span_per_icon = K_RING_ART.width_per_icon,
 	.widest        = {0.316f, 0.379f},
 	.reach         = {
@@ -98,6 +95,9 @@ constexpr float K_PLACEHOLDER_RADIUS   = 4.0f;
 constexpr float K_PLACEHOLDER_SHARE    = 0.08f;
 constexpr float K_SHIMMER_SECONDS      = 1.3f;
 constexpr float K_SHIMMER_SHARE        = 0.1f;
+constexpr float K_RING_GAP             = 3.0f;
+constexpr float K_RING_WIDTH           = 1.5f;
+constexpr float K_RING_ALPHA           = 0.9f;
 constexpr float K_SHIMMER_BAND_SHARE   = 0.6f;
 constexpr float K_SHIMMER_MIN_BAND     = 24.0f;
 constexpr Vec2  K_TIER_PLACEHOLDER{76.0f, 11.0f};
@@ -369,20 +369,20 @@ auto account_badges::frames_ranks(RankedGame t_game) -> bool
 	return g_rank_border != RankBorder::OFF && t_game != RankedGame::VALORANT;
 }
 
-auto account_badges::frame_image(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<Asset>
+auto account_badges::frame_image(const Account& t_account, RankedGame t_game) -> std::optional<Asset>
 {
 	if (!frames_ranks(t_game) || standing(t_account, t_game) != Standing::RANKED) return std::nullopt;
 
 	const RankTier tier = t_account.stats.main_rank(t_game).tier;
 	if (g_rank_border == RankBorder::HELMET) return rank_ring(tier);
 
-	return t_size == FrameSize::FULL ? rank_wings(tier) : rank_wings_compact(tier);
+	return rank_wings(tier);
 }
 
 auto account_badges::frame_reach(const Account& t_account, RankedGame t_game, float t_icon_size) -> FrameReach
 {
 	const FrameReach bare{t_icon_size * 0.5f, t_icon_size * 0.5f};
-	if (!frame_image(t_account, t_game, FrameSize::FULL)) return bare;
+	if (!frame_image(t_account, t_game)) return bare;
 
 	const FrameStyle& style = frame_style();
 	const auto        index = static_cast<usize>(t_account.stats.main_rank(t_game).tier) - static_cast<usize>(K_FIRST_FRAMED_TIER);
@@ -400,9 +400,9 @@ auto account_badges::widest_frame_reach(float t_icon_size) -> FrameReach
 	return FrameReach{style.widest.up * span, style.widest.down * span};
 }
 
-auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, FrameSize t_size, Color t_level_fill, u8 t_alpha) -> void
+auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, Color t_level_fill, u8 t_alpha) -> void
 {
-	const std::optional<Asset> frame = frame_image(t_account, t_game, t_size);
+	const std::optional<Asset> frame = frame_image(t_account, t_game);
 
 	if (!frame) {
 		draw_avatar(t_draw_list, t_assets, t_level_font, t_icon, t_account, t_game, t_level_fill, t_alpha);
@@ -411,13 +411,32 @@ auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_a
 
 	draw_face(t_draw_list, t_assets, t_icon, t_account, t_game, t_alpha);
 
-	const FrameArt art    = t_size == FrameSize::FULL ? frame_style().full : frame_style().compact;
+	const FrameArt art    = frame_style().full;
 	const Texture* image  = t_assets->texture(*frame);
 	const float    width  = t_icon.w * art.width_per_icon;
 	const float    height = width / image->aspect();
 	const Vec2     center = t_icon.center();
 
 	t_draw_list->add_image(Rect{center.x - width * 0.5f, center.y - height * art.center_from_top, width, height}, image, faded(K_COLOR_IMAGE, t_alpha));
+}
+
+auto account_badges::draw_ringed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, Color t_level_fill, u8 t_alpha) -> void
+{
+	const bool                 ringed = frames_ranks(t_game) && standing(t_account, t_game) == Standing::RANKED;
+	const std::optional<Color> tier   = ringed ? tier_color(t_account.stats.main_rank(t_game).tier) : std::nullopt;
+
+	if (!tier) {
+		draw_avatar(t_draw_list, t_assets, t_level_font, t_icon, t_account, t_game, t_level_fill, t_alpha);
+		return;
+	}
+
+	const RoundnessScope exact{K_EXACT_ROUNDNESS};
+
+	draw_face(t_draw_list, t_assets, t_icon, t_account, t_game, t_alpha);
+
+	const Rect ring = t_icon.inset(-K_RING_GAP);
+
+	t_draw_list->add_rounded_outline(ring, rounded(ring.w * 0.5f), K_RING_WIDTH, faded(with_alpha(*tier, to_alpha(K_RING_ALPHA)), t_alpha));
 }
 
 auto account_badges::name_width(const Font& t_font, const Account& t_account) -> float

@@ -51,11 +51,6 @@ auto set_profiles_shown(bool t_shown) -> void;
 auto draw_face(DrawList* t_draw_list, const Assets* t_assets, Rect t_icon, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void;
 auto draw_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, Color t_level_fill, u8 t_alpha) -> void;
 
-enum class FrameSize : u8 {
-	FULL,
-	COMPACT,
-};
-
 struct FrameReach {
 	float up;
 	float down;
@@ -63,11 +58,12 @@ struct FrameReach {
 
 auto set_rank_border(RankBorder t_border) -> void;
 auto set_rank_emblem(RankEmblem t_emblem) -> void;
-[[nodiscard]] auto frame_image(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<Asset>;
+[[nodiscard]] auto frame_image(const Account& t_account, RankedGame t_game) -> std::optional<Asset>;
 [[nodiscard]] auto frame_reach(const Account& t_account, RankedGame t_game, float t_icon_size) -> FrameReach;
 [[nodiscard]] auto widest_frame_reach(float t_icon_size) -> FrameReach;
 [[nodiscard]] auto frames_ranks(RankedGame t_game) -> bool;
-auto draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, FrameSize t_size, Color t_level_fill, u8 t_alpha) -> void;
+auto draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, Color t_level_fill, u8 t_alpha) -> void;
+auto draw_ringed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, Color t_level_fill, u8 t_alpha) -> void;
 [[nodiscard]] auto name_width(const Font& t_font, const Account& t_account) -> float;
 [[nodiscard]] auto name_width(const Font& t_name_font, const Font& t_tag_font, const Account& t_account) -> float;
 auto draw_name(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_color, u8 t_alpha) -> void;

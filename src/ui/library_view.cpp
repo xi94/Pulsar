@@ -137,8 +137,8 @@ constexpr float K_ROW_HEIGHT          = 66.0f;
 constexpr float K_ROW_RADIUS          = 3.0f;
 constexpr float K_ROW_PAD_LEFT        = 12.0f;
 constexpr float K_ROW_PAD_RIGHT       = 10.0f;
-constexpr float K_AVATAR_COLUMN       = 56.0f;
-constexpr float K_LIST_ICON           = 32.0f;
+constexpr float K_AVATAR_COLUMN       = 46.0f;
+constexpr float K_LIST_ICON           = 40.0f;
 constexpr float K_ACTION_GAP          = 4.0f;
 constexpr float K_COLUMN_GAP          = 14.0f;
 constexpr float K_MIN_ACCOUNT_WIDTH   = 140.0f;
@@ -2651,7 +2651,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 	const Rect icon = avatar_column.centered(K_LIST_ICON, K_LIST_ICON);
 
 	if (shows_profiles()) {
-		account_badges::draw_framed_avatar(t_draw_list, m_assets, caption, icon, account, ranked_game(), account_badges::FrameSize::COMPACT, g_theme.popup, t_alpha);
+		account_badges::draw_ringed_avatar(t_draw_list, m_assets, caption, icon, account, ranked_game(), g_theme.popup, t_alpha);
 	} else if (game.icon != nullptr) {
 		t_draw_list->add_image(icon, game.icon, faded(K_COLOR_IMAGE, t_alpha), rounded(K_GAME_ICON_RADIUS));
 	}
@@ -2745,7 +2745,7 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	}
 
 	if (shows_profiles()) {
-		account_badges::draw_framed_avatar(t_draw_list, m_assets, caption, parts.avatar, account, ranked_game(), account_badges::FrameSize::FULL, g_theme.popup, t_alpha);
+		account_badges::draw_framed_avatar(t_draw_list, m_assets, caption, parts.avatar, account, ranked_game(), g_theme.popup, t_alpha);
 	} else if (game.icon != nullptr) {
 		t_draw_list->add_image(parts.avatar, game.icon, faded(K_COLOR_IMAGE, t_alpha), rounded(K_GAME_ICON_RADIUS));
 	}

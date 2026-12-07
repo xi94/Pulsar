@@ -107,16 +107,6 @@ enum class Asset : u8 {
 	WINGS_MASTER,
 	WINGS_GRANDMASTER,
 	WINGS_CHALLENGER,
-	WINGS_COMPACT_IRON,
-	WINGS_COMPACT_BRONZE,
-	WINGS_COMPACT_SILVER,
-	WINGS_COMPACT_GOLD,
-	WINGS_COMPACT_PLATINUM,
-	WINGS_COMPACT_EMERALD,
-	WINGS_COMPACT_DIAMOND,
-	WINGS_COMPACT_MASTER,
-	WINGS_COMPACT_GRANDMASTER,
-	WINGS_COMPACT_CHALLENGER,
 	RING_IRON,
 	RING_BRONZE,
 	RING_SILVER,
@@ -140,7 +130,6 @@ enum class Asset : u8 {
 [[nodiscard]] auto rank_emblem(RankTier t_tier) -> Asset;
 [[nodiscard]] auto rank_crest(RankTier t_tier) -> Asset;
 [[nodiscard]] auto rank_wings(RankTier t_tier) -> std::optional<Asset>;
-[[nodiscard]] auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>;
 [[nodiscard]] auto rank_ring(RankTier t_tier) -> std::optional<Asset>;
 [[nodiscard]] auto rank_helmet(RankTier t_tier) -> std::optional<Asset>;
 [[nodiscard]] auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>;
