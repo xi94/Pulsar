@@ -2487,8 +2487,10 @@ auto LibraryView::draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 
 		controls::draw_chevron(t_draw_list, Rect{x, labels.center().y - K_SORT_CHEVRON.y * 0.5f, K_SORT_CHEVRON.x, K_SORT_CHEVRON.y}, false, faded(ink, t_alpha));
 	};
 
+	const float rank_heading = columns.rank + std::round((K_EMBLEM_BOX - tracked_text_width(caption, "RANK", K_HEADING_TRACKING)) * 0.5f);
+
 	label(true, columns.account, "ACCOUNT", AccountSort::NAME);
-	label(columns.show_rank, columns.rank, "RANK", AccountSort::RANK);
+	label(columns.show_rank, rank_heading, "RANK", AccountSort::RANK);
 	label(columns.show_win_rate, columns.win_rate, rate, AccountSort::WIN_RATE);
 	label(columns.show_region, columns.region, "REGION", std::nullopt);
 	label(columns.show_played, columns.played, "LAST PLAYED", AccountSort::LAST_PLAYED);
