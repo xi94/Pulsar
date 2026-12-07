@@ -203,6 +203,11 @@ struct ColumnTitle {
 	AccountSort      sort;
 };
 
+[[nodiscard]] auto rank_text_inset(float t_emblem_size) -> float
+{
+	return (K_EMBLEM_BOX + t_emblem_size) * 0.5f + K_EMBLEM_GAP;
+}
+
 [[nodiscard]] auto eased_out(float t_amount) -> float
 {
 	return 1.0f - std::pow(1.0f - t_amount, 3.0f);
@@ -740,7 +745,7 @@ auto LibraryView::card_min_width() const -> float
 
 	const float rate  = ranked_game() == RankedGame::VALORANT ? 0.0f : account_badges::win_rate_cell_width(m_fonts) + K_EMBLEM_GAP;
 	const float lines = std::max(account_badges::widest_tier_width(m_fonts->body), text_width(m_fonts->secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX);
-	const float rank  = K_EMBLEM_BOX + K_EMBLEM_GAP + lines;
+	const float rank  = rank_text_inset(K_CARD_EMBLEM) + lines;
 
 	return std::max(K_CARD_MIN_WIDTH, std::ceil(K_CARD_INSET * 2.0f + rank + rate));
 }
@@ -775,7 +780,7 @@ auto LibraryView::riot_id_link_rect(const Layout& t_layout, Rect t_slot, const A
 	if (shows_cards()) {
 		const Rect  standing = card_parts(t_slot).standing;
 		const Rect  line{standing.x, standing.y + K_RANKLINE_PADDING, standing.w, K_RANKLINE_HEIGHT};
-		const float text_x = line.x + K_EMBLEM_BOX + K_EMBLEM_GAP;
+		const float text_x = line.x + rank_text_inset(K_CARD_EMBLEM);
 		const float top    = snapped_to_pixel(line.center().y - (body.line_height() + K_LINE_GAP + secondary.line_height()) * 0.5f);
 		const Vec2  baseline{text_x, top + body.line_height() + K_LINE_GAP + secondary.ascent};
 
@@ -2535,7 +2540,7 @@ auto LibraryView::draw_rank_block(DrawList* t_draw_list, Rect t_area, float t_em
 	const QueueRank rank      = t_account.stats.main_rank(ranked_game());
 	const Rect      emblem_box{t_area.x, t_area.center().y - K_EMBLEM_BOX * 0.5f, K_EMBLEM_BOX, K_EMBLEM_BOX};
 	const Rect      emblem = emblem_box.centered(t_emblem_size, t_emblem_size);
-	const float     text_x = emblem_box.right() + K_EMBLEM_GAP;
+	const float     text_x = t_area.x + rank_text_inset(t_emblem_size);
 	const float     room   = std::max(0.0f, t_area.right() - text_x);
 	const float     block  = caption.line_height() + K_LINE_GAP + secondary.line_height();
 	const float     top    = snapped_to_pixel(t_area.center().y - block * 0.5f);
@@ -2792,7 +2797,7 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 	t_draw_list->add_rect(Rect{t_area.x, t_area.y, t_area.w, 1.0f}, faded(g_theme.separator, t_alpha));
 
 	const Rect  emblem_box{line.x, line.center().y - K_EMBLEM_BOX * 0.5f, K_EMBLEM_BOX, K_EMBLEM_BOX};
-	const float text_x = emblem_box.right() + K_EMBLEM_GAP;
+	const float text_x = line.x + rank_text_inset(K_CARD_EMBLEM);
 	const float room   = std::max(0.0f, line.right() - text_x);
 	const float top    = snapped_to_pixel(line.center().y - (body.line_height() + K_LINE_GAP + secondary.line_height()) * 0.5f);
 	const Vec2  first{text_x, top + body.ascent};

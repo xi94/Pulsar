@@ -3010,11 +3010,11 @@ auto paint_toast_face(ID2D1RenderTarget* t_target, const Painter& t_painter, con
 		draw_bitmap(t_target, face, t_center.x - K_TOAST_AVATAR_SIZE * 0.5f, t_center.y, t_painter.scale, blank ? K_BLANK_AVATAR_OPACITY : 1.0f);
 	}
 
-	if (!standing.show_profile) return;
+	if (!standing.show_profile || standing.unranked || !standing.tier_color) return;
 
 	const float radius = K_TOAST_AVATAR_SIZE * 0.5f + K_RING_GAP - K_RING_WIDTH * 0.5f;
 
-	t_target->DrawEllipse(D2D1::Ellipse(t_center, radius, radius), t_paint(t_painter.colors.accent, K_RING_ALPHA), K_RING_WIDTH);
+	t_target->DrawEllipse(D2D1::Ellipse(t_center, radius, radius), t_paint(*standing.tier_color, K_RING_ALPHA), K_RING_WIDTH);
 }
 
 auto paint_toast_name(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
