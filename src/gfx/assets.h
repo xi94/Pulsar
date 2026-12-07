@@ -145,6 +145,7 @@ enum class Asset : u8 {
 [[nodiscard]] auto rank_helmet(RankTier t_tier) -> std::optional<Asset>;
 [[nodiscard]] auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>;
 [[nodiscard]] auto rank_badge_images() -> std::vector<Asset>;
+[[nodiscard]] auto rank_frame_images() -> std::vector<Asset>;
 
 class Assets {
   public:

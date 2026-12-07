@@ -106,7 +106,7 @@ class App {
 	auto take_picked_banner_image() -> void;
 	auto remove_banner_image(u32 t_game) -> void;
 	auto load_custom_banner(u32 t_game) -> void;
-	auto use_banner(u32 t_game, std::unique_ptr<Texture> t_custom) -> void;
+	auto use_banner(u32 t_game, std::unique_ptr<Texture> t_custom, std::span<const u8> t_custom_bytes) -> void;
 	auto clear_clipboard_secret() -> void;
 
 	auto pump_input() -> void;

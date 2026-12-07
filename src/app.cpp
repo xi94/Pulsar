@@ -235,18 +235,28 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TraySta
 
 	if (!known) return;
 
-	const QueueRank&           rank  = t_account.stats.main_rank(ranked);
-	const std::optional<Asset> crest = account_badges::crest_image(ranked, rank);
-	char                       tier_text[32];
-	const std::string_view     tier = account_badges::tier_label(ranked, rank, tier_text);
+	const QueueRank&                               rank  = t_account.stats.main_rank(ranked);
+	const std::optional<Asset>                     crest = account_badges::crest_image(ranked, rank);
+	const std::optional<account_badges::FrameLook> frame = account_badges::frame_look(t_account, ranked, account_badges::FrameSize::COMPACT);
+	const u32                                      level = t_account.stats.level_in(ranked);
+	char                                           tier_text[32];
+	char                                           points_text[32];
 
-	t_item->crest    = crest ? std::optional{static_cast<u32>(*crest)} : std::nullopt;
-	t_item->unranked = rank.tier == RankTier::UNRANKED;
+	t_item->crest      = crest ? std::optional{static_cast<u32>(*crest)} : std::nullopt;
+	t_item->unranked   = rank.tier == RankTier::UNRANKED;
+	t_item->tier_color = account_badges::tier_color(rank.tier);
+	copy_to(account_badges::tier_label(ranked, rank, tier_text), t_item->tier);
 
-	if (t_item->unranked || ranked == RankedGame::VALORANT) {
-		copy_to(tier, t_item->rank);
-	} else {
-		std::ignore = format_into(t_item->rank, "{} \xC2\xB7 {} LP", tier, rank.lp);
+	if (!t_item->unranked) {
+		copy_to(account_badges::rank_detail(ranked, rank, points_text), t_item->points);
+	} else if (level > 0) {
+		copy_to(format_into(points_text, "Level {}", level), t_item->points);
+	}
+
+	if (frame) {
+		t_item->frame                 = static_cast<u32>(frame->image);
+		t_item->frame_width_per_icon  = frame->width_per_icon;
+		t_item->frame_center_from_top = frame->center_from_top;
 	}
 }
 
@@ -485,11 +495,14 @@ auto App::add_games() -> void
 		m_library.game_count += 1;
 	}
 
-	m_tray.set_logo(Assets::encoded_bytes(Asset::ICON_LOGO));
 	m_tray.set_profile_icon(K_DEFAULT_PROFILE_ICON, std::vector<u8>(std::from_range, Assets::encoded_bytes(Asset::ICON_DEFAULT_PROFILE)));
 
 	for (const Asset badge : rank_badge_images()) {
 		m_tray.set_rank_crest(static_cast<u32>(badge), Assets::encoded_bytes(badge));
+	}
+
+	for (const Asset frame : rank_frame_images()) {
+		m_tray.set_rank_frame(static_cast<u32>(frame), Assets::encoded_bytes(frame));
 	}
 
 	m_tray.on_menu_open([this](os::TrayMenu* t_menu) { fill_tray_menu(t_menu); });
@@ -808,7 +821,7 @@ auto App::reset_everything() -> void
 	m_settings              = fresh;
 
 	for (const u32 game : std::views::iota(0u, m_library.game_count)) {
-		use_banner(game, nullptr);
+		use_banner(game, nullptr, {});
 		m_library.games[game].banner_focus_y = m_library.games[game].default_banner_focus_y;
 	}
 
@@ -878,7 +891,7 @@ auto App::take_picked_riot_client() -> void
 	}
 }
 
-auto App::use_banner(u32 t_game, std::unique_ptr<Texture> t_custom) -> void
+auto App::use_banner(u32 t_game, std::unique_ptr<Texture> t_custom, std::span<const u8> t_custom_bytes) -> void
 {
 	Game&           game = m_library.games[t_game];
 	const GameInfo& info = game_info(game.launch_product);
@@ -887,6 +900,7 @@ auto App::use_banner(u32 t_game, std::unique_ptr<Texture> t_custom) -> void
 	game.custom_banner          = m_custom_banners[t_game] != nullptr;
 	game.banner                 = game.custom_banner ? m_custom_banners[t_game].get() : m_assets.texture(info.banner);
 	game.default_banner_focus_y = game.custom_banner ? K_CUSTOM_BANNER_FOCUS : info.banner_focus_y;
+	m_tray.set_game_banner(t_game, game.custom_banner ? std::span<const u8>{t_custom_bytes} : Assets::encoded_bytes(info.banner));
 }
 
 auto App::load_custom_banner(u32 t_game) -> void
@@ -894,7 +908,7 @@ auto App::load_custom_banner(u32 t_game) -> void
 	std::vector<u8> bytes;
 	const bool      saved = storage::read_custom_banner(m_library.games[t_game].launch_product, &bytes);
 
-	use_banner(t_game, saved ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr);
+	use_banner(t_game, saved ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr, bytes);
 }
 
 auto App::choose_banner_image(u32 t_game) -> void
@@ -938,7 +952,7 @@ auto App::take_picked_banner_image() -> void
 	}
 
 	Game& chosen = m_library.games[*game];
-	use_banner(*game, std::move(texture));
+	use_banner(*game, std::move(texture), bytes);
 	chosen.banner_focus_y = chosen.default_banner_focus_y;
 	remember_banner_position(*game);
 	animation::request_frame();
@@ -950,7 +964,7 @@ auto App::remove_banner_image(u32 t_game) -> void
 	if (!game.custom_banner) return;
 
 	storage::remove_custom_banner(game.launch_product);
-	use_banner(t_game, nullptr);
+	use_banner(t_game, nullptr, {});
 	game.banner_focus_y = game.default_banner_focus_y;
 	remember_banner_position(t_game);
 	animation::request_frame();
@@ -1006,7 +1020,8 @@ auto App::update_login_toast() -> void
 	copy_to(shown_name(*account), login.name);
 	copy_shown_tag(*account, login.tag);
 	describe_standing(m_library.games[m_login_session.m_shown_game], *account, &login.standing);
-	login.game = m_login_session.m_shown_game;
+	login.game           = m_login_session.m_shown_game;
+	login.banner_focus_y = m_library.games[login.game].banner_focus_y;
 	m_tray.show_login(login);
 }
 
@@ -1041,9 +1056,10 @@ auto App::fill_tray_menu(os::TrayMenu* t_menu) -> void
 
 		copy_to(m_library.games[game].title, entry->title);
 		copy_to(m_library.games[game].short_title, entry->short_title);
-		entry->game          = game;
-		entry->first_account = t_menu->account_count;
-		entry->account_count = static_cast<u32>(listed.size());
+		entry->game           = game;
+		entry->first_account  = t_menu->account_count;
+		entry->banner_focus_y = m_library.games[game].banner_focus_y;
+		entry->account_count  = static_cast<u32>(listed.size());
 
 		for (const u32 row : std::views::iota(0u, entry->account_count)) {
 			const Account&   account = *m_library.account(listed[row]);

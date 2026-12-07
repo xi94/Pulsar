@@ -143,8 +143,10 @@ auto Tray::set_game_icon(u32 t_game, std::span<const u8> t_png) -> void
 	m_native->game_icons[t_game]        = nil;
 }
 
-// The menu bar's menu is the system's own and shows the app icon, not the logo.
-auto Tray::set_logo(std::span<const u8>) -> void {}
+// The menu bar's menu is the system's own, so it shows no rank borders or banners.
+auto Tray::set_rank_frame(u32, std::span<const u8>) -> void {}
+
+auto Tray::set_game_banner(u32, std::span<const u8>) -> void {}
 
 // The small login window by the tray is Windows only for now. On a Mac the app's own login progress shows instead.
 auto Tray::show_login(const TrayLogin&) -> void {}

@@ -379,6 +379,16 @@ auto account_badges::frame_image(const Account& t_account, RankedGame t_game, Fr
 	return t_size == FrameSize::FULL ? rank_wings(tier) : rank_wings_compact(tier);
 }
 
+auto account_badges::frame_look(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<FrameLook>
+{
+	const std::optional<Asset> image = frame_image(t_account, t_game, t_size);
+	if (!image) return std::nullopt;
+
+	const FrameArt art = t_size == FrameSize::FULL ? frame_style().full : frame_style().compact;
+
+	return FrameLook{.image = *image, .width_per_icon = art.width_per_icon, .center_from_top = art.center_from_top};
+}
+
 auto account_badges::frame_reach(const Account& t_account, RankedGame t_game, float t_icon_size) -> FrameReach
 {
 	const FrameReach bare{t_icon_size * 0.5f, t_icon_size * 0.5f};
@@ -402,7 +412,7 @@ auto account_badges::widest_frame_reach(float t_icon_size) -> FrameReach
 
 auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, FrameSize t_size, Color t_level_fill, u8 t_alpha) -> void
 {
-	const std::optional<Asset> frame = frame_image(t_account, t_game, t_size);
+	const std::optional<FrameLook> frame = frame_look(t_account, t_game, t_size);
 
 	if (!frame) {
 		draw_avatar(t_draw_list, t_assets, t_level_font, t_icon, t_account, t_game, t_level_fill, t_alpha);
@@ -411,13 +421,12 @@ auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_a
 
 	draw_face(t_draw_list, t_assets, t_icon, t_account, t_game, t_alpha);
 
-	const FrameArt art    = t_size == FrameSize::FULL ? frame_style().full : frame_style().compact;
-	const Texture* image  = t_assets->texture(*frame);
-	const float    width  = t_icon.w * art.width_per_icon;
+	const Texture* image  = t_assets->texture(frame->image);
+	const float    width  = t_icon.w * frame->width_per_icon;
 	const float    height = width / image->aspect();
 	const Vec2     center = t_icon.center();
 
-	t_draw_list->add_image(Rect{center.x - width * 0.5f, center.y - height * art.center_from_top, width, height}, image, faded(K_COLOR_IMAGE, t_alpha));
+	t_draw_list->add_image(Rect{center.x - width * 0.5f, center.y - height * frame->center_from_top, width, height}, image, faded(K_COLOR_IMAGE, t_alpha));
 }
 
 auto account_badges::name_width(const Font& t_font, const Account& t_account) -> float

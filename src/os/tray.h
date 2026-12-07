@@ -44,24 +44,30 @@ constexpr u32 K_TRAY_PASSWORD_LENGTH = 128;
 constexpr u32 K_TRAY_PASSWORD_BYTES  = K_TRAY_PASSWORD_LENGTH * 4;
 
 struct TrayGame {
-	char title[64];
-	char short_title[16];
-	u32  game;
-	u32  first_account;
-	u32  account_count;
+	char  title[64];
+	char  short_title[16];
+	u32   game;
+	u32   first_account;
+	u32   account_count;
+	float banner_focus_y;
 };
 
 constexpr usize K_TRAY_NAME_CAPACITY = 64;
 constexpr usize K_TRAY_TAG_CAPACITY  = 24;
 
 struct TrayStanding {
-	bool               show_profile = false;
-	bool               blank_icon   = false;
-	bool               looking_up   = false;
-	u32                icon         = 0;
-	std::optional<u32> crest;
-	bool               unranked = false;
-	char               rank[32]{};
+	bool                 show_profile = false;
+	bool                 blank_icon   = false;
+	bool                 looking_up   = false;
+	u32                  icon         = 0;
+	std::optional<u32>   crest;
+	bool                 unranked = false;
+	char                 tier[32]{};
+	char                 points[24]{};
+	std::optional<Color> tier_color;
+	std::optional<u32>   frame;
+	float                frame_width_per_icon  = 0.0f;
+	float                frame_center_from_top = 0.0f;
 };
 
 struct TrayAccount {
@@ -138,7 +144,8 @@ struct TrayLogin {
 	char           name[K_TRAY_NAME_CAPACITY]{};
 	char           tag[K_TRAY_TAG_CAPACITY]{};
 	TrayStanding   standing;
-	u32            game = 0;
+	u32            game           = 0;
+	float          banner_focus_y = 0.0f;
 	char           message[160]{};
 	TrayLoginStep  steps[K_TRAY_MAX_LOGIN_STEPS]{};
 	u32            step_count    = 0;
@@ -170,9 +177,10 @@ class Tray {
 	auto on_menu_open(std::function<void(TrayMenu*)> t_fill_menu) -> void;
 	auto on_account_edit(std::function<void(u32 t_game, u32 t_row, TrayAccountForm*)> t_fill_form) -> void;
 	auto set_game_icon(u32 t_game, std::span<const u8> t_png) -> void;
-	auto set_logo(std::span<const u8> t_png) -> void;
 	auto set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void;
 	auto set_rank_crest(u32 t_crest, std::span<const u8> t_png) -> void;
+	auto set_rank_frame(u32 t_frame, std::span<const u8> t_png) -> void;
+	auto set_game_banner(u32 t_game, std::span<const u8> t_encoded) -> void;
 	auto set_colors(const TrayColors& t_colors) -> void;
 	auto set_locked(bool t_locked) -> void;
 	auto set_update(TrayUpdate t_update) -> void;
