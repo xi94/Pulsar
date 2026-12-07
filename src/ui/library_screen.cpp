@@ -34,8 +34,6 @@ constexpr float K_HOVER_RATE            = 20.0f;
 constexpr float K_SELECTION_EASE_RATE   = 12.0f;
 constexpr float K_SCROLLBAR_MARGIN      = 2.0f;
 constexpr float K_SCROLLBAR_INSET       = 8.0f;
-constexpr float K_MARK_GAP              = 24.0f;
-constexpr float K_GAMES_TOP             = K_RAIL_MARK_TOP + K_RAIL_MARK_SIZE + K_MARK_GAP;
 constexpr float K_MENU_GAP              = 6.0f;
 constexpr float K_LIFT_EASE_RATE        = 16.0f;
 constexpr float K_LIFT_GROWTH           = 0.06f;
@@ -159,7 +157,7 @@ auto LibraryScreen::is_over_rail_menu(Vec2 t_point) const -> bool
 auto LibraryScreen::rail_games_area() const -> Rect
 {
 	const Rect  column = rail_column();
-	const float top    = column.y + m_rail_top + K_GAMES_TOP;
+	const float top    = m_library_view.content_top(library_pane().y) - K_RAIL_PADDING_TOP;
 	const float bottom = column.bottom() - K_RAIL_PADDING_BOTTOM;
 
 	return Rect{column.x, top, column.w, std::max(0.0f, bottom - top)};

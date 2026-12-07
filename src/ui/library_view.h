@@ -57,6 +57,7 @@ class LibraryView {
 		m_refreshing = t_refreshing;
 	}
 
+	[[nodiscard]] auto content_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
 	[[nodiscard]] auto is_editing_account() const -> bool
@@ -191,6 +192,7 @@ class LibraryView {
 	[[nodiscard]] static auto is_row_target(Target t_target) -> bool;
 	[[nodiscard]] static auto filter_target(FilterMenu t_menu) -> Target;
 	[[nodiscard]] auto hover_amount(Target t_target, u32 t_index) const -> float;
+	[[nodiscard]] auto toolbar_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto shown_game() const -> const Game*;
 	[[nodiscard]] auto ranked_game() const -> RankedGame;

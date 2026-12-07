@@ -102,7 +102,7 @@ constexpr float K_GAME_ICON_RADIUS   = 6.0f;
 constexpr float K_NAME_GAP           = 3.0f;
 constexpr float K_RANKLINE_GAP       = 14.0f;
 constexpr float K_RANKLINE_PADDING   = 10.0f;
-constexpr float K_RANKLINE_HEIGHT    = 36.0f;
+constexpr float K_RANKLINE_HEIGHT    = 40.0f;
 constexpr float K_LOGIN_GAP          = 12.0f;
 constexpr float K_LOGIN_HEIGHT       = 32.0f;
 constexpr float K_LOGIN_PAD_X        = 14.0f;
@@ -110,9 +110,9 @@ constexpr float K_PLAY_SIZE          = 9.0f;
 constexpr float K_PLAY_GAP           = 7.0f;
 constexpr float K_TOOL_SIZE          = 26.0f;
 constexpr float K_TOOL_ICON          = 14.0f;
-constexpr float K_CARD_EMBLEM        = 44.0f;
-constexpr float K_LIST_EMBLEM        = 40.0f;
-constexpr float K_EMBLEM_BOX         = 36.0f;
+constexpr float K_CARD_EMBLEM        = 50.0f;
+constexpr float K_LIST_EMBLEM        = 46.0f;
+constexpr float K_EMBLEM_BOX         = 40.0f;
 constexpr float K_EMBLEM_GAP         = 10.0f;
 constexpr float K_UNRANKED_EMBLEM    = 0.6f;
 constexpr float K_BLANK_EMBLEM       = 0.35f;
@@ -511,6 +511,18 @@ auto LibraryView::filter_width(FilterMenu t_menu) const -> float
 	return std::ceil(K_FILTER_PAD_LEFT + text + K_FILTER_CHEVRON_GAP + K_FILTER_CHEVRON.x + K_FILTER_PAD_RIGHT);
 }
 
+auto LibraryView::toolbar_top(float t_pane_top) const -> float
+{
+	const float head_height = std::max(m_fonts->display_strong.line_height(), K_CONTROL_HEIGHT);
+
+	return snapped_to_pixel(t_pane_top + K_HEAD_TOP + head_height + K_TOOLBAR_GAP);
+}
+
+auto LibraryView::content_top(float t_pane_top) const -> float
+{
+	return toolbar_top(t_pane_top) + K_CONTROL_HEIGHT + K_BODY_GAP;
+}
+
 auto LibraryView::layout() const -> LibraryView::Layout
 {
 	const Font& title     = m_fonts->display_strong;
@@ -524,16 +536,8 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	const float head_height = std::max(title.line_height(), K_CONTROL_HEIGHT);
 	const Rect  head{left, m_bounds.y + K_HEAD_TOP, width, head_height};
 	const float control_y = snapped_to_pixel(head.center().y - K_CONTROL_HEIGHT * 0.5f);
-	const Rect  control_row{left, control_y, width, K_CONTROL_HEIGHT};
 
 	layout.title_baseline = Vec2{left, title.centered_baseline(head)};
-
-	const float add_width = std::ceil(K_BUTTON_PAD_X * 2.0f + K_BUTTON_ICON + K_BUTTON_ICON_GAP + text_width(m_fonts->secondary_strong, K_ADD_LABEL));
-	layout.add            = on_pixels(Rect{right - add_width, control_y, add_width, K_CONTROL_HEIGHT});
-
-	if (shows_ranks()) {
-		layout.sync = on_pixels(Rect{layout.add.x - K_HEAD_BUTTON_GAP - K_CONTROL_HEIGHT, control_y, K_CONTROL_HEIGHT, K_CONTROL_HEIGHT});
-	}
 
 	const auto  button_width = [&](std::string_view t_label) { return std::ceil(text_width(secondary, t_label)) + K_BUTTON_PAD_X * 2.0f; };
 	const float done_width   = std::ceil(text_width(m_fonts->secondary_strong, K_DONE_LABEL)) + K_BUTTON_PAD_X * 2.0f;
@@ -542,12 +546,19 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	layout.banner_cancel     = on_pixels(Rect{layout.banner_done.x - K_HEAD_BUTTON_GAP - cancel_width, control_y, cancel_width, K_CONTROL_HEIGHT});
 	layout.banner_hint_x     = layout.banner_cancel.x - K_TITLE_GAP - std::ceil(text_width(secondary, K_REPOSITION_HINT));
 
-	const float toolbar_y = snapped_to_pixel(head.bottom() + K_TOOLBAR_GAP);
+	const float toolbar_y = toolbar_top(m_bounds.y);
 	layout.header         = Rect{m_bounds.x, m_bounds.y, m_bounds.w, toolbar_y - m_bounds.y};
-	layout.list_view      = on_pixels(Rect{right - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
-	layout.cards_view     = on_pixels(Rect{layout.list_view.x - K_VIEW_BUTTON, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
 
-	const float room      = layout.cards_view.x - K_CONTROL_GAP - left;
+	const float add_width = std::ceil(K_BUTTON_PAD_X * 2.0f + K_BUTTON_ICON + K_BUTTON_ICON_GAP + text_width(m_fonts->secondary_strong, K_ADD_LABEL));
+	layout.add            = on_pixels(Rect{right - add_width, toolbar_y, add_width, K_CONTROL_HEIGHT});
+
+	if (shows_ranks()) {
+		layout.sync = on_pixels(Rect{layout.add.x - K_HEAD_BUTTON_GAP - K_CONTROL_HEIGHT, toolbar_y, K_CONTROL_HEIGHT, K_CONTROL_HEIGHT});
+	}
+
+	const float actions_x = (shows_ranks() ? layout.sync.x : layout.add.x) - K_CONTROL_GAP;
+	const float toggle_w  = K_VIEW_BUTTON * 2.0f;
+	const float room      = actions_x - toggle_w - left;
 	const float search_w  = std::clamp(width * K_SEARCH_SHARE, K_SEARCH_MIN, K_SEARCH_MAX);
 	const float filters_w = (shows_ranks() ? filter_width(FilterMenu::RANK) + K_CONTROL_GAP : 0.0f) + filter_width(FilterMenu::REGION) + K_CONTROL_GAP + filter_width(FilterMenu::SORT) + K_CONTROL_GAP;
 	const float fitted_w  = std::max(K_SEARCH_MIN, std::min(search_w, room - filters_w));
@@ -557,7 +568,7 @@ auto LibraryView::layout() const -> LibraryView::Layout
 
 	const auto place = [&](FilterMenu t_menu, Rect* t_rect) {
 		const float filter = filter_width(t_menu);
-		if (x + filter > layout.cards_view.x - K_CONTROL_GAP) return;
+		if (x + filter + K_CONTROL_GAP + toggle_w > actions_x) return;
 
 		*t_rect = Rect{x, toolbar_y, filter, K_CONTROL_HEIGHT};
 		x       = t_rect->right() + K_CONTROL_GAP;
@@ -570,7 +581,10 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	place(FilterMenu::REGION, &layout.region_filter);
 	place(FilterMenu::SORT, &layout.sort_filter);
 
-	const float body_top    = toolbar_y + K_CONTROL_HEIGHT + K_BODY_GAP;
+	layout.cards_view = on_pixels(Rect{x, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
+	layout.list_view  = on_pixels(Rect{layout.cards_view.right(), toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
+
+	const float body_top    = content_top(m_bounds.y);
 	const float body_bottom = std::max(body_top, m_bounds.bottom());
 
 	if (shows_cards()) {
@@ -2295,7 +2309,7 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 	const Font& label     = m_fonts->secondary_strong;
 	const Game& game      = m_library->games[*m_list.m_game];
 	const Color accent    = m_settings->accent;
-	const float title_end = m_banner_edit ? t_layout.banner_hint_x : (t_layout.sync.w > 0.0f ? t_layout.sync.x : t_layout.add.x);
+	const float title_end = m_banner_edit ? t_layout.banner_hint_x : t_layout.header.right() - K_PADDING_X;
 	const float room      = std::max(0.0f, title_end - K_TITLE_GAP - t_layout.title_baseline.x);
 
 	draw_text_truncated(t_draw_list, title, t_layout.title_baseline, game.title, room, faded(g_theme.text, t_alpha));
