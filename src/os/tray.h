@@ -65,9 +65,6 @@ struct TrayStanding {
 	char                 tier[32]{};
 	char                 points[24]{};
 	std::optional<Color> tier_color;
-	std::optional<u32>   frame;
-	float                frame_width_per_icon  = 0.0f;
-	float                frame_center_from_top = 0.0f;
 };
 
 struct TrayAccount {
@@ -179,7 +176,6 @@ class Tray {
 	auto set_game_icon(u32 t_game, std::span<const u8> t_png) -> void;
 	auto set_profile_icon(u32 t_icon, std::vector<u8> t_image) -> void;
 	auto set_rank_crest(u32 t_crest, std::span<const u8> t_png) -> void;
-	auto set_rank_frame(u32 t_frame, std::span<const u8> t_png) -> void;
 	auto set_game_banner(u32 t_game, std::span<const u8> t_encoded) -> void;
 	auto set_colors(const TrayColors& t_colors) -> void;
 	auto set_locked(bool t_locked) -> void;

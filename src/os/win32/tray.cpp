@@ -158,13 +158,16 @@ constexpr float K_ROW_BUTTON_GLYPH_SIZE = 14.0f;
 constexpr float K_NOTE_GAP              = 6.0f;
 constexpr float K_DETAIL_GAP            = 5.0f;
 constexpr float K_AVATAR_SIZE           = 30.0f;
-constexpr float K_AVATAR_SLOT           = 62.0f;
-constexpr float K_AVATAR_SLOT_INSET     = 4.0f;
-constexpr float K_AVATAR_TEXT_GAP       = 4.0f;
+constexpr float K_RING_GAP              = 3.0f;
+constexpr float K_RING_WIDTH            = 1.5f;
+constexpr float K_RING_ALPHA            = 0.9f;
+constexpr float K_AVATAR_SLOT           = K_AVATAR_SIZE + K_RING_GAP * 2.0f;
+constexpr float K_AVATAR_SLOT_INSET     = 8.0f;
+constexpr float K_AVATAR_TEXT_GAP       = 10.0f;
 constexpr float K_REGION_INSET          = 12.0f;
 constexpr float K_REGION_MIN_WIDTH      = 34.0f;
 constexpr float K_REGION_GAP            = 8.0f;
-constexpr float K_ROW_RULE_LEFT         = 66.0f;
+constexpr float K_ROW_RULE_LEFT         = K_AVATAR_SLOT_INSET + K_AVATAR_SLOT + K_AVATAR_TEXT_GAP;
 constexpr float K_ROW_RULE_RIGHT        = 10.0f;
 constexpr float K_ROW_RULE_ALPHA        = 0.7f;
 constexpr float K_BLANK_AVATAR_OPACITY  = 0.55f;
@@ -309,11 +312,8 @@ constexpr float K_TOAST_STEP_HEIGHT        = 18.0f;
 constexpr float K_TOAST_RADIUS             = 6.0f;
 constexpr float K_TOAST_AVATAR_SIZE        = 40.0f;
 constexpr float K_TOAST_GAME_AVATAR_RADIUS = 4.0f;
-constexpr float K_TOAST_RING_GAP           = 3.0f;
-constexpr float K_TOAST_RING_WIDTH         = 1.5f;
-constexpr float K_TOAST_RING_ALPHA         = 0.9f;
 constexpr float K_TOAST_AVATAR_GAP         = 12.0f;
-constexpr float K_TOAST_TEXT_INSET         = K_TOAST_PADDING + K_TOAST_AVATAR_SIZE + K_TOAST_RING_GAP * 2.0f + K_TOAST_AVATAR_GAP;
+constexpr float K_TOAST_TEXT_INSET         = K_TOAST_PADDING + K_TOAST_AVATAR_SIZE + K_RING_GAP * 2.0f + K_TOAST_AVATAR_GAP;
 constexpr float K_TOAST_TAG_GAP            = 2.0f;
 constexpr float K_TOAST_STATUS_GLYPH_SIZE  = 12.0f;
 constexpr float K_TOAST_STATUS_GAP         = 5.0f;
@@ -428,17 +428,14 @@ struct Row {
 	std::wstring         tier;
 	std::wstring         points;
 	std::optional<Color> tier_color;
-	std::optional<u32>   frame;
-	float                frame_width_per_icon  = 0.0f;
-	float                frame_center_from_top = 0.0f;
-	float                tier_width            = 0.0f;
-	float                chosen                = 0.0f;
-	u64                  id                    = 0;
-	float                offset                = 0.0f;
-	float                detail_width          = 0.0f;
-	float                top                   = 0.0f;
-	float                height                = 0.0f;
-	float                hover                 = 0.0f;
+	float                tier_width   = 0.0f;
+	float                chosen       = 0.0f;
+	u64                  id           = 0;
+	float                offset       = 0.0f;
+	float                detail_width = 0.0f;
+	float                top          = 0.0f;
+	float                height       = 0.0f;
+	float                hover        = 0.0f;
 };
 
 struct TextFormats {
@@ -581,7 +578,6 @@ struct MenuImages {
 	ComPtr<ID2D1Bitmap>                          banners[os::K_TRAY_MAX_GAMES];
 	ComPtr<ID2D1Bitmap>                          blurred_banners[os::K_TRAY_MAX_GAMES];
 	float                                        banner_focus[os::K_TRAY_MAX_GAMES]{};
-	std::unordered_map<u32, ComPtr<ID2D1Bitmap>> frames;
 	std::unordered_map<u32, ComPtr<ID2D1Bitmap>> avatars;
 	std::unordered_map<u32, ComPtr<ID2D1Bitmap>> crests;
 };
@@ -1246,17 +1242,6 @@ struct BannerBitmaps {
 	const int pixels = std::max(1, static_cast<int>(std::lround(t_size * t_scale)));
 
 	return bitmap_from(t_target, resampled(image, SourceArea{0, 0, image.width, image.height}, pixels, pixels, t_radius * t_scale), pixels, pixels, t_scale);
-}
-
-[[nodiscard]] auto make_wide_bitmap(ID2D1RenderTarget* t_target, std::span<const u8> t_png, float t_width, float t_scale) -> ComPtr<ID2D1Bitmap>
-{
-	const DecodedImage image = decode_image(t_png);
-	if (!image.pixels) return nullptr;
-
-	const int width  = std::max(1, static_cast<int>(std::lround(t_width * t_scale)));
-	const int height = std::max(1, width * image.height / image.width);
-
-	return bitmap_from(t_target, resampled(image, SourceArea{0, 0, image.width, image.height}, width, height, 0.0f), width, height, t_scale);
 }
 
 [[nodiscard]] auto make_banner_bitmaps(ID2D1RenderTarget* t_target, std::span<const u8> t_encoded, D2D1_SIZE_F t_size, float t_focus_y, float t_scale) -> BannerBitmaps
@@ -2240,16 +2225,7 @@ auto paint_account_standing(ID2D1RenderTarget* t_target, const Painter& t_painte
 	draw_label(t_target, formats.caption.Get(), t_row.points, left, t_line.right, t_line, t_paint(colors.text_dim));
 }
 
-auto draw_frame(ID2D1RenderTarget* t_target, ID2D1Bitmap* t_frame, D2D1_POINT_2F t_center, float t_center_from_top, float t_scale) -> void
-{
-	const D2D1_SIZE_F size = t_frame->GetSize();
-	const float       left = snapped(t_center.x - size.width * 0.5f, t_scale);
-	const float       top  = snapped(t_center.y - size.height * t_center_from_top, t_scale);
-
-	t_target->DrawBitmap(t_frame, D2D1::RectF(left, top, left + size.width, top + size.height), 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
-}
-
-auto paint_avatar(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, D2D1_POINT_2F t_center) -> void
+auto paint_avatar(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, D2D1_POINT_2F t_center, const auto& t_paint) -> void
 {
 	const MenuImages& images = *t_painter.images;
 	auto              face   = images.avatars.find(*t_row.avatar);
@@ -2262,11 +2238,11 @@ auto paint_avatar(ID2D1RenderTarget* t_target, const Painter& t_painter, const R
 		draw_bitmap(t_target, face->second.Get(), t_center.x - K_AVATAR_SIZE * 0.5f, t_center.y, t_painter.scale, t_row.blank_avatar ? K_BLANK_AVATAR_OPACITY : 1.0f);
 	}
 
-	const auto frame = t_row.frame ? images.frames.find(*t_row.frame) : images.frames.end();
+	if (t_row.unranked || !t_row.tier_color) return;
 
-	if (frame != images.frames.end() && frame->second) {
-		draw_frame(t_target, frame->second.Get(), t_center, t_row.frame_center_from_top, t_painter.scale);
-	}
+	const float radius = K_AVATAR_SIZE * 0.5f + K_RING_GAP - K_RING_WIDTH * 0.5f;
+
+	t_target->DrawEllipse(D2D1::Ellipse(t_center, radius, radius), t_paint(*t_row.tier_color, K_RING_ALPHA), K_RING_WIDTH);
 }
 
 auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, const Row& t_row, const D2D1_RECT_F& t_box, const auto& t_paint) -> void
@@ -2289,7 +2265,7 @@ auto paint_account_row(ID2D1RenderTarget* t_target, const Painter& t_painter, co
 	}
 
 	if (t_row.avatar) {
-		paint_avatar(t_target, t_painter, t_row, D2D1::Point2F(t_box.left + K_AVATAR_SLOT_INSET + K_AVATAR_SLOT * 0.5f, middle));
+		paint_avatar(t_target, t_painter, t_row, D2D1::Point2F(t_box.left + K_AVATAR_SLOT_INSET + K_AVATAR_SLOT * 0.5f, middle), t_paint);
 	}
 
 	paint_account_name(t_target, t_painter, t_row, name_line, t_paint);
@@ -3036,9 +3012,9 @@ auto paint_toast_face(ID2D1RenderTarget* t_target, const Painter& t_painter, con
 
 	if (!standing.show_profile) return;
 
-	const float radius = K_TOAST_AVATAR_SIZE * 0.5f + K_TOAST_RING_GAP - K_TOAST_RING_WIDTH * 0.5f;
+	const float radius = K_TOAST_AVATAR_SIZE * 0.5f + K_RING_GAP - K_RING_WIDTH * 0.5f;
 
-	t_target->DrawEllipse(D2D1::Ellipse(t_center, radius, radius), t_paint(t_painter.colors.accent, K_TOAST_RING_ALPHA), K_TOAST_RING_WIDTH);
+	t_target->DrawEllipse(D2D1::Ellipse(t_center, radius, radius), t_paint(t_painter.colors.accent, K_RING_ALPHA), K_RING_WIDTH);
 }
 
 auto paint_toast_name(ID2D1RenderTarget* t_target, const Painter& t_painter, const LoginToast& t_toast, const D2D1_RECT_F& t_line, const auto& t_paint) -> void
@@ -3102,7 +3078,7 @@ auto paint_toast_summary(ID2D1RenderTarget* t_target, const Painter& t_painter, 
 	const D2D1_RECT_F name_line   = D2D1::RectF(text_left, top, right, top + K_TOAST_NAME_HEIGHT);
 	const float       status_top  = name_line.bottom + K_TOAST_LINE_GAP;
 	const D2D1_RECT_F status_line = D2D1::RectF(text_left, status_top, right, status_top + K_TOAST_STEP_HEIGHT);
-	const auto        face        = D2D1::Point2F(t_shape.left + K_TOAST_PADDING + K_TOAST_RING_GAP + K_TOAST_AVATAR_SIZE * 0.5f, t_shape.top + K_TOAST_ART_HEIGHT * 0.5f);
+	const auto        face        = D2D1::Point2F(t_shape.left + K_TOAST_PADDING + K_RING_GAP + K_TOAST_AVATAR_SIZE * 0.5f, t_shape.top + K_TOAST_ART_HEIGHT * 0.5f);
 
 	paint_toast_face(t_target, t_painter, t_toast, face, t_paint);
 	paint_toast_name(t_target, t_painter, t_toast, name_line, t_paint);
@@ -3262,7 +3238,6 @@ struct Tray::Native {
 	std::vector<u8>                              banner_sources[K_TRAY_MAX_GAMES];
 	std::unordered_map<u32, std::vector<u8>>     avatar_sources;
 	std::unordered_map<u32, std::span<const u8>> crest_sources;
-	std::unordered_map<u32, std::span<const u8>> frame_sources;
 	float                                        shimmer = 0.0f;
 
 	TrayEvent pending_event{};
@@ -3683,12 +3658,6 @@ auto Tray::set_rank_crest(u32 t_crest, std::span<const u8> t_png) -> void
 	m_native->images.crests.erase(t_crest);
 }
 
-auto Tray::set_rank_frame(u32 t_frame, std::span<const u8> t_png) -> void
-{
-	m_native->frame_sources[t_frame] = t_png;
-	m_native->images.frames.erase(t_frame);
-}
-
 auto Tray::Native::shown_icon() const -> HICON
 {
 	return locked && locked_icon != nullptr ? locked_icon : icon;
@@ -3896,26 +3865,23 @@ auto Tray::Native::build_body() -> void
 		const std::wstring  region   = uppercased(win32::to_wide(account.region));
 
 		body.rows.push_back(Row{
-			.kind                  = RowKind::ACCOUNT,
-			.label                 = win32::to_wide(account.name),
-			.detail                = region,
-			.note                  = win32::to_wide(account.note),
-			.item                  = index,
-			.blank_avatar          = standing.blank_icon,
-			.looking_up            = standing.looking_up,
-			.avatar                = standing.show_profile ? std::optional{standing.icon} : std::nullopt,
-			.crest                 = standing.crest,
-			.unranked              = standing.unranked,
-			.tier                  = tier,
-			.points                = win32::to_wide(standing.points),
-			.tier_color            = standing.tier_color,
-			.frame                 = standing.show_profile ? standing.frame : std::nullopt,
-			.frame_width_per_icon  = standing.frame_width_per_icon,
-			.frame_center_from_top = standing.frame_center_from_top,
-			.tier_width            = tracked_width(writer.Get(), formats.caps.Get(), tier, K_TIER_TRACKING),
-			.id                    = account.id,
-			.detail_width          = tracked_width(writer.Get(), formats.caps.Get(), region, K_CAPS_TRACKING),
-			.height                = K_ACCOUNT_ROW_HEIGHT,
+			.kind         = RowKind::ACCOUNT,
+			.label        = win32::to_wide(account.name),
+			.detail       = region,
+			.note         = win32::to_wide(account.note),
+			.item         = index,
+			.blank_avatar = standing.blank_icon,
+			.looking_up   = standing.looking_up,
+			.avatar       = standing.show_profile ? std::optional{standing.icon} : std::nullopt,
+			.crest        = standing.crest,
+			.unranked     = standing.unranked,
+			.tier         = tier,
+			.points       = win32::to_wide(standing.points),
+			.tier_color   = standing.tier_color,
+			.tier_width   = tracked_width(writer.Get(), formats.caps.Get(), tier, K_TIER_TRACKING),
+			.id           = account.id,
+			.detail_width = tracked_width(writer.Get(), formats.caps.Get(), region, K_CAPS_TRACKING),
+			.height       = K_ACCOUNT_ROW_HEIGHT,
 		});
 	}
 
@@ -5041,12 +5007,6 @@ auto Tray::Native::load_menu_images(ID2D1RenderTarget* t_target) -> void
 		if (row.crest && !images.crests.contains(*row.crest)) {
 			if (const auto source = crest_sources.find(*row.crest); source != crest_sources.end()) {
 				images.crests[*row.crest] = make_bitmap(t_target, source->second, K_CREST_SIZE, 0.0f, scale);
-			}
-		}
-
-		if (row.frame && !images.frames.contains(*row.frame)) {
-			if (const auto source = frame_sources.find(*row.frame); source != frame_sources.end()) {
-				images.frames[*row.frame] = make_wide_bitmap(t_target, source->second, K_AVATAR_SIZE * row.frame_width_per_icon, scale);
 			}
 		}
 	}

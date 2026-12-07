@@ -235,12 +235,11 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TraySta
 
 	if (!known) return;
 
-	const QueueRank&                               rank  = t_account.stats.main_rank(ranked);
-	const std::optional<Asset>                     crest = account_badges::crest_image(ranked, rank);
-	const std::optional<account_badges::FrameLook> frame = account_badges::frame_look(t_account, ranked, account_badges::FrameSize::COMPACT);
-	const u32                                      level = t_account.stats.level_in(ranked);
-	char                                           tier_text[32];
-	char                                           points_text[32];
+	const QueueRank&           rank  = t_account.stats.main_rank(ranked);
+	const std::optional<Asset> crest = account_badges::crest_image(ranked, rank);
+	const u32                  level = t_account.stats.level_in(ranked);
+	char                       tier_text[32];
+	char                       points_text[32];
 
 	t_item->crest      = crest ? std::optional{static_cast<u32>(*crest)} : std::nullopt;
 	t_item->unranked   = rank.tier == RankTier::UNRANKED;
@@ -251,12 +250,6 @@ auto describe_standing(const Game& t_game, const Account& t_account, os::TraySta
 		copy_to(account_badges::rank_detail(ranked, rank, points_text), t_item->points);
 	} else if (level > 0) {
 		copy_to(format_into(points_text, "Level {}", level), t_item->points);
-	}
-
-	if (frame) {
-		t_item->frame                 = static_cast<u32>(frame->image);
-		t_item->frame_width_per_icon  = frame->width_per_icon;
-		t_item->frame_center_from_top = frame->center_from_top;
 	}
 }
 
@@ -499,10 +492,6 @@ auto App::add_games() -> void
 
 	for (const Asset badge : rank_badge_images()) {
 		m_tray.set_rank_crest(static_cast<u32>(badge), Assets::encoded_bytes(badge));
-	}
-
-	for (const Asset frame : rank_frame_images()) {
-		m_tray.set_rank_frame(static_cast<u32>(frame), Assets::encoded_bytes(frame));
 	}
 
 	m_tray.on_menu_open([this](os::TrayMenu* t_menu) { fill_tray_menu(t_menu); });

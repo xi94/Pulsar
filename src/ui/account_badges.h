@@ -63,14 +63,7 @@ struct FrameReach {
 
 auto set_rank_border(RankBorder t_border) -> void;
 auto set_rank_emblem(RankEmblem t_emblem) -> void;
-struct FrameLook {
-	Asset image;
-	float width_per_icon;
-	float center_from_top;
-};
-
 [[nodiscard]] auto frame_image(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<Asset>;
-[[nodiscard]] auto frame_look(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<FrameLook>;
 [[nodiscard]] auto frame_reach(const Account& t_account, RankedGame t_game, float t_icon_size) -> FrameReach;
 [[nodiscard]] auto widest_frame_reach(float t_icon_size) -> FrameReach;
 [[nodiscard]] auto frames_ranks(RankedGame t_game) -> bool;

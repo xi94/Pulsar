@@ -707,23 +707,6 @@ auto valorant_rank_image(const QueueRank& t_rank) -> std::optional<Asset>
 	return found->divisions[t_rank.division - 1];
 }
 
-auto rank_frame_images() -> std::vector<Asset>
-{
-	std::vector<Asset> frames;
-
-	for (const RankTier tier : each<RankTier>()) {
-		if (const std::optional<Asset> wings = rank_wings_compact(tier)) {
-			frames.push_back(*wings);
-		}
-
-		if (const std::optional<Asset> ring = rank_ring(tier)) {
-			frames.push_back(*ring);
-		}
-	}
-
-	return frames;
-}
-
 auto rank_badge_images() -> std::vector<Asset>
 {
 	std::vector<Asset> badges;
