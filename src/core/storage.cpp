@@ -275,6 +275,7 @@ auto read_appearance(const json& t_json, Settings* t_settings) -> void
 	t_settings->theme               = read_choice(t_json, "theme", K_THEME_LABELS, t_settings->theme);
 	t_settings->background_style    = read_choice(t_json, "background", K_BACKGROUND_LABELS, t_settings->background_style);
 	t_settings->rank_border         = read_choice(t_json, "rank_border", K_RANK_BORDER_LABELS, t_settings->rank_border);
+	t_settings->rank_emblem         = read_choice(t_json, "rank_emblem", K_RANK_EMBLEM_LABELS, t_settings->rank_emblem);
 	t_settings->weather             = read_choice(t_json, "weather", K_WEATHER_LABELS, t_settings->weather);
 	t_settings->account_sort        = read_choice(t_json, "account_sort", K_ACCOUNT_SORT_LABELS, t_settings->account_sort);
 	t_settings->account_arrangement = read_choice(t_json, "account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS, t_settings->account_arrangement);
@@ -692,6 +693,7 @@ auto storage::save_settings(const Settings* t_settings) -> bool
 		{"font_name", t_settings->font_name},
 		{"theme", K_THEME_LABELS[t_settings->theme].id},
 		{"rank_border", K_RANK_BORDER_LABELS[t_settings->rank_border].id},
+		{"rank_emblem", K_RANK_EMBLEM_LABELS[t_settings->rank_emblem].id},
 		{"weather", K_WEATHER_LABELS[t_settings->weather].id},
 		{"account_sort", K_ACCOUNT_SORT_LABELS[t_settings->account_sort].id},
 		{"account_arrangement", K_ACCOUNT_ARRANGEMENT_LABELS[t_settings->account_arrangement].id},

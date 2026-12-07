@@ -134,6 +134,7 @@ class SettingsPanel : public Widget {
 		Rect                           launch_game;
 		Rect                           hide_riot_client;
 		Rect                           look_up_ranks;
+		Rect                           rank_emblem;
 		Rect                           rank_border;
 		Rect                           ask_for_riot_id;
 		Rect                           auto_lock;
@@ -208,6 +209,7 @@ class SettingsPanel : public Widget {
 		CLOSE_TO_TRAY,
 		RENDERER,
 		RANK_BORDER,
+		RANK_EMBLEM,
 		WEATHER,
 		COUNT,
 	};
@@ -278,6 +280,7 @@ class SettingsPanel : public Widget {
 		HIDE_RIOT_CLIENT,
 		LOOK_UP_RANKS,
 		RANK_BORDER,
+		RANK_EMBLEM,
 		ASK_FOR_RIOT_ID,
 		HIDE_FROM_CAPTURE,
 		BLOCK_OVERLAY_INJECTION,

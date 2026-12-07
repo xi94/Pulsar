@@ -367,6 +367,7 @@ auto App::start(bool t_from_startup) -> App::StartResult
 	debug_log::set_enabled(m_settings.write_diagnostic_log);
 	account_badges::set_profiles_shown(m_settings.look_up_ranks);
 	account_badges::set_rank_border(m_settings.rank_border);
+	account_badges::set_rank_emblem(m_settings.rank_emblem);
 
 	log_startup_phase("GuardAgainstOverlays");
 	guard_against_overlays(m_settings.block_overlay_injection);
@@ -2153,6 +2154,7 @@ auto App::run() -> void
 		debug_log::set_enabled(m_settings.write_diagnostic_log);
 		account_badges::set_profiles_shown(m_settings.look_up_ranks);
 		account_badges::set_rank_border(m_settings.rank_border);
+		account_badges::set_rank_emblem(m_settings.rank_emblem);
 
 		if (m_settings.start_with_system != m_start_with_system) {
 			m_start_with_system = m_settings.start_with_system;

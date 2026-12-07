@@ -68,13 +68,26 @@ constexpr EnumArray<BackgroundStyle, OptionLabel> K_BACKGROUND_LABELS{{
 
 enum class RankBorder : u8 {
 	WINGS,
+	HELMET,
 	OFF,
 	COUNT,
 };
 
 constexpr EnumArray<RankBorder, OptionLabel> K_RANK_BORDER_LABELS{{
 	{"wings", "Wings"},
+	{"helmet", "Helmet"},
 	{"off", "Off"},
+}};
+
+enum class RankEmblem : u8 {
+	CLASSIC,
+	HELMET,
+	COUNT,
+};
+
+constexpr EnumArray<RankEmblem, OptionLabel> K_RANK_EMBLEM_LABELS{{
+	{"classic", "Classic"},
+	{"helmet", "Helmet"},
 }};
 
 enum class Weather : u8 {
@@ -188,6 +201,7 @@ struct Settings {
 	bool               look_up_ranks       = true;
 	bool               ask_for_riot_id     = true;
 	RankBorder         rank_border         = RankBorder::WINGS;
+	RankEmblem         rank_emblem         = RankEmblem::CLASSIC;
 	AccountSort        account_sort        = AccountSort::YOUR_ORDER;
 	AccountArrangement account_arrangement = AccountArrangement::CARDS;
 

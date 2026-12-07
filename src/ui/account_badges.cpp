@@ -21,29 +21,69 @@ bool g_profiles_shown = true;
 using account_badges::FrameReach;
 
 RankBorder g_rank_border = RankBorder::WINGS;
+RankEmblem g_rank_emblem = RankEmblem::CLASSIC;
 
 struct FrameArt {
 	float width_per_icon;
 	float center_from_top;
 };
 
-constexpr FrameArt   K_WINGS_ART{2.449f, 0.6813f};
-constexpr FrameArt   K_COMPACT_WINGS_ART{2.041f, 0.4902f};
-constexpr float      K_WINGS_SPAN_PER_ICON = 2.915f;
-constexpr RankTier   K_FIRST_WINGED_TIER   = RankTier::IRON;
-constexpr FrameReach K_WIDEST_WINGS_REACH{0.617f, 0.282f};
-constexpr FrameReach K_WINGS_REACH[]{
-	{0.189f, 0.188f},
-	{0.188f, 0.207f},
-	{0.188f, 0.221f},
-	{0.247f, 0.249f},
-	{0.229f, 0.230f},
-	{0.305f, 0.222f},
-	{0.326f, 0.233f},
-	{0.385f, 0.272f},
-	{0.500f, 0.282f},
-	{0.617f, 0.268f},
+constexpr RankTier K_FIRST_FRAMED_TIER = RankTier::IRON;
+constexpr usize    K_FRAMED_TIER_COUNT = 10;
+
+struct FrameStyle {
+	FrameArt   full;
+	FrameArt   compact;
+	float      span_per_icon;
+	FrameReach widest;
+	FrameReach reach[K_FRAMED_TIER_COUNT];
 };
+
+constexpr FrameStyle K_WINGS_STYLE{
+	.full          = {2.449f, 0.6813f},
+	.compact       = {2.041f, 0.4902f},
+	.span_per_icon = 2.915f,
+	.widest        = {0.617f, 0.282f},
+	.reach         = {
+		{0.189f, 0.188f},
+		{0.188f, 0.207f},
+		{0.188f, 0.221f},
+		{0.247f, 0.249f},
+		{0.229f, 0.230f},
+		{0.305f, 0.222f},
+		{0.326f, 0.233f},
+		{0.385f, 0.272f},
+		{0.500f, 0.282f},
+		{0.617f, 0.268f},
+	},
+};
+
+constexpr FrameArt   K_RING_ART{2.286f, 0.5f};
+constexpr FrameReach K_NO_RING_REACH{};
+
+constexpr FrameStyle K_HELMET_STYLE{
+	.full          = K_RING_ART,
+	.compact       = K_RING_ART,
+	.span_per_icon = K_RING_ART.width_per_icon,
+	.widest        = {0.316f, 0.379f},
+	.reach         = {
+		{0.250f, 0.332f},
+		{0.297f, 0.316f},
+		{0.277f, 0.344f},
+		{0.238f, 0.348f},
+		{0.258f, 0.363f},
+		K_NO_RING_REACH,
+		{0.316f, 0.359f},
+		{0.285f, 0.371f},
+		{0.289f, 0.379f},
+		{0.277f, 0.309f},
+	},
+};
+
+[[nodiscard]] auto frame_style() -> const FrameStyle&
+{
+	return g_rank_border == RankBorder::WINGS ? K_WINGS_STYLE : K_HELMET_STYLE;
+}
 
 constexpr float K_EXACT_ROUNDNESS      = 1.0f;
 constexpr float K_BLANK_AVATAR_OPACITY = 0.55f;
@@ -205,7 +245,10 @@ auto account_badges::emblem_image(RankedGame t_game, const QueueRank& t_rank) ->
 {
 	if (t_game == RankedGame::VALORANT) return valorant_rank_image(t_rank);
 
-	return rank_emblem(t_rank.tier);
+	const Asset classic = rank_emblem(t_rank.tier);
+	if (g_rank_emblem != RankEmblem::HELMET) return classic;
+
+	return rank_helmet(t_rank.tier).value_or(classic);
 }
 
 auto account_badges::draw_rank_image(DrawList* t_draw_list, const Assets* t_assets, Rect t_box, std::optional<Asset> t_image, u8 t_alpha) -> void
@@ -316,9 +359,14 @@ auto account_badges::set_rank_border(RankBorder t_border) -> void
 	g_rank_border = t_border;
 }
 
+auto account_badges::set_rank_emblem(RankEmblem t_emblem) -> void
+{
+	g_rank_emblem = t_emblem;
+}
+
 auto account_badges::frames_ranks(RankedGame t_game) -> bool
 {
-	return g_rank_border == RankBorder::WINGS && t_game != RankedGame::VALORANT;
+	return g_rank_border != RankBorder::OFF && t_game != RankedGame::VALORANT;
 }
 
 auto account_badges::frame_image(const Account& t_account, RankedGame t_game, FrameSize t_size) -> std::optional<Asset>
@@ -326,6 +374,7 @@ auto account_badges::frame_image(const Account& t_account, RankedGame t_game, Fr
 	if (!frames_ranks(t_game) || standing(t_account, t_game) != Standing::RANKED) return std::nullopt;
 
 	const RankTier tier = t_account.stats.main_rank(t_game).tier;
+	if (g_rank_border == RankBorder::HELMET) return rank_ring(tier);
 
 	return t_size == FrameSize::FULL ? rank_wings(tier) : rank_wings_compact(tier);
 }
@@ -335,18 +384,20 @@ auto account_badges::frame_reach(const Account& t_account, RankedGame t_game, fl
 	const FrameReach bare{t_icon_size * 0.5f, t_icon_size * 0.5f};
 	if (!frame_image(t_account, t_game, FrameSize::FULL)) return bare;
 
-	const auto       index = static_cast<usize>(t_account.stats.main_rank(t_game).tier) - static_cast<usize>(K_FIRST_WINGED_TIER);
-	const FrameReach reach = K_WINGS_REACH[std::min(index, std::size(K_WINGS_REACH) - 1)];
-	const float      span  = t_icon_size * K_WINGS_SPAN_PER_ICON;
+	const FrameStyle& style = frame_style();
+	const auto        index = static_cast<usize>(t_account.stats.main_rank(t_game).tier) - static_cast<usize>(K_FIRST_FRAMED_TIER);
+	const FrameReach  reach = style.reach[std::min(index, K_FRAMED_TIER_COUNT - 1)];
+	const float       span  = t_icon_size * style.span_per_icon;
 
 	return FrameReach{std::max(bare.up, reach.up * span), std::max(bare.down, reach.down * span)};
 }
 
 auto account_badges::widest_frame_reach(float t_icon_size) -> FrameReach
 {
-	const float span = t_icon_size * K_WINGS_SPAN_PER_ICON;
+	const FrameStyle& style = frame_style();
+	const float       span  = t_icon_size * style.span_per_icon;
 
-	return FrameReach{K_WIDEST_WINGS_REACH.up * span, K_WIDEST_WINGS_REACH.down * span};
+	return FrameReach{style.widest.up * span, style.widest.down * span};
 }
 
 auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_assets, const Font& t_level_font, Rect t_icon, const Account& t_account, RankedGame t_game, FrameSize t_size, Color t_level_fill, u8 t_alpha) -> void
@@ -360,7 +411,7 @@ auto account_badges::draw_framed_avatar(DrawList* t_draw_list, const Assets* t_a
 
 	draw_face(t_draw_list, t_assets, t_icon, t_account, t_game, t_alpha);
 
-	const FrameArt art    = t_size == FrameSize::FULL ? K_WINGS_ART : K_COMPACT_WINGS_ART;
+	const FrameArt art    = t_size == FrameSize::FULL ? frame_style().full : frame_style().compact;
 	const Texture* image  = t_assets->texture(*frame);
 	const float    width  = t_icon.w * art.width_per_icon;
 	const float    height = width / image->aspect();

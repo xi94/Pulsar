@@ -69,7 +69,25 @@
 #include "embeds/ranks/RankMaster.hpp"
 #include "embeds/ranks/RankPlatinum.hpp"
 #include "embeds/ranks/RankSilver.hpp"
+#include "embeds/ranks/HelmetBronze.hpp"
+#include "embeds/ranks/HelmetChallenger.hpp"
+#include "embeds/ranks/HelmetDiamond.hpp"
+#include "embeds/ranks/HelmetEmerald.hpp"
+#include "embeds/ranks/HelmetGold.hpp"
+#include "embeds/ranks/HelmetGrandmaster.hpp"
+#include "embeds/ranks/HelmetIron.hpp"
+#include "embeds/ranks/HelmetMaster.hpp"
+#include "embeds/ranks/HelmetPlatinum.hpp"
 #include "embeds/ranks/RankUnranked.hpp"
+#include "embeds/ranks/RingBronze.hpp"
+#include "embeds/ranks/RingChallenger.hpp"
+#include "embeds/ranks/RingDiamond.hpp"
+#include "embeds/ranks/RingGold.hpp"
+#include "embeds/ranks/RingGrandmaster.hpp"
+#include "embeds/ranks/RingIron.hpp"
+#include "embeds/ranks/RingMaster.hpp"
+#include "embeds/ranks/RingPlatinum.hpp"
+#include "embeds/ranks/RingSilver.hpp"
 #include "embeds/ranks/ValorantIron1.hpp"
 #include "embeds/ranks/ValorantIron2.hpp"
 #include "embeds/ranks/ValorantIron3.hpp"
@@ -265,6 +283,24 @@ constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
 	{Asset::WINGS_COMPACT_MASTER, rank::master_wings_compact, "WingsCompactMaster"},
 	{Asset::WINGS_COMPACT_GRANDMASTER, rank::grandmaster_wings_compact, "WingsCompactGrandmaster"},
 	{Asset::WINGS_COMPACT_CHALLENGER, rank::challenger_wings_compact, "WingsCompactChallenger"},
+	{Asset::RING_IRON, rank::iron_ring, "RingIron"},
+	{Asset::RING_BRONZE, rank::bronze_ring, "RingBronze"},
+	{Asset::RING_SILVER, rank::silver_ring, "RingSilver"},
+	{Asset::RING_GOLD, rank::gold_ring, "RingGold"},
+	{Asset::RING_PLATINUM, rank::platinum_ring, "RingPlatinum"},
+	{Asset::RING_DIAMOND, rank::diamond_ring, "RingDiamond"},
+	{Asset::RING_MASTER, rank::master_ring, "RingMaster"},
+	{Asset::RING_GRANDMASTER, rank::grandmaster_ring, "RingGrandmaster"},
+	{Asset::RING_CHALLENGER, rank::challenger_ring, "RingChallenger"},
+	{Asset::HELMET_IRON, rank::iron_helmet, "HelmetIron"},
+	{Asset::HELMET_BRONZE, rank::bronze_helmet, "HelmetBronze"},
+	{Asset::HELMET_GOLD, rank::gold_helmet, "HelmetGold"},
+	{Asset::HELMET_PLATINUM, rank::platinum_helmet, "HelmetPlatinum"},
+	{Asset::HELMET_EMERALD, rank::emerald_helmet, "HelmetEmerald"},
+	{Asset::HELMET_DIAMOND, rank::diamond_helmet, "HelmetDiamond"},
+	{Asset::HELMET_MASTER, rank::master_helmet, "HelmetMaster"},
+	{Asset::HELMET_GRANDMASTER, rank::grandmaster_helmet, "HelmetGrandmaster"},
+	{Asset::HELMET_CHALLENGER, rank::challenger_helmet, "HelmetChallenger"},
 }};
 
 static_assert(
@@ -560,14 +596,14 @@ auto rank_crest(RankTier t_tier) -> Asset
 }
 
 namespace {
-constexpr RankTier K_FIRST_WINGS_TIER = RankTier::IRON;
-constexpr RankTier K_LAST_WINGS_TIER  = RankTier::CHALLENGER;
+constexpr RankTier K_FIRST_FRAMED_TIER = RankTier::IRON;
+constexpr RankTier K_LAST_FRAMED_TIER  = RankTier::CHALLENGER;
 
-auto wings_index(RankTier t_tier) -> std::optional<usize>
+auto framed_tier_index(RankTier t_tier) -> std::optional<usize>
 {
-	if (t_tier < K_FIRST_WINGS_TIER || t_tier > K_LAST_WINGS_TIER) return std::nullopt;
+	if (t_tier < K_FIRST_FRAMED_TIER || t_tier > K_LAST_FRAMED_TIER) return std::nullopt;
 
-	return static_cast<usize>(t_tier) - static_cast<usize>(K_FIRST_WINGS_TIER);
+	return static_cast<usize>(t_tier) - static_cast<usize>(K_FIRST_FRAMED_TIER);
 }
 }
 
@@ -586,7 +622,7 @@ auto rank_wings(RankTier t_tier) -> std::optional<Asset>
 		Asset::WINGS_CHALLENGER,
 	};
 
-	return wings_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
+	return framed_tier_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
 }
 
 auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>
@@ -604,7 +640,43 @@ auto rank_wings_compact(RankTier t_tier) -> std::optional<Asset>
 		Asset::WINGS_COMPACT_CHALLENGER,
 	};
 
-	return wings_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
+	return framed_tier_index(t_tier).transform([&](usize t_index) { return WINGS[t_index]; });
+}
+
+auto rank_ring(RankTier t_tier) -> std::optional<Asset>
+{
+	constexpr std::optional<Asset> RINGS[]{
+		Asset::RING_IRON,
+		Asset::RING_BRONZE,
+		Asset::RING_SILVER,
+		Asset::RING_GOLD,
+		Asset::RING_PLATINUM,
+		std::nullopt,
+		Asset::RING_DIAMOND,
+		Asset::RING_MASTER,
+		Asset::RING_GRANDMASTER,
+		Asset::RING_CHALLENGER,
+	};
+
+	return framed_tier_index(t_tier).and_then([&](usize t_index) { return RINGS[t_index]; });
+}
+
+auto rank_helmet(RankTier t_tier) -> std::optional<Asset>
+{
+	constexpr std::optional<Asset> HELMETS[]{
+		Asset::HELMET_IRON,
+		Asset::HELMET_BRONZE,
+		std::nullopt,
+		Asset::HELMET_GOLD,
+		Asset::HELMET_PLATINUM,
+		Asset::HELMET_EMERALD,
+		Asset::HELMET_DIAMOND,
+		Asset::HELMET_MASTER,
+		Asset::HELMET_GRANDMASTER,
+		Asset::HELMET_CHALLENGER,
+	};
+
+	return framed_tier_index(t_tier).and_then([&](usize t_index) { return HELMETS[t_index]; });
 }
 
 namespace {

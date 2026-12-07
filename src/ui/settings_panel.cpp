@@ -164,7 +164,8 @@ constexpr float            K_RESET_BUTTON_RADIUS = 4.0f;
 constexpr std::string_view K_CLOSE_CHOICE_LABELS[]{"Minimize to tray", "Quit"};
 constexpr std::string_view K_CARET_STYLE_LABELS[]{"Bar", "Block", "Underline"};
 constexpr std::string_view K_STARTUP_LABELS[]{"Off", "Minimized", "Open"};
-constexpr std::string_view K_RANK_BORDER_NAMES[]{K_RANK_BORDER_LABELS[RankBorder::WINGS].name, K_RANK_BORDER_LABELS[RankBorder::OFF].name};
+constexpr std::string_view K_RANK_BORDER_NAMES[]{K_RANK_BORDER_LABELS[RankBorder::WINGS].name, K_RANK_BORDER_LABELS[RankBorder::HELMET].name, K_RANK_BORDER_LABELS[RankBorder::OFF].name};
+constexpr std::string_view K_RANK_EMBLEM_NAMES[]{K_RANK_EMBLEM_LABELS[RankEmblem::CLASSIC].name, K_RANK_EMBLEM_LABELS[RankEmblem::HELMET].name};
 constexpr std::string_view K_WEATHER_NAMES[]{K_WEATHER_LABELS[Weather::OFF].name, K_WEATHER_LABELS[Weather::SNOW].name, K_WEATHER_LABELS[Weather::RAIN].name};
 const std::string_view     K_RENDERER_LABELS[]{graphics_api_name(GraphicsApi::NATIVE), graphics_api_name(GraphicsApi::OPENGL)};
 constexpr float            K_THEME_LIST_WIDTH = 300.0f;
@@ -634,6 +635,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::launch_game, SettingsGroup::RIOT_CLIENT, "Launch game after login", "Presses Play once you're signed in.", "auto play autoplay start game launch automatically play button"},
 	{&Rows::hide_riot_client, SettingsGroup::RIOT_CLIENT, "Hide Riot Client during login", "Signs in out of sight. Shows the client if it needs you.", "invisible background stealth focus steal hidden window minimized quiet"},
 	{&Rows::look_up_ranks, SettingsGroup::RANKS, "Ranks and icons", "Looks up each Riot ID on OP.GG for its icon, level and rank.", "opgg op.gg profile icon level rank tier lp lookup online stats"},
+	{&Rows::rank_emblem, SettingsGroup::RANKS, "Rank emblem", "The art used for each rank.", "emblem helmet classic crest icon tier badge art style"},
 	{&Rows::rank_border, SettingsGroup::RANKS, "Rank border", "Frames each profile icon with its rank.", "wings frame border emblem crest avatar profile icon tier decoration"},
 	{&Rows::ask_for_riot_id, SettingsGroup::ADDING_ACCOUNTS, "Ask for a Riot ID", "New accounts start with the Riot ID and region fields.", "riot id name tag region new add account form"},
 	{&Rows::hide_from_capture, SettingsGroup::PROTECTION, "Hide from screen capture", "Hide Pulsar from screenshares, recordings and screenshots.", "stream record share obs discord"},
@@ -790,6 +792,12 @@ const EnumArray<SettingsPanel::ChoiceKind, SettingsPanel::ChoiceSpec> SettingsPa
 		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->rank_border = enum_at<RankBorder>(t_segment); },
 	},
 	{
+		.row    = &Rows::rank_emblem,
+		.labels = K_RANK_EMBLEM_NAMES,
+		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->rank_emblem); },
+		.choose = [](Settings* t_settings, u32 t_segment) { t_settings->rank_emblem = enum_at<RankEmblem>(t_segment); },
+	},
+	{
 		.row    = &Rows::weather,
 		.labels = K_WEATHER_NAMES,
 		.chosen = [](const Settings* t_settings) { return enum_index(t_settings->weather); },
@@ -850,6 +858,7 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::hide_riot_client, ResetAnchor::TOGGLE, at_default<&Settings::hide_riot_client_during_login>, restore_default<&Settings::hide_riot_client_during_login>},
 	{&Rows::look_up_ranks, ResetAnchor::TOGGLE, at_default<&Settings::look_up_ranks>, restore_default<&Settings::look_up_ranks>},
 	{&Rows::rank_border, ResetAnchor::DROPDOWN, at_default<&Settings::rank_border>, restore_default<&Settings::rank_border>},
+	{&Rows::rank_emblem, ResetAnchor::DROPDOWN, at_default<&Settings::rank_emblem>, restore_default<&Settings::rank_emblem>},
 	{&Rows::ask_for_riot_id, ResetAnchor::TOGGLE, at_default<&Settings::ask_for_riot_id>, restore_default<&Settings::ask_for_riot_id>},
 	{&Rows::hide_from_capture, ResetAnchor::TOGGLE, at_default<&Settings::hide_from_capture>, restore_default<&Settings::hide_from_capture>},
 	{&Rows::block_overlay_injection, ResetAnchor::TOGGLE, at_default<&Settings::block_overlay_injection>, restore_default<&Settings::block_overlay_injection>},

@@ -92,7 +92,7 @@ constexpr float K_CARD_TEXT_INSET = 14.0f;
 constexpr float K_CARD_BOTTOM     = 12.0f;
 constexpr Vec2  K_CARD_CORNER{10.0f, 8.0f};
 constexpr float K_CARD_CORNER_RIGHT  = 6.0f;
-constexpr float K_WINGS_ICON         = 56.0f;
+constexpr float K_FRAMED_ICON        = 56.0f;
 constexpr float K_PLAIN_ICON         = 62.0f;
 constexpr float K_STAGE_TOP_ROOM     = 4.0f;
 constexpr float K_STAGE_BOTTOM_ROOM  = 8.0f;
@@ -681,10 +681,10 @@ auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 auto LibraryView::card_stage() const -> LibraryView::CardStage
 {
 	if (shows_profiles() && account_badges::frames_ranks(ranked_game())) {
-		const account_badges::FrameReach reach  = account_badges::widest_frame_reach(K_WINGS_ICON);
+		const account_badges::FrameReach reach  = account_badges::widest_frame_reach(K_FRAMED_ICON);
 		const float                      center = std::ceil(K_STAGE_TOP_ROOM + reach.up);
 
-		return CardStage{K_WINGS_ICON, std::ceil(center + reach.down + K_STAGE_BOTTOM_ROOM), center};
+		return CardStage{K_FRAMED_ICON, std::ceil(center + reach.down + K_STAGE_BOTTOM_ROOM), center};
 	}
 
 	const float center = K_PLAIN_STAGE_TOP + K_PLAIN_ICON * 0.5f;
