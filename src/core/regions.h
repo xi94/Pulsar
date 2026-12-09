@@ -27,11 +27,20 @@ constexpr RegionOption K_REGION_OPTIONS[]{
 	{"TR", "Turkiye (TR)"},
 	{"RU", "Russia (RU)"},
 	{"ME", "Middle East (ME)"},
-	{"PH", "Philippines (PH)"},
-	{"SG", "Singapore (SG)"},
-	{"TH", "Thailand (TH)"},
+	{"SEA", "Southeast Asia (SEA)"},
 	{"TW", "Taiwan (TW)"},
 	{"VN", "Vietnam (VN)"},
+};
+
+struct MergedRegion {
+	std::string_view old_code;
+	std::string_view code;
+};
+
+constexpr MergedRegion K_MERGED_REGIONS[]{
+	{"PH", "SEA"},
+	{"SG", "SEA"},
+	{"TH", "SEA"},
 };
 
 constexpr usize K_REGION_COUNT = std::size(K_REGION_OPTIONS);
@@ -50,4 +59,18 @@ constexpr auto K_REGION_LABELS = [] {
 	}
 
 	return 0;
+}
+
+[[nodiscard]] constexpr auto current_region(std::string_view t_code) -> std::string_view
+{
+	for (const MergedRegion& merged : K_MERGED_REGIONS) {
+		if (merged.old_code == t_code) return merged.code;
+	}
+
+	return t_code;
+}
+
+[[nodiscard]] constexpr auto is_region(std::string_view t_code) -> bool
+{
+	return !t_code.empty() && std::ranges::contains(K_REGION_OPTIONS, t_code, &RegionOption::code);
 }

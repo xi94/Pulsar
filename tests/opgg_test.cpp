@@ -2,6 +2,7 @@
 
 #include "core/account_stats.h"
 #include "core/opgg.h"
+#include "core/regions.h"
 #include "test.h"
 
 namespace {
@@ -91,6 +92,16 @@ TEST_CASE("the profile request names the tool, Riot ID and region")
 	CHECK(request.contains(R"("region":"EUW")"));
 	CHECK(opgg::supports_region("EUW"));
 	CHECK(!opgg::supports_region(""));
+}
+
+TEST_CASE("the merged Southeast Asia servers load as SEA")
+{
+	CHECK(opgg::supports_region("SEA"));
+	CHECK(!opgg::supports_region("SG"));
+	CHECK(current_region("SG") == "SEA");
+	CHECK(current_region("PH") == "SEA");
+	CHECK(current_region("TH") == "SEA");
+	CHECK(current_region("VN") == "VN");
 }
 
 TEST_CASE("an OP.GG TFT page gives the current ranked and Double Up ranks")

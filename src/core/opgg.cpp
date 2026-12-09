@@ -10,6 +10,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "core/regions.h"
 #include "core/str.h"
 
 using nlohmann::json;
@@ -41,8 +42,6 @@ constexpr u32      K_FIRST_RANKED_TIER_ID = 3;
 constexpr u32      K_RADIANT_TIER_ID      = 27;
 constexpr u32      K_VALORANT_DIVISIONS   = 3;
 constexpr RankTier K_VALORANT_TIERS[]{RankTier::IRON, RankTier::BRONZE, RankTier::SILVER, RankTier::GOLD, RankTier::PLATINUM, RankTier::DIAMOND, RankTier::ASCENDANT, RankTier::IMMORTAL};
-
-constexpr std::string_view K_REGIONS[]{"NA", "EUW", "EUNE", "KR", "JP", "BR", "LAN", "LAS", "OCE", "TR", "RU", "ME", "SG", "PH", "TH", "TW", "VN"};
 
 constexpr std::string_view K_PROFILE_FIELDS[]{
 	"data.summoner.{game_name,tagline,level,profile_image_url,puuid}",
@@ -395,7 +394,7 @@ namespace opgg {
 
 auto supports_region(std::string_view t_region) -> bool
 {
-	return std::ranges::contains(K_REGIONS, t_region);
+	return is_region(t_region);
 }
 
 auto profile_request(RiotId t_riot_id, std::string_view t_region) -> std::string

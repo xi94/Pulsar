@@ -14,6 +14,7 @@
 #include "core/app_identity.h"
 #include "core/debug_log.h"
 #include "core/file.h"
+#include "core/regions.h"
 #include "core/str.h"
 #include "os/files.h"
 
@@ -550,7 +551,8 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 
 		Account* account = &t_game->accounts[t_game->account_count];
 		account->assign(entry.value("username", std::string{}), entry.value("note", std::string{}), entry.value("password", std::string{}));
-		copy_to(entry.value("region", std::string{}), account->region);
+		const std::string region = entry.value("region", std::string{});
+		copy_to(current_region(region), account->region);
 		copy_to(entry.value("riot_id", std::string{}), account->riot_id);
 		account->stats             = read_stats(entry.value("stats", json{}));
 		account->visible_game_mask = visible_mask(t_library, entry);
