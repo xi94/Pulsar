@@ -15,10 +15,12 @@
 #include "core/debug_log.h"
 #include "core/file.h"
 #include "core/regions.h"
+#include "core/secret.h"
 #include "core/str.h"
 #include "os/files.h"
 
 using nlohmann::json;
+using VaultJson = nlohmann::basic_json<std::map, std::vector, SecretString, bool, std::int64_t, std::uint64_t, double, WipingAllocator>;
 
 namespace {
 constexpr int         K_FORMAT_VERSION      = 1;
@@ -81,7 +83,7 @@ u8   g_saved_accounts_digest[crypto_generichash_BYTES]{};
 
 auto accounts_digest(std::span<const u8> t_plaintext, const MasterKey* t_master_key, u8* t_out_digest) -> void
 {
-	crypto_generichash(t_out_digest, crypto_generichash_BYTES, t_plaintext.data(), t_plaintext.size(), t_master_key->m_data_key, crypto::K_KEY_SIZE);
+	crypto_generichash(t_out_digest, crypto_generichash_BYTES, t_plaintext.data(), t_plaintext.size(), t_master_key->data_key(), crypto::K_KEY_SIZE);
 }
 
 auto remember_saved_accounts(std::span<const u8> t_plaintext, const MasterKey* t_master_key) -> void
@@ -217,8 +219,8 @@ auto read_master_password(const json& t_json, Settings* t_settings) -> void
 	MasterKeyParams* key = &t_settings->master_key;
 
 	t_settings->master_password_enabled = found->value("enabled", false);
-	key->ops_limit                      = found->value("ops_limit", u64{0});
-	key->mem_limit                      = static_cast<usize>(found->value("mem_limit", u64{0}));
+	key->ops_limit                      = std::min<u64>(found->value("ops_limit", u64{0}), crypto_pwhash_OPSLIMIT_SENSITIVE);
+	key->mem_limit                      = static_cast<usize>(std::min<u64>(found->value("mem_limit", u64{0}), crypto_pwhash_MEMLIMIT_SENSITIVE));
 	from_hex(found->value("salt_hex", std::string{}), key->salt);
 	from_hex(found->value("wrap_nonce_hex", std::string{}), key->wrap_nonce);
 	from_hex(found->value("wrapped_dek_hex", std::string{}), key->wrapped_data_key);
@@ -354,9 +356,9 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	return storage::LoadResult::OK;
 }
 
-[[nodiscard]] auto visible_titles(const Library* t_library, u16 t_mask) -> json
+[[nodiscard]] auto visible_titles(const Library* t_library, u16 t_mask) -> VaultJson
 {
-	json titles = json::array();
+	VaultJson titles = VaultJson::array();
 
 	for (const u32 game : std::views::iota(0u, t_library->game_count)) {
 		if ((t_mask & (1u << game)) != 0) {
@@ -367,20 +369,20 @@ auto read_banner_positions(const json& t_json, Settings* t_settings) -> void
 	return titles;
 }
 
-[[nodiscard]] auto last_played_by_title(const Library* t_library, const Account& t_account) -> json
+[[nodiscard]] auto last_played_by_title(const Library* t_library, const Account& t_account) -> VaultJson
 {
-	json played = json::object();
+	VaultJson played = VaultJson::object();
 
 	for (const u32 game : std::views::iota(0u, t_library->game_count)) {
 		if (t_account.last_played[game] != 0) {
-			played[std::string{t_library->games[game].title}] = t_account.last_played[game];
+			played[SecretString{t_library->games[game].title}] = t_account.last_played[game];
 		}
 	}
 
 	return played;
 }
 
-auto read_last_played(const Library* t_library, const json& t_entry, u32 t_owning_game, Account* t_account) -> void
+auto read_last_played(const Library* t_library, const VaultJson& t_entry, u32 t_owning_game, Account* t_account) -> void
 {
 	const auto played = t_entry.find("last_played");
 
@@ -390,7 +392,7 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	}
 
 	for (const u32 game : std::views::iota(0u, t_library->game_count)) {
-		const auto when = played->find(std::string{t_library->games[game].title});
+		const auto when = played->find(SecretString{t_library->games[game].title});
 
 		if (when != played->end() && when->is_number_integer()) {
 			t_account->last_played[game] = when->get<i64>();
@@ -398,16 +400,16 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	}
 }
 
-[[nodiscard]] auto visible_mask(const Library* t_library, const json& t_account) -> u16
+[[nodiscard]] auto visible_mask(const Library* t_library, const VaultJson& t_account) -> u16
 {
 	const auto titles = t_account.find("visible_in");
 	if (titles == t_account.end() || !titles->is_array()) return t_account.value("visible_mask", u16{0});
 
 	u16 mask = 0;
 
-	for (const json& title : *titles) {
+	for (const VaultJson& title : *titles) {
 		for (u32 game = 0; game < t_library->game_count && title.is_string(); game += 1) {
-			if (t_library->games[game].title == title.get_ref<const std::string&>()) {
+			if (t_library->games[game].title == title.get_ref<const SecretString&>()) {
 				mask |= static_cast<u16>(1u << game);
 			}
 		}
@@ -416,9 +418,9 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	return mask;
 }
 
-[[nodiscard]] auto rank_to_json(const QueueRank& t_rank) -> json
+[[nodiscard]] auto rank_to_json(const QueueRank& t_rank) -> VaultJson
 {
-	return json{
+	return VaultJson{
 		{"tier", tier_key(t_rank.tier)},
 		{"division", t_rank.division},
 		{"lp", t_rank.lp},
@@ -427,9 +429,9 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	};
 }
 
-[[nodiscard]] auto valorant_to_json(const ValorantStats& t_valorant) -> json
+[[nodiscard]] auto valorant_to_json(const ValorantStats& t_valorant) -> VaultJson
 {
-	return json{
+	return VaultJson{
 		{"rank", rank_to_json(t_valorant.rank)},
 		{"level", t_valorant.level},
 		{"card", std::string{t_valorant.card_id}},
@@ -438,9 +440,9 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	};
 }
 
-[[nodiscard]] auto stats_to_json(const AccountStats& t_stats) -> json
+[[nodiscard]] auto stats_to_json(const AccountStats& t_stats) -> VaultJson
 {
-	return json{
+	return VaultJson{
 		{"level", t_stats.level},
 		{"icon", t_stats.icon_id},
 		{"puuid", std::string{t_stats.puuid}},
@@ -455,7 +457,7 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	};
 }
 
-[[nodiscard]] auto read_rank(const json& t_json) -> QueueRank
+[[nodiscard]] auto read_rank(const VaultJson& t_json) -> QueueRank
 {
 	if (!t_json.is_object()) return QueueRank{};
 
@@ -471,12 +473,12 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	};
 }
 
-[[nodiscard]] auto read_valorant(const json& t_json) -> ValorantStats
+[[nodiscard]] auto read_valorant(const VaultJson& t_json) -> ValorantStats
 {
 	if (!t_json.is_object()) return ValorantStats{};
 
 	ValorantStats valorant{
-		.rank            = read_rank(t_json.value("rank", json{})),
+		.rank            = read_rank(t_json.value("rank", VaultJson{})),
 		.level           = t_json.value("level", u32{0}),
 		.fetched_at      = t_json.value("fetched_at", i64{0}),
 		.unknown_riot_id = t_json.value("unknown_riot_id", false),
@@ -487,7 +489,7 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	return valorant;
 }
 
-[[nodiscard]] auto read_stats(const json& t_json) -> AccountStats
+[[nodiscard]] auto read_stats(const VaultJson& t_json) -> AccountStats
 {
 	if (!t_json.is_object()) return AccountStats{};
 
@@ -500,21 +502,21 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 	};
 
 	copy_to(t_json.value("puuid", std::string{}), stats.puuid);
-	stats.ranks[RankedQueue::SOLO]      = read_rank(t_json.value("solo", json{}));
-	stats.ranks[RankedQueue::FLEX]      = read_rank(t_json.value("flex", json{}));
-	stats.ranks[RankedQueue::TFT]       = read_rank(t_json.value("tft", json{}));
-	stats.ranks[RankedQueue::DOUBLE_UP] = read_rank(t_json.value("double_up", json{}));
-	stats.valorant                      = read_valorant(t_json.value("valorant", json{}));
+	stats.ranks[RankedQueue::SOLO]      = read_rank(t_json.value("solo", VaultJson{}));
+	stats.ranks[RankedQueue::FLEX]      = read_rank(t_json.value("flex", VaultJson{}));
+	stats.ranks[RankedQueue::TFT]       = read_rank(t_json.value("tft", VaultJson{}));
+	stats.ranks[RankedQueue::DOUBLE_UP] = read_rank(t_json.value("double_up", VaultJson{}));
+	stats.valorant                      = read_valorant(t_json.value("valorant", VaultJson{}));
 
 	return stats;
 }
 
-[[nodiscard]] auto game_to_json(const Library* t_library, const Game& t_game) -> json
+[[nodiscard]] auto game_to_json(const Library* t_library, const Game& t_game) -> VaultJson
 {
-	json accounts = json::array();
+	VaultJson accounts = VaultJson::array();
 
 	for (const Account& account : std::span{t_game.accounts, t_game.account_count}) {
-		json entry{
+		VaultJson entry{
 			{"username", account.username},
 			{"note", account.note},
 			{"region", account.region},
@@ -535,10 +537,10 @@ auto read_last_played(const Library* t_library, const json& t_entry, u32 t_ownin
 		accounts.push_back(std::move(entry));
 	}
 
-	return json{{"title", std::string{t_game.title}}, {"accounts", std::move(accounts)}};
+	return VaultJson{{"title", SecretString{t_game.title}}, {"accounts", std::move(accounts)}};
 }
 
-auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_game) -> void
+auto read_game_accounts(const VaultJson& t_json, const Library* t_library, Game* t_game) -> void
 {
 	t_game->account_count = 0;
 
@@ -546,15 +548,15 @@ auto read_game_accounts(const json& t_json, const Library* t_library, Game* t_ga
 	const auto accounts    = t_json.find("accounts");
 	if (accounts == t_json.end() || !accounts->is_array()) return;
 
-	for (const json& entry : *accounts) {
+	for (const VaultJson& entry : *accounts) {
 		if (t_game->account_count >= K_MAX_ACCOUNTS_PER_GAME) break;
 
 		Account* account = &t_game->accounts[t_game->account_count];
-		account->assign(entry.value("username", std::string{}), entry.value("note", std::string{}), entry.value("password", std::string{}));
+		account->assign(entry.value("username", SecretString{}), entry.value("note", SecretString{}), entry.value("password", SecretString{}));
 		const std::string region = entry.value("region", std::string{});
 		copy_to(current_region(region), account->region);
 		copy_to(entry.value("riot_id", std::string{}), account->riot_id);
-		account->stats             = read_stats(entry.value("stats", json{}));
+		account->stats             = read_stats(entry.value("stats", VaultJson{}));
 		account->visible_game_mask = visible_mask(t_library, entry);
 		account->order             = entry.value("order", u32{0});
 		read_last_played(t_library, entry, owning_game, account);
@@ -594,12 +596,12 @@ struct WipedOnExit {
 
 	t_out_plaintext->resize(ciphertext.size());
 
-	return crypto::decrypt(t_master_key->m_data_key, nonce, ciphertext, tag, t_out_plaintext->data());
+	return crypto::decrypt(t_master_key->data_key(), nonce, ciphertext, tag, t_out_plaintext->data());
 }
 
 [[nodiscard]] auto read_accounts(Library* t_library, const MasterKey* t_master_key) -> storage::LoadResult
 {
-	if (!t_master_key->m_unlocked) return storage::LoadResult::LOCKED;
+	if (!t_master_key->is_unlocked()) return storage::LoadResult::LOCKED;
 
 	const std::string path = storage_path(K_ACCOUNTS_FILE_NAME);
 	if (path.empty()) return storage::LoadResult::FAILED;
@@ -613,14 +615,14 @@ struct WipedOnExit {
 
 		if (!decrypt_vault(envelope, t_master_key, &plaintext)) return storage::LoadResult::FAILED;
 
-		const json games = json::parse(plaintext.begin(), plaintext.end(), nullptr, false);
+		const VaultJson games = VaultJson::parse(plaintext.begin(), plaintext.end(), nullptr, false);
 		if (!games.is_array()) return storage::LoadResult::FAILED;
 
 		remember_saved_accounts(plaintext, t_master_key);
 
-		json unlisted = json::array();
+		VaultJson unlisted = VaultJson::array();
 
-		for (const json& entry : games) {
+		for (const VaultJson& entry : games) {
 			if (Game* game = find_game(t_library, entry.value("title", std::string{}))) {
 				read_game_accounts(entry, t_library, game);
 			} else {
@@ -628,7 +630,7 @@ struct WipedOnExit {
 			}
 		}
 
-		t_library->unlisted_games = unlisted.empty() ? std::string{} : unlisted.dump();
+		t_library->unlisted_games = unlisted.empty() ? SecretString{} : unlisted.dump();
 
 		t_library->number_unordered_accounts();
 	} catch (const json::exception&) {
@@ -737,21 +739,20 @@ auto storage::load_accounts(Library* t_library, const MasterKey* t_master_key) -
 
 auto storage::save_accounts(const Library* t_library, const MasterKey* t_master_key) -> bool
 {
-	if (!t_master_key->m_unlocked || !g_accounts_writable) return false;
+	if (!t_master_key->is_unlocked() || !g_accounts_writable) return false;
 
-	json games = json::array();
+	VaultJson games = VaultJson::array();
 	for (const Game& game : std::span{t_library->games, t_library->game_count}) {
 		games.push_back(game_to_json(t_library, game));
 	}
 
 	if (!t_library->unlisted_games.empty()) {
-		for (json& entry : json::parse(t_library->unlisted_games)) {
+		for (VaultJson& entry : VaultJson::parse(t_library->unlisted_games)) {
 			games.push_back(std::move(entry));
 		}
 	}
 
-	std::string       plaintext = games.dump();
-	const WipedOnExit wipe_plaintext{&plaintext};
+	const SecretString plaintext = games.dump();
 
 	const std::span<const u8> plaintext_bytes{reinterpret_cast<const u8*>(plaintext.data()), plaintext.size()};
 
@@ -763,7 +764,7 @@ auto storage::save_accounts(const Library* t_library, const MasterKey* t_master_
 
 	u8              tag[crypto::K_TAG_SIZE];
 	std::vector<u8> ciphertext(plaintext.size());
-	if (!crypto::encrypt(t_master_key->m_data_key, nonce, plaintext_bytes, ciphertext.data(), tag)) return false;
+	if (!crypto::encrypt(t_master_key->data_key(), nonce, plaintext_bytes, ciphertext.data(), tag)) return false;
 
 	const json envelope{
 		{"format_version", K_FORMAT_VERSION},

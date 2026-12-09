@@ -53,8 +53,7 @@ class InternetHandle {
 	const HINTERNET request = WinHttpOpenRequest(t_connection, verb, t_path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, t_https ? WINHTTP_FLAG_SECURE : 0);
 
 	if (request != nullptr) {
-		// The github.com to CDN redirect crosses hosts, which WinHTTP's default policy refuses.
-		DWORD redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+		DWORD redirect_policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
 		WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirect_policy, sizeof(redirect_policy));
 	}
 

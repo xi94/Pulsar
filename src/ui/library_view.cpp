@@ -152,6 +152,8 @@ constexpr u8    K_FLASH_ALPHA       = 46;
 constexpr float K_EDITED_OUTLINE    = 1.5f;
 constexpr float K_SCROLLBAR_MARGIN  = 4.0f;
 constexpr float K_APPEAR_SECONDS    = 0.32f;
+constexpr float K_ART_FADE_SECONDS  = 0.5f;
+constexpr float K_MAX_APPEAR_STEP   = 1.0f / 30.0f;
 constexpr float K_ROW_STAGGER       = 0.06f;
 constexpr u32   K_STAGGERED_ROWS    = 6;
 constexpr float K_ROW_RISE          = 6.0f;
@@ -226,6 +228,28 @@ struct ColumnTitle {
 [[nodiscard]] auto is_light_theme() -> bool
 {
 	return luminance(g_theme.window) > luminance(g_theme.text);
+}
+
+[[nodiscard]] auto art_opacity() -> float
+{
+	return is_light_theme() ? K_ART_LIGHT_OPACITY : K_ART_OPACITY;
+}
+
+[[nodiscard]] auto eased_in_out(float t_amount) -> float
+{
+	return t_amount * t_amount * (3.0f - 2.0f * t_amount);
+}
+
+[[nodiscard]] auto art_left_under(float t_arriving) -> float
+{
+	return (1.0f - t_arriving) / (1.0f - art_opacity() * t_arriving);
+}
+
+[[nodiscard]] auto combined_art(float t_under, float t_over) -> float
+{
+	const float opacity = art_opacity();
+
+	return (1.0f - (1.0f - opacity * t_under) * (1.0f - opacity * t_over)) / opacity;
 }
 
 [[nodiscard]] auto art_mask(float t_y) -> float
@@ -395,6 +419,10 @@ auto LibraryView::show_game(std::optional<u32> t_game) -> void
 	close_form(false);
 	m_list.reset_motion();
 	unfocus();
+
+	m_leaving_game = m_list.m_game;
+	m_leaving_art  = eased_in_out(m_art_appear);
+	m_art_appear   = 0.0f;
 
 	m_list.m_game = t_game;
 	m_list.m_selection.clear();
@@ -632,30 +660,47 @@ auto LibraryView::row_actions(const Layout& t_layout, Rect t_row) const -> Libra
 	return actions;
 }
 
+auto LibraryView::measured_widths() const -> const MeasuredWidths&
+{
+	if (m_widths.fonts_generation == m_fonts->generation) return m_widths;
+
+	const Font& secondary = m_fonts->secondary;
+	float       played    = text_width(m_fonts->caption, "LAST PLAYED");
+
+	for (const std::string& label : longest_relative_times()) {
+		played = std::max(played, text_width(secondary, label));
+	}
+
+	m_widths = MeasuredWidths{
+		.fonts_generation = m_fonts->generation,
+		.rank_lines       = std::max(account_badges::widest_tier_width(m_fonts->body), text_width(secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX),
+		.win_rate         = account_badges::win_rate_cell_width(m_fonts),
+		.region           = std::max(text_width(m_fonts->caption, "REGION"), text_width(m_fonts->caption, "EUNE")),
+		.played           = played,
+	};
+
+	return m_widths;
+}
+
 auto LibraryView::columns(float t_row_width) const -> LibraryView::Columns
 {
-	const Font& secondary = m_fonts->secondary;
-	const Font& caption   = m_fonts->caption;
-	const bool  ranked    = shows_ranks();
-	const float actions   = row_actions(Layout{}, Rect{0.0f, 0.0f, t_row_width, K_ROW_HEIGHT}).edit.x;
+	const MeasuredWidths& widths  = measured_widths();
+	const bool            ranked  = shows_ranks();
+	const float           actions = row_actions(Layout{}, Rect{0.0f, 0.0f, t_row_width, K_ROW_HEIGHT}).edit.x;
 
 	Columns columns{};
 	columns.avatar         = K_ROW_PAD_LEFT;
 	columns.show_avatar    = true;
 	columns.account        = columns.avatar + K_AVATAR_COLUMN + K_COLUMN_GAP;
 	columns.actions        = actions;
-	columns.played_width   = text_width(caption, "LAST PLAYED");
-	columns.region_width   = std::max(text_width(caption, "REGION"), text_width(caption, "EUNE"));
-	columns.rank_width     = std::ceil(K_LIST_EMBLEM + K_EMBLEM_GAP + std::max(account_badges::widest_tier_width(m_fonts->body), text_width(secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX));
-	columns.win_rate_width = account_badges::win_rate_cell_width(m_fonts);
+	columns.played_width   = widths.played;
+	columns.region_width   = widths.region;
+	columns.rank_width     = std::ceil(K_LIST_EMBLEM + K_EMBLEM_GAP + widths.rank_lines);
+	columns.win_rate_width = widths.win_rate;
 	columns.show_rank      = ranked;
 	columns.show_win_rate  = ranked && ranked_game() != RankedGame::VALORANT;
 	columns.show_region    = true;
 	columns.show_played    = true;
-
-	for (const std::string& played : longest_relative_times()) {
-		columns.played_width = std::max(columns.played_width, text_width(secondary, played));
-	}
 
 	const auto place = [&columns](float t_gap) {
 		float right = columns.actions;
@@ -743,9 +788,9 @@ auto LibraryView::card_min_width() const -> float
 {
 	if (!shows_ranks()) return K_CARD_MIN_WIDTH;
 
-	const float rate  = ranked_game() == RankedGame::VALORANT ? 0.0f : account_badges::win_rate_cell_width(m_fonts) + K_EMBLEM_GAP;
-	const float lines = std::max(account_badges::widest_tier_width(m_fonts->body), text_width(m_fonts->secondary, K_WIDEST_LP) + K_LP_BAR_GAP + K_LP_BAR_MAX);
-	const float rank  = rank_text_inset(K_CARD_EMBLEM) + lines;
+	const MeasuredWidths& widths = measured_widths();
+	const float           rate   = ranked_game() == RankedGame::VALORANT ? 0.0f : widths.win_rate + K_EMBLEM_GAP;
+	const float           rank   = rank_text_inset(K_CARD_EMBLEM) + widths.rank_lines;
 
 	return std::max(K_CARD_MIN_WIDTH, std::ceil(K_CARD_INSET * 2.0f + rank + rate));
 }
@@ -1700,8 +1745,16 @@ auto LibraryView::menu_anchor(const Layout& t_layout) const -> Rect
 
 auto LibraryView::update(float t_delta_seconds) -> void
 {
-	m_appear      = animation::step_toward(m_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
-	m_game_appear = animation::step_toward(m_game_appear, 1.0f, K_APPEAR_SECONDS, t_delta_seconds);
+	const float appear_step = std::min(t_delta_seconds, K_MAX_APPEAR_STEP);
+
+	m_appear      = animation::step_toward(m_appear, 1.0f, K_APPEAR_SECONDS, appear_step);
+	m_game_appear = animation::step_toward(m_game_appear, 1.0f, K_APPEAR_SECONDS, appear_step);
+	m_art_appear  = animation::step_toward(m_art_appear, 1.0f, K_ART_FADE_SECONDS, appear_step);
+
+	if (m_art_appear >= 1.0f) {
+		m_leaving_game.reset();
+	}
+
 	m_scroll.update(t_delta_seconds);
 	m_dialog_scroll.update(t_delta_seconds);
 	m_sync_spin.update(m_refreshing, t_delta_seconds);
@@ -2274,12 +2327,37 @@ auto LibraryView::cursor() const -> CursorKind
 
 auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 {
-	const Game* game = shown_game();
-	if (game == nullptr || game->banner == nullptr || t_alpha == 0) return;
+	const Game* arriving  = shown_game();
+	const Game* leaving   = m_leaving_game ? &m_library->games[*m_leaving_game] : nullptr;
+	const bool  new_shown = arriving != nullptr && arriving->banner != nullptr;
+	const bool  old_shown = leaving != nullptr && leaving->banner != nullptr;
+	const float appear    = eased_in_out(m_art_appear);
+	const float alpha     = static_cast<float>(t_alpha) / 255.0f;
+	const float new_art   = new_shown ? appear * alpha : 0.0f;
+	const float old_art   = old_shown ? m_leaving_art * (new_shown ? art_left_under(appear) : 1.0f - appear) * alpha : 0.0f;
 
+	if (old_art > 0.0f) {
+		draw_art(t_draw_list, *leaving, old_art);
+	}
+
+	if (new_art > 0.0f) {
+		draw_art(t_draw_list, *arriving, new_art);
+	}
+
+	const float shown = combined_art(old_art, new_art);
+	if (shown <= 0.0f) return;
+
+	const Rect  art       = art_rect();
+	const Color shade_top = with_alpha(g_theme.window, to_alpha(K_TOP_SHADE_SHARE * shown));
+	const Color clear     = with_alpha(g_theme.window, 0);
+	t_draw_list->add_gradient(Rect{m_bounds.x, art.y, art.right() - m_bounds.x, K_TOP_SHADE_HEIGHT}, shade_top, shade_top, clear, clear);
+}
+
+auto LibraryView::draw_art(DrawList* t_draw_list, const Game& t_game, float t_amount) const -> void
+{
 	const Rect   art     = art_rect();
-	const float  opacity = (is_light_theme() ? K_ART_LIGHT_OPACITY : K_ART_OPACITY) * eased_out(m_game_appear) * static_cast<float>(t_alpha) / 255.0f;
-	const UvRect crop    = cover_uv_from(art.w / art.h, game->banner->aspect(), game->banner_focus_y);
+	const float  opacity = art_opacity() * t_amount;
+	const UvRect crop    = cover_uv_from(art.w / art.h, t_game.banner->aspect(), t_game.banner_focus_y);
 
 	const auto shade = [&](float t_x, float t_y) { return with_alpha(K_COLOR_IMAGE, to_alpha(opacity * art_mask(t_y) * art_side(t_x))); };
 	const auto u_at  = [&](float t_x) { return crop.u0 + (crop.u1 - crop.u0) * t_x; };
@@ -2297,15 +2375,11 @@ auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 			const Rect   cell{art.x + art.w * left, art.y + art.h * top, art.w * (right - left), art.h * (bottom - top)};
 			const UvRect uv{u_at(left), v_at(top), u_at(right), v_at(bottom)};
 
-			t_draw_list->add_shaded_image(cell, game->banner, uv, shade(left, top), shade(right, top), shade(left, bottom), shade(right, bottom));
+			t_draw_list->add_shaded_image(cell, t_game.banner, uv, shade(left, top), shade(right, top), shade(left, bottom), shade(right, bottom));
 		}
 	}
 
 	t_draw_list->pop_clip();
-
-	const Color shade_top = with_alpha(g_theme.window, to_alpha(K_TOP_SHADE_SHARE * eased_out(m_game_appear) * static_cast<float>(t_alpha) / 255.0f));
-	const Color clear     = with_alpha(g_theme.window, 0);
-	t_draw_list->add_gradient(Rect{m_bounds.x, art.y, art.right() - m_bounds.x, K_TOP_SHADE_HEIGHT}, shade_top, shade_top, clear, clear);
 }
 
 auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void
@@ -2731,10 +2805,10 @@ auto LibraryView::draw_card(DrawList* t_draw_list, const Layout& t_layout, Rect 
 	const CornerRadii radii     = rounded(K_CARD_RADIUS);
 	const Color       border    = lift_fill(K_HAIR + (K_HAIR_STRONG - K_HAIR) * hover);
 
-	if (t_raised) {
-		t_draw_list->add_rounded_rect(t_card, radii, faded(g_theme.popup, t_alpha));
-	} else {
-		controls::draw_glass_tint(t_draw_list, t_card, radii, controls::GlassSurface::CARD, t_alpha);
+	controls::draw_glass_tint(t_draw_list, t_card, radii, controls::GlassSurface::CARD, t_alpha);
+
+	if (t_raised && m_list.m_lift > 0.0f) {
+		t_draw_list->add_rounded_rect(t_card, radii, faded(g_theme.popup, scaled_alpha(t_alpha, m_list.m_lift)));
 	}
 
 	t_draw_list->add_rounded_outline(t_card, radii, 1.0f, faded(border, t_alpha));
@@ -2842,7 +2916,7 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 		}
 
 		case RANKED: {
-			const float rate_width = ranked_game() == RankedGame::VALORANT ? 0.0f : account_badges::win_rate_cell_width(m_fonts);
+			const float rate_width = ranked_game() == RankedGame::VALORANT ? 0.0f : measured_widths().win_rate;
 			const Rect  rank_area{line.x, line.y, std::max(0.0f, line.w - rate_width - K_EMBLEM_GAP), line.h};
 			const Rect  rate_area{line.right() - rate_width, line.y, rate_width, line.h};
 
@@ -3014,6 +3088,11 @@ auto LibraryView::draw_accounts(DrawList* t_draw_list, const Layout& t_layout, c
 		const Rect rect = raised_rect(row);
 
 		t_draw_list->push_scale(rect.center(), growth);
+
+		if (shows_cards()) {
+			controls::draw_glass_blur(t_draw_list, rect, rounded(K_CARD_RADIUS), controls::GlassSurface::CARD, t_alpha);
+		}
+
 		draw_slot(t_draw_list, t_layout, rect, t_accounts.refs[row], row, true, t_alpha);
 		t_draw_list->pop_scale();
 	}

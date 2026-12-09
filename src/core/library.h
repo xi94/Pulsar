@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "core/account_stats.h"
+#include "core/secret.h"
 #include "core/types.h"
 
 class Texture;
@@ -91,10 +92,10 @@ struct AccountDetails {
 };
 
 struct Library {
-	Game        games[K_MAX_GAMES];
-	u32         game_count = 0;
-	u32         next_order = 1;
-	std::string unlisted_games;
+	Game         games[K_MAX_GAMES];
+	u32          game_count = 0;
+	u32          next_order = 1;
+	SecretString unlisted_games;
 
 	[[nodiscard]] auto add_account(u32 t_game, const Account& t_account) -> std::optional<AccountRef>;
 	[[nodiscard]] auto insert_account(AccountRef t_where, const Account& t_account) -> std::optional<AccountRef>;

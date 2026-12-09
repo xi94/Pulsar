@@ -17,12 +17,9 @@ class Window;
 constexpr EnumArray<ShaderKind, const char*> K_PIXEL_SHADER_NAMES{{
 	"ps_solid",
 	"ps_textured",
-	"ps_banner_glow",
 	"ps_color_picker",
 	"ps_shadow",
-	"ps_outline_countdown",
 	"ps_backdrop",
-	"ps_backdrop_plain",
 	"ps_backdrop_blur",
 }};
 
@@ -32,18 +29,8 @@ struct ViewportConstants {
 	float padding[2];
 };
 
-struct BannerGlowConstants {
-	float            time_seconds;
-	RoundedBoxParams params;
-	float            padding[3];
-};
-
 struct ShadowConstants {
 	RoundedBoxParams params;
-};
-
-struct OutlineCountdownConstants {
-	OutlineCountdownParams params;
 };
 
 struct BackdropConstants {
@@ -67,17 +54,13 @@ struct BlurConstants {
 
 static_assert(sizeof(ViewportConstants) == 16);
 static_assert(sizeof(BlurConstants) == 16);
-static_assert(sizeof(BannerGlowConstants) == 32);
 static_assert(sizeof(ShadowConstants) == 16);
-static_assert(sizeof(OutlineCountdownConstants) == 48);
 static_assert(sizeof(BackdropConstants) == 32);
 
 union EffectConstants {
-	BannerGlowConstants       banner_glow;
-	ShadowConstants           shadow;
-	OutlineCountdownConstants outline_countdown;
-	BackdropConstants         backdrop;
-	BlurConstants             blur;
+	ShadowConstants   shadow;
+	BackdropConstants backdrop;
+	BlurConstants     blur;
 };
 
 struct RenderFrame {
@@ -87,7 +70,6 @@ struct RenderFrame {
 	u32             physical_height;
 	float           logical_width;
 	float           logical_height;
-	float           effect_time_seconds;
 	Backdrop        backdrop;
 };
 

@@ -116,6 +116,42 @@ if (WIN32)
   target_compile_definitions(pulsar_platform PRIVATE UNICODE _UNICODE NOMINMAX)
   set_property(TARGET pulsar_platform PROPERTY CXX_STANDARD 26)
 
+  find_program(FXC_EXECUTABLE fxc REQUIRED HINTS "$ENV{WindowsSdkVerBinPath}x64")
+
+  set(HLSL_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/render/d3d11/shaders.hlsl")
+  set(HLSL_ENTRY_POINTS
+    "vs_main:vs_5_0"
+    "vs_fullscreen:vs_5_0"
+    "ps_solid:ps_5_0"
+    "ps_textured:ps_5_0"
+    "ps_color_picker:ps_5_0"
+    "ps_shadow:ps_5_0"
+    "ps_backdrop:ps_5_0"
+    "ps_backdrop_blur:ps_5_0"
+    "ps_downsample:ps_5_0"
+    "ps_blur:ps_5_0"
+  )
+
+  set(HLSL_HEADERS)
+  foreach (ENTRY IN LISTS HLSL_ENTRY_POINTS)
+    string(REPLACE ":" ";" ENTRY_PARTS "${ENTRY}")
+    list(GET ENTRY_PARTS 0 ENTRY_POINT)
+    list(GET ENTRY_PARTS 1 SHADER_PROFILE)
+    set(HLSL_HEADER "${CMAKE_CURRENT_BINARY_DIR}/shaders/d3d11/${ENTRY_POINT}.h")
+
+    add_custom_command(
+      OUTPUT "${HLSL_HEADER}"
+      COMMAND "${FXC_EXECUTABLE}" /nologo /T ${SHADER_PROFILE} /E ${ENTRY_POINT} /Vn ${ENTRY_POINT}_bytecode "$<$<CONFIG:Debug>:/Zi;/Od>" /Fh "${HLSL_HEADER}" "${HLSL_SOURCE}"
+      DEPENDS "${HLSL_SOURCE}"
+      COMMAND_EXPAND_LISTS
+      VERBATIM
+    )
+    list(APPEND HLSL_HEADERS "${HLSL_HEADER}")
+  endforeach()
+
+  target_sources(pulsar_platform PRIVATE ${HLSL_HEADERS})
+  target_include_directories(pulsar_platform PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
   if (CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(SODIUM_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libsodium/lib/x64-debug")
   else()
@@ -124,7 +160,7 @@ if (WIN32)
 
   find_package(Threads REQUIRED)
   target_link_libraries(pulsar_platform PUBLIC pulsar_portable "${SODIUM_LIB_DIR}/libsodium.lib" Threads::Threads)
-  target_link_libraries(pulsar_platform PUBLIC shell32 dwmapi UIAutomationCore ole32 oleaut32 dbghelp comctl32 winhttp d3d11 dxgi d3dcompiler opengl32
+  target_link_libraries(pulsar_platform PUBLIC shell32 dwmapi UIAutomationCore ole32 oleaut32 dbghelp comctl32 winhttp d3d11 dxgi opengl32
                                                version d2d1 dwrite shcore winmm)
 
   add_executable (Pulsar

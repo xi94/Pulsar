@@ -69,48 +69,10 @@ constexpr const char* K_FRAGMENT_SHADER_SOURCE = R"(
 		return texture(image, pixel_uv) * pixel_color;
 	}
 
-	layout(std140) uniform BannerGlowConstants {
-		float time_seconds;
-		float quad_width;
-		float quad_height;
-		float corner_radius;
-		float ring_width;
-	} banner;
-
 	float rounded_box_distance(vec2 p, vec2 half_size, float radius)
 	{
 		vec2 q = abs(p) - half_size + radius;
 		return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
-	}
-
-	float wrapped_angle_between(float a, float b)
-	{
-		float d = a - b;
-		return atan(sin(d), cos(d));
-	}
-
-	vec4 ps_banner_glow()
-	{
-		const float pi = 3.14159265;
-		const float comet_width = 0.6;
-
-		vec2 local = (pixel_uv - 0.5) * vec2(banner.quad_width, banner.quad_height);
-		vec2 card_half_size = vec2(banner.quad_width, banner.quad_height) * 0.5 - banner.ring_width;
-		float ring = max(banner.ring_width, 0.001);
-
-		float distance_out = saturate(rounded_box_distance(local, card_half_size, banner.corner_radius) / ring);
-		float band = pow(saturate(1.0 - distance_out), 1.8);
-		float ambient = band * 0.32;
-
-		vec2 normalized = local / max(card_half_size, 1.0);
-		float angle = atan(normalized.y, normalized.x);
-		float rotation = banner.time_seconds * 1.1;
-		float comet_a = 1.0 - smoothstep(0.0, comet_width, abs(wrapped_angle_between(angle, rotation)));
-		float comet_b = 1.0 - smoothstep(0.0, comet_width, abs(wrapped_angle_between(angle, rotation + pi)));
-
-		float glow = saturate(ambient + band * max(comet_a, comet_b) * 0.85);
-		glow *= 1.0 - smoothstep(0.85, 1.0, distance_out);
-		return vec4(pixel_color.rgb * glow, pixel_color.a * glow);
 	}
 
 	layout(std140) uniform ShadowConstants {
@@ -148,97 +110,6 @@ constexpr const char* K_FRAGMENT_SHADER_SOURCE = R"(
 	{
 		float hue = pixel_color.r * 360.0;
 		return vec4(hsv_to_rgb(hue, pixel_uv.x, 1.0 - pixel_uv.y), 1.0);
-	}
-
-	layout(std140) uniform OutlineCountdownConstants {
-		float quad_width;
-		float quad_height;
-		float half_width;
-		float half_height;
-		float radius;
-		float thickness;
-		float glow_radius;
-		float lit_length;
-		vec2 end_point;
-	} outline;
-
-	float outline_path_position(vec2 clamped, vec2 direction, vec2 core, float radius)
-	{
-		const float pi = 3.14159265;
-		const float half_pi = 1.57079633;
-		float quarter = half_pi * radius;
-		float angle = atan(direction.y, direction.x);
-		float position = 3.0 * core.x + 3.0 * quarter + 4.0 * core.y + radius * (angle + pi);
-
-		if (direction.x == 0.0 && direction.y < 0.0) {
-			position = clamped.x >= 0.0 ? clamped.x : 4.0 * (core.x + core.y + quarter) + clamped.x;
-		} else if (direction.x > 0.0 && direction.y < 0.0) {
-			position = core.x + radius * (angle + half_pi);
-		} else if (direction.x > 0.0 && direction.y == 0.0) {
-			position = core.x + quarter + clamped.y + core.y;
-		} else if (direction.x > 0.0) {
-			position = core.x + quarter + 2.0 * core.y + radius * angle;
-		} else if (direction.x == 0.0) {
-			position = core.x + 2.0 * quarter + 2.0 * core.y + core.x - clamped.x;
-		} else if (direction.y > 0.0) {
-			position = 3.0 * core.x + 2.0 * quarter + 2.0 * core.y + radius * (angle - half_pi);
-		} else if (direction.y == 0.0) {
-			position = 3.0 * core.x + 3.0 * quarter + 2.0 * core.y + core.y - clamped.y;
-		}
-
-		return position;
-	}
-
-	vec4 ps_outline_countdown()
-	{
-		vec2 local = (pixel_uv - 0.5) * vec2(outline.quad_width, outline.quad_height);
-		float radius = outline.radius;
-		vec2 core = max(vec2(outline.half_width, outline.half_height) - radius, 0.0);
-
-		vec2 clamped = clamp(local, -core, core);
-		vec2 offset = local - clamped;
-		vec2 direction;
-		float path_distance;
-
-		if (dot(offset, offset) > 0.000001) {
-			direction = normalize(offset);
-			path_distance = abs(length(offset) - radius);
-		} else {
-			vec2 gap = core - abs(local);
-			vec2 side = vec2(local.x < 0.0 ? -1.0 : 1.0, local.y < 0.0 ? -1.0 : 1.0);
-			direction = gap.x < gap.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
-			path_distance = min(gap.x, gap.y) + radius;
-		}
-
-		float position = outline_path_position(clamped, direction, core, radius);
-		float start_distance = length(local - vec2(0.0, -(core.y + radius)));
-		float end_distance = length(local - outline.end_point);
-
-		float line_distance = path_distance;
-		float progress = saturate(position / max(outline.lit_length, 0.0001));
-
-		if (position > outline.lit_length) {
-			line_distance = min(start_distance, end_distance);
-			progress = smoothstep(-1.0, 1.0, start_distance - end_distance);
-		}
-
-		float half_thickness = outline.thickness * 0.5;
-		float footprint = max(fwidth(line_distance), 0.0001) * 1.25;
-		float coverage = saturate((half_thickness - line_distance) / footprint + 0.5);
-		float line_alpha = mix(coverage, sqrt(coverage), 0.35);
-
-		float emphasis = progress * progress;
-		vec3 base = pixel_color.rgb;
-		vec3 line_rgb = mix(base * 0.85, mix(base, vec3(1.0, 0.62, 0.7), 0.3), emphasis);
-
-		float glow_distance = max(line_distance - half_thickness, 0.0);
-		float glow_falloff = exp(-(glow_distance * glow_distance) / (2.0 * outline.glow_radius * outline.glow_radius));
-		float glow = (0.12 + 0.12 * emphasis) * glow_falloff * (1.0 - line_alpha);
-
-		float alpha = saturate(line_alpha + glow);
-		vec3 rgb = alpha > 0.0001 ? (line_rgb * line_alpha + base * glow) / alpha : base;
-
-		return vec4(saturate(rgb), alpha * pixel_color.a);
 	}
 
 	layout(std140) uniform BackdropConstants {
@@ -371,7 +242,7 @@ constexpr const char* K_FRAGMENT_SHADER_SOURCE = R"(
 		return pattern;
 	}
 
-	vec4 backdrop_color(bool with_pattern)
+	vec4 backdrop_color()
 	{
 		bool swatch = pixel_uv.x > backdrop_swatch_code * 0.5;
 		int swatch_style = int(pixel_uv.x / backdrop_swatch_code) - 1;
@@ -384,7 +255,7 @@ constexpr const char* K_FRAGMENT_SHADER_SOURCE = R"(
 
 		float light = saturate(1.0 - (pixel.y + size.y * 0.2) / (size.y * 1.3));
 		float scale = max(backdrop.pixel_scale, 0.5) * (swatch ? backdrop_swatch_scale[style] : 1.0);
-		float pattern = with_pattern ? backdrop_pattern(pixel, origin, scale, style) : 0.0;
+		float pattern = backdrop_pattern(pixel, origin, scale, style);
 		vec3 ink = vec3(dot(pixel_color.rgb, vec3(0.299, 0.587, 0.114)) > 0.5 ? 0.0 : 1.0);
 
 		vec3 rgb = pixel_color.rgb;
@@ -397,12 +268,7 @@ constexpr const char* K_FRAGMENT_SHADER_SOURCE = R"(
 
 	vec4 ps_backdrop()
 	{
-		return backdrop_color(true);
-	}
-
-	vec4 ps_backdrop_plain()
-	{
-		return backdrop_color(false);
+		return backdrop_color();
 	}
 
 	layout(std140) uniform BlurConstants {

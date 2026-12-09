@@ -130,23 +130,12 @@ auto effect_constants(const RenderFrame& t_frame, const DrawCommand& t_command, 
 	switch (t_command.shader) {
 		using enum ShaderKind;
 
-		case BANNER_GLOW: {
-			t_out->banner_glow = BannerGlowConstants{.time_seconds = t_frame.effect_time_seconds, .params = t_command.box};
-			return sizeof(BannerGlowConstants);
-		}
-
 		case SHADOW: {
 			t_out->shadow = ShadowConstants{.params = t_command.box};
 			return sizeof(ShadowConstants);
 		}
 
-		case OUTLINE_COUNTDOWN: {
-			t_out->outline_countdown = OutlineCountdownConstants{.params = t_command.outline};
-			return sizeof(OutlineCountdownConstants);
-		}
-
-		case BACKDROP:
-		case BACKDROP_PLAIN: {
+		case BACKDROP: {
 			t_out->backdrop = backdrop_constants(t_frame);
 			return sizeof(BackdropConstants);
 		}
@@ -216,14 +205,13 @@ auto Renderer::render(const DrawList* t_draw_list, Color t_clear_color) -> void
 	if (m_backend == nullptr) return;
 
 	m_backend->render(RenderFrame{
-		.draw_list           = t_draw_list,
-		.clear_color         = t_clear_color,
-		.physical_width      = m_physical_width,
-		.physical_height     = m_physical_height,
-		.logical_width       = m_logical_width,
-		.logical_height      = m_logical_height,
-		.effect_time_seconds = m_effect_time_seconds,
-		.backdrop            = m_backdrop,
+		.draw_list       = t_draw_list,
+		.clear_color     = t_clear_color,
+		.physical_width  = m_physical_width,
+		.physical_height = m_physical_height,
+		.logical_width   = m_logical_width,
+		.logical_height  = m_logical_height,
+		.backdrop        = m_backdrop,
 	});
 }
 

@@ -420,7 +420,8 @@ auto Fonts::load(Renderer* t_renderer, std::string_view t_file, float t_body_siz
 	const bool strong_loaded = load_strong(&loaded.display_strong, display_size) && load_strong(&loaded.title_strong, title_size) && load_strong(&loaded.body_strong, t_body_size) && load_strong(&loaded.secondary_strong, t_secondary_size) && load_strong(&loaded.caption_strong, caption_size);
 	if (!strong_loaded) return false;
 
-	*this = std::move(loaded);
+	loaded.generation = generation + 1;
+	*this             = std::move(loaded);
 
 	return true;
 }

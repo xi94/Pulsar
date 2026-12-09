@@ -24,7 +24,7 @@ constexpr GLuint  K_POSITION_ATTRIBUTE = 0;
 constexpr GLuint  K_UV_ATTRIBUTE       = 1;
 constexpr GLuint  K_COLOR_ATTRIBUTE    = 2;
 
-constexpr const char* K_EFFECT_BLOCK_NAMES[]{"BannerGlowConstants", "ShadowConstants", "OutlineCountdownConstants", "BackdropConstants", "BlurConstants"};
+constexpr const char* K_EFFECT_BLOCK_NAMES[]{"ShadowConstants", "BackdropConstants", "BlurConstants"};
 
 [[nodiscard]] auto load_functions(Gl* t_gl, const GlContext& t_context) -> bool
 {

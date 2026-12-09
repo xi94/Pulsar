@@ -18,12 +18,9 @@ struct Vertex2D {
 enum class ShaderKind : u8 {
 	SOLID,
 	TEXTURED,
-	BANNER_GLOW,
 	COLOR_PICKER,
 	SHADOW,
-	OUTLINE_COUNTDOWN,
 	BACKDROP,
-	BACKDROP_PLAIN,
 	BACKDROP_BLUR,
 	COUNT,
 };
@@ -37,31 +34,14 @@ struct RoundedBoxParams {
 	auto operator==(const RoundedBoxParams&) const -> bool = default;
 };
 
-struct OutlineCountdownParams {
-	float quad_width;
-	float quad_height;
-	float half_width;
-	float half_height;
-	float corner_radius;
-	float thickness;
-	float glow_radius;
-	float lit_length;
-	float end_x;
-	float end_y;
-	float padding[2];
-
-	auto operator==(const OutlineCountdownParams&) const -> bool = default;
-};
-
 struct DrawCommand {
-	ShaderKind             shader;
-	const Texture*         texture;
-	bool                   clipped;
-	Rect                   clip;
-	u32                    index_offset;
-	u32                    index_count;
-	RoundedBoxParams       box;
-	OutlineCountdownParams outline;
+	ShaderKind       shader;
+	const Texture*   texture;
+	bool             clipped;
+	Rect             clip;
+	u32              index_offset;
+	u32              index_count;
+	RoundedBoxParams box;
 };
 
 struct UvRect {
@@ -135,7 +115,6 @@ class DrawList {
 	auto add_gradient(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
 	auto add_convex_polygon(std::span<const Vec2> t_points, std::span<const Color> t_colors) -> void;
 	auto add_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
-	auto add_plain_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
 	auto add_pattern_swatch(Rect t_rect, CornerRadii t_radii, Color t_color, BackgroundStyle t_style) -> void;
 	auto add_line(Vec2 t_from, Vec2 t_to, float t_thickness, Color t_color) -> void;
 
@@ -151,28 +130,25 @@ class DrawList {
 	auto add_rotated_image(Rect t_rect, float t_radians, const Texture* t_texture, Color t_tint) -> void;
 
 	auto add_color_picker_square(Rect t_rect, float t_hue_degrees) -> void;
-	auto add_banner_glow(Rect t_card, float t_card_radius, float t_glow_size, Color t_color) -> void;
 	auto add_shadow(Rect t_rect, float t_corner_radius, float t_blur, Color t_color) -> void;
-	auto add_outline_countdown(Rect t_path, float t_corner_radius, float t_remaining, float t_thickness, Color t_color) -> void;
 	// Dashes just inside the edge of a rounded rectangle. They stretch a little so a whole number of them goes round evenly.
 	auto add_dashed_outline(Rect t_rect, float t_radius, float t_thickness, float t_dash, float t_gap, Color t_color) -> void;
 
-	u32  m_probe_cover_count    = 0;
-	bool m_has_animated_effects = false;
+	u32 m_probe_cover_count = 0;
 
   private:
 	auto note_cover(Rect t_rect, Color t_color) -> void;
 
 	static constexpr u32 K_MAX_CLIP_DEPTH = 8;
 
-	auto target(ShaderKind t_shader, const Texture* t_texture = nullptr, RoundedBoxParams t_box = {}, OutlineCountdownParams t_outline = {}) -> void;
+	auto target(ShaderKind t_shader, const Texture* t_texture = nullptr, RoundedBoxParams t_box = {}) -> void;
 	auto close_command() -> void;
 	auto make_room(u32 t_vertices, u32 t_indices) -> void;
 
 	[[nodiscard]] auto scaled(Vec2 t_point) const -> Vec2;
 	[[nodiscard]] auto scaled(Rect t_rect) const -> Rect;
 
-	auto push_backdrop(ShaderKind t_shader, Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
+	auto push_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void;
 	auto push_quad(Rect t_rect, UvRect t_uv, u32 t_color) -> void;
 	auto push_quad(const Vertex2D (&t_corners)[4]) -> void;
 	auto push_rounded(Rect t_rect, CornerRadii t_radii, UvRect t_uv, u32 t_color) -> void;

@@ -1989,9 +1989,6 @@ auto App::frame() -> void
 		m_window.set_cursor(m_widgets.cursor());
 	}
 
-	m_effect_seconds += delta_seconds;
-	m_renderer.m_effect_time_seconds = m_effect_seconds;
-
 	const bool shown = !m_window.is_minimized() && !m_window.is_hidden();
 
 	const Weather weather = m_settings.animations_enabled ? m_settings.weather : Weather::OFF;
@@ -2124,10 +2121,6 @@ auto App::render() -> void
 		}
 
 		m_draw_list.finish();
-	}
-
-	if (m_draw_list.m_has_animated_effects) {
-		animation::request_frame();
 	}
 
 	m_renderer.m_backdrop = Backdrop{.style = m_settings.background_style, .intensity = m_settings.background_intensity, .light = m_settings.background_light ? m_settings.background_light_intensity : 0.0f, .grain = m_settings.background_grain ? m_settings.background_grain_intensity : 0.0f};

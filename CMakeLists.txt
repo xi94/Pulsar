@@ -11,6 +11,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Oldest macOS version Pulsar runs on")
 
 project ("Pulsar")
+
+if (MSVC)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
+
 enable_testing()
 add_subdirectory ("src")
 add_subdirectory ("tests")

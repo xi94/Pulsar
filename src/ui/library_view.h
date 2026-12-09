@@ -60,11 +60,6 @@ class LibraryView {
 	[[nodiscard]] auto toolbar_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
-	[[nodiscard]] auto is_editing_account() const -> bool
-	{
-		return m_form_open;
-	}
-
 	Rect m_bounds{};
 	Rect m_art_bounds{};
 	Vec2 m_mouse{-1.0f, -1.0f};
@@ -128,6 +123,14 @@ class LibraryView {
 		bool  show_win_rate;
 		bool  show_region;
 		bool  show_played;
+	};
+
+	struct MeasuredWidths {
+		std::optional<u32> fonts_generation;
+		float              rank_lines = 0.0f;
+		float              win_rate   = 0.0f;
+		float              region     = 0.0f;
+		float              played     = 0.0f;
 	};
 
 	struct Layout {
@@ -204,6 +207,7 @@ class LibraryView {
 	[[nodiscard]] auto art_rect() const -> Rect;
 	[[nodiscard]] auto filter_label(FilterMenu t_menu, char (&t_buffer)[48]) const -> std::string_view;
 	[[nodiscard]] auto filter_width(FilterMenu t_menu) const -> float;
+	[[nodiscard]] auto measured_widths() const -> const MeasuredWidths&;
 	[[nodiscard]] auto columns(float t_row_width) const -> Columns;
 	[[nodiscard]] auto card_stage() const -> CardStage;
 	[[nodiscard]] auto card_min_width() const -> float;
@@ -269,6 +273,7 @@ class LibraryView {
 	auto draw_toolbar(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_menu, u8 t_alpha) const -> void;
 	auto draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_icon, bool t_on, u8 t_alpha) const -> void;
+	auto draw_art(DrawList* t_draw_list, const Game& t_game, float t_amount) const -> void;
 	auto draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_slot(DrawList* t_draw_list, const Layout& t_layout, Rect t_slot, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;
@@ -312,7 +317,11 @@ class LibraryView {
 
 	float                   m_appear      = 0.0f;
 	float                   m_game_appear = 0.0f;
+	float                   m_art_appear  = 0.0f;
+	std::optional<u32>      m_leaving_game;
+	float                   m_leaving_art = 0.0f;
 	std::optional<SlotGrid> m_shown_grid;
+	mutable MeasuredWidths  m_widths;
 	Hit                     m_pressed;
 	Hit                     m_hovered;
 

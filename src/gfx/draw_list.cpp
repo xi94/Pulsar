@@ -97,7 +97,7 @@ float g_pixel_scale      = 1.0f;
 
 [[nodiscard]] auto uses_rounded_box(ShaderKind t_shader) -> bool
 {
-	return t_shader == ShaderKind::BANNER_GLOW || t_shader == ShaderKind::SHADOW || t_shader == ShaderKind::BACKDROP_BLUR;
+	return t_shader == ShaderKind::SHADOW || t_shader == ShaderKind::BACKDROP_BLUR;
 }
 
 [[nodiscard]] auto uv_at(Rect t_rect, UvRect t_uv, Vec2 t_point) -> Vec2
@@ -190,13 +190,12 @@ auto DrawList::init(u32 t_vertex_capacity, u32 t_index_capacity) -> void
 
 auto DrawList::clear() -> void
 {
-	m_has_animated_effects = false;
-	m_vertex_count         = 0;
-	m_index_count          = 0;
-	m_has_open_command     = false;
-	m_clip_depth           = 0;
-	m_transform            = Transform{};
-	m_transform_depth      = 0;
+	m_vertex_count     = 0;
+	m_index_count      = 0;
+	m_has_open_command = false;
+	m_clip_depth       = 0;
+	m_transform        = Transform{};
+	m_transform_depth  = 0;
 
 	m_commands.clear();
 }
@@ -281,12 +280,12 @@ auto DrawList::scaled(Rect t_rect) const -> Rect
 	return Rect{top_left.x, top_left.y, t_rect.w * m_transform.factor, t_rect.h * m_transform.factor};
 }
 
-auto DrawList::target(ShaderKind t_shader, const Texture* t_texture, RoundedBoxParams t_box, OutlineCountdownParams t_outline) -> void
+auto DrawList::target(ShaderKind t_shader, const Texture* t_texture, RoundedBoxParams t_box) -> void
 {
 	const bool clipped = m_clip_depth > 0;
 	const Rect clip    = clipped ? m_clip_stack[m_clip_depth - 1] : Rect{};
 
-	const bool continues_open_command = m_has_open_command && m_open.shader == t_shader && m_open.texture == t_texture && m_open.clipped == clipped && m_open.clip == clip && (!uses_rounded_box(t_shader) || m_open.box == t_box) && (t_shader != ShaderKind::OUTLINE_COUNTDOWN || m_open.outline == t_outline);
+	const bool continues_open_command = m_has_open_command && m_open.shader == t_shader && m_open.texture == t_texture && m_open.clipped == clipped && m_open.clip == clip && (!uses_rounded_box(t_shader) || m_open.box == t_box);
 	if (continues_open_command) return;
 
 	close_command();
@@ -299,7 +298,6 @@ auto DrawList::target(ShaderKind t_shader, const Texture* t_texture, RoundedBoxP
 		.index_offset = m_index_count,
 		.index_count  = 0,
 		.box          = t_box,
-		.outline      = t_outline,
 	};
 	m_has_open_command = true;
 }
@@ -522,12 +520,7 @@ auto DrawList::add_convex_polygon(std::span<const Vec2> t_points, std::span<cons
 
 auto DrawList::add_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void
 {
-	push_backdrop(ShaderKind::BACKDROP, t_rect, t_top_left, t_top_right, t_bottom_left, t_bottom_right);
-}
-
-auto DrawList::add_plain_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void
-{
-	push_backdrop(ShaderKind::BACKDROP_PLAIN, t_rect, t_top_left, t_top_right, t_bottom_left, t_bottom_right);
+	push_backdrop(t_rect, t_top_left, t_top_right, t_bottom_left, t_bottom_right);
 }
 
 auto DrawList::add_pattern_swatch(Rect t_rect, CornerRadii t_radii, Color t_color, BackgroundStyle t_style) -> void
@@ -543,9 +536,9 @@ auto DrawList::add_pattern_swatch(Rect t_rect, CornerRadii t_radii, Color t_colo
 	push_rounded(t_rect, t_radii, UvRect{u, v, u, v}, pack(t_color));
 }
 
-auto DrawList::push_backdrop(ShaderKind t_shader, Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void
+auto DrawList::push_backdrop(Rect t_rect, Color t_top_left, Color t_top_right, Color t_bottom_left, Color t_bottom_right) -> void
 {
-	target(t_shader);
+	target(ShaderKind::BACKDROP);
 
 	const Vertex2D corners[4]{
 		{t_rect.x, t_rect.y, 0.0f, 0.0f, pack(t_top_left)},
@@ -681,23 +674,6 @@ auto DrawList::add_color_picker_square(Rect t_rect, float t_hue_degrees) -> void
 	push_quad(t_rect, K_FULL_UV, pack(Color{hue, 0, 0, 255}));
 }
 
-auto DrawList::add_banner_glow(Rect t_card, float t_card_radius, float t_glow_size, Color t_color) -> void
-{
-	m_has_animated_effects = true;
-
-	const Rect quad{t_card.x - t_glow_size, t_card.y - t_glow_size, t_card.w + t_glow_size * 2.0f, t_card.h + t_glow_size * 2.0f};
-
-	const RoundedBoxParams glow{
-		.quad_width    = quad.w,
-		.quad_height   = quad.h,
-		.corner_radius = scaled_radius(t_card_radius),
-		.edge_width    = t_glow_size,
-	};
-
-	target(ShaderKind::BANNER_GLOW, nullptr, glow);
-	push_rounded(quad, rounded(t_card_radius + t_glow_size), K_FULL_UV, pack(t_color));
-}
-
 auto DrawList::add_shadow(Rect t_rect, float t_corner_radius, float t_blur, Color t_color) -> void
 {
 	const Rect             quad = t_rect.inset(-t_blur);
@@ -709,39 +685,6 @@ auto DrawList::add_shadow(Rect t_rect, float t_corner_radius, float t_blur, Colo
 	};
 
 	target(ShaderKind::SHADOW, nullptr, shadow);
-	push_quad(quad, K_FULL_UV, pack(t_color));
-}
-
-auto DrawList::add_outline_countdown(Rect t_path, float t_corner_radius, float t_remaining, float t_thickness, Color t_color) -> void
-{
-	constexpr float GLOW_RADIUS = 1.8f;
-	constexpr float GLOW_MARGIN = 8.0f;
-
-	const float remaining = std::clamp(t_remaining, 0.0f, 1.0f);
-	if (remaining <= 0.0f) return;
-
-	const float radius     = std::clamp(t_corner_radius, 0.0f, std::min(t_path.w, t_path.h) * 0.5f);
-	const float perimeter  = (t_path.w - radius * 2.0f) * 2.0f + (t_path.h - radius * 2.0f) * 2.0f + std::numbers::pi_v<float> * 2.0f * radius;
-	const float lit_length = perimeter * remaining;
-	const Vec2  end        = rounded_path_point(t_path, radius, lit_length);
-	const Vec2  center     = t_path.center();
-	const Rect  quad       = t_path.inset(-GLOW_MARGIN);
-
-	const OutlineCountdownParams outline{
-		.quad_width    = quad.w,
-		.quad_height   = quad.h,
-		.half_width    = t_path.w * 0.5f,
-		.half_height   = t_path.h * 0.5f,
-		.corner_radius = radius,
-		.thickness     = t_thickness,
-		.glow_radius   = GLOW_RADIUS,
-		.lit_length    = lit_length,
-		.end_x         = end.x - center.x,
-		.end_y         = end.y - center.y,
-		.padding       = {},
-	};
-
-	target(ShaderKind::OUTLINE_COUNTDOWN, nullptr, {}, outline);
 	push_quad(quad, K_FULL_UV, pack(t_color));
 }
 

@@ -5,13 +5,10 @@
 #include <cstring>
 #include <optional>
 #include <ranges>
-#include <thread>
-#include <utility>
 #include <vector>
 
 #include <Windows.h>
 #include <d3d11.h>
-#include <d3dcompiler.h>
 #include <wrl/client.h>
 
 #include "core/debug_log.h"
@@ -19,7 +16,16 @@
 #include "gfx/draw_list.h"
 #include "os/system.h"
 #include "os/window.h"
-#include "render/d3d11/shaders.h"
+#include "shaders/d3d11/ps_backdrop.h"
+#include "shaders/d3d11/ps_backdrop_blur.h"
+#include "shaders/d3d11/ps_blur.h"
+#include "shaders/d3d11/ps_color_picker.h"
+#include "shaders/d3d11/ps_downsample.h"
+#include "shaders/d3d11/ps_shadow.h"
+#include "shaders/d3d11/ps_solid.h"
+#include "shaders/d3d11/ps_textured.h"
+#include "shaders/d3d11/vs_fullscreen.h"
+#include "shaders/d3d11/vs_main.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -31,22 +37,14 @@ constexpr u32  K_INITIAL_INDEX_CAPACITY  = 1536;
 constexpr UINT K_MSAA_SAMPLE_COUNT       = 4;
 constexpr UINT K_QUEUED_FRAMES           = 1;
 
-[[nodiscard]] auto compile_shader(const char* t_entry_point, const char* t_target, ComPtr<ID3DBlob>* t_out_blob) -> bool
-{
-	UINT flags = 0;
-#ifndef NDEBUG
-	flags |= D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
-#endif
-
-	ComPtr<ID3DBlob> errors;
-	const HRESULT    result = D3DCompile(K_SHADER_SOURCE, std::strlen(K_SHADER_SOURCE), nullptr, nullptr, nullptr, t_entry_point, t_target, flags, 0, t_out_blob->ReleaseAndGetAddressOf(), &errors);
-
-	if (FAILED(result) && errors != nullptr) {
-		OutputDebugStringA(static_cast<const char*>(errors->GetBufferPointer()));
-	}
-
-	return SUCCEEDED(result);
-}
+constexpr EnumArray<ShaderKind, std::span<const BYTE>> K_PIXEL_SHADER_BYTECODE{{
+	ps_solid_bytecode,
+	ps_textured_bytecode,
+	ps_color_picker_bytecode,
+	ps_shadow_bytecode,
+	ps_backdrop_bytecode,
+	ps_backdrop_blur_bytecode,
+}};
 
 template <typename Constants>
 [[nodiscard]] auto create_constant_buffer(ID3D11Device* t_device, ComPtr<ID3D11Buffer>* t_out_buffer) -> bool
@@ -114,9 +112,7 @@ struct D3D11Backend final : RenderBackend {
 	ComPtr<ID3D11PixelShader>                        blur_shader;
 
 	ComPtr<ID3D11Buffer> viewport_constants;
-	ComPtr<ID3D11Buffer> banner_glow_constants;
 	ComPtr<ID3D11Buffer> shadow_constants;
-	ComPtr<ID3D11Buffer> outline_countdown_constants;
 	ComPtr<ID3D11Buffer> backdrop_constants;
 	ComPtr<ID3D11Buffer> blur_constants;
 
@@ -457,58 +453,13 @@ auto D3D11Backend::create_render_target_view() -> bool
 
 auto D3D11Backend::create_shaders() -> bool
 {
-	struct CompileJob {
-		const char*      entry_point;
-		const char*      target;
-		ComPtr<ID3DBlob> blob;
-		bool             compiled = false;
-	};
-
-	CompileJob                        vertex_job{"vs_main", "vs_5_0"};
-	CompileJob                        fullscreen_job{"vs_fullscreen", "vs_5_0"};
-	CompileJob                        downsample_job{"ps_downsample", "ps_5_0"};
-	CompileJob                        blur_job{"ps_blur", "ps_5_0"};
-	EnumArray<ShaderKind, CompileJob> pixel_jobs{};
-	for (const ShaderKind kind : each<ShaderKind>()) {
-		pixel_jobs[kind] = CompileJob{K_PIXEL_SHADER_NAMES[kind], "ps_5_0"};
-	}
-
-	std::vector<std::thread> compilers;
-	const auto               compile = [&compilers](CompileJob* t_job) { compilers.emplace_back([t_job]() { t_job->compiled = compile_shader(t_job->entry_point, t_job->target, &t_job->blob); }); };
-
-	compile(&vertex_job);
-	compile(&fullscreen_job);
-	compile(&downsample_job);
-	compile(&blur_job);
-	for (CompileJob& job : pixel_jobs) {
-		compile(&job);
-	}
-
-	for (std::thread& compiler : compilers) {
-		compiler.join();
-	}
-
-	if (!vertex_job.compiled || !std::ranges::all_of(pixel_jobs, &CompileJob::compiled)) return false;
-	if (!fullscreen_job.compiled || !downsample_job.compiled || !blur_job.compiled) return false;
-
-	const auto bytecode                           = [](const CompileJob& t_job) { return std::pair{t_job.blob->GetBufferPointer(), t_job.blob->GetBufferSize()}; };
-	const auto [fullscreen_code, fullscreen_size] = bytecode(fullscreen_job);
-	const auto [downsample_code, downsample_size] = bytecode(downsample_job);
-	const auto [blur_code, blur_size]             = bytecode(blur_job);
-
-	if (FAILED(device->CreateVertexShader(fullscreen_code, fullscreen_size, nullptr, &fullscreen_shader)) || FAILED(device->CreatePixelShader(downsample_code, downsample_size, nullptr, &downsample_shader)) || FAILED(device->CreatePixelShader(blur_code, blur_size, nullptr, &blur_shader))) {
-		return false;
-	}
-
-	ID3DBlob* vertex_blob = vertex_job.blob.Get();
-	if (FAILED(device->CreateVertexShader(vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), nullptr, &vertex_shader))) {
-		return false;
-	}
+	const bool fixed_shaders_created = SUCCEEDED(device->CreateVertexShader(vs_main_bytecode, sizeof(vs_main_bytecode), nullptr, &vertex_shader)) && SUCCEEDED(device->CreateVertexShader(vs_fullscreen_bytecode, sizeof(vs_fullscreen_bytecode), nullptr, &fullscreen_shader)) && SUCCEEDED(device->CreatePixelShader(ps_downsample_bytecode, sizeof(ps_downsample_bytecode), nullptr, &downsample_shader)) && SUCCEEDED(device->CreatePixelShader(ps_blur_bytecode, sizeof(ps_blur_bytecode), nullptr, &blur_shader));
+	if (!fixed_shaders_created) return false;
 
 	for (const ShaderKind kind : each<ShaderKind>()) {
-		ID3DBlob* blob = pixel_jobs[kind].blob.Get();
+		const std::span<const BYTE> code = K_PIXEL_SHADER_BYTECODE[kind];
 
-		if (FAILED(device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &pixel_shaders[kind]))) {
+		if (FAILED(device->CreatePixelShader(code.data(), code.size(), nullptr, &pixel_shaders[kind]))) {
 			return false;
 		}
 	}
@@ -519,12 +470,12 @@ auto D3D11Backend::create_shaders() -> bool
 		{"COLOR", 0, DXGI_FORMAT_R8G8B8A8_UNORM, 0, offsetof(Vertex2D, color), D3D11_INPUT_PER_VERTEX_DATA, 0},
 	};
 
-	return SUCCEEDED(device->CreateInputLayout(vertex_layout, ARRAYSIZE(vertex_layout), vertex_blob->GetBufferPointer(), vertex_blob->GetBufferSize(), &input_layout));
+	return SUCCEEDED(device->CreateInputLayout(vertex_layout, ARRAYSIZE(vertex_layout), vs_main_bytecode, sizeof(vs_main_bytecode), &input_layout));
 }
 
 auto D3D11Backend::create_constant_buffers() -> bool
 {
-	return create_constant_buffer<ViewportConstants>(device.Get(), &viewport_constants) && create_constant_buffer<BannerGlowConstants>(device.Get(), &banner_glow_constants) && create_constant_buffer<ShadowConstants>(device.Get(), &shadow_constants) && create_constant_buffer<OutlineCountdownConstants>(device.Get(), &outline_countdown_constants) && create_constant_buffer<BackdropConstants>(device.Get(), &backdrop_constants) && create_constant_buffer<BlurConstants>(device.Get(), &blur_constants);
+	return create_constant_buffer<ViewportConstants>(device.Get(), &viewport_constants) && create_constant_buffer<ShadowConstants>(device.Get(), &shadow_constants) && create_constant_buffer<BackdropConstants>(device.Get(), &backdrop_constants) && create_constant_buffer<BlurConstants>(device.Get(), &blur_constants);
 }
 
 auto D3D11Backend::create_pipeline_states() -> bool
@@ -648,23 +599,12 @@ auto D3D11Backend::draw_command(const RenderFrame& t_frame, const DrawCommand& t
 			break;
 		}
 
-		case BANNER_GLOW: {
-			extra_constants = banner_glow_constants.Get();
-			break;
-		}
-
 		case SHADOW: {
 			extra_constants = shadow_constants.Get();
 			break;
 		}
 
-		case OUTLINE_COUNTDOWN: {
-			extra_constants = outline_countdown_constants.Get();
-			break;
-		}
-
-		case BACKDROP:
-		case BACKDROP_PLAIN: {
+		case BACKDROP: {
 			extra_constants = backdrop_constants.Get();
 			break;
 		}

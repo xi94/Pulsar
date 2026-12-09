@@ -38,6 +38,8 @@ constexpr u32               K_CHOSEN_PATH_SEARCH_LEVELS   = 3;
 constexpr const wchar_t*    K_PROTOCOL_COMMAND_KEY        = L"Software\\Classes\\riotclient\\shell\\open\\command";
 constexpr const wchar_t*    K_UNINSTALL_KEY               = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 constexpr std::wstring_view K_RIOT_UNINSTALL_PREFIX       = L"Riot Game ";
+constexpr const wchar_t*    K_PROFILE_VARIABLE            = L"USERPROFILE";
+constexpr std::string_view  K_PROFILE_MARK                = "%USERPROFILE%";
 
 constexpr const char* K_AUTOMATION_FAILED_MESSAGE = "Couldn't start Windows UI Automation - try again.";
 
@@ -187,6 +189,20 @@ auto for_each_process(std::invocable<const PROCESSENTRY32W&> auto t_visitor) -> 
 	text.resize(std::wcslen(text.c_str()));
 
 	return text;
+}
+
+[[nodiscard]] auto loggable_path(std::string_view t_path) -> std::string
+{
+	wchar_t            profile[MAX_PATH];
+	const DWORD        length = GetEnvironmentVariableW(K_PROFILE_VARIABLE, profile, MAX_PATH);
+	const std::wstring path   = to_wide(t_path);
+	const auto         home   = static_cast<int>(length < MAX_PATH ? length : 0);
+
+	if (home == 0 || path.size() < static_cast<usize>(home) || CompareStringOrdinal(path.c_str(), home, profile, home, TRUE) != CSTR_EQUAL) {
+		return std::string{t_path};
+	}
+
+	return std::string{K_PROFILE_MARK} + to_utf8(std::wstring_view{path}.substr(static_cast<usize>(home)));
 }
 
 [[nodiscard]] auto program_data_folder() -> std::wstring
@@ -825,7 +841,7 @@ auto RiotClient::resolve_executable_path(std::string_view t_remembered_path) -> 
 
 	if (!remembered.empty() && is_file(remembered)) {
 		m_executable_path = std::string{t_remembered_path};
-		debug_log::write(K_LOG_CATEGORY, "using the remembered Riot Client executable: %s", m_executable_path.c_str());
+		debug_log::write(K_LOG_CATEGORY, "using the remembered Riot Client executable: %s", loggable_path(m_executable_path).c_str());
 
 		return true;
 	}
@@ -840,7 +856,7 @@ auto RiotClient::resolve_executable_path(std::string_view t_remembered_path) -> 
 		if (!is_file(candidate)) continue;
 
 		m_executable_path = to_utf8(candidate);
-		debug_log::write(K_LOG_CATEGORY, "resolved Riot Client executable: %s", m_executable_path.c_str());
+		debug_log::write(K_LOG_CATEGORY, "resolved Riot Client executable: %s", loggable_path(m_executable_path).c_str());
 
 		return true;
 	}
@@ -864,11 +880,11 @@ auto RiotClient::launch(std::string_view t_launch_product) -> bool
 	PROCESS_INFORMATION process_info{};
 
 	if (!CreateProcessW(executable.c_str(), command_line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup_info, &process_info)) {
-		debug_log::write(K_LOG_CATEGORY, "CreateProcessW FAILED err=%lu for %s", GetLastError(), m_executable_path.c_str());
+		debug_log::write(K_LOG_CATEGORY, "CreateProcessW FAILED err=%lu for %s", GetLastError(), loggable_path(m_executable_path).c_str());
 		return false;
 	}
 
-	debug_log::write(K_LOG_CATEGORY, "launched Riot Client pid %lu (%ls)", process_info.dwProcessId, command_line.c_str());
+	debug_log::write(K_LOG_CATEGORY, "launched Riot Client pid %lu from %s for \"%.*s\"", process_info.dwProcessId, loggable_path(m_executable_path).c_str(), static_cast<int>(t_launch_product.size()), t_launch_product.data());
 	CloseHandle(process_info.hThread);
 
 	if (m_native->process != nullptr) {

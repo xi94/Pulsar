@@ -78,5 +78,7 @@ struct Fonts {
 	Font secondary_strong;
 	Font caption_strong;
 
+	u32 generation = 0;
+
 	[[nodiscard]] auto load(Renderer* t_renderer, std::string_view t_file, float t_body_size, float t_secondary_size, float t_dpi_scale) -> bool;
 };

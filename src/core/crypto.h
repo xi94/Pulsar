@@ -44,6 +44,17 @@ class MasterKey {
 	auto lock() -> void;
 	auto swap(MasterKey* t_other) -> void;
 
+	[[nodiscard]] auto data_key() const -> const u8*
+	{
+		return m_data_key;
+	}
+
+	[[nodiscard]] auto is_unlocked() const -> bool
+	{
+		return m_unlocked;
+	}
+
+  private:
 	u8   m_data_key[crypto::K_KEY_SIZE]{};
 	bool m_unlocked = false;
 };

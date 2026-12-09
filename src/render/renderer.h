@@ -79,9 +79,8 @@ class Renderer {
 	auto destroy_texture(u32 t_slot) -> void;
 	auto restore_texture(u32 t_slot, std::span<const TextureLevel> t_levels) -> void;
 
-	GraphicsApi m_api                 = GraphicsApi::NATIVE;
-	GraphicsApi m_requested_api       = GraphicsApi::NATIVE;
-	float       m_effect_time_seconds = 0.0f;
+	GraphicsApi m_api           = GraphicsApi::NATIVE;
+	GraphicsApi m_requested_api = GraphicsApi::NATIVE;
 	Backdrop    m_backdrop;
 
   private:
