@@ -68,6 +68,7 @@ class AccountList {
 	RowSet             m_raised;
 	Glide              m_offsets[K_MAX_VISIBLE_ACCOUNTS]{};
 	float              m_hover[K_MAX_VISIBLE_ACCOUNTS]{};
+	float              m_arriving[K_MAX_VISIBLE_ACCOUNTS]{};
 	float              m_lift = 0.0f;
 
   private:

@@ -21,6 +21,7 @@ namespace {
 constexpr float K_LIFT_EASE_RATE         = 16.0f;
 constexpr float K_LIFT_GROWTH            = 0.015f;
 constexpr float K_HOVER_EASE_RATE        = 20.0f;
+constexpr float K_ARRIVE_SECONDS         = 0.25f;
 constexpr float K_UNDO_SECONDS           = 6.0f;
 constexpr float K_REMOVE_CONFIRM_SECONDS = 3.0f;
 
@@ -339,7 +340,8 @@ auto AccountList::update_motion(u32 t_row_count, Vec2 t_lifted_position, const S
 
 		m_offsets[row].aim(target);
 		m_offsets[row].update(t_delta_seconds);
-		raised_settled = raised_settled && (!m_raised[row] || m_offsets[row].is_resting());
+		m_arriving[row] = animation::step_toward(m_arriving[row], 0.0f, K_ARRIVE_SECONDS, t_delta_seconds);
+		raised_settled  = raised_settled && (!m_raised[row] || m_offsets[row].is_resting());
 	}
 
 	const float lift_target = m_drag.lifted ? 1.0f : 0.0f;
@@ -363,16 +365,22 @@ auto AccountList::slide_from(const VisibleAccounts& t_before, const SlotGrid& t_
 	const VisibleAccounts after = rows();
 	const auto            then  = t_before.view();
 	Glide                 offsets[K_MAX_VISIBLE_ACCOUNTS]{};
+	float                 arriving[K_MAX_VISIBLE_ACCOUNTS]{};
 
 	for (const u32 row : std::views::iota(0u, after.count)) {
 		const auto was = std::ranges::find(then, after.refs[row]);
-		if (was == then.end()) continue;
+		if (was == then.end()) {
+			arriving[row] = 1.0f;
+			continue;
+		}
 
 		const auto old_row = static_cast<u32>(was - then.begin());
 		offsets[row].jump_to(t_grid.position(old_row) - t_grid.position(row) + m_offsets[old_row].value);
+		arriving[row] = m_arriving[old_row];
 	}
 
 	std::ranges::copy(offsets, m_offsets);
+	std::ranges::copy(arriving, m_arriving);
 }
 
 auto AccountList::reflow(u32 t_row_count, const SlotGrid& t_from, const SlotGrid& t_to) -> void
@@ -387,6 +395,7 @@ auto AccountList::reset_motion() -> void
 	m_drag = RowDrag{};
 	std::ranges::fill(m_offsets, Glide{});
 	std::ranges::fill(m_hover, 0.0f);
+	std::ranges::fill(m_arriving, 0.0f);
 	m_raised.reset();
 	m_lift = 0.0f;
 }

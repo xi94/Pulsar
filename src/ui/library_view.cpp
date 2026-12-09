@@ -156,7 +156,6 @@ constexpr float K_ART_FADE_SECONDS  = 0.5f;
 constexpr float K_MAX_APPEAR_STEP   = 1.0f / 30.0f;
 constexpr float K_ROW_STAGGER       = 0.06f;
 constexpr u32   K_STAGGERED_ROWS    = 6;
-constexpr float K_ROW_RISE          = 6.0f;
 constexpr float K_DRAG_THRESHOLD    = 4.0f;
 constexpr float K_AUTO_SCROLL_ZONE  = 34.0f;
 constexpr float K_AUTO_SCROLL_SPEED = 540.0f;
@@ -164,6 +163,7 @@ constexpr float K_FLASH_SECONDS     = 1.2f;
 constexpr u32   K_SEARCH_MAX_LENGTH = 64;
 
 constexpr float K_FORM_EASE_RATE       = 16.0f;
+constexpr float K_RESHAPE_EASE_RATE    = 18.0f;
 constexpr float K_DIALOG_WIDTH         = 580.0f;
 constexpr float K_DIALOG_MARGIN        = 24.0f;
 constexpr float K_DIALOG_PADDING       = 20.0f;
@@ -425,6 +425,12 @@ auto LibraryView::show_game(std::optional<u32> t_game) -> void
 	m_art_appear   = 0.0f;
 
 	m_list.m_game = t_game;
+
+	if (!m_leaving_game) {
+		m_ranked_controls = shows_ranks() ? 1.0f : 0.0f;
+		m_table_extent.reset();
+	}
+
 	m_list.m_selection.clear();
 	m_list.set_query("");
 	m_list.m_view = AccountView{.sort = m_settings->account_sort};
@@ -451,6 +457,7 @@ auto LibraryView::set_arrangement(AccountArrangement t_arrangement) -> void
 
 	m_arrangement = t_arrangement;
 	m_appear      = 0.0f;
+	m_table_extent.reset();
 	m_shown_grid.reset();
 	m_scroll  = Scrollable{};
 	m_pressed = Hit{};
@@ -585,34 +592,35 @@ auto LibraryView::layout() const -> LibraryView::Layout
 	const float add_width = std::ceil(K_BUTTON_PAD_X * 2.0f + K_BUTTON_ICON + K_BUTTON_ICON_GAP + text_width(m_fonts->secondary_strong, K_ADD_LABEL));
 	layout.add            = on_pixels(Rect{right - add_width, toolbar_y, add_width, K_CONTROL_HEIGHT});
 
-	if (shows_ranks()) {
+	if (m_ranked_controls > 0.0f) {
 		layout.sync = on_pixels(Rect{layout.add.x - K_HEAD_BUTTON_GAP - K_CONTROL_HEIGHT, toolbar_y, K_CONTROL_HEIGHT, K_CONTROL_HEIGHT});
 	}
 
-	const float actions_x = (shows_ranks() ? layout.sync.x : layout.add.x) - K_CONTROL_GAP;
+	const float sync_room = (K_HEAD_BUTTON_GAP + K_CONTROL_HEIGHT) * m_ranked_controls;
+	const float actions_x = layout.add.x - sync_room - K_CONTROL_GAP;
 	const float toggle_w  = K_VIEW_BUTTON * 2.0f;
 	const float room      = actions_x - toggle_w - left;
 	const float search_w  = std::clamp(width * K_SEARCH_SHARE, K_SEARCH_MIN, K_SEARCH_MAX);
-	const float filters_w = (shows_ranks() ? filter_width(FilterMenu::RANK) + K_CONTROL_GAP : 0.0f) + filter_width(FilterMenu::REGION) + K_CONTROL_GAP + filter_width(FilterMenu::SORT) + K_CONTROL_GAP;
+	const float filters_w = (filter_width(FilterMenu::RANK) + K_CONTROL_GAP) * m_ranked_controls + filter_width(FilterMenu::REGION) + K_CONTROL_GAP + filter_width(FilterMenu::SORT) + K_CONTROL_GAP;
 	const float fitted_w  = std::max(K_SEARCH_MIN, std::min(search_w, room - filters_w));
 	layout.search         = Rect{left, toolbar_y, std::min(fitted_w, room), K_CONTROL_HEIGHT};
 
 	float x = layout.search.right() + K_CONTROL_GAP;
 
-	const auto place = [&](FilterMenu t_menu, Rect* t_rect) {
+	const auto place = [&](FilterMenu t_menu, float t_share, Rect* t_rect) {
 		const float filter = filter_width(t_menu);
 		if (x + filter + K_CONTROL_GAP + toggle_w > actions_x) return;
 
 		*t_rect = Rect{x, toolbar_y, filter, K_CONTROL_HEIGHT};
-		x       = t_rect->right() + K_CONTROL_GAP;
+		x += (filter + K_CONTROL_GAP) * t_share;
 	};
 
-	if (shows_ranks()) {
-		place(FilterMenu::RANK, &layout.rank_filter);
+	if (m_ranked_controls > 0.0f) {
+		place(FilterMenu::RANK, m_ranked_controls, &layout.rank_filter);
 	}
 
-	place(FilterMenu::REGION, &layout.region_filter);
-	place(FilterMenu::SORT, &layout.sort_filter);
+	place(FilterMenu::REGION, 1.0f, &layout.region_filter);
+	place(FilterMenu::SORT, 1.0f, &layout.sort_filter);
 
 	layout.cards_view = on_pixels(Rect{x, toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
 	layout.list_view  = on_pixels(Rect{layout.cards_view.right(), toolbar_y, K_VIEW_BUTTON, K_VIEW_BUTTON});
@@ -888,14 +896,22 @@ auto LibraryView::row_rect(const Layout& t_layout, const VisibleAccounts& t_acco
 {
 	const Vec2 slot = t_layout.grid.position(t_row) + m_list.m_offsets[t_row].value;
 
-	return Rect{t_layout.slots_x + slot.x, first_row_y(t_layout) + slot.y, t_layout.slot_size.x, t_layout.slot_size.y};
+	return slot_at(t_layout, slot);
 }
 
 auto LibraryView::dragged_rect(const Layout& t_layout, u32 t_row) const -> Rect
 {
 	const Vec2 slot = lifted_position(t_layout) + m_list.block_offset(t_row, t_layout.grid) + m_list.m_offsets[t_row].value;
 
-	return Rect{t_layout.slots_x + slot.x, first_row_y(t_layout) + slot.y, t_layout.slot_size.x, t_layout.slot_size.y};
+	return slot_at(t_layout, slot);
+}
+
+auto LibraryView::slot_at(const Layout& t_layout, Vec2 t_slot) const -> Rect
+{
+	const float left = snapped_to_pixel(t_layout.slots_x + t_slot.x);
+	const float top  = snapped_to_pixel(first_row_y(t_layout) + t_slot.y);
+
+	return Rect{left, top, t_layout.slot_size.x, t_layout.slot_size.y};
 }
 
 auto LibraryView::content_height(const Layout& t_layout, const VisibleAccounts& t_accounts) const -> float
@@ -942,13 +958,13 @@ auto LibraryView::toolbar_hit(const Layout& t_layout, Vec2 t_point) const -> Lib
 
 	if (searching && controls::search_clear_rect(t_layout.search).contains(t_point)) return Hit{Target::SEARCH_CLEAR};
 	if (t_layout.search.contains(t_point)) return Hit{Target::SEARCH};
-	if (t_layout.rank_filter.contains(t_point)) return Hit{Target::RANK_FILTER};
+	if (shows_ranks() && t_layout.rank_filter.contains(t_point)) return Hit{Target::RANK_FILTER};
 	if (t_layout.region_filter.contains(t_point)) return Hit{Target::REGION_FILTER};
 	if (t_layout.sort_filter.contains(t_point)) return Hit{Target::SORT_FILTER};
 	if (t_layout.cards_view.contains(t_point)) return Hit{Target::CARDS_VIEW};
 	if (t_layout.list_view.contains(t_point)) return Hit{Target::LIST_VIEW};
 	if (t_layout.add.contains(t_point)) return Hit{Target::ADD};
-	if (t_layout.sync.contains(t_point)) return Hit{Target::SYNC};
+	if (shows_ranks() && t_layout.sync.contains(t_point)) return Hit{Target::SYNC};
 
 	return Hit{};
 }
@@ -1044,7 +1060,7 @@ auto LibraryView::row_entrance(u32 t_row) const -> float
 	const float delay = static_cast<float>(std::min(t_row, K_STAGGERED_ROWS)) * K_ROW_STAGGER;
 	const float shown = std::clamp((m_appear - delay) / SPAN, 0.0f, 1.0f);
 
-	return eased_out(shown);
+	return eased_out(shown) * (1.0f - m_list.m_arriving[t_row]);
 }
 
 auto LibraryView::can_select() const -> bool
@@ -1538,15 +1554,17 @@ auto LibraryView::choose_from_menu(u32 t_item) -> void
 		using enum FilterMenu;
 
 		case RANK: {
-			view->tier = t_item > 0 && t_item <= m_menu_tiers.size() ? std::optional{m_menu_tiers[t_item - 1]} : std::nullopt;
-			refresh_view();
+			const VisibleAccounts before = m_list.rows();
+			view->tier                   = t_item > 0 && t_item <= m_menu_tiers.size() ? std::optional{m_menu_tiers[t_item - 1]} : std::nullopt;
+			refresh_view(before);
 			break;
 		}
 
 		case REGION: {
-			const bool picked = t_item > 0 && t_item <= m_menu_regions.size();
+			const VisibleAccounts before = m_list.rows();
+			const bool            picked = t_item > 0 && t_item <= m_menu_regions.size();
 			copy_to(picked ? std::string_view{m_menu_regions[t_item - 1]} : std::string_view{}, view->region);
-			refresh_view();
+			refresh_view(before);
 			break;
 		}
 
@@ -1568,34 +1586,40 @@ auto LibraryView::choose_sort(AccountSort t_sort) -> void
 {
 	if (t_sort == m_list.m_view.sort) return;
 
+	const VisibleAccounts before = m_list.rows();
+
 	m_list.m_view.sort = t_sort;
 	m_commands->push(Command{.type = CommandType::SET_ACCOUNT_SORT, .row = std::to_underlying(t_sort)});
-	refresh_view();
+	refresh_view(before);
 }
 
 auto LibraryView::clear_filters() -> void
 {
+	const VisibleAccounts before = m_list.rows();
+
 	m_search.set_value("");
 	m_list.set_query("");
 	m_list.m_view.tier = std::nullopt;
 	copy_to("", m_list.m_view.region);
-	refresh_view();
+	refresh_view(before);
 }
 
-auto LibraryView::refresh_view() -> void
+auto LibraryView::refresh_view(const VisibleAccounts& t_before) -> void
 {
 	cancel_drag();
-	m_list.reset_motion();
 	m_list.m_selection.clear();
+	m_list.slide_from(t_before, layout().grid);
 	m_scroll  = Scrollable{};
 	m_pressed = Hit{};
 }
 
 auto LibraryView::refresh_search() -> void
 {
-	if (!m_list.set_query(m_search.value())) return;
+	if (m_search.value() == std::string_view{m_list.m_query}) return;
 
-	m_list.reset_motion();
+	const VisibleAccounts before = m_list.rows();
+	m_list.set_query(m_search.value());
+	m_list.slide_from(before, layout().grid);
 	m_scroll  = Scrollable{};
 	m_pressed = Hit{};
 }
@@ -1667,7 +1691,7 @@ auto LibraryView::update_drag(float t_delta_seconds) -> void
 		scroll_near_edges(layout, accounts, t_delta_seconds);
 	}
 
-	m_list.update_motion(accounts.count, lifted_position(layout), layout.grid, t_delta_seconds);
+	m_list.update_motion(accounts.count, lifted_position(layout), layout.grid, std::min(t_delta_seconds, K_MAX_APPEAR_STEP));
 }
 
 // The box reaches over more rows as the list scrolls under it, so it follows the pointer every frame and not only when it moves.
@@ -1768,6 +1792,10 @@ auto LibraryView::update(float t_delta_seconds) -> void
 	const VisibleAccounts accounts = m_list.rows();
 
 	m_list.m_selection.clear_if_rows_changed(accounts);
+
+	const float table_target = content_height(layout, accounts);
+	m_table_extent           = m_table_extent ? animation::ease_toward(*m_table_extent, table_target, K_RESHAPE_EASE_RATE, appear_step, animation::K_SETTLED_PIXELS) : table_target;
+	m_ranked_controls        = animation::ease_toward(m_ranked_controls, shows_ranks() ? 1.0f : 0.0f, K_RESHAPE_EASE_RATE, appear_step);
 
 	if (m_shown_grid && m_shown_grid->columns != layout.grid.columns && !m_list.m_drag.lifted) {
 		m_list.reflow(accounts.count, *m_shown_grid, layout.grid);
@@ -2391,7 +2419,7 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 	const float title_end = m_banner_edit ? t_layout.banner_hint_x : t_layout.header.right() - K_PADDING_X;
 	const float room      = std::max(0.0f, title_end - K_TITLE_GAP - t_layout.title_baseline.x);
 
-	draw_text_truncated(t_draw_list, title, t_layout.title_baseline, game.title, room, faded(g_theme.text, t_alpha));
+	draw_text_truncated(t_draw_list, title, t_layout.title_baseline, game.title, room, faded(g_theme.text, scaled_alpha(t_alpha, eased_out(m_game_appear))));
 
 	if (m_banner_edit) {
 		draw_banner_edit(t_draw_list, t_layout, t_alpha);
@@ -2413,8 +2441,10 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 	const Rect  icon  = icon_button_rect(sync, K_BUTTON_ICON);
 	const float angle = m_sync_spin.turn * std::numbers::pi_v<float> * 2.0f;
 
-	draw_quiet_surface(t_draw_list, sync, hover, t_alpha);
-	t_draw_list->add_rotated_image(icon, angle, m_assets->texture(Asset::ICON_SYNC), faded(ink, t_alpha));
+	const u8 sync_alpha = scaled_alpha(t_alpha, m_ranked_controls);
+
+	draw_quiet_surface(t_draw_list, sync, hover, sync_alpha);
+	t_draw_list->add_rotated_image(icon, angle, m_assets->texture(Asset::ICON_SYNC), faded(ink, sync_alpha));
 }
 
 auto LibraryView::draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_menu, u8 t_alpha) const -> void
@@ -2490,7 +2520,7 @@ auto LibraryView::draw_toolbar(DrawList* t_draw_list, const Layout& t_layout, u8
 {
 	draw_search(t_draw_list, t_layout.search, t_alpha);
 
-	draw_filter(t_draw_list, t_layout.rank_filter, FilterMenu::RANK, t_alpha);
+	draw_filter(t_draw_list, t_layout.rank_filter, FilterMenu::RANK, scaled_alpha(t_alpha, m_ranked_controls));
 	draw_filter(t_draw_list, t_layout.region_filter, FilterMenu::REGION, t_alpha);
 	draw_filter(t_draw_list, t_layout.sort_filter, FilterMenu::SORT, t_alpha);
 
@@ -2978,26 +3008,26 @@ auto LibraryView::draw(DrawList* t_draw_list, u8 t_alpha) -> void
 {
 	if (!m_list.has_game() || t_alpha == 0) return;
 
-	const Layout          layout   = this->layout();
-	const VisibleAccounts accounts = m_list.rows();
-	const u8              header   = scaled_alpha(t_alpha, eased_out(m_game_appear));
+	const Layout          layout     = this->layout();
+	const VisibleAccounts accounts   = m_list.rows();
+	const u8              game_alpha = scaled_alpha(t_alpha, eased_out(m_game_appear));
 
-	draw_header(t_draw_list, layout, header);
+	draw_header(t_draw_list, layout, t_alpha);
 
 	if (!m_banner_edit) {
-		draw_toolbar(t_draw_list, layout, header);
+		draw_toolbar(t_draw_list, layout, t_alpha);
 	}
 
 	if (accounts.count == 0) {
 		char title[96];
 
 		if (!is_filtered()) {
-			draw_message(t_draw_list, layout, format_into(title, "No {} accounts yet", shown_game()->title), K_EMPTY_HINT, false, header);
+			draw_message(t_draw_list, layout, format_into(title, "No {} accounts yet", shown_game()->title), K_EMPTY_HINT, false, game_alpha);
 		} else {
-			draw_message(t_draw_list, layout, K_NO_MATCHES_TITLE, K_NO_MATCHES_HINT, m_library->visible_account_count(*m_list.m_game) > 0, header);
+			draw_message(t_draw_list, layout, K_NO_MATCHES_TITLE, K_NO_MATCHES_HINT, m_library->visible_account_count(*m_list.m_game) > 0, game_alpha);
 		}
 	} else {
-		draw_accounts(t_draw_list, layout, accounts, header, t_alpha);
+		draw_accounts(t_draw_list, layout, accounts, game_alpha, t_alpha);
 	}
 
 	if (form_shown()) {
@@ -3010,33 +3040,35 @@ auto LibraryView::draw(DrawList* t_draw_list, u8 t_alpha) -> void
 	m_tooltip.draw(t_draw_list, m_fonts, m_bounds, t_alpha);
 }
 
-auto LibraryView::draw_accounts(DrawList* t_draw_list, const Layout& t_layout, const VisibleAccounts& t_accounts, u8 t_header_alpha, u8 t_alpha) const -> void
+auto LibraryView::draw_accounts(DrawList* t_draw_list, const Layout& t_layout, const VisibleAccounts& t_accounts, u8 t_game_alpha, u8 t_alpha) const -> void
 {
-	const ScrollGeometry geometry = scroll_geometry(t_layout, t_accounts);
+	const ScrollGeometry geometry  = scroll_geometry(t_layout, t_accounts);
+	Rect                 rows_clip = t_layout.rows_area;
 
 	if (!shows_cards()) {
-		const float       content_bottom = first_row_y(t_layout) + content_height(t_layout, t_accounts) - K_PADDING_BOTTOM;
+		const float       content_bottom = first_row_y(t_layout) + m_table_extent.value_or(content_height(t_layout, t_accounts)) - K_PADDING_BOTTOM;
 		const float       table_bottom   = std::min(t_layout.rows_area.bottom(), content_bottom);
 		const Rect        table{t_layout.table.x, t_layout.table.y, t_layout.table.w, std::max(t_layout.labels.bottom(), table_bottom) - t_layout.table.y};
 		const CornerRadii radii = rounded(K_CARD_RADIUS);
 
-		controls::draw_glass(t_draw_list, table, radii, controls::GlassSurface::CARD, t_header_alpha, false);
-		t_draw_list->add_rounded_outline(table, radii, 1.0f, faded(lift_fill(K_HAIR), t_header_alpha));
-		draw_labels(t_draw_list, t_layout, t_header_alpha);
+		controls::draw_glass(t_draw_list, table, radii, controls::GlassSurface::CARD, t_alpha, false);
+		t_draw_list->add_rounded_outline(table, radii, 1.0f, faded(lift_fill(K_HAIR), t_alpha));
+		draw_labels(t_draw_list, t_layout, t_game_alpha);
+
+		rows_clip.h = std::clamp(content_bottom - K_TABLE_PADDING - rows_clip.y, 0.0f, t_layout.rows_area.h);
 	}
 
 	const RowSet& raised = m_list.m_drag.lifted ? m_list.m_drag.rows : m_list.m_raised;
 
 	const auto resting_rect = [&](u32 t_row) -> std::optional<Rect> {
 		const float entrance = row_entrance(t_row);
-		const Vec2  rise{0.0f, snapped_to_pixel((1.0f - entrance) * K_ROW_RISE)};
-		const Rect  rect = row_rect(t_layout, t_accounts, t_row).moved(rise);
+		const Rect  rect     = row_rect(t_layout, t_accounts, t_row);
 		if (raised[t_row] || entrance <= 0.0f || !rect.overlaps_vertically(t_layout.rows_area)) return std::nullopt;
 
 		return rect;
 	};
 
-	t_draw_list->push_clip(t_layout.rows_area);
+	t_draw_list->push_clip(rows_clip);
 
 	if (shows_cards()) {
 		for (const u32 row : std::views::iota(0u, t_accounts.count)) {
