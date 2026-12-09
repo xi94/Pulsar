@@ -105,12 +105,12 @@ auto strong_font_path(std::string_view) -> std::string
 auto fallback_font_paths() -> std::vector<std::string>
 {
 	const FallbackSample samples[]{
-		{@"ไทย", @"th"},
-		{@"日本語", @"ja"},
-		{@"한국어", @"ko"},
-		{@"繁體中文", @"zh-Hant"},
-		{@"简体中文", @"zh-Hans"},
-		{@"⌘★✓♪", nil},
+		{@"\u0E44\u0E17\u0E22", @"th"},
+		{@"\u65E5\u672C\u8A9E", @"ja"},
+		{@"\uD55C\uAD6D\uC5B4", @"ko"},
+		{@"\u7E41\u9AD4\u4E2D\u6587", @"zh-Hant"},
+		{@"\u7B80\u4F53\u4E2D\u6587", @"zh-Hans"},
+		{@"\u2318\u2605\u2713\u266A", nil},
 	};
 
 	std::vector<std::string> paths;

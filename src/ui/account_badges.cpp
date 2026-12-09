@@ -102,12 +102,10 @@ constexpr float K_SHIMMER_BAND_SHARE   = 0.6f;
 constexpr float K_SHIMMER_MIN_BAND     = 24.0f;
 constexpr Vec2  K_TIER_PLACEHOLDER{76.0f, 11.0f};
 constexpr Vec2  K_LP_PLACEHOLDER{40.0f, 9.0f};
-constexpr Vec2  K_WIN_RATE_PLACEHOLDER{30.0f, 11.0f};
 constexpr Color K_COLOR_IMAGE{255, 255, 255, 255};
 
-constexpr std::string_view K_SEPARATOR         = " \xC2\xB7 ";
+constexpr std::string_view K_SEPARATOR         = " \u00B7 ";
 constexpr usize            K_TAG_CAPACITY      = 40;
-constexpr std::string_view K_NO_WIN_RATE       = "-";
 constexpr std::string_view K_UNRANKED_LABEL    = "Unranked";
 constexpr std::string_view K_WIN_RATE_TITLE    = "Win rate";
 constexpr std::string_view K_TOP_FOUR_TITLE    = "Top 4";
@@ -549,36 +547,6 @@ auto account_badges::draw_rank_cell(DrawList* t_draw_list, const Assets* t_asset
 
 	draw_rank_image(t_draw_list, t_assets, crest, crest_image(t_game, rank), t_alpha);
 	draw_two_lines(t_draw_list, body, secondary, Vec2{text_x, top}, room, tier_label(t_game, rank, tier_text), faded(g_theme.text, t_alpha), rank_detail(t_game, rank, second_text), faded(g_theme.text_dim, t_alpha));
-}
-
-auto account_badges::draw_win_rate_cell(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_cell, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void
-{
-	const Font&      body    = t_fonts->body;
-	const Font&      caption = t_fonts->caption;
-	const Standing   state   = standing(t_account, t_game);
-	const QueueRank& rank    = t_account.stats.main_rank(t_game);
-
-	if (state == Standing::LOOKING_UP) {
-		const float y = snapped_to_pixel(t_cell.center().y - K_WIN_RATE_PLACEHOLDER.y * 0.5f);
-		draw_placeholder(t_draw_list, Rect{t_cell.x, y, K_WIN_RATE_PLACEHOLDER.x, K_WIN_RATE_PLACEHOLDER.y}, t_alpha);
-		return;
-	}
-
-	const std::optional<u32> percent = state == Standing::RANKED ? rank.win_rate_percent() : std::nullopt;
-
-	if (!percent) {
-		const Vec2 dash_baseline{t_cell.x, t_fonts->secondary.centered_baseline(t_cell)};
-		draw_text(t_draw_list, t_fonts->secondary, dash_baseline, K_NO_WIN_RATE, faded(g_theme.text_faint, t_alpha));
-		return;
-	}
-
-	char                   rate_text[16];
-	char                   record_text[32];
-	const std::string_view rate   = format_into(rate_text, "{}%", *percent);
-	const std::string_view record = record_label(t_game, rank, record_text);
-	const float            top    = two_line_top(t_cell, body, caption);
-
-	draw_two_lines(t_draw_list, body, caption, Vec2{t_cell.x, top}, t_cell.w, rate, faded(g_theme.text, t_alpha), record, faded(g_theme.text_faint, t_alpha));
 }
 
 auto account_badges::draw_placeholder(DrawList* t_draw_list, Rect t_rect, u8 t_alpha) -> void

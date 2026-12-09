@@ -1180,7 +1180,7 @@ auto SettingsPanel::slider_readout(SliderKind t_slider, char (&t_buffer)[16]) co
 
 	const float shown = m_slider_shown[t_slider];
 	if (t_slider == SliderKind::ANIMATION_SPEED || t_slider == SliderKind::SNOW_SPEED || t_slider == SliderKind::RAIN_SPEED) return format_into(t_buffer, "{:.2f}x", shown);
-	if (t_slider == SliderKind::SNOW_ANGLE || t_slider == SliderKind::RAIN_ANGLE) return format_into(t_buffer, "{}°", std::lround(shown));
+	if (t_slider == SliderKind::SNOW_ANGLE || t_slider == SliderKind::RAIN_ANGLE) return format_into(t_buffer, "{}\u00B0", std::lround(shown));
 
 	return format_into(t_buffer, "{:.0f}%", shown * 100.0f);
 }

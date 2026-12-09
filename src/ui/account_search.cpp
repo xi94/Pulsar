@@ -45,8 +45,9 @@ constexpr float            K_RESULT_PADDING_Y  = 9.0f;
 constexpr float            K_ACTION_MIN_HEIGHT = 36.0f;
 constexpr float            K_ACTION_TEXT_ROOM  = 14.0f;
 constexpr float            K_RESTING_TEXT_LIFT = 0.5f;
-constexpr std::string_view K_DETAIL_SEPARATOR  = " · ";
+constexpr std::string_view K_DETAIL_SEPARATOR  = " \u00B7 ";
 constexpr std::string_view K_NO_RIOT_ID        = "No Riot ID";
+constexpr usize            K_DETAIL_CAPACITY   = 192;
 constexpr float            K_FOOTER_PADDING_X  = 12.0f;
 constexpr float            K_FOOTER_PADDING_Y  = 6.0f;
 constexpr float            K_HINT_GAP          = 14.0f;
@@ -67,20 +68,23 @@ constexpr u8               K_FOOTER_ALPHA      = 110;
 	return t_game.short_title.empty() ? std::string_view{t_game.title} : std::string_view{t_game.short_title};
 }
 
-[[nodiscard]] auto result_detail(const Account& t_account, std::string_view t_game) -> std::string
+[[nodiscard]] auto result_detail(const Account& t_account, std::string_view t_game, char (&t_buffer)[K_DETAIL_CAPACITY]) -> std::string_view
 {
 	const bool             has_riot_id = t_account.riot_id[0] != '\0';
 	const std::string_view parts[]{has_riot_id ? std::string_view{t_account.username} : std::string_view{}, t_account.note, t_game};
-	std::string            detail;
+	char*                  end  = t_buffer;
+	char* const            last = std::end(t_buffer) - 1;
 
 	for (const std::string_view part : parts) {
 		if (part.empty()) continue;
-		if (!detail.empty()) detail += K_DETAIL_SEPARATOR;
+		if (end != t_buffer) end = std::format_to_n(end, last - end, "{}", K_DETAIL_SEPARATOR).out;
 
-		detail += part;
+		end = std::format_to_n(end, last - end, "{}", part).out;
 	}
 
-	return detail.empty() ? std::string{K_NO_RIOT_ID} : detail;
+	*end = '\0';
+
+	return end == t_buffer ? K_NO_RIOT_ID : std::string_view{t_buffer, end};
 }
 }
 
@@ -665,12 +669,13 @@ auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_
 		right -= m_rank_column + K_COLUMN_GAP;
 	}
 
-	const float       text_x = face.right() + K_FACE_GAP;
-	const float       room   = std::max(0.0f, right - text_x);
-	const float       block  = body.line_height() + K_LINE_GAP + secondary.line_height();
-	const float       top    = snapped_to_pixel(t_row.center().y - block * 0.5f);
-	const Color       name   = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
-	const std::string detail = result_detail(account, m_library->game_count > 1 ? game_label(game) : std::string_view{});
+	const float            text_x = face.right() + K_FACE_GAP;
+	const float            room   = std::max(0.0f, right - text_x);
+	const float            block  = body.line_height() + K_LINE_GAP + secondary.line_height();
+	const float            top    = snapped_to_pixel(t_row.center().y - block * 0.5f);
+	const Color            name   = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
+	char                   detail_text[K_DETAIL_CAPACITY];
+	const std::string_view detail = result_detail(account, m_library->game_count > 1 ? game_label(game) : std::string_view{}, detail_text);
 
 	account_badges::draw_name(t_draw_list, body, Vec2{text_x, top + body.ascent}, room, account, name, t_alpha);
 	draw_text_truncated(t_draw_list, secondary, Vec2{text_x, top + body.line_height() + K_LINE_GAP + secondary.ascent}, detail, room, faded(g_theme.text_dim, t_alpha));

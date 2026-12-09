@@ -8,6 +8,11 @@
 #include "os/win32/win32.h"
 
 namespace {
+constexpr std::wstring_view K_UPDATE_SUFFIX          = L".update";
+constexpr std::wstring_view K_BACKUP_SUFFIX          = L".old";
+constexpr int               K_BACKUP_DELETE_ATTEMPTS = 20;
+constexpr DWORD             K_BACKUP_DELETE_RETRY_MS = 50;
+
 [[nodiscard]] auto file_version(const std::wstring& t_executable) -> std::optional<Version>
 {
 	const DWORD info_size = GetFileVersionInfoSizeW(t_executable.c_str(), nullptr);
@@ -39,12 +44,10 @@ namespace {
 
 auto delete_stale_backup(const std::wstring& t_backup_path) -> void
 {
-	constexpr int ATTEMPTS = 20;
-
-	for (int attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+	for (int attempt = 0; attempt < K_BACKUP_DELETE_ATTEMPTS; attempt += 1) {
 		if (DeleteFileW(t_backup_path.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND) return;
 
-		Sleep(50);
+		Sleep(K_BACKUP_DELETE_RETRY_MS);
 	}
 }
 }
@@ -64,8 +67,8 @@ auto install_update(const std::vector<u8>& t_new_build, std::string_view t_runni
 		return false;
 	}
 
-	const std::wstring update_path = self_path + L".update";
-	const std::wstring backup_path = self_path + L".old";
+	const std::wstring update_path = self_path + std::wstring{K_UPDATE_SUFFIX};
+	const std::wstring backup_path = self_path + std::wstring{K_BACKUP_SUFFIX};
 
 	if (!write_bytes(update_path, t_new_build)) {
 		DeleteFileW(update_path.c_str());
@@ -106,13 +109,12 @@ auto handed_off_to_repaired_copy() -> bool
 	const std::wstring self_path = win32::to_wide(executable_path());
 	if (self_path.empty()) return false;
 
-	constexpr std::wstring_view BACKUP_SUFFIX = L".old";
-	if (!self_path.ends_with(BACKUP_SUFFIX)) {
-		delete_stale_backup(self_path + std::wstring{BACKUP_SUFFIX});
+	if (!self_path.ends_with(K_BACKUP_SUFFIX)) {
+		delete_stale_backup(self_path + std::wstring{K_BACKUP_SUFFIX});
 		return false;
 	}
 
-	const std::wstring canonical_path = self_path.substr(0, self_path.size() - BACKUP_SUFFIX.size());
+	const std::wstring canonical_path = self_path.substr(0, self_path.size() - K_BACKUP_SUFFIX.size());
 	if (GetFileAttributesW(canonical_path.c_str()) == INVALID_FILE_ATTRIBUTES) {
 		CopyFileW(self_path.c_str(), canonical_path.c_str(), FALSE);
 	}

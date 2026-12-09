@@ -92,6 +92,7 @@ constexpr float K_MENU_IN_SECONDS       = 0.1f;
 constexpr float K_LONGEST_FRAME_SECONDS = 0.05f;
 constexpr float K_MEASURE_WIDTH         = 4096.0f;
 constexpr float K_MEASURE_HEIGHT        = 256.0f;
+constexpr float K_MEASURE_WRAP_HEIGHT   = 1024.0f;
 
 constexpr float K_RAIL_WIDTH         = 56.0f;
 constexpr float K_PANEL_WIDTH        = 404.0f;
@@ -1404,7 +1405,7 @@ auto release_canvas(Canvas* t_canvas) -> void
 [[nodiscard]] auto text_height(IDWriteFactory* t_writer, IDWriteTextFormat* t_format, std::wstring_view t_text, float t_width) -> float
 {
 	ComPtr<IDWriteTextLayout> layout;
-	if (t_format == nullptr || FAILED(t_writer->CreateTextLayout(t_text.data(), static_cast<UINT32>(t_text.size()), t_format, t_width, 1024.0f, &layout))) {
+	if (t_format == nullptr || FAILED(t_writer->CreateTextLayout(t_text.data(), static_cast<UINT32>(t_text.size()), t_format, t_width, K_MEASURE_WRAP_HEIGHT, &layout))) {
 		return 0.0f;
 	}
 

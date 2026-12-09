@@ -72,7 +72,9 @@ target_compile_definitions(pulsar_portable PUBLIC SODIUM_STATIC "$<$<NOT:$<CONFI
 set_property(TARGET pulsar_portable PROPERTY CXX_STANDARD 26)
 
 if (MSVC)
-  target_compile_options(pulsar_portable PUBLIC "/FIcore/force_include.h")
+  # /utf-8 keeps text literals UTF-8 whatever the build machine's code page is. /Gw packages global data the way /O2's
+  # /Gy packages functions, so the linker can drop the parts nothing references.
+  target_compile_options(pulsar_portable PUBLIC "/FIcore/force_include.h" "/utf-8" "$<$<CONFIG:Release>:/Gw>")
 else()
   target_compile_options(pulsar_portable PUBLIC "SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/core/force_include.h\"")
 endif()

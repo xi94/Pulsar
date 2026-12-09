@@ -30,11 +30,6 @@ class Draggable {
 		m_moved   = false;
 	}
 
-	[[nodiscard]] auto delta_x() const -> float
-	{
-		return m_current.x - m_start.x;
-	}
-
 	bool m_pressed = false;
 	bool m_moved   = false;
 

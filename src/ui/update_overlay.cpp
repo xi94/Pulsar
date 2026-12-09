@@ -91,7 +91,7 @@ struct NoteLine {
 
 [[nodiscard]] auto bullet_text(std::string_view t_line) -> std::optional<std::string_view>
 {
-	constexpr std::string_view MARKERS[]{"- ", "* ", "\xE2\x80\xA2 "};
+	constexpr std::string_view MARKERS[]{"- ", "* ", "\u2022 "};
 
 	for (const std::string_view marker : MARKERS) {
 		if (t_line.starts_with(marker)) return trimmed(t_line.substr(marker.size()));

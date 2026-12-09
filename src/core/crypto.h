@@ -46,6 +46,4 @@ class MasterKey {
 
 	u8   m_data_key[crypto::K_KEY_SIZE]{};
 	bool m_unlocked = false;
-
-  private:
 };

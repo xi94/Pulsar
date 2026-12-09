@@ -95,5 +95,4 @@ struct AccountStats {
 	[[nodiscard]] auto is_unknown(RankedGame t_game) const -> bool;
 	[[nodiscard]] auto covers(RankedGame t_game) const -> bool;
 	[[nodiscard]] auto main_rank(RankedGame t_game) const -> const QueueRank&;
-	[[nodiscard]] auto second_rank(RankedGame t_game) const -> const QueueRank&;
 };

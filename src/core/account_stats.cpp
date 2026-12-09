@@ -19,8 +19,6 @@ constexpr EnumArray<RankTier, std::string_view> K_TIER_NAMES{{"Unranked", "Iron"
 
 constexpr RankTier K_UNDIVIDED_TIERS[]{RankTier::UNRANKED, RankTier::MASTER, RankTier::GRANDMASTER, RankTier::CHALLENGER, RankTier::RADIANT};
 
-constexpr QueueRank K_NO_RANK{};
-
 [[nodiscard]] auto same_ignoring_case(std::string_view t_a, std::string_view t_b) -> bool
 {
 	return t_a.size() == t_b.size() && find_ignoring_case(t_a, t_b) == 0;
@@ -178,23 +176,4 @@ auto AccountStats::main_rank(RankedGame t_game) const -> const QueueRank&
 	}
 
 	return ranks[RankedQueue::SOLO];
-}
-
-auto AccountStats::second_rank(RankedGame t_game) const -> const QueueRank&
-{
-	switch (t_game) {
-		case RankedGame::LEAGUE: {
-			return ranks[RankedQueue::FLEX];
-		}
-
-		case RankedGame::TFT: {
-			return ranks[RankedQueue::DOUBLE_UP];
-		}
-
-		case RankedGame::VALORANT: {
-			return K_NO_RANK;
-		}
-	}
-
-	return K_NO_RANK;
 }

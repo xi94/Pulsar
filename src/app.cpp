@@ -59,6 +59,8 @@ constexpr float K_STATUS_MARK_GAP       = 7.0f;
 constexpr float K_STATUS_DOT_SIZE       = 3.0f;
 constexpr float K_STATUS_DOT_GAP        = 7.0f;
 constexpr float K_STATUS_BASELINE_NUDGE = 2.0f;
+constexpr float K_STATUS_DOT_RISE       = 0.35f;
+constexpr float K_COUNTDOWN_REDRAW_LAG  = 0.05f;
 
 constexpr os::AppMenuItem K_APP_MENU_ITEMS[]{
 	{.label = "Settings\u2026", .shortcut = os::Key::COMMA, .id = enum_index(CommandType::OPEN_SETTINGS)},
@@ -2070,15 +2072,15 @@ auto App::draw_auto_lock_countdown(float t_x, float t_baseline) -> void
 	const auto  limit     = std::chrono::minutes(m_settings.auto_lock_minutes);
 	const auto  idle      = std::chrono::duration_cast<seconds>(Clock::now() - m_last_activity);
 	const auto  remaining = std::max(seconds(1), limit - idle);
-	const auto  minutes   = static_cast<u32>((remaining.count() + 59) / 60);
+	const auto  minutes   = static_cast<u32>(std::chrono::ceil<std::chrono::minutes>(remaining).count());
 
 	char                   countdown[48];
 	const std::string_view text  = format_into(countdown, "auto-locks in {} min", minutes);
-	const float            dot_y = t_baseline - font.ascent * 0.35f - K_STATUS_DOT_SIZE * 0.5f;
+	const float            dot_y = t_baseline - font.ascent * K_STATUS_DOT_RISE - K_STATUS_DOT_SIZE * 0.5f;
 	const Rect             dot{t_x + K_STATUS_DOT_GAP, dot_y, K_STATUS_DOT_SIZE, K_STATUS_DOT_SIZE};
 	const Vec2             text_baseline{dot.right() + K_STATUS_DOT_GAP, t_baseline};
 	const auto             next_minute_in = remaining - std::chrono::minutes(minutes - 1);
-	const float            redraw_after   = std::chrono::duration<float>(next_minute_in).count() + 0.05f;
+	const float            redraw_after   = std::chrono::duration<float>(next_minute_in).count() + K_COUNTDOWN_REDRAW_LAG;
 
 	m_draw_list.add_rounded_rect(dot, rounded(K_STATUS_DOT_SIZE * 0.5f), g_theme.text_faint);
 	draw_text(&m_draw_list, font, text_baseline, text, g_theme.text_faint);

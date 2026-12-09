@@ -1932,7 +1932,7 @@ auto AccountModal::draw_login_rank(DrawList* t_draw_list, Rect t_line, RankedGam
 	char                   tier_text[32];
 	char                   detail_text[48];
 	const std::string_view tier   = uppercased(account_badges::tier_label(t_ranked, t_rank, label_text), tier_text);
-	const std::string_view detail = detailed ? format_into(detail_text, "{} LP · {}% {}", t_rank.lp, *rate, outcome) : std::string_view{};
+	const std::string_view detail = detailed ? format_into(detail_text, "{} LP \u00B7 {}% {}", t_rank.lp, *rate, outcome) : std::string_view{};
 	const float            tier_w = tracked_text_width(tier_font, tier, K_LOGIN_TIER_TRACKING);
 	const float            gap    = detail.empty() ? 0.0f : K_LOGIN_RANK_TEXT_GAP;
 	const float            total  = K_LOGIN_RANK_EMBLEM + K_LOGIN_RANK_TEXT_GAP + tier_w + gap + text_width(secondary, detail);

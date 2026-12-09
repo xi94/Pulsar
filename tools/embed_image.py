@@ -2,13 +2,13 @@
 """Turns an image file into one of src/embeds/**'s byte-array headers.
 
 Every icon and banner this app draws is compiled in as a `constexpr std::array<u8,
-N>` that CAssetManager decodes with stb_image at startup (see src/asset_manager.cpp) -
+N>` that the Assets class decodes with stb_image at startup (see src/gfx/assets.cpp) -
 there is no runtime asset directory to ship alongside the exe. This script writes one of
 those headers in exactly the format the existing ones use, so adding an icon is:
 
     python tools/embed_image.py path/to/github.png src/embeds/icons/GitHubIcon.hpp github_icon
 
-then one `#include` plus one row in CAssetManager::Load's own entry table.
+then one `#include`, one Asset value in src/gfx/assets.h and one row in K_ENCODED_ASSETS.
 
 Any format stb_image can decode works (PNG and JPEG are what this project uses); the bytes
 are copied through verbatim, so whatever the file already is, is what gets embedded.

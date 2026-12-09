@@ -20,7 +20,6 @@
 
 namespace {
 constexpr float K_BUTTON_RADIUS          = 8.0f;
-constexpr float K_CIRCLE_ROUNDNESS       = 1.0f;
 constexpr u8    K_GLASS_HIGHLIGHT_ALPHA  = 10;
 constexpr float K_GLASS_ROW_ALPHA        = 26.0f;
 constexpr float K_BLURRED_SCRIM_SHARE    = 0.5f;
@@ -28,8 +27,6 @@ constexpr float K_FIELD_BORDER           = 1.5f;
 constexpr float K_DANGER_FILL_STRENGTH   = 0.22f;
 constexpr float K_DANGER_HOVER_STRENGTH  = 0.38f;
 constexpr float K_DANGER_LABEL_SOFTENING = 0.25f;
-constexpr float K_COUNTDOWN_GAP          = 2.5f;
-constexpr float K_COUNTDOWN_THICKNESS    = 1.5f;
 constexpr float K_KEYCAP_PADDING         = 5.0f;
 constexpr float K_KEYCAP_RADIUS          = 4.0f;
 constexpr float K_KEYCAP_LIP             = 1.0f;
@@ -144,13 +141,6 @@ auto stroke_closed(DrawList* t_draw_list, std::span<const Vec2> t_points, float 
 [[nodiscard]] auto disabled_button_look() -> ButtonLook
 {
 	return ButtonLook{g_theme.control, g_theme.control, g_theme.text_faint};
-}
-
-auto draw_outline_countdown(DrawList* t_draw_list, Rect t_shape, float t_shape_radius, float t_remaining, Color t_color) -> void
-{
-	const float radius = std::min(t_shape_radius, std::min(t_shape.w, t_shape.h) * 0.5f) + K_COUNTDOWN_GAP;
-
-	t_draw_list->add_outline_countdown(t_shape.inset(-K_COUNTDOWN_GAP), radius, t_remaining, K_COUNTDOWN_THICKNESS, t_color);
 }
 
 [[nodiscard]] auto glass_look(controls::GlassSurface t_surface) -> GlassLook
@@ -458,14 +448,6 @@ auto controls::draw_lift(DrawList* t_draw_list, Rect t_rect, float t_radius, Col
 	t_draw_list->add_shadow(t_rect, t_radius, SPREAD, glow);
 }
 
-auto controls::draw_circular_hover(DrawList* t_draw_list, Rect t_rect, Color t_glow, Color t_fill, u8 t_alpha) -> void
-{
-	const RoundnessScope circle{K_CIRCLE_ROUNDNESS};
-
-	draw_lift(t_draw_list, t_rect, t_rect.w * 0.5f, t_glow, t_alpha);
-	t_draw_list->add_rounded_rect(t_rect, rounded(t_rect.w * 0.5f), faded(t_fill, t_alpha));
-}
-
 auto controls::draw_panel_shadow(DrawList* t_draw_list, Rect t_panel, float t_radius, float t_amount) -> void
 {
 	constexpr float BLUR     = 22.0f;
@@ -584,11 +566,6 @@ auto controls::draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Co
 	const RoundnessScope corners{user_roundness()};
 
 	t_draw_list->add_bordered_rect(t_rect, rounded(t_radius), faded(t_fill, t_alpha), faded(t_border, t_alpha), K_FIELD_BORDER);
-}
-
-auto controls::draw_circular_countdown(DrawList* t_draw_list, Rect t_circle, float t_remaining, Color t_color) -> void
-{
-	draw_outline_countdown(t_draw_list, t_circle, t_circle.w * 0.5f, t_remaining, t_color);
 }
 
 auto controls::set_glass(bool t_supported, bool t_enabled, float t_tint, float t_blur) -> void

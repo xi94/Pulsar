@@ -222,7 +222,7 @@ auto Tray::Native::rebuild_menu() -> void
 	}
 
 	if (contents.locked && contents.can_unlock) {
-		add_item(menu, @"Unlock Pulsar…", K_SHOW_TAG);
+		add_item(menu, @"Unlock Pulsar\u2026", K_SHOW_TAG);
 	} else if (contents.locked) {
 		add_item(menu, @"Vault locked", 0).enabled = NO;
 	} else if (contents.game_count == 0) {

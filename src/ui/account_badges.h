@@ -70,7 +70,6 @@ auto draw_name(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float
 auto draw_name(DrawList* t_draw_list, const Font& t_name_font, const Font& t_tag_font, Vec2 t_baseline, float t_max_width, const Account& t_account, Color t_color, u8 t_alpha) -> void;
 auto draw_subline(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, float t_max_width, const Account& t_account, RankedGame t_game, Color t_link, u8 t_alpha) -> void;
 auto draw_rank_cell(DrawList* t_draw_list, const Assets* t_assets, const Fonts* t_fonts, Rect t_cell, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void;
-auto draw_win_rate_cell(DrawList* t_draw_list, const Fonts* t_fonts, Rect t_cell, const Account& t_account, RankedGame t_game, u8 t_alpha) -> void;
 auto draw_placeholder(DrawList* t_draw_list, Rect t_rect, u8 t_alpha) -> void;
 auto draw_rank_image(DrawList* t_draw_list, const Assets* t_assets, Rect t_box, std::optional<Asset> t_image, u8 t_alpha) -> void;
 
