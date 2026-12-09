@@ -30,7 +30,7 @@ def emit(data: bytes, symbol: str, namespace: str) -> str:
     ]
     for start in range(0, len(data), BYTES_PER_LINE):
         chunk = data[start : start + BYTES_PER_LINE]
-        lines.append("    " + " ".join(f"0x{byte:02X}," for byte in chunk))
+        lines.append("\t" + ", ".join(f"0x{byte:02X}" for byte in chunk) + ",")
     lines.append("};")
     lines.append(f"}} // namespace {namespace}")
     return "\n".join(lines) + "\n"
@@ -57,7 +57,7 @@ def main() -> int:
         return 1
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(emit(data, args.symbol, args.namespace), encoding="utf-8", newline="\n")
+    args.output.write_text(emit(data, args.symbol, args.namespace), encoding="utf-8", newline="\r\n")
     print(f"wrote {args.output} ({len(data)} bytes as {args.namespace}::{args.symbol})")
     return 0
 
