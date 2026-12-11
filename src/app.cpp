@@ -899,15 +899,15 @@ auto App::load_custom_banner(u32 t_game) -> void
 	use_banner(t_game, saved ? BannerImage::decode(&m_renderer, bytes) : nullptr, bytes);
 }
 
-auto App::play_banners(float t_delta_seconds, bool t_shown) -> void
+auto App::play_banners(Clock::time_point t_now, bool t_shown) -> void
 {
 	for (const std::unique_ptr<BannerImage>& banner : std::span{m_custom_banners, m_library.game_count}) {
 		if (banner == nullptr) continue;
 
 		if (!m_settings.animations_enabled) {
-			banner->rewind();
+			banner->rewind(t_now);
 		} else if (t_shown && m_library_screen.m_visible) {
-			banner->play(t_delta_seconds);
+			banner->play(t_now);
 		}
 	}
 }
@@ -2011,7 +2011,7 @@ auto App::frame() -> void
 	}
 
 	const bool shown = !m_window.is_minimized() && !m_window.is_hidden();
-	play_banners(delta_seconds, shown);
+	play_banners(now, shown);
 
 	const Weather weather = m_settings.animations_enabled ? m_settings.weather : Weather::OFF;
 	const Rect    whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};

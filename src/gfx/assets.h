@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <span>
@@ -138,10 +139,10 @@ enum class Asset : u8 {
 class Assets {
   public:
 	struct Animation {
-		std::vector<u8>    pixels;
-		std::vector<float> frame_seconds;
-		u32                width  = 0;
-		u32                height = 0;
+		std::vector<u8>                        pixels;
+		std::vector<std::chrono::milliseconds> frame_lengths;
+		u32                                    width  = 0;
+		u32                                    height = 0;
 	};
 
 	Assets() = default;

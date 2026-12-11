@@ -31,24 +31,24 @@ auto BannerImage::decode(Renderer* t_renderer, std::span<const u8> t_encoded) ->
 	return texture->is_valid() ? std::make_unique<BannerImage>(std::move(texture), std::move(*frames)) : nullptr;
 }
 
-auto BannerImage::play(float t_delta_seconds) -> void
+auto BannerImage::play(Clock::time_point t_now) -> void
 {
 	if (frame_count() < 2) return;
 
-	const float shown_for = m_animation.frame_seconds[m_frame];
-	m_elapsed += t_delta_seconds;
+	const Clock::time_point due = m_shown_at + m_animation.frame_lengths[m_frame];
 
-	if (m_elapsed >= shown_for) {
+	if (t_now >= due) {
 		show_frame((m_frame + 1) % frame_count());
-		m_elapsed = std::min(m_elapsed - shown_for, m_animation.frame_seconds[m_frame]);
+		m_shown_at = std::max(due, t_now - m_animation.frame_lengths[m_frame]);
 	}
 
-	animation::request_frame_after(m_animation.frame_seconds[m_frame] - m_elapsed);
+	const Clock::time_point next_due = m_shown_at + m_animation.frame_lengths[m_frame];
+	animation::request_frame_after(std::chrono::duration<float>(next_due - t_now).count());
 }
 
-auto BannerImage::rewind() -> void
+auto BannerImage::rewind(Clock::time_point t_now) -> void
 {
-	m_elapsed = 0.0f;
+	m_shown_at = t_now;
 
 	if (m_frame != 0) {
 		show_frame(0);
@@ -57,7 +57,7 @@ auto BannerImage::rewind() -> void
 
 auto BannerImage::frame_count() const -> u32
 {
-	return static_cast<u32>(m_animation.frame_seconds.size());
+	return static_cast<u32>(m_animation.frame_lengths.size());
 }
 
 auto BannerImage::show_frame(u32 t_frame) -> void

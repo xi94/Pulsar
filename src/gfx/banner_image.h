@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <span>
 
@@ -8,6 +9,8 @@
 
 class BannerImage {
   public:
+	using Clock = std::chrono::steady_clock;
+
 	BannerImage(std::unique_ptr<Texture> t_texture, Assets::Animation t_animation);
 
 	[[nodiscard]] static auto decode(Renderer* t_renderer, std::span<const u8> t_encoded) -> std::unique_ptr<BannerImage>;
@@ -17,8 +20,8 @@ class BannerImage {
 		return m_texture.get();
 	}
 
-	auto play(float t_delta_seconds) -> void;
-	auto rewind() -> void;
+	auto play(Clock::time_point t_now) -> void;
+	auto rewind(Clock::time_point t_now) -> void;
 
   private:
 	[[nodiscard]] auto frame_count() const -> u32;
@@ -26,6 +29,6 @@ class BannerImage {
 
 	std::unique_ptr<Texture> m_texture;
 	Assets::Animation        m_animation;
-	u32                      m_frame   = 0;
-	float                    m_elapsed = 0.0f;
+	u32                      m_frame    = 0;
+	Clock::time_point        m_shown_at = Clock::now();
 };

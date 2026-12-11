@@ -108,7 +108,7 @@ class App {
 	auto remove_banner_image(u32 t_game) -> void;
 	auto load_custom_banner(u32 t_game) -> void;
 	auto use_banner(u32 t_game, std::unique_ptr<BannerImage> t_custom, std::span<const u8> t_custom_bytes) -> void;
-	auto play_banners(float t_delta_seconds, bool t_shown) -> void;
+	auto play_banners(Clock::time_point t_now, bool t_shown) -> void;
 	auto clear_clipboard_secret() -> void;
 
 	auto pump_input() -> void;

@@ -175,11 +175,11 @@ constexpr std::chrono::milliseconds K_DEFAULT_GIF_FRAME{100};
 	return static_cast<usize>(t_width) * t_height * 4;
 }
 
-[[nodiscard]] auto gif_frame_seconds(int t_delay_ms) -> float
+[[nodiscard]] auto gif_frame_length(int t_delay_ms) -> std::chrono::milliseconds
 {
 	const std::chrono::milliseconds delay{t_delay_ms};
 
-	return std::chrono::duration<float>(delay < K_FASTEST_GIF_FRAME ? K_DEFAULT_GIF_FRAME : delay).count();
+	return delay < K_FASTEST_GIF_FRAME ? K_DEFAULT_GIF_FRAME : delay;
 }
 
 [[nodiscard]] auto halved_frames(const Assets::Animation& t_animation) -> std::vector<u8>
@@ -189,9 +189,9 @@ constexpr std::chrono::milliseconds K_DEFAULT_GIF_FRAME{100};
 	const usize source_bytes = rgba_bytes(t_animation.width, t_animation.height);
 	const usize target_bytes = rgba_bytes(width, height);
 
-	std::vector<u8> halved(target_bytes * t_animation.frame_seconds.size());
+	std::vector<u8> halved(target_bytes * t_animation.frame_lengths.size());
 
-	for (const usize frame : std::views::iota(usize{0}, t_animation.frame_seconds.size())) {
+	for (const usize frame : std::views::iota(usize{0}, t_animation.frame_lengths.size())) {
 		shrink_by_half(t_animation.pixels.data() + frame * source_bytes, t_animation.width, t_animation.height, halved.data() + frame * target_bytes, width, height);
 	}
 
@@ -399,13 +399,13 @@ auto Assets::decode_animation_within(std::span<const u8> t_encoded, u32 t_max_wi
 		const usize count = static_cast<usize>(frame_count);
 
 		animation.pixels.assign(pixels, pixels + rgba_bytes(animation.width, animation.height) * count);
-		animation.frame_seconds = std::vector<float>(std::from_range, std::span{delays_ms, count} | std::views::transform(gif_frame_seconds));
+		animation.frame_lengths = std::vector<std::chrono::milliseconds>(std::from_range, std::span{delays_ms, count} | std::views::transform(gif_frame_length));
 	}
 
 	stbi_image_free(pixels);
 	stbi_image_free(delays_ms);
 
-	if (animation.frame_seconds.empty()) return std::nullopt;
+	if (animation.frame_lengths.empty()) return std::nullopt;
 
 	while (animation.width > 1 && (animation.width > t_max_width || animation.pixels.size() > t_max_bytes)) {
 		animation.pixels = halved_frames(animation);
