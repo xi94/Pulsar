@@ -20,6 +20,7 @@ add_library (pulsar_portable OBJECT
   "core/updater.cpp"
 
   "gfx/assets.cpp"
+  "gfx/banner_image.cpp"
   "gfx/draw_list.cpp"
   "gfx/font.cpp"
 

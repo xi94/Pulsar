@@ -137,6 +137,13 @@ enum class Asset : u8 {
 
 class Assets {
   public:
+	struct Animation {
+		std::vector<u8>    pixels;
+		std::vector<float> frame_seconds;
+		u32                width  = 0;
+		u32                height = 0;
+	};
+
 	Assets() = default;
 	~Assets();
 
@@ -160,6 +167,7 @@ class Assets {
 	[[nodiscard]] static auto encoded_bytes(Asset t_asset) -> std::span<const u8>;
 	[[nodiscard]] static auto create_texture(Renderer* t_renderer, const u8* t_rgba_pixels, u32 t_width, u32 t_height) -> std::unique_ptr<Texture>;
 	[[nodiscard]] static auto decode_texture_within(Renderer* t_renderer, std::span<const u8> t_encoded, u32 t_max_width) -> std::unique_ptr<Texture>;
+	[[nodiscard]] static auto decode_animation_within(std::span<const u8> t_encoded, u32 t_max_width, usize t_max_bytes) -> std::optional<Animation>;
 
   private:
 	struct MipLevel {

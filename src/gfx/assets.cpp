@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <print>
 #include <ranges>
@@ -164,6 +165,37 @@ auto shrink_by_half(const u8* t_source, u32 t_source_width, u32 t_source_height,
 			target[3] = static_cast<u8>((alpha_total + 2) / 4);
 		}
 	}
+}
+
+constexpr std::chrono::milliseconds K_FASTEST_GIF_FRAME{20};
+constexpr std::chrono::milliseconds K_DEFAULT_GIF_FRAME{100};
+
+[[nodiscard]] auto rgba_bytes(u32 t_width, u32 t_height) -> usize
+{
+	return static_cast<usize>(t_width) * t_height * 4;
+}
+
+[[nodiscard]] auto gif_frame_seconds(int t_delay_ms) -> float
+{
+	const std::chrono::milliseconds delay{t_delay_ms};
+
+	return std::chrono::duration<float>(delay < K_FASTEST_GIF_FRAME ? K_DEFAULT_GIF_FRAME : delay).count();
+}
+
+[[nodiscard]] auto halved_frames(const Assets::Animation& t_animation) -> std::vector<u8>
+{
+	const u32   width        = std::max(1u, t_animation.width / 2);
+	const u32   height       = std::max(1u, t_animation.height / 2);
+	const usize source_bytes = rgba_bytes(t_animation.width, t_animation.height);
+	const usize target_bytes = rgba_bytes(width, height);
+
+	std::vector<u8> halved(target_bytes * t_animation.frame_seconds.size());
+
+	for (const usize frame : std::views::iota(usize{0}, t_animation.frame_seconds.size())) {
+		shrink_by_half(t_animation.pixels.data() + frame * source_bytes, t_animation.width, t_animation.height, halved.data() + frame * target_bytes, width, height);
+	}
+
+	return halved;
 }
 
 constexpr EnumArray<Asset, EncodedAsset> K_ENCODED_ASSETS{{
@@ -349,6 +381,39 @@ auto Assets::decode_texture_within(Renderer* t_renderer, std::span<const u8> t_e
 	std::unique_ptr<Texture> texture = upload(t_renderer, image);
 
 	return texture->is_valid() ? std::move(texture) : nullptr;
+}
+
+auto Assets::decode_animation_within(std::span<const u8> t_encoded, u32 t_max_width, usize t_max_bytes) -> std::optional<Animation>
+{
+	int  width       = 0;
+	int  height      = 0;
+	int  frame_count = 0;
+	int  channels    = 0;
+	int* delays_ms   = nullptr;
+	u8*  pixels      = stbi_load_gif_from_memory(t_encoded.data(), static_cast<int>(t_encoded.size()), &delays_ms, &width, &height, &frame_count, &channels, 4);
+	if (pixels == nullptr) return std::nullopt;
+
+	Animation animation{.width = static_cast<u32>(width), .height = static_cast<u32>(height)};
+
+	if (frame_count > 1) {
+		const usize count = static_cast<usize>(frame_count);
+
+		animation.pixels.assign(pixels, pixels + rgba_bytes(animation.width, animation.height) * count);
+		animation.frame_seconds = std::vector<float>(std::from_range, std::span{delays_ms, count} | std::views::transform(gif_frame_seconds));
+	}
+
+	stbi_image_free(pixels);
+	stbi_image_free(delays_ms);
+
+	if (animation.frame_seconds.empty()) return std::nullopt;
+
+	while (animation.width > 1 && (animation.width > t_max_width || animation.pixels.size() > t_max_bytes)) {
+		animation.pixels = halved_frames(animation);
+		animation.width  = std::max(1u, animation.width / 2);
+		animation.height = std::max(1u, animation.height / 2);
+	}
+
+	return animation;
 }
 
 auto Assets::levels_of(const DecodedImage& t_image) -> std::vector<TextureLevel>

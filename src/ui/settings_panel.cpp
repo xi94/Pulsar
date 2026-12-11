@@ -601,7 +601,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::snow_angle, SettingsSection::BACKGROUND, "Weather", "Direction", "", "snow weather wind angle lean slant drift", RowControl::SLIDER, RowBlock::NONE, true, shows_snow},
 	{&Rows::rain_speed, SettingsSection::BACKGROUND, "Weather", "Speed", "", "rain weather fall falling fast slow", RowControl::SLIDER, RowBlock::NONE, true, shows_rain},
 	{&Rows::rain_angle, SettingsSection::BACKGROUND, "Weather", "Direction", "", "rain weather wind angle lean slant", RowControl::SLIDER, RowBlock::NONE, true, shows_rain},
-	{&Rows::banners, SettingsSection::BACKGROUND, "Banners", "Banners", "Use your own PNG or JPEG behind any game. Drag a banner in the library to reposition it.", "banner image picture wallpaper custom png jpeg jpg art background game", RowControl::NONE, RowBlock::BANNERS, false, nullptr},
+	{&Rows::banners, SettingsSection::BACKGROUND, "Banners", "Banners", "Use your own PNG, JPEG or looping GIF behind any game. Drag a banner in the library to reposition it.", "banner image picture wallpaper custom png jpeg jpg gif animated art background game", RowControl::NONE, RowBlock::BANNERS, false, nullptr},
 	{&Rows::font, SettingsSection::TEXT, "Text", "Font", "Every font installed on this PC, each shown in its own face.", "typeface family text", RowControl::NONE, RowBlock::FONTS, false, nullptr},
 	{&Rows::font_size, SettingsSection::TEXT, "Text", "Font size", "", "text scale zoom bigger interface", RowControl::STEPPER, RowBlock::NONE, false, nullptr},
 	{&Rows::secondary_font_size, SettingsSection::TEXT, "Text", "Small text size", "Labels, hints and secondary lines.", "secondary font scale smaller", RowControl::STEPPER, RowBlock::NONE, false, nullptr},

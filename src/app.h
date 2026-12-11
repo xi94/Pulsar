@@ -14,6 +14,7 @@
 #include "core/storage.h"
 #include "core/updater.h"
 #include "gfx/assets.h"
+#include "gfx/banner_image.h"
 #include "gfx/draw_list.h"
 #include "gfx/font.h"
 #include "os/path_picker.h"
@@ -106,7 +107,8 @@ class App {
 	auto take_picked_banner_image() -> void;
 	auto remove_banner_image(u32 t_game) -> void;
 	auto load_custom_banner(u32 t_game) -> void;
-	auto use_banner(u32 t_game, std::unique_ptr<Texture> t_custom, std::span<const u8> t_custom_bytes) -> void;
+	auto use_banner(u32 t_game, std::unique_ptr<BannerImage> t_custom, std::span<const u8> t_custom_bytes) -> void;
+	auto play_banners(float t_delta_seconds, bool t_shown) -> void;
 	auto clear_clipboard_secret() -> void;
 
 	auto pump_input() -> void;
@@ -204,7 +206,7 @@ class App {
 	os::PathPicker         m_client_picker;
 	std::optional<Command> m_locate_request;
 
-	os::PathPicker           m_banner_picker;
-	std::optional<u32>       m_banner_picker_game;
-	std::unique_ptr<Texture> m_custom_banners[K_MAX_GAMES];
+	os::PathPicker               m_banner_picker;
+	std::optional<u32>           m_banner_picker_game;
+	std::unique_ptr<BannerImage> m_custom_banners[K_MAX_GAMES];
 };

@@ -45,9 +45,8 @@ constexpr auto  K_GRAPHICS_RETRY            = std::chrono::seconds(1);
 constexpr auto  K_STATS_CHECK_INTERVAL      = std::chrono::minutes(10);
 constexpr i64   K_STATS_MAX_AGE_SECONDS     = 30 * 60;
 constexpr float K_PICKER_POLL_SECONDS       = 0.1f;
-constexpr u32   K_MAX_BANNER_WIDTH          = 2560;
 constexpr float K_CUSTOM_BANNER_FOCUS       = 0.5f;
-constexpr auto  K_BANNER_IMAGE_PATTERN      = "*.png;*.jpg;*.jpeg";
+constexpr auto  K_BANNER_IMAGE_PATTERN      = "*.png;*.jpg;*.jpeg;*.gif";
 constexpr float K_INTRO_SECONDS             = 0.5f;
 constexpr float K_INTRO_MAX_STEP            = 1.0f / 30.0f;
 constexpr float K_INTRO_START_SCALE         = 0.97f;
@@ -880,14 +879,14 @@ auto App::take_picked_riot_client() -> void
 	}
 }
 
-auto App::use_banner(u32 t_game, std::unique_ptr<Texture> t_custom, std::span<const u8> t_custom_bytes) -> void
+auto App::use_banner(u32 t_game, std::unique_ptr<BannerImage> t_custom, std::span<const u8> t_custom_bytes) -> void
 {
 	Game&           game = m_library.games[t_game];
 	const GameInfo& info = game_info(game.launch_product);
 
 	m_custom_banners[t_game]    = std::move(t_custom);
 	game.custom_banner          = m_custom_banners[t_game] != nullptr;
-	game.banner                 = game.custom_banner ? m_custom_banners[t_game].get() : m_assets.texture(info.banner);
+	game.banner                 = game.custom_banner ? m_custom_banners[t_game]->texture() : m_assets.texture(info.banner);
 	game.default_banner_focus_y = game.custom_banner ? K_CUSTOM_BANNER_FOCUS : info.banner_focus_y;
 	m_tray.set_game_banner(t_game, game.custom_banner ? std::span<const u8>{t_custom_bytes} : Assets::encoded_bytes(info.banner));
 }
@@ -897,7 +896,20 @@ auto App::load_custom_banner(u32 t_game) -> void
 	std::vector<u8> bytes;
 	const bool      saved = storage::read_custom_banner(m_library.games[t_game].launch_product, &bytes);
 
-	use_banner(t_game, saved ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr, bytes);
+	use_banner(t_game, saved ? BannerImage::decode(&m_renderer, bytes) : nullptr, bytes);
+}
+
+auto App::play_banners(float t_delta_seconds, bool t_shown) -> void
+{
+	for (const std::unique_ptr<BannerImage>& banner : std::span{m_custom_banners, m_library.game_count}) {
+		if (banner == nullptr) continue;
+
+		if (!m_settings.animations_enabled) {
+			banner->rewind();
+		} else if (t_shown && m_library_screen.m_visible) {
+			banner->play(t_delta_seconds);
+		}
+	}
 }
 
 auto App::choose_banner_image(u32 t_game) -> void
@@ -908,7 +920,7 @@ auto App::choose_banner_image(u32 t_game) -> void
 		.kind              = os::PathKind::FILE,
 		.title             = "Choose a banner image",
 		.ok_label          = "Use this image",
-		.file_type_name    = "PNG or JPEG image",
+		.file_type_name    = "PNG, JPEG or GIF image",
 		.file_type_pattern = K_BANNER_IMAGE_PATTERN,
 	};
 
@@ -927,11 +939,11 @@ auto App::take_picked_banner_image() -> void
 	const std::optional<u32>         game   = std::exchange(m_banner_picker_game, std::nullopt);
 	if (!picked || !game) return;
 
-	std::vector<u8>          bytes;
-	std::unique_ptr<Texture> texture = read_whole_file(*picked, &bytes) ? Assets::decode_texture_within(&m_renderer, bytes, K_MAX_BANNER_WIDTH) : nullptr;
+	std::vector<u8>              bytes;
+	std::unique_ptr<BannerImage> image = read_whole_file(*picked, &bytes) ? BannerImage::decode(&m_renderer, bytes) : nullptr;
 
-	if (texture == nullptr) {
-		m_toasts.notify(Notification{.message = "That image couldn't be opened - pick a PNG or JPEG file.", .always_show = true});
+	if (image == nullptr) {
+		m_toasts.notify(Notification{.message = "That image couldn't be opened - pick a PNG, JPEG or GIF file.", .always_show = true});
 		return;
 	}
 
@@ -941,7 +953,7 @@ auto App::take_picked_banner_image() -> void
 	}
 
 	Game& chosen = m_library.games[*game];
-	use_banner(*game, std::move(texture), bytes);
+	use_banner(*game, std::move(image), bytes);
 	chosen.banner_focus_y = chosen.default_banner_focus_y;
 	remember_banner_position(*game);
 	animation::request_frame();
@@ -1999,6 +2011,7 @@ auto App::frame() -> void
 	}
 
 	const bool shown = !m_window.is_minimized() && !m_window.is_hidden();
+	play_banners(delta_seconds, shown);
 
 	const Weather weather = m_settings.animations_enabled ? m_settings.weather : Weather::OFF;
 	const Rect    whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};
