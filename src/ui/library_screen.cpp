@@ -60,7 +60,6 @@ constexpr float K_HALF_COVERED   = 0.5f;
 
 constexpr std::string_view K_MENU_TIP     = "Menu";
 constexpr std::string_view K_SETTINGS_TIP = "Settings";
-constexpr std::string_view K_LOCK_TIP     = "Lock now";
 constexpr std::string_view K_HINT_PLACE   = "Release to place";
 constexpr std::string_view K_HINT_CANCEL  = "Esc to cancel";
 
@@ -167,41 +166,23 @@ auto LibraryScreen::rail_games_area() const -> Rect
 {
 	const Rect  column = rail_column();
 	const float top    = m_library_view.toolbar_top(library_pane().y) - K_RAIL_PADDING_TOP;
-	const float bottom = rail_tool_rect(RailTool::SETTINGS).y - K_RAIL_PADDING_BOTTOM;
+	const float bottom = settings_button_rect().y - K_RAIL_PADDING_BOTTOM;
 
 	return Rect{column.x, top, column.w, std::max(0.0f, bottom - top)};
 }
 
-auto LibraryScreen::shows_tool(RailTool t_tool) const -> bool
+auto LibraryScreen::settings_button_rect() const -> Rect
 {
-	return t_tool != RailTool::LOCK || m_settings->master_password_enabled;
-}
-
-auto LibraryScreen::rail_tool_rect(RailTool t_tool) const -> Rect
-{
-	u32 below = 0;
-	for (const RailTool tool : each<RailTool>()) {
-		if (enum_index(tool) > enum_index(t_tool) && shows_tool(tool)) {
-			below += 1;
-		}
-	}
-
 	const Rect  column = rail_column();
 	const float x      = snapped_to_pixel(column.center().x - K_TILE_SIZE * 0.5f);
-	const float bottom = column.bottom() - K_RAIL_PADDING_BOTTOM - static_cast<float>(below) * K_TILE_PITCH;
+	const float bottom = column.bottom() - K_RAIL_PADDING_BOTTOM;
 
 	return Rect{x, bottom - K_TILE_SIZE, K_TILE_SIZE, K_TILE_SIZE};
 }
 
-auto LibraryScreen::tool_at(Vec2 t_point) const -> std::optional<RailTool>
+auto LibraryScreen::is_over_settings_button(Vec2 t_point) const -> bool
 {
-	if (!m_visible) return std::nullopt;
-
-	for (const RailTool tool : each<RailTool>()) {
-		if (shows_tool(tool) && rail_tool_rect(tool).contains(t_point)) return tool;
-	}
-
-	return std::nullopt;
+	return m_visible && settings_button_rect().contains(t_point);
 }
 
 auto LibraryScreen::is_covered() const -> bool
@@ -468,8 +449,8 @@ auto LibraryScreen::on_pointer_down(Vec2 t_point) -> bool
 		return true;
 	}
 
-	if (const std::optional<RailTool> tool = tool_at(t_point)) {
-		m_tool_pressed = tool;
+	if (is_over_settings_button(t_point)) {
+		m_settings_pressed = true;
 		return true;
 	}
 
@@ -531,10 +512,9 @@ auto LibraryScreen::on_pointer_up(Vec2 t_point) -> bool
 		return true;
 	}
 
-	if (const std::optional<RailTool> pressed = std::exchange(m_tool_pressed, std::nullopt)) {
-		if (tool_at(t_point) == pressed) {
-			const CommandType settings = is_covered() ? CommandType::CLOSE_SETTINGS : CommandType::OPEN_SETTINGS;
-			m_commands->push(Command{.type = *pressed == RailTool::SETTINGS ? settings : CommandType::LOCK_VAULT});
+	if (std::exchange(m_settings_pressed, false)) {
+		if (is_over_settings_button(t_point)) {
+			m_commands->push(Command{.type = is_covered() ? CommandType::CLOSE_SETTINGS : CommandType::OPEN_SETTINGS});
 		}
 
 		return true;
@@ -620,7 +600,7 @@ auto LibraryScreen::cursor() const -> CursorKind
 {
 	if (m_reorder.active) return CursorKind::MOVE;
 	if (m_rail_scroll.m_dragging) return CursorKind::DRAG;
-	if (is_over_rail_menu(m_mouse) || tool_at(m_mouse)) return CursorKind::HAND;
+	if (is_over_rail_menu(m_mouse) || is_over_settings_button(m_mouse)) return CursorKind::HAND;
 	if (library_pane().contains(m_mouse)) return m_library_view.cursor();
 
 	if (game_at(m_mouse)) return CursorKind::HAND;
@@ -650,14 +630,11 @@ auto LibraryScreen::update(float t_delta_seconds) -> void
 
 	m_menu_hover = animation::ease_toward(m_menu_hover, on_menu ? 1.0f : 0.0f, K_HOVER_RATE, t_delta_seconds);
 
-	const std::optional<RailTool> on_tool = settled ? tool_at(m_mouse) : std::nullopt;
+	const bool on_settings = settled && is_over_settings_button(m_mouse);
+	m_settings_hover       = animation::ease_toward(m_settings_hover, on_settings ? 1.0f : 0.0f, K_HOVER_RATE, t_delta_seconds);
 
-	for (const RailTool tool : each<RailTool>()) {
-		m_tool_hover[tool] = animation::ease_toward(m_tool_hover[tool], tool == on_tool ? 1.0f : 0.0f, K_HOVER_RATE, t_delta_seconds);
-	}
-
-	if (on_tool) {
-		m_rail_tooltip.request(*on_tool == RailTool::SETTINGS ? K_SETTINGS_TIP : K_LOCK_TIP, rail_tool_rect(*on_tool), TooltipSide::RIGHT);
+	if (on_settings) {
+		m_rail_tooltip.request(K_SETTINGS_TIP, settings_button_rect(), TooltipSide::RIGHT);
 	}
 
 	if (hovered) {
@@ -689,28 +666,23 @@ auto LibraryScreen::draw_rail_menu(DrawList* t_draw_list) const -> void
 	t_draw_list->add_image(rail_mark(), m_assets->texture(Asset::ICON_APP), m_settings->accent);
 }
 
-auto LibraryScreen::draw_rail_tools(DrawList* t_draw_list) const -> void
+auto LibraryScreen::draw_settings_button(DrawList* t_draw_list) const -> void
 {
-	for (const RailTool tool : each<RailTool>()) {
-		if (!shows_tool(tool)) continue;
+	const Rect  tile   = settings_button_rect();
+	const float chosen = m_cover;
+	const float hover  = m_settings_hover * (1.0f - chosen);
+	const float fill   = K_HOVER_FILL_OPACITY * hover + K_CHOSEN_FILL_OPACITY * chosen;
+	const Rect  icon   = tile.centered(K_TOOL_ICON_SIZE, K_TOOL_ICON_SIZE);
 
-		const Rect  tile   = rail_tool_rect(tool);
-		const float chosen = tool == RailTool::SETTINGS ? m_cover : 0.0f;
-		const float hover  = m_tool_hover[tool] * (1.0f - chosen);
-		const float fill   = K_HOVER_FILL_OPACITY * hover + K_CHOSEN_FILL_OPACITY * chosen;
-		const Rect  icon   = tile.centered(K_TOOL_ICON_SIZE, K_TOOL_ICON_SIZE);
-		const Asset asset  = tool == RailTool::SETTINGS ? Asset::ICON_SETTINGS : Asset::ICON_LOCK;
-
-		if (fill > 0.0f) {
-			t_draw_list->add_rounded_rect(tile, rounded(K_TILE_RADIUS), with_alpha(g_theme.text, to_alpha(fill)));
-		}
-
-		if (chosen > 0.0f) {
-			t_draw_list->add_rounded_rect(rail_marker(tile), marker_radii(), faded(m_settings->accent, to_alpha(chosen)));
-		}
-
-		t_draw_list->add_image(Rect{snapped_to_pixel(icon.x), snapped_to_pixel(icon.y), icon.w, icon.h}, m_assets->texture(asset), mix(g_theme.text_dim, g_theme.text, std::max(hover, chosen)));
+	if (fill > 0.0f) {
+		t_draw_list->add_rounded_rect(tile, rounded(K_TILE_RADIUS), with_alpha(g_theme.text, to_alpha(fill)));
 	}
+
+	if (chosen > 0.0f) {
+		t_draw_list->add_rounded_rect(rail_marker(tile), marker_radii(), faded(m_settings->accent, to_alpha(chosen)));
+	}
+
+	t_draw_list->add_image(Rect{snapped_to_pixel(icon.x), snapped_to_pixel(icon.y), icon.w, icon.h}, m_assets->texture(Asset::ICON_SETTINGS), mix(g_theme.text_dim, g_theme.text, std::max(hover, chosen)));
 }
 
 auto LibraryScreen::draw_game_tile(DrawList* t_draw_list, Rect t_tile, u32 t_game) const -> void
@@ -735,7 +707,7 @@ auto LibraryScreen::draw_rail(DrawList* t_draw_list) const -> void
 	controls::draw_glass(t_draw_list, column, CornerRadii{}, controls::GlassSurface::PANEL, 255, false);
 	t_draw_list->add_rect(edge, g_theme.separator);
 	draw_rail_menu(t_draw_list);
-	draw_rail_tools(t_draw_list);
+	draw_settings_button(t_draw_list);
 
 	if (m_library->game_count == 0) return;
 

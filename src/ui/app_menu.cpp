@@ -46,8 +46,7 @@ struct MenuItem {
 
 constexpr MenuItem K_MENU_ITEMS[]{
 	{CommandType::CHECK_FOR_UPDATES, "Check for updates", Asset::ICON_UPDATE, "", false, false, false},
-	{CommandType::OPEN_SETTINGS, "Settings", Asset::ICON_SETTINGS, PULSAR_SHORTCUT_KEY "+,", true, true, false},
-	{CommandType::OPEN_DATA_FOLDER, "Open data folder", Asset::ICON_FOLDER_OPEN, "", false, false, false},
+	{CommandType::OPEN_DATA_FOLDER, "Open data folder", Asset::ICON_FOLDER_OPEN, "", true, false, false},
 	{CommandType::LOCK_VAULT, "Lock now", Asset::ICON_LOCK, PULSAR_SHORTCUT_KEY "+L", true, true, false},
 	{CommandType::OPEN_SETUP, "Setup", Asset::ICON_APP, "", true, false, true},
 };
