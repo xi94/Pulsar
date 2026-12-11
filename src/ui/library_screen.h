@@ -3,6 +3,7 @@
 #include <optional>
 #include <span>
 
+#include "core/enum_array.h"
 #include "core/library.h"
 #include "ui/commands.h"
 #include "ui/library_view.h"
@@ -31,6 +32,7 @@ class LibraryScreen : public Widget {
 	}
 
 	[[nodiscard]] auto is_over_rail_menu(Vec2 t_point) const -> bool;
+	[[nodiscard]] auto library_pane() const -> Rect;
 
 	auto update(float t_delta_seconds) -> void override;
 	auto draw(DrawList* t_draw_list) -> void override;
@@ -48,8 +50,15 @@ class LibraryScreen : public Widget {
 	LibraryView m_library_view;
 	Rect        m_bounds{};
 	float       m_rail_top = 0.0f;
+	float       m_cover    = 0.0f;
 
   private:
+	enum class RailTool : u8 {
+		SETTINGS,
+		LOCK,
+		COUNT,
+	};
+
 	struct Reorder {
 		std::optional<u32> game;
 		bool               active = false;
@@ -68,7 +77,10 @@ class LibraryScreen : public Widget {
 	[[nodiscard]] auto rail_mark() const -> Rect;
 	[[nodiscard]] auto rail_menu_rect() const -> Rect;
 	[[nodiscard]] auto rail_games_area() const -> Rect;
-	[[nodiscard]] auto library_pane() const -> Rect;
+	[[nodiscard]] auto shows_tool(RailTool t_tool) const -> bool;
+	[[nodiscard]] auto rail_tool_rect(RailTool t_tool) const -> Rect;
+	[[nodiscard]] auto tool_at(Vec2 t_point) const -> std::optional<RailTool>;
+	[[nodiscard]] auto is_covered() const -> bool;
 	[[nodiscard]] auto rail_slot(float t_position) const -> Rect;
 	[[nodiscard]] auto rail_icon(Rect t_tile) const -> Rect;
 	[[nodiscard]] auto rail_marker(Rect t_tile) const -> Rect;
@@ -93,6 +105,7 @@ class LibraryScreen : public Widget {
 
 	auto draw_rail(DrawList* t_draw_list) const -> void;
 	auto draw_rail_menu(DrawList* t_draw_list) const -> void;
+	auto draw_rail_tools(DrawList* t_draw_list) const -> void;
 	auto draw_game_tile(DrawList* t_draw_list, Rect t_tile, u32 t_game) const -> void;
 	auto draw_raised(DrawList* t_draw_list) const -> void;
 	auto draw_reorder_hint(DrawList* t_draw_list) const -> void;
@@ -111,6 +124,9 @@ class LibraryScreen : public Widget {
 	float m_tile_hover[K_MAX_GAMES]{};
 	float m_menu_hover   = 0.0f;
 	bool  m_menu_pressed = false;
+
+	EnumArray<RailTool, float> m_tool_hover{};
+	std::optional<RailTool>    m_tool_pressed;
 
 	u8        m_order[K_MAX_GAMES]{};
 	u8        m_slot_of[K_MAX_GAMES]{};

@@ -2365,11 +2365,11 @@ auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 	const float old_art   = old_shown ? m_leaving_art * (new_shown ? art_left_under(appear) : 1.0f - appear) * alpha : 0.0f;
 
 	if (old_art > 0.0f) {
-		draw_art(t_draw_list, *leaving, old_art);
+		draw_art(t_draw_list, *leaving, art_rect(), old_art);
 	}
 
 	if (new_art > 0.0f) {
-		draw_art(t_draw_list, *arriving, new_art);
+		draw_art(t_draw_list, *arriving, art_rect(), new_art);
 	}
 
 	const float shown = combined_art(old_art, new_art);
@@ -2381,17 +2381,16 @@ auto LibraryView::draw_backdrop(DrawList* t_draw_list, u8 t_alpha) const -> void
 	t_draw_list->add_gradient(Rect{m_bounds.x, art.y, art.right() - m_bounds.x, K_TOP_SHADE_HEIGHT}, shade_top, shade_top, clear, clear);
 }
 
-auto LibraryView::draw_art(DrawList* t_draw_list, const Game& t_game, float t_amount) const -> void
+auto LibraryView::draw_art(DrawList* t_draw_list, const Game& t_game, Rect t_art, float t_amount) const -> void
 {
-	const Rect   art     = art_rect();
 	const float  opacity = art_opacity() * t_amount;
-	const UvRect crop    = cover_uv_from(art.w / art.h, t_game.banner->aspect(), t_game.banner_focus_y);
+	const UvRect crop    = cover_uv_from(t_art.w / t_art.h, t_game.banner->aspect(), t_game.banner_focus_y);
 
 	const auto shade = [&](float t_x, float t_y) { return with_alpha(K_COLOR_IMAGE, to_alpha(opacity * art_mask(t_y) * art_side(t_x))); };
 	const auto u_at  = [&](float t_x) { return crop.u0 + (crop.u1 - crop.u0) * t_x; };
 	const auto v_at  = [&](float t_y) { return crop.v0 + (crop.v1 - crop.v0) * t_y; };
 
-	t_draw_list->push_clip(art);
+	t_draw_list->push_clip(t_art);
 
 	for (const usize row : std::views::iota(usize{1}, std::size(K_ART_ROWS))) {
 		const float top    = K_ART_ROWS[row - 1];
@@ -2400,11 +2399,53 @@ auto LibraryView::draw_art(DrawList* t_draw_list, const Game& t_game, float t_am
 		for (const usize column : std::views::iota(usize{1}, std::size(K_ART_COLUMNS))) {
 			const float  left  = K_ART_COLUMNS[column - 1];
 			const float  right = K_ART_COLUMNS[column];
-			const Rect   cell{art.x + art.w * left, art.y + art.h * top, art.w * (right - left), art.h * (bottom - top)};
+			const Rect   cell{t_art.x + t_art.w * left, t_art.y + t_art.h * top, t_art.w * (right - left), t_art.h * (bottom - top)};
 			const UvRect uv{u_at(left), v_at(top), u_at(right), v_at(bottom)};
 
 			t_draw_list->add_shaded_image(cell, t_game.banner, uv, shade(left, top), shade(right, top), shade(left, bottom), shade(right, bottom));
 		}
+	}
+
+	t_draw_list->pop_clip();
+}
+
+auto LibraryView::sample_head_height() const -> float
+{
+	return std::max(m_fonts->display_strong.line_height(), K_CONTROL_HEIGHT);
+}
+
+auto LibraryView::sample_height() const -> float
+{
+	return K_HEAD_TOP + sample_head_height() + K_BODY_GAP + card_height() + K_HEAD_TOP;
+}
+
+auto LibraryView::draw_sample(DrawList* t_draw_list, Rect t_area, u8 t_alpha) const -> void
+{
+	const Game* game = shown_game();
+	if (game == nullptr) return;
+
+	const Font& title = m_fonts->display_strong;
+	const float left  = t_area.x + K_PADDING_X;
+	const float width = std::max(0.0f, t_area.w - K_PADDING_X * 2.0f);
+	const Rect  head{left, t_area.y + K_HEAD_TOP, width, sample_head_height()};
+
+	t_draw_list->push_clip(t_area);
+
+	if (game->banner != nullptr) {
+		draw_art(t_draw_list, *game, t_area, static_cast<float>(t_alpha) / 255.0f);
+	}
+
+	draw_text_truncated(t_draw_list, title, Vec2{left, title.centered_baseline(head)}, game->title, width, faded(g_theme.text, t_alpha));
+
+	const VisibleAccounts accounts   = m_list.rows();
+	const u32             columns    = std::max(static_cast<u32>((width + K_CARD_GAP) / (card_min_width() + K_CARD_GAP)), 1u);
+	const float           card_width = std::floor((width - K_CARD_GAP * static_cast<float>(columns - 1)) / static_cast<float>(columns));
+	const float           top        = head.bottom() + K_BODY_GAP;
+	const Layout          shown      = layout();
+
+	for (const u32 index : std::views::iota(0u, std::min(columns, accounts.count))) {
+		const Rect card = on_pixels(Rect{left + static_cast<float>(index) * (card_width + K_CARD_GAP), top, card_width, card_height()});
+		draw_card(t_draw_list, shown, card, accounts.refs[index], K_MAX_VISIBLE_ACCOUNTS, true, t_alpha);
 	}
 
 	t_draw_list->pop_clip();

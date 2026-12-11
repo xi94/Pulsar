@@ -58,6 +58,9 @@ class LibraryView {
 	}
 
 	[[nodiscard]] auto toolbar_top(float t_pane_top) const -> float;
+	[[nodiscard]] auto sample_height() const -> float;
+	auto draw_sample(DrawList* t_draw_list, Rect t_area, u8 t_alpha) const -> void;
+	[[nodiscard]] auto shown_game() const -> const Game*;
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
 	Rect m_bounds{};
@@ -197,7 +200,6 @@ class LibraryView {
 	[[nodiscard]] auto hover_amount(Target t_target, u32 t_index) const -> float;
 	[[nodiscard]] auto content_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto layout() const -> Layout;
-	[[nodiscard]] auto shown_game() const -> const Game*;
 	[[nodiscard]] auto ranked_game() const -> RankedGame;
 	[[nodiscard]] auto shows_profiles() const -> bool;
 	[[nodiscard]] auto shows_ranks() const -> bool;
@@ -205,6 +207,7 @@ class LibraryView {
 	[[nodiscard]] auto shows_cards() const -> bool;
 	[[nodiscard]] auto is_filtered() const -> bool;
 	[[nodiscard]] auto art_rect() const -> Rect;
+	[[nodiscard]] auto sample_head_height() const -> float;
 	[[nodiscard]] auto filter_label(FilterMenu t_menu, char (&t_buffer)[48]) const -> std::string_view;
 	[[nodiscard]] auto filter_width(FilterMenu t_menu) const -> float;
 	[[nodiscard]] auto measured_widths() const -> const MeasuredWidths&;
@@ -274,7 +277,7 @@ class LibraryView {
 	auto draw_toolbar(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_menu, u8 t_alpha) const -> void;
 	auto draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_icon, bool t_on, u8 t_alpha) const -> void;
-	auto draw_art(DrawList* t_draw_list, const Game& t_game, float t_amount) const -> void;
+	auto draw_art(DrawList* t_draw_list, const Game& t_game, Rect t_art, float t_amount) const -> void;
 	auto draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_slot(DrawList* t_draw_list, const Layout& t_layout, Rect t_slot, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;

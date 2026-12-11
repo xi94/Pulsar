@@ -338,7 +338,7 @@ App::App()
 	, m_library_screen(&m_library, &m_settings, &m_fonts, &m_assets, &m_toasts, &m_login_session, &m_commands)
 	, m_toasts(&m_settings, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_account_modal(&m_library, &m_settings, &m_fonts, &m_assets, &m_window, &m_toasts, &m_login_session, &m_commands)
-	, m_settings_panel(&m_settings, &m_library, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
+	, m_settings_panel(&m_settings, &m_library, &m_library_screen.m_library_view, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
 	, m_unlock_screen(&m_settings, &m_master_key, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_app_menu(&m_window, &m_fonts, &m_assets, &m_commands)
 	, m_update_overlay(&m_updater, &m_settings, &m_fonts, &m_assets, &m_window)
@@ -626,9 +626,7 @@ auto App::save_settings() -> void
 		m_settings.game_order_count += 1;
 	}
 
-	Settings committed = m_settings;
-	m_settings_panel.restore_committed_previews(&committed);
-	storage::save_settings(&committed);
+	storage::save_settings(&m_settings);
 }
 
 auto App::save_everything() -> void
@@ -1345,17 +1343,21 @@ auto App::run_shortcut(os::Key t_key) -> bool
 				return true;
 			}
 
-			if (m_account_modal.is_blocking() || m_settings_panel.is_blocking()) return false;
+			if (m_account_modal.is_blocking() || m_settings_panel.is_open()) return false;
 
 			open_account_search();
 			return true;
 		}
 
 		case COMMA: {
-			if (m_settings_panel.is_blocking()) return false;
-
 			m_app_menu.close();
-			m_settings_panel.open();
+
+			if (m_settings_panel.is_open()) {
+				m_settings_panel.close();
+			} else {
+				m_settings_panel.open();
+			}
+
 			return true;
 		}
 
@@ -1414,6 +1416,11 @@ auto App::run_command(const Command& t_command) -> void
 
 			m_app_menu.close();
 			m_settings_panel.open();
+			break;
+		}
+
+		case CLOSE_SETTINGS: {
+			m_settings_panel.close();
 			break;
 		}
 
@@ -1971,6 +1978,8 @@ auto App::frame() -> void
 	set_chrome_floats(m_library_screen.m_visible);
 	m_library_screen.m_rail_top = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
 	m_library_screen.m_bounds   = chrome_floats() ? Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y} : content_rect(m_window.size());
+	m_library_screen.m_cover    = m_settings_panel.open_amount();
+	m_settings_panel.m_bounds   = m_library_screen.library_pane();
 	set_pixel_scale(m_window.m_dpi_scale);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
 	controls::set_glass(m_renderer.supports_backdrop_blur(), m_settings.glass, m_settings.glass_tint, m_settings.glass_blur);
