@@ -961,6 +961,7 @@ auto App::remove_banner_image(u32 t_game) -> void
 
 auto App::start_login(u32 t_game, AccountRef t_account) -> void
 {
+	m_settings_panel.close();
 	m_account_modal.quick_login(t_game, t_account, AfterLogin::CLOSE);
 }
 
@@ -1565,7 +1566,6 @@ auto App::run_command(const Command& t_command) -> void
 
 		case LOGIN_ACCOUNT: {
 			if (m_library.find_account(t_command.account) != nullptr && t_command.game) {
-				m_settings_panel.close();
 				start_login(*t_command.game, t_command.account);
 			}
 
