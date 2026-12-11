@@ -5683,7 +5683,7 @@ auto Tray::Native::animate() -> void
 
 auto Tray::Native::schedule_caret_blink() -> void
 {
-	if (!focused_text()) {
+	if (!focused_text() || !caret_blinks()) {
 		KillTimer(menu_window, K_CARET_TIMER);
 		return;
 	}
@@ -5703,6 +5703,7 @@ auto Tray::Native::caret_shown() const -> bool
 {
 	const bool typing = shows_password_field() ? !unlocking : open && view == BodyView::FORM;
 	if (!typing) return false;
+	if (!caret_blinks()) return true;
 
 	const float since_typing = std::chrono::duration<float>(Clock::now() - caret_epoch).count();
 

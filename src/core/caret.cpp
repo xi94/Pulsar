@@ -34,6 +34,7 @@ struct CaretMark {
 CaretStyle g_caret_style    = CaretStyle::BAR;
 bool       g_caret_trail    = true;
 float      g_trail_strength = 0.5f;
+bool       g_caret_blinks   = true;
 CaretMark  g_last_caret{};
 
 // The outline around a set of points (Andrew's monotone chain), so the trail is one shape however the caret moves.
@@ -76,6 +77,16 @@ auto set_caret_style(CaretStyle t_style, bool t_trail, float t_trail_strength) -
 auto caret_style() -> CaretStyle
 {
 	return g_caret_style;
+}
+
+auto set_caret_blinks(bool t_blinks) -> void
+{
+	g_caret_blinks = t_blinks;
+}
+
+auto caret_blinks() -> bool
+{
+	return g_caret_blinks;
 }
 
 auto CaretMotion::restart() -> void

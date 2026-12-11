@@ -582,7 +582,7 @@ auto UnlockScreen::draw_field(DrawList* t_draw_list, const Layout& t_layout, Pas
 	TextInput* field  = &m_fields[t_field];
 	const Rect reveal = reveal_rect(t_layout, t_field);
 	const bool failed = !error_message().empty() && (m_wrong_password || t_field == PasswordField::CONFIRMATION);
-	Color      border = field->m_focused ? m_settings->accent : g_theme.control;
+	Color      border = mix(g_theme.control, m_settings->accent, field->focus_amount());
 	if (failed) {
 		border = g_theme.error;
 	}

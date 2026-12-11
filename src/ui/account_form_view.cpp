@@ -607,23 +607,16 @@ auto AccountFormView::draw_caption(DrawList* t_draw_list, Rect t_caption, std::s
 	}
 }
 
-auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, bool t_focused, bool t_hovered, u8 t_alpha) const -> void
+auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, bool t_hovered, u8 t_alpha) const -> void
 {
-	const Color       accent = m_settings->accent;
-	const CornerRadii radii  = rounded(K_FIELD_RADIUS);
-	const float       width  = t_focused ? K_FOCUS_BORDER : 1.0f;
-	Color             border = hair(t_hovered ? K_HAIR_HOVER : K_HAIR_STRONG);
+	const CornerRadii radii   = rounded(K_FIELD_RADIUS);
+	const float       width   = lerp(1.0f, K_FOCUS_BORDER, t_focus);
+	const Color       resting = hair(t_hovered ? K_HAIR_HOVER : K_HAIR_STRONG);
+	const Color       lit     = t_problem ? g_theme.error : m_settings->accent;
+	const Color       border  = t_problem ? g_theme.error : mix_with_alpha(resting, lit, t_focus);
+	const Color       glow    = with_alpha(lit, to_alpha(K_FOCUS_GLOW_SHARE));
 
-	if (t_problem) {
-		border = g_theme.error;
-	} else if (t_focused) {
-		border = accent;
-	}
-
-	if (t_focused) {
-		const Color glow = with_alpha(border, to_alpha(K_FOCUS_GLOW_SHARE));
-		t_draw_list->add_shadow(t_box, K_FIELD_RADIUS, K_FOCUS_GLOW_BLUR, faded(glow, t_alpha));
-	}
+	controls::draw_focus_glow(t_draw_list, t_box, K_FIELD_RADIUS, K_FOCUS_GLOW_BLUR, faded(glow, t_alpha), t_focus);
 
 	t_draw_list->add_rounded_rect(t_box, radii, faded(g_theme.field, t_alpha));
 	t_draw_list->add_rounded_outline(t_box, radii, width, faded(border, t_alpha));
@@ -642,13 +635,13 @@ auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, c
 	const auto  region_problem = t_form->region_problem();
 	const bool  live           = !t_region_open;
 	const auto  hovered        = [&](Rect t_box) { return live && t_box.contains(t_mouse); };
-	const Color hash_color     = tag->m_focused ? mix(g_theme.text_faint, accent, K_HASH_FOCUS_TINT) : g_theme.text_faint;
+	const Color hash_color     = mix(g_theme.text_faint, accent, K_HASH_FOCUS_TINT * tag->focus_amount());
 
 	draw_caption(t_draw_list, t_layout.captions[FormSection::RIOT_ID], K_RIOT_ID_CAPTION, K_RIOT_ID_HINT, riot_problem.or_else([&] { return region_problem; }), false, t_alpha);
 
-	draw_box(t_draw_list, name_box, riot_problem.has_value(), name->m_focused, hovered(name_box), t_alpha);
-	draw_box(t_draw_list, tag_box, riot_problem.has_value(), tag->m_focused, hovered(tag_box), t_alpha);
-	draw_box(t_draw_list, region, region_problem.has_value(), t_region_open, hovered(region), t_alpha);
+	draw_box(t_draw_list, name_box, riot_problem.has_value(), name->focus_amount(), hovered(name_box), t_alpha);
+	draw_box(t_draw_list, tag_box, riot_problem.has_value(), tag->focus_amount(), hovered(tag_box), t_alpha);
+	draw_box(t_draw_list, region, region_problem.has_value(), t_region_open ? 1.0f : 0.0f, hovered(region), t_alpha);
 
 	draw_text(t_draw_list, body, Vec2{t_layout.hash.x, body.centered_baseline(t_layout.hash)}, K_HASH, faded(hash_color, t_alpha));
 	name->draw(t_draw_list, body, field_text_rect(t_layout, EditField::RIOT_ID), faded(g_theme.text, t_alpha), faded(accent, t_alpha));
@@ -670,7 +663,7 @@ auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, con
 	TextInput*  input = &t_form->m_fields[t_field];
 	const Rect  box   = t_layout.fields[t_field];
 
-	draw_box(t_draw_list, box, t_form->field_problem(t_field).has_value(), input->m_focused, t_live && box.contains(t_mouse), t_alpha);
+	draw_box(t_draw_list, box, t_form->field_problem(t_field).has_value(), input->focus_amount(), t_live && box.contains(t_mouse), t_alpha);
 
 	if (has_prefix(t_field)) {
 		const Font& secondary = m_fonts->secondary;

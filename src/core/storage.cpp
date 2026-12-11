@@ -44,6 +44,7 @@ struct FloatSetting {
 constexpr BoolSetting K_BOOL_SETTINGS[]{
 	{"animations_enabled", &Settings::animations_enabled},
 	{"caret_trail", &Settings::caret_trail},
+	{"caret_blink", &Settings::caret_blink},
 	{"background_light", &Settings::background_light},
 	{"background_grain", &Settings::background_grain},
 	{"glass", &Settings::glass},

@@ -97,7 +97,7 @@ class AccountFormView {
 	auto draw_avatar(DrawList* t_draw_list, const Account* t_account, Rect t_avatar, RankedGame t_ranked, u8 t_alpha) const -> void;
 	auto draw_standing(DrawList* t_draw_list, const Account& t_account, RankedGame t_game, Rect t_line, u8 t_alpha) const -> void;
 	auto draw_caption(DrawList* t_draw_list, Rect t_caption, std::string_view t_title, std::string_view t_aside, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void;
-	auto draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, bool t_focused, bool t_hovered, u8 t_alpha) const -> void;
+	auto draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, bool t_hovered, u8 t_alpha) const -> void;
 	auto draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void;
 	auto draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;
 	auto draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;

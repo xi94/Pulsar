@@ -872,18 +872,16 @@ auto SetupScreen::draw_location(DrawList* t_draw_list, const PageDraw& t_draw) -
 	const Reveal shown = reveal(t_draw.seconds, 1);
 	const u8     alpha = to_alpha(t_draw.alpha * shown.alpha);
 	const Vec2   offset{t_draw.offset.x, shown.rise};
-	const Rect   field   = field_rect().moved(offset);
-	const Rect   browse  = browse_rect().moved(offset);
-	const bool   focused = m_location.m_focused;
+	const Rect   field  = field_rect().moved(offset);
+	const Rect   browse = browse_rect().moved(offset);
+	const float  focus  = m_location.focus_amount();
 
-	Color border = mix(g_theme.separator, g_theme.border, m_hover[Hit::FIELD]);
+	Color border = mix(mix(g_theme.separator, g_theme.border, m_hover[Hit::FIELD]), accent, focus);
 	if (!m_field_error.empty()) {
 		border = g_theme.error;
-	} else if (focused) {
-		border = accent;
 	}
 
-	const float border_width = focused ? K_FIELD_FOCUS_BORDER : 1.0f;
+	const float border_width = lerp(1.0f, K_FIELD_FOCUS_BORDER, focus);
 	const Rect  text_area    = field_text_rect().moved(offset);
 
 	t_draw_list->add_bordered_rect(field, rounded(K_FIELD_RADIUS), faded(g_theme.field, alpha), faded(border, alpha), border_width);

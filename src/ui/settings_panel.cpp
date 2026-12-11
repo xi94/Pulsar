@@ -27,21 +27,23 @@
 #include "ui/theme.h"
 
 namespace {
-constexpr float K_OPEN_EASE_RATE      = 16.0f;
-constexpr float K_TOGGLE_EASE_RATE    = 18.0f;
-constexpr float K_VALUE_EASE_RATE     = 16.0f;
-constexpr float K_REVEAL_EASE_RATE    = 16.0f;
-constexpr float K_HOVER_EASE_RATE     = 14.0f;
-constexpr float K_SLIDE_EASE_RATE     = 18.0f;
-constexpr float K_RESET_APPEAR_RATE   = 20.0f;
-constexpr float K_RESET_SPIN_RATE     = 6.0f;
-constexpr float K_FLASH_SECONDS       = 1.8f;
-constexpr float K_FLASH_HOLD          = 0.35f;
-constexpr float K_MOTION_DEMO_SECONDS = 1.2f;
-constexpr float K_HIDDEN_AMOUNT       = 0.001f;
-constexpr float K_HALF_SHOWN          = 0.5f;
-constexpr u32   K_FIRST_PRINTABLE     = 32;
-constexpr u32   K_DELETE_CHARACTER    = 127;
+constexpr float K_OPEN_EASE_RATE       = 16.0f;
+constexpr float K_TOGGLE_EASE_RATE     = 18.0f;
+constexpr float K_VALUE_EASE_RATE      = 16.0f;
+constexpr float K_REVEAL_EASE_RATE     = 16.0f;
+constexpr float K_HOVER_EASE_RATE      = 14.0f;
+constexpr float K_SELECTION_EASE_RATE  = 14.0f;
+constexpr float K_SLIDE_EASE_RATE      = 18.0f;
+constexpr float K_RESET_APPEAR_RATE    = 20.0f;
+constexpr float K_RESET_SPIN_RATE      = 6.0f;
+constexpr float K_FLASH_SECONDS        = 1.8f;
+constexpr float K_FLASH_HOLD           = 0.35f;
+constexpr float K_MOTION_GLIDE_SECONDS = 0.9f;
+constexpr float K_MOTION_PAUSE_SECONDS = 0.5f;
+constexpr float K_HIDDEN_AMOUNT        = 0.001f;
+constexpr float K_HALF_SHOWN           = 0.5f;
+constexpr u32   K_FIRST_PRINTABLE      = 32;
+constexpr u32   K_DELETE_CHARACTER     = 127;
 
 constexpr float K_RADIUS           = 4.0f;
 constexpr float K_RADIUS_LARGE     = 6.0f;
@@ -163,10 +165,8 @@ constexpr u32   K_RANK_COLUMNS        = 3;
 constexpr float K_RANK_MIN_WIDTH      = 120.0f;
 constexpr float K_RANK_FACE_HEIGHT    = 118.0f;
 constexpr float K_RANK_EMBLEM_SIZE    = 70.0f;
-constexpr float K_RANK_AVATAR_SIZE    = 44.0f;
-constexpr float K_RING_WIDTH          = 2.0f;
-constexpr float K_RING_GLOW_WIDTH     = 3.0f;
-constexpr float K_RING_GLOW_SHARE     = 0.18f;
+constexpr float K_RANK_AVATAR_SIZE    = 56.0f;
+constexpr float K_RING_WIDTH          = 1.5f;
 
 constexpr float K_THUMB_RAIL_WIDTH = 13.0f;
 constexpr float K_THUMB_RAIL_MIX   = 0.5f;
@@ -213,6 +213,7 @@ constexpr Color K_RAINBOW[]{
 
 constexpr float K_FONT_BOX_MAX_HEIGHT = 196.0f;
 constexpr float K_FONT_BOX_PADDING    = 4.0f;
+constexpr float K_FONT_SEARCH_HEIGHT  = 34.0f;
 constexpr float K_FONT_ITEM_HEIGHT    = 38.0f;
 constexpr float K_FONT_ITEM_PADDING   = 12.0f;
 constexpr float K_FONT_CHECK_SIZE     = 14.0f;
@@ -221,14 +222,13 @@ constexpr u32   K_FONT_SAMPLE_LOADS   = 3;
 constexpr usize K_FONT_SAMPLE_CACHE   = 48;
 
 constexpr Vec2  K_CARET_FIELD_SIZE{220.0f, 34.0f};
-constexpr float K_CARET_FIELD_GAP  = 14.0f;
-constexpr float K_CARET_RING_SHARE = 0.55f;
+constexpr float K_CARET_FIELD_GAP    = 14.0f;
+constexpr float K_CARET_TYPE_SECONDS = 0.11f;
+constexpr float K_CARET_REST_SECONDS = 2.2f;
 
 constexpr float K_GLASS_DEMO_HEIGHT = 92.0f;
 constexpr float K_GLASS_PANE_SHARE  = 0.62f;
 constexpr float K_GLASS_PANE_HEIGHT = 52.0f;
-constexpr float K_GLASS_PANE_BLUR   = 24.0f;
-constexpr float K_GLASS_PANE_SHADOW = 0.35f;
 
 constexpr Vec2  K_MOTION_DEMO_SIZE{220.0f, 34.0f};
 constexpr float K_MOTION_DOT_SIZE  = 20.0f;
@@ -260,6 +260,8 @@ constexpr std::string_view K_HERO_RIGHT       = "Follows every change on this pa
 constexpr std::string_view K_THEME_DEFAULT    = "Theme default";
 constexpr std::string_view K_FINDING_FONTS    = "Finding fonts\u2026";
 constexpr std::string_view K_NO_FONTS         = "No fonts found";
+constexpr std::string_view K_NO_FONT_MATCHES  = "No matching fonts";
+constexpr std::string_view K_FONT_SEARCH_HINT = "Search fonts";
 constexpr std::string_view K_CARET_SAMPLE     = "Side Note";
 constexpr std::string_view K_GLASS_DEMO_TITLE = "Frosted glass";
 constexpr std::string_view K_REPLACE_LABEL    = "Replace";
@@ -493,12 +495,12 @@ auto draw_rainbow_swatch(DrawList* t_draw_list, Rect t_swatch, u8 t_alpha) -> vo
 	}
 }
 
-auto draw_selection_ring(DrawList* t_draw_list, Rect t_face, Color t_accent, u8 t_alpha) -> void
+auto draw_selection_ring(DrawList* t_draw_list, Rect t_face, Color t_accent, float t_lit, u8 t_alpha) -> void
 {
-	const float reach = K_RING_WIDTH + K_RING_GLOW_WIDTH;
+	if (t_lit <= K_HIDDEN_AMOUNT) return;
 
-	t_draw_list->add_rounded_outline(t_face.inset(-reach), rounded(K_RADIUS + reach), K_RING_GLOW_WIDTH, faded(with_alpha(t_accent, to_alpha(K_RING_GLOW_SHARE)), t_alpha));
-	t_draw_list->add_rounded_outline(t_face.inset(-K_RING_WIDTH), rounded(K_RADIUS + K_RING_WIDTH), K_RING_WIDTH, faded(t_accent, t_alpha));
+	controls::draw_focus_glow(t_draw_list, t_face, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(t_accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), t_lit);
+	t_draw_list->add_rounded_outline(t_face, rounded(K_RADIUS), K_RING_WIDTH, faded(t_accent, scaled_alpha(t_alpha, t_lit)));
 }
 
 auto draw_field(DrawList* t_draw_list, Rect t_field, u8 t_alpha) -> void
@@ -608,6 +610,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::caret_style, SettingsSection::TEXT, "Cursor", "Cursor style", "", "caret text typing shape bar beam line block underline", RowControl::NONE, RowBlock::CARET, false, nullptr},
 	{&Rows::caret_trail, SettingsSection::TEXT, "Cursor", "Cursor trail", "The cursor glides between letters as you type.", "caret typing smooth smear glide hop", RowControl::TOGGLE, RowBlock::NONE, false, nullptr},
 	{&Rows::trail_strength, SettingsSection::TEXT, "Cursor", "Length", "", "caret trail strength", RowControl::SLIDER, RowBlock::NONE, true, shows_trail},
+	{&Rows::caret_blink, SettingsSection::TEXT, "Cursor", "Blinking cursor", "Turn off to keep the cursor steady.", "caret blink flash flicker steady solid", RowControl::TOGGLE, RowBlock::NONE, false, nullptr},
 	{&Rows::glass, SettingsSection::EFFECTS, "Glass", "Frosted glass", "Blurs what sits behind cards, menus and popups.", "blur popups menus translucent transparent acrylic vibrancy frost", RowControl::TOGGLE, RowBlock::GLASS_DEMO, false, nullptr},
 	{&Rows::glass_blur, SettingsSection::EFFECTS, "Glass", "Blur", "", "glass frost strength", RowControl::SLIDER, RowBlock::NONE, true, shows_glass},
 	{&Rows::glass_tint, SettingsSection::EFFECTS, "Glass", "Tint", "", "glass popups menus opacity darkness transparency see through", RowControl::SLIDER, RowBlock::NONE, true, shows_glass},
@@ -744,6 +747,7 @@ const EnumArray<SettingsPanel::ResettableSetting, SettingsPanel::ResetSpec> Sett
 	{&Rows::caret_style, at_default<&Settings::caret_style>, restore_default<&Settings::caret_style>},
 	{&Rows::caret_trail, at_default<&Settings::caret_trail>, restore_default<&Settings::caret_trail>},
 	{&Rows::trail_strength, at_default<&Settings::caret_trail_strength>, restore_default<&Settings::caret_trail_strength>},
+	{&Rows::caret_blink, at_default<&Settings::caret_blink>, restore_default<&Settings::caret_blink>},
 	{&Rows::glass, at_default<&Settings::glass>, restore_default<&Settings::glass>},
 	{&Rows::glass_blur, at_default<&Settings::glass_blur>, restore_default<&Settings::glass_blur>},
 	{&Rows::glass_tint, at_default<&Settings::glass_tint>, restore_default<&Settings::glass_tint>},
@@ -790,9 +794,12 @@ SettingsPanel::SettingsPanel(Settings* t_settings, const Library* t_library, con
 
 	m_search.set_max_length(K_SEARCH_MAX_LENGTH);
 	m_search.m_placeholder = "Search settings";
+	m_font_query.set_max_length(K_SEARCH_MAX_LENGTH);
+	m_font_query.m_placeholder = K_FONT_SEARCH_HINT;
 
 	m_caret_sample.set_value(K_CARET_SAMPLE);
 	m_caret_sample.set_focused(true);
+	m_caret_sample_typed = static_cast<u32>(K_CARET_SAMPLE.size());
 
 	copy_to(K_SAMPLE_RIOT_ID, m_border_sample.riot_id);
 	copy_to(K_SAMPLE_REGION, m_border_sample.region);
@@ -823,6 +830,12 @@ auto SettingsPanel::sync_with_settings() -> void
 		m_choice_shown[choice] = static_cast<float>(K_CHOICES[choice].chosen(m_settings));
 	}
 
+	for (const TileGroup group : each<TileGroup>()) {
+		for (const u32 tile : std::views::iota(0u, K_MAX_GROUP_TILES)) {
+			m_tile_lit[group][tile] = is_tile_chosen(group, tile) ? 1.0f : 0.0f;
+		}
+	}
+
 	for (const u32 i : std::views::iota(0u, K_TOGGLE_COUNT)) {
 		m_toggles_shown[i] = m_settings->*K_TOGGLES[i].value ? 1.0f : 0.0f;
 	}
@@ -847,6 +860,8 @@ auto SettingsPanel::close() -> void
 	m_pressed_inside = false;
 	m_search.set_focused(false);
 	m_search.on_pointer_up();
+	m_font_query.set_focused(false);
+	m_font_query.on_pointer_up();
 	m_rows_scroll.on_pointer_up();
 	m_font_scroll.on_pointer_up();
 
@@ -1231,7 +1246,7 @@ auto SettingsPanel::block_height(RowBlock t_block, float t_width) const -> float
 
 		case FONTS: {
 			const auto count = static_cast<float>(std::max<usize>(m_installed_fonts.names.size(), 1));
-			return std::min(K_FONT_BOX_MAX_HEIGHT, count * K_FONT_ITEM_HEIGHT + K_FONT_BOX_PADDING * 2.0f);
+			return K_FONT_SEARCH_HEIGHT + std::min(K_FONT_BOX_MAX_HEIGHT, count * K_FONT_ITEM_HEIGHT + K_FONT_BOX_PADDING * 2.0f);
 		}
 
 		case CARET: {
@@ -1642,9 +1657,14 @@ auto SettingsPanel::banner_pills(Rect t_face, bool t_custom) const -> BannerPill
 	return BannerPills{Rect{x, y, replace, height}, t_custom ? Rect{x + replace + K_BANNER_PILL_GAP, y, restore, height} : Rect{}};
 }
 
+auto SettingsPanel::font_search_rect(Rect t_box) const -> Rect
+{
+	return Rect{t_box.x, t_box.y, t_box.w, K_FONT_SEARCH_HEIGHT};
+}
+
 auto SettingsPanel::font_list_rect(Rect t_box) const -> Rect
 {
-	return t_box.inset(K_FONT_BOX_PADDING);
+	return Rect{t_box.x, t_box.y + K_FONT_SEARCH_HEIGHT, t_box.w, std::max(0.0f, t_box.h - K_FONT_SEARCH_HEIGHT)}.inset(K_FONT_BOX_PADDING);
 }
 
 auto SettingsPanel::font_scroll(Rect t_box) const -> ScrollGeometry
@@ -1652,15 +1672,15 @@ auto SettingsPanel::font_scroll(Rect t_box) const -> ScrollGeometry
 	const Rect list = font_list_rect(t_box);
 	const Rect track{t_box.right() - K_SCROLLBAR_WIDTH - K_FONT_BOX_PADDING, list.y, K_SCROLLBAR_WIDTH, list.h};
 
-	return ScrollGeometry{track, static_cast<float>(m_installed_fonts.names.size()) * K_FONT_ITEM_HEIGHT, list.h};
+	return ScrollGeometry{track, static_cast<float>(m_font_matches.size()) * K_FONT_ITEM_HEIGHT, list.h};
 }
 
-auto SettingsPanel::font_item_rect(Rect t_box, u32 t_index) const -> Rect
+auto SettingsPanel::font_item_rect(Rect t_box, u32 t_position) const -> Rect
 {
 	const Rect  list   = font_list_rect(t_box);
 	const float scroll = Scrollable::is_needed(font_scroll(t_box)) ? K_SCROLLBAR_WIDTH + K_FONT_BOX_PADDING : 0.0f;
 
-	return Rect{list.x, list.y + static_cast<float>(t_index) * K_FONT_ITEM_HEIGHT - m_font_scroll.offset(), list.w - scroll, K_FONT_ITEM_HEIGHT};
+	return Rect{list.x, list.y + static_cast<float>(t_position) * K_FONT_ITEM_HEIGHT - m_font_scroll.offset(), list.w - scroll, K_FONT_ITEM_HEIGHT};
 }
 
 auto SettingsPanel::font_at(Rect t_box, Vec2 t_point) const -> std::optional<u32>
@@ -1668,10 +1688,17 @@ auto SettingsPanel::font_at(Rect t_box, Vec2 t_point) const -> std::optional<u32
 	const Rect list = font_list_rect(t_box);
 	if (!list.contains(t_point) || m_font_scroll.is_over_track(t_point, font_scroll(t_box))) return std::nullopt;
 
-	const auto index = static_cast<u32>((t_point.y - list.y + m_font_scroll.offset()) / K_FONT_ITEM_HEIGHT);
-	if (index >= m_installed_fonts.names.size()) return std::nullopt;
+	const auto position = static_cast<u32>((t_point.y - list.y + m_font_scroll.offset()) / K_FONT_ITEM_HEIGHT);
+	if (position >= m_font_matches.size()) return std::nullopt;
 
-	return index;
+	return m_font_matches[position];
+}
+
+auto SettingsPanel::font_box(const Layout& t_layout, const Rows& t_rows) const -> std::optional<Rect>
+{
+	if (!is_on_screen(t_layout, t_rows.font)) return std::nullopt;
+
+	return parts_of(t_rows, &Rows::font).block;
 }
 
 auto SettingsPanel::caret_field_rect(const Rows& t_rows) const -> Rect
@@ -1867,7 +1894,7 @@ auto SettingsPanel::hit_at(const Layout& t_layout, const Rows& t_rows, Vec2 t_po
 
 auto SettingsPanel::is_dragging() const -> bool
 {
-	return m_rows_scroll.m_dragging || m_font_scroll.m_dragging || m_color_picker.is_dragging() || m_search.m_selecting || std::ranges::any_of(m_slider_drags, &Draggable::m_pressed);
+	return m_rows_scroll.m_dragging || m_font_scroll.m_dragging || m_color_picker.is_dragging() || m_search.m_selecting || m_font_query.m_selecting || std::ranges::any_of(m_slider_drags, &Draggable::m_pressed);
 }
 
 auto SettingsPanel::is_pointer_live() const -> bool
@@ -1878,6 +1905,43 @@ auto SettingsPanel::is_pointer_live() const -> bool
 auto SettingsPanel::is_hovered(Hit t_hit) const -> bool
 {
 	return m_hovered == t_hit;
+}
+
+auto SettingsPanel::is_tile_chosen(TileGroup t_group, u32 t_tile) const -> bool
+{
+	switch (t_group) {
+		using enum TileGroup;
+
+		case THEMES: {
+			return t_tile == enum_index(m_settings->theme);
+		}
+
+		case PATTERNS: {
+			return t_tile == enum_index(m_settings->background_style);
+		}
+
+		case RANK_EMBLEMS: {
+			return t_tile == enum_index(m_settings->rank_emblem);
+		}
+
+		case RANK_BORDERS: {
+			return t_tile == enum_index(m_settings->rank_border);
+		}
+
+		case ACCENTS: {
+			Color                    colors[K_MAX_ACCENTS];
+			const u32                custom = accent_options(colors);
+			const std::optional<u32> chosen = chosen_accent();
+
+			return t_tile == custom ? !chosen || m_color_picker.m_open : chosen == t_tile;
+		}
+
+		case COUNT: {
+			break;
+		}
+	}
+
+	return false;
 }
 
 auto SettingsPanel::select_section(SettingsSection t_section) -> void
@@ -1926,6 +1990,7 @@ auto SettingsPanel::clear_search() -> void
 
 auto SettingsPanel::focus_search() -> void
 {
+	m_font_query.set_focused(false);
 	m_search.set_focused(true);
 	m_search.apply(TextEdit::SELECT_ALL);
 }
@@ -2011,8 +2076,12 @@ auto SettingsPanel::reveal_chosen_font(Rect t_box) -> void
 	const std::optional<u32> chosen = m_installed_fonts.index_of_file(m_settings->font_name);
 	if (!chosen) return;
 
+	const auto found = std::ranges::find(m_font_matches, *chosen);
+	if (found == m_font_matches.end()) return;
+
+	const auto           position = static_cast<float>(found - m_font_matches.begin());
 	const ScrollGeometry geometry = font_scroll(t_box);
-	m_font_scroll.jump_to(static_cast<float>(*chosen) * K_FONT_ITEM_HEIGHT - (geometry.visible_height - K_FONT_ITEM_HEIGHT) * 0.5f, geometry);
+	m_font_scroll.jump_to(position * K_FONT_ITEM_HEIGHT - (geometry.visible_height - K_FONT_ITEM_HEIGHT) * 0.5f, geometry);
 }
 
 // Listing every installed font takes a moment on macOS, so it happens off the UI thread: once at startup and again whenever settings opens, which picks up fonts installed since.
@@ -2029,6 +2098,23 @@ auto SettingsPanel::take_font_scan() -> void
 
 	m_installed_fonts = m_font_scan.get();
 	m_font_samples.clear();
+	refresh_font_matches();
+}
+
+auto SettingsPanel::refresh_font_matches() -> void
+{
+	const std::string_view query = m_font_query.value();
+
+	m_applied_font_query.assign(query);
+	m_font_matches.clear();
+
+	for (const u32 index : std::views::iota(0u, static_cast<u32>(m_installed_fonts.names.size()))) {
+		if (query.empty() || find_ignoring_case(m_installed_fonts.names[index], query) != std::string_view::npos) {
+			m_font_matches.push_back(index);
+		}
+	}
+
+	m_font_scroll.jump_to(0.0f, ScrollGeometry{});
 }
 
 auto SettingsPanel::choose_font(u32 t_index) -> void
@@ -2228,6 +2314,13 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 		m_choice_shown[choice] = animation::ease_toward(m_choice_shown[choice], chosen, K_SLIDE_EASE_RATE, t_delta_seconds);
 	}
 
+	for (const TileGroup group : each<TileGroup>()) {
+		for (const u32 tile : std::views::iota(0u, K_MAX_GROUP_TILES)) {
+			const float target      = is_tile_chosen(group, tile) ? 1.0f : 0.0f;
+			m_tile_lit[group][tile] = animation::ease_toward(m_tile_lit[group][tile], target, K_SELECTION_EASE_RATE, t_delta_seconds);
+		}
+	}
+
 	for (const u32 row : std::views::iota(0u, row_count())) {
 		const float target = is_shown(K_ROW_SPECS[row]) ? 1.0f : 0.0f;
 		m_row_reveal[row]  = animation::ease_toward(m_row_reveal[row], target, K_REVEAL_EASE_RATE, t_delta_seconds);
@@ -2241,6 +2334,11 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 	m_search.update(t_delta_seconds);
 	refresh_search();
 
+	m_font_query.update(t_delta_seconds);
+	if (m_font_query.value() != m_applied_font_query) {
+		refresh_font_matches();
+	}
+
 	m_color_picker.update(t_delta_seconds);
 	pull_picked_color();
 
@@ -2252,7 +2350,7 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 	}
 
 	if (m_open && is_on_screen(current, current_rows.caret_style)) {
-		m_caret_sample.update(t_delta_seconds);
+		update_caret_sample(t_delta_seconds);
 	}
 
 	if (m_open && is_on_screen(current, current_rows.animations)) {
@@ -2266,14 +2364,56 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 	m_tooltip.update(t_delta_seconds);
 }
 
-auto SettingsPanel::update_motion_demo(float t_delta_seconds) -> void
+auto SettingsPanel::update_caret_sample(float t_delta_seconds) -> void
 {
-	if (!animation::is_enabled()) {
-		m_motion_phase = 0.0f;
+	m_caret_sample.update(t_delta_seconds);
+	m_caret_sample_clock += t_delta_seconds;
+
+	const bool  typing = m_caret_sample_typed < K_CARET_SAMPLE.size();
+	const float wait   = typing ? K_CARET_TYPE_SECONDS : K_CARET_REST_SECONDS;
+
+	if (m_caret_sample_clock < wait) {
+		animation::request_frame_after(wait - m_caret_sample_clock);
 		return;
 	}
 
-	m_motion_phase = std::fmod(m_motion_phase + t_delta_seconds * m_settings->animation_speed / K_MOTION_DEMO_SECONDS, 2.0f);
+	m_caret_sample_clock = 0.0f;
+
+	if (typing) {
+		m_caret_sample.on_char(static_cast<u8>(K_CARET_SAMPLE[m_caret_sample_typed]));
+		m_caret_sample_typed += 1;
+	} else {
+		m_caret_sample.set_value({});
+		m_caret_sample_typed = 0;
+	}
+
+	animation::request_frame_after(K_CARET_TYPE_SECONDS);
+}
+
+auto SettingsPanel::update_motion_demo(float t_delta_seconds) -> void
+{
+	if (!animation::is_enabled()) {
+		m_motion_progress = 0.0f;
+		m_motion_forward  = true;
+		m_motion_held     = 0.0f;
+		return;
+	}
+
+	if (m_motion_progress < 1.0f) {
+		m_motion_progress = animation::step_toward(m_motion_progress, 1.0f, K_MOTION_GLIDE_SECONDS, t_delta_seconds);
+		return;
+	}
+
+	m_motion_held += t_delta_seconds;
+
+	if (m_motion_held < K_MOTION_PAUSE_SECONDS) {
+		animation::request_frame_after(K_MOTION_PAUSE_SECONDS - m_motion_held);
+		return;
+	}
+
+	m_motion_held     = 0.0f;
+	m_motion_progress = 0.0f;
+	m_motion_forward  = !m_motion_forward;
 	animation::request_frame();
 }
 
@@ -2323,6 +2463,7 @@ auto SettingsPanel::on_pointer_down(Vec2 t_point) -> bool
 
 	if (search.contains(t_point) && !over_clear) {
 		m_color_picker.close();
+		m_font_query.set_focused(false);
 		m_search.set_focused(true);
 		m_search.on_pointer_down(m_fonts->body, controls::search_text_rect(search, K_SEARCH_INSET), t_point.x);
 		return true;
@@ -2332,10 +2473,28 @@ auto SettingsPanel::on_pointer_down(Vec2 t_point) -> bool
 		m_search.set_focused(false);
 	}
 
-	const Rows current_rows = rows(current);
+	const Rows                current_rows = rows(current);
+	const std::optional<Rect> fonts        = font_box(current, current_rows);
+
+	if (fonts && font_search_rect(*fonts).contains(t_point)) {
+		const Rect field = font_search_rect(*fonts);
+
+		m_color_picker.close();
+		m_font_query.set_focused(true);
+
+		if (!m_font_query.value().empty() && controls::search_clear_rect(field).contains(t_point)) {
+			m_font_query.set_value({});
+		} else {
+			m_font_query.on_pointer_down(m_fonts->secondary, controls::search_text_rect(field, K_SEARCH_INSET), t_point.x);
+		}
+
+		return true;
+	}
+
+	m_font_query.set_focused(false);
 
 	if (m_rows_scroll.on_pointer_down(t_point, content_scroll(current, current_rows))) return true;
-	if (is_on_screen(current, current_rows.font) && m_font_scroll.on_pointer_down(t_point, font_scroll(parts_of(current_rows, &Rows::font).block))) return true;
+	if (fonts && m_font_scroll.on_pointer_down(t_point, font_scroll(*fonts))) return true;
 
 	const Hit hit = hit_at(current, current_rows, t_point);
 
@@ -2373,6 +2532,10 @@ auto SettingsPanel::on_pointer_move(Vec2 t_point) -> bool
 		m_search.on_pointer_move(m_fonts->body, controls::search_text_rect(search_rect(current), K_SEARCH_INSET), t_point.x);
 	}
 
+	if (const std::optional<Rect> fonts = font_box(current, current_rows); fonts && m_font_query.m_selecting) {
+		m_font_query.on_pointer_move(m_fonts->secondary, controls::search_text_rect(font_search_rect(*fonts), K_SEARCH_INSET), t_point.x);
+	}
+
 	return true;
 }
 
@@ -2390,6 +2553,7 @@ auto SettingsPanel::on_pointer_up(Vec2 t_point) -> bool
 	m_rows_scroll.on_pointer_up();
 	m_font_scroll.on_pointer_up();
 	m_search.on_pointer_up();
+	m_font_query.on_pointer_up();
 
 	for (Draggable& drag : m_slider_drags) {
 		drag.end();
@@ -2417,12 +2581,20 @@ auto SettingsPanel::on_right_click(Vec2 t_point) -> bool
 		return true;
 	}
 
-	const Rect search = search_rect(layout());
+	const Layout              current = layout();
+	const Rect                search  = search_rect(current);
+	const std::optional<Rect> fonts   = font_box(current, rows(current));
 
 	if (search.contains(t_point)) {
+		m_font_query.set_focused(false);
 		m_search.set_focused(true);
 		m_search.on_right_click(m_fonts->body, controls::search_text_rect(search, K_SEARCH_INSET), t_point.x);
 		m_commands->push(Command{.type = CommandType::SHOW_TEXT_MENU, .position = t_point, .text_input = &m_search});
+	} else if (fonts && font_search_rect(*fonts).contains(t_point)) {
+		m_search.set_focused(false);
+		m_font_query.set_focused(true);
+		m_font_query.on_right_click(m_fonts->secondary, controls::search_text_rect(font_search_rect(*fonts), K_SEARCH_INSET), t_point.x);
+		m_commands->push(Command{.type = CommandType::SHOW_TEXT_MENU, .position = t_point, .text_input = &m_font_query});
 	}
 
 	return true;
@@ -2432,12 +2604,12 @@ auto SettingsPanel::on_scroll(Vec2 t_point, float t_wheel_delta) -> bool
 {
 	if (!m_open || !m_bounds.contains(t_point)) return false;
 
-	const Layout current      = layout();
-	const Rows   current_rows = rows(current);
-	const Rect   font_box     = parts_of(current_rows, &Rows::font).block;
+	const Layout              current      = layout();
+	const Rows                current_rows = rows(current);
+	const std::optional<Rect> fonts        = font_box(current, current_rows);
 
-	if (is_on_screen(current, current_rows.font) && font_box.contains(t_point) && Scrollable::is_needed(font_scroll(font_box))) {
-		m_font_scroll.on_scroll(t_wheel_delta, font_scroll(font_box));
+	if (fonts && fonts->contains(t_point) && Scrollable::is_needed(font_scroll(*fonts))) {
+		m_font_scroll.on_scroll(t_wheel_delta, font_scroll(*fonts));
 		return true;
 	}
 
@@ -2456,6 +2628,10 @@ auto SettingsPanel::on_key_down(os::Key t_key) -> bool
 		pull_picked_color();
 	} else if (t_key == os::Key::ESCAPE && m_color_picker.m_open) {
 		m_color_picker.close();
+	} else if (t_key == os::Key::ESCAPE && m_font_query.m_focused && !m_font_query.value().empty()) {
+		m_font_query.set_value({});
+	} else if (t_key == os::Key::ESCAPE && m_font_query.m_focused) {
+		m_font_query.set_focused(false);
 	} else if (t_key == os::Key::ESCAPE && is_searching()) {
 		clear_search();
 	} else if (t_key == os::Key::ESCAPE && m_search.m_focused) {
@@ -2468,6 +2644,8 @@ auto SettingsPanel::on_key_down(os::Key t_key) -> bool
 		select_section(stepped(m_section, direction));
 	} else if (t_key == os::Key::F && os::modifiers().shortcut) {
 		focus_search();
+	} else if (m_font_query.m_focused) {
+		m_font_query.on_key_down(t_key);
 	} else if (m_search.m_focused) {
 		m_search.on_key_down(t_key);
 	}
@@ -2481,6 +2659,11 @@ auto SettingsPanel::on_char(u32 t_character) -> bool
 
 	if (m_color_picker.on_char(t_character)) {
 		pull_picked_color();
+		return true;
+	}
+
+	if (m_font_query.m_focused) {
+		m_font_query.on_char(t_character);
 		return true;
 	}
 
@@ -2499,8 +2682,9 @@ auto SettingsPanel::on_char(u32 t_character) -> bool
 auto SettingsPanel::cursor() const -> CursorKind
 {
 	if (!m_open) return CursorKind::ARROW;
-	if (is_dragging() && !m_search.m_selecting) return CursorKind::DRAG;
-	if (m_search.m_selecting) return CursorKind::I_BEAM;
+	const bool selecting_text = m_search.m_selecting || m_font_query.m_selecting;
+	if (is_dragging() && !selecting_text) return CursorKind::DRAG;
+	if (selecting_text) return CursorKind::I_BEAM;
 
 	if (m_color_picker.m_open) {
 		const CursorKind picker = m_color_picker.cursor(m_mouse);
@@ -2514,9 +2698,11 @@ auto SettingsPanel::cursor() const -> CursorKind
 	const Rect   search  = search_rect(current);
 	if (search.contains(m_mouse)) return CursorKind::I_BEAM;
 
-	const Rows current_rows = rows(current);
+	const Rows                current_rows = rows(current);
+	const std::optional<Rect> fonts        = font_box(current, current_rows);
 	if (m_rows_scroll.is_over_track(m_mouse, content_scroll(current, current_rows))) return CursorKind::HAND;
-	if (is_on_screen(current, current_rows.font) && m_font_scroll.is_over_track(m_mouse, font_scroll(parts_of(current_rows, &Rows::font).block))) return CursorKind::HAND;
+	if (fonts && m_font_scroll.is_over_track(m_mouse, font_scroll(*fonts))) return CursorKind::HAND;
+	if (fonts && font_search_rect(*fonts).contains(m_mouse)) return CursorKind::I_BEAM;
 
 	return CursorKind::ARROW;
 }
@@ -2579,15 +2765,12 @@ auto SettingsPanel::draw_nav(DrawList* t_draw_list, const Layout& t_layout, u8 t
 
 auto SettingsPanel::draw_search(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void
 {
-	const Rect  search  = search_rect(t_layout);
-	const Color accent  = m_settings->accent;
-	const bool  focused = m_search.m_focused;
-	const Color edge    = focused ? with_alpha(accent, to_alpha(K_FOCUS_RING_SHARE)) : lift(K_HAIR);
+	const Rect  search = search_rect(t_layout);
+	const Color accent = m_settings->accent;
+	const float focus  = m_search.focus_amount();
+	const Color edge   = mix_with_alpha(lift(K_HAIR), with_alpha(accent, to_alpha(K_FOCUS_RING_SHARE)), focus);
 
-	if (focused) {
-		t_draw_list->add_shadow(search, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha));
-	}
-
+	controls::draw_focus_glow(t_draw_list, search, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), focus);
 	controls::draw_glass(t_draw_list, search, rounded(K_RADIUS), controls::GlassSurface::SOFT, t_alpha, false);
 	t_draw_list->add_rounded_outline(search, rounded(K_RADIUS), 1.0f, faded(edge, t_alpha));
 	controls::draw_search_contents(t_draw_list, m_fonts->body, search, K_SEARCH_INSET, &m_search, m_mouse, accent, t_alpha, controls::PlaceholderPlacement::LEADING);
@@ -2833,7 +3016,7 @@ auto SettingsPanel::draw_theme_tiles(DrawList* t_draw_list, Rect t_block, u8 t_a
 		const Theme& preset  = theme_preset(kind);
 		const Rect   tile    = tile_rect(t_block, RowBlock::THEMES, index);
 		const Rect   thumb   = tile_face(tile, RowBlock::THEMES);
-		const bool   chosen  = kind == m_settings->theme;
+		const float  lit     = m_tile_lit[TileGroup::THEMES][index];
 		const bool   hovered = is_hovered(Hit{Target::THEME, 0, index});
 		const float  card_w  = std::floor((thumb.w - K_THUMB_CARD_ROOM) * 0.5f);
 		const float  card_h  = thumb.h - K_THUMB_CARD_TOP - K_THUMB_CARD_BOTTOM;
@@ -2844,10 +3027,6 @@ auto SettingsPanel::draw_theme_tiles(DrawList* t_draw_list, Rect t_block, u8 t_a
 		const Rect   second{first.right() + K_THUMB_CARD_GAP, first.y, card_w, card_h};
 		const Color  card = mix(preset.window, preset.popup, K_THUMB_CARD_MIX);
 		const Color  edge = with_alpha(preset.text, to_alpha(K_THUMB_CARD_EDGE));
-
-		if (chosen) {
-			draw_selection_ring(t_draw_list, thumb, m_settings->accent, t_alpha);
-		}
 
 		t_draw_list->add_rounded_rect(thumb, rounded(K_RADIUS), faded(preset.window, t_alpha));
 		t_draw_list->add_rounded_rect(rail, rounded(K_RADIUS, 0.0f, 0.0f, K_RADIUS), faded(mix(preset.window, preset.popup, K_THUMB_RAIL_MIX), t_alpha));
@@ -2860,9 +3039,10 @@ auto SettingsPanel::draw_theme_tiles(DrawList* t_draw_list, Rect t_block, u8 t_a
 		}
 
 		t_draw_list->add_rounded_outline(thumb, rounded(K_RADIUS), 1.0f, faded(with_alpha(preset.text, to_alpha(hovered ? K_HAIR_HOVER : K_HAIR_STRONG)), t_alpha));
+		draw_selection_ring(t_draw_list, thumb, m_settings->accent, lit, t_alpha);
 
 		const Vec2 baseline{tile.x, thumb.bottom() + K_TILE_NAME_GAP + name.ascent};
-		draw_text_truncated(t_draw_list, name, baseline, K_THEME_LABELS[kind].name, tile.w, faded(chosen ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, name, baseline, K_THEME_LABELS[kind].name, tile.w, faded(mix(g_theme.text_dim, g_theme.text, lit), t_alpha));
 	}
 }
 
@@ -2874,31 +3054,25 @@ auto SettingsPanel::draw_accent_swatches(DrawList* t_draw_list, Rect t_block, u8
 	const RoundnessScope     circles{K_CIRCLE_ROUNDNESS};
 	const float              reach = K_SWATCH_RING_GAP + K_SWATCH_RING;
 
-	const auto draw_ring = [&](Rect t_swatch, Color t_color) {
-		const Rect ring = t_swatch.inset(-reach);
-		t_draw_list->add_rounded_outline(ring, rounded(ring.w * 0.5f), K_SWATCH_RING, faded(t_color, t_alpha));
+	const auto draw_ring = [&](Rect t_swatch, u32 t_index, bool t_hovered) {
+		const Rect  ring  = t_swatch.inset(-reach);
+		const float lit   = m_tile_lit[TileGroup::ACCENTS][t_index];
+		const Color color = t_hovered ? mix(g_theme.text_faint, g_theme.text, lit) : g_theme.text;
+		const u8    alpha = t_hovered ? t_alpha : scaled_alpha(t_alpha, lit);
+
+		t_draw_list->add_rounded_outline(ring, rounded(ring.w * 0.5f), K_SWATCH_RING, faded(color, alpha));
 	};
 
 	for (const u32 index : std::views::iota(0u, count)) {
 		const Rect swatch = accent_swatch(t_block, index);
 
 		t_draw_list->add_rounded_rect(swatch, rounded(swatch.w * 0.5f), faded(colors[index], t_alpha));
-
-		if (chosen == index) {
-			draw_ring(swatch, g_theme.text);
-		} else if (is_hovered(Hit{Target::ACCENT, 0, index})) {
-			draw_ring(swatch, g_theme.text_faint);
-		}
+		draw_ring(swatch, index, is_hovered(Hit{Target::ACCENT, 0, index}));
 	}
 
 	const Rect custom = accent_swatch(t_block, count);
 	draw_rainbow_swatch(t_draw_list, custom, t_alpha);
-
-	if (!chosen || m_color_picker.m_open) {
-		draw_ring(custom, g_theme.text);
-	} else if (is_hovered(Hit{Target::CUSTOM_ACCENT})) {
-		draw_ring(custom, g_theme.text_faint);
-	}
+	draw_ring(custom, count, is_hovered(Hit{Target::CUSTOM_ACCENT}));
 
 	if (chosen != 0u) return;
 
@@ -2914,21 +3088,18 @@ auto SettingsPanel::draw_pattern_tiles(DrawList* t_draw_list, Rect t_block, u8 t
 	const Font& name = m_fonts->secondary;
 
 	for (const BackgroundStyle style : each<BackgroundStyle>()) {
-		const u32  index   = enum_index(style);
-		const Rect tile    = tile_rect(t_block, RowBlock::PATTERNS, index);
-		const Rect face    = tile_face(tile, RowBlock::PATTERNS);
-		const bool chosen  = style == m_settings->background_style;
-		const bool hovered = is_hovered(Hit{Target::PATTERN, 0, index});
-
-		if (chosen) {
-			draw_selection_ring(t_draw_list, face, m_settings->accent, t_alpha);
-		}
+		const u32   index   = enum_index(style);
+		const Rect  tile    = tile_rect(t_block, RowBlock::PATTERNS, index);
+		const Rect  face    = tile_face(tile, RowBlock::PATTERNS);
+		const float lit     = m_tile_lit[TileGroup::PATTERNS][index];
+		const bool  hovered = is_hovered(Hit{Target::PATTERN, 0, index});
 
 		t_draw_list->add_pattern_swatch(face, rounded(K_RADIUS), faded(g_theme.window, t_alpha), style);
 		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(hovered ? K_HAIR_HOVER : K_HAIR_STRONG), t_alpha));
+		draw_selection_ring(t_draw_list, face, m_settings->accent, lit, t_alpha);
 
 		const Vec2 baseline{tile.x, face.bottom() + K_TILE_NAME_GAP + name.ascent};
-		draw_text_truncated(t_draw_list, name, baseline, K_BACKGROUND_LABELS[style].name, tile.w, faded(chosen ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, name, baseline, K_BACKGROUND_LABELS[style].name, tile.w, faded(mix(g_theme.text_dim, g_theme.text, lit), t_alpha));
 	}
 }
 
@@ -2992,28 +3163,41 @@ auto SettingsPanel::draw_banner_tiles(DrawList* t_draw_list, Rect t_block, u8 t_
 
 auto SettingsPanel::draw_font_box(DrawList* t_draw_list, Rect t_box, u8 t_alpha) -> void
 {
-	const Font& small = m_fonts->secondary;
+	const Font& small  = m_fonts->secondary;
+	const Color accent = m_settings->accent;
+	const float focus  = m_font_query.focus_amount();
+	const Rect  search = font_search_rect(t_box);
+	const Rect  list   = font_list_rect(t_box);
 
-	draw_field(t_draw_list, t_box, t_alpha);
+	controls::draw_focus_glow(t_draw_list, t_box, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), focus);
+	t_draw_list->add_rounded_rect(t_box, rounded(K_RADIUS), faded(g_theme.field, t_alpha));
+	t_draw_list->add_rounded_outline(t_box, rounded(K_RADIUS), 1.0f, faded(mix_with_alpha(lift(K_HAIR), with_alpha(accent, to_alpha(K_FOCUS_RING_SHARE)), focus), t_alpha));
+	t_draw_list->add_rect(Rect{t_box.x + 1.0f, search.bottom(), t_box.w - 2.0f, 1.0f}, faded(lift(K_HAIR), t_alpha));
+	controls::draw_search_contents(t_draw_list, small, search, K_SEARCH_INSET, &m_font_query, m_mouse, accent, t_alpha, controls::PlaceholderPlacement::LEADING);
 
 	if (m_installed_fonts.names.empty()) {
-		draw_text_centered(t_draw_list, small, t_box, m_font_scan.valid() ? K_FINDING_FONTS : K_NO_FONTS, faded(g_theme.text_faint, t_alpha));
+		draw_text_centered(t_draw_list, small, list, m_font_scan.valid() ? K_FINDING_FONTS : K_NO_FONTS, faded(g_theme.text_faint, t_alpha));
+		return;
+	}
+
+	if (m_font_matches.empty()) {
+		draw_text_centered(t_draw_list, small, list, K_NO_FONT_MATCHES, faded(g_theme.text_faint, t_alpha));
 		return;
 	}
 
 	reveal_chosen_font(t_box);
 
-	const Rect               list     = font_list_rect(t_box);
 	const ScrollGeometry     geometry = font_scroll(t_box);
 	const std::optional<u32> chosen   = m_installed_fonts.index_of_file(m_settings->font_name);
-	const auto               count    = static_cast<u32>(m_installed_fonts.names.size());
+	const auto               count    = static_cast<u32>(m_font_matches.size());
 	const auto               first    = static_cast<u32>(m_font_scroll.offset() / K_FONT_ITEM_HEIGHT);
 	const auto               shown    = static_cast<u32>(std::ceil(list.h / K_FONT_ITEM_HEIGHT)) + 1;
 
 	t_draw_list->push_clip(list);
 
-	for (const u32 index : std::views::iota(first, std::min(count, first + shown))) {
-		const Rect  item    = font_item_rect(t_box, index);
+	for (const u32 position : std::views::iota(first, std::min(count, first + shown))) {
+		const u32   index   = m_font_matches[position];
+		const Rect  item    = font_item_rect(t_box, position);
 		const bool  on      = chosen == index;
 		const bool  hovered = is_hovered(Hit{Target::FONT, 0, index});
 		const Font* face    = font_sample(index);
@@ -3044,9 +3228,9 @@ auto SettingsPanel::draw_caret_block(DrawList* t_draw_list, const Rows& t_rows, 
 
 	draw_segmented(t_draw_list, segmented_rect(t_rows, ChoiceKind::CARET_STYLE), ChoiceKind::CARET_STYLE, t_alpha);
 
-	t_draw_list->add_shadow(field, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha));
+	controls::draw_focus_glow(t_draw_list, field, K_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), m_caret_sample.focus_amount());
 	t_draw_list->add_rounded_rect(field, rounded(K_RADIUS), faded(g_theme.field, t_alpha));
-	t_draw_list->add_rounded_outline(field, rounded(K_RADIUS), 1.0f, faded(with_alpha(accent, to_alpha(K_CARET_RING_SHARE)), t_alpha));
+	t_draw_list->add_rounded_outline(field, rounded(K_RADIUS), 1.0f, faded(with_alpha(accent, to_alpha(K_FOCUS_RING_SHARE)), t_alpha));
 	m_caret_sample.draw(t_draw_list, m_fonts->body, field, faded(g_theme.text, t_alpha), faded(accent, t_alpha));
 }
 
@@ -3054,11 +3238,10 @@ auto SettingsPanel::draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_al
 {
 	const Game* game = demo_game();
 
+	t_draw_list->add_rounded_rect(t_block, rounded(K_RADIUS_LARGE), faded(g_theme.window, t_alpha));
+
 	if (game != nullptr) {
-		const UvRect crop = cover_uv_from(t_block.w / t_block.h, game->banner->aspect(), game->banner_focus_y);
-		t_draw_list->add_image(t_block, game->banner, faded(K_WHITE, t_alpha), rounded(K_RADIUS_LARGE), crop);
-	} else {
-		t_draw_list->add_rounded_rect(t_block, rounded(K_RADIUS_LARGE), faded(g_theme.control, t_alpha));
+		m_library_view->draw_art(t_draw_list, *game, t_block, static_cast<float>(t_alpha) / 255.0f);
 	}
 
 	t_draw_list->add_rounded_outline(t_block, rounded(K_RADIUS_LARGE), 1.0f, faded(lift(K_HAIR), t_alpha));
@@ -3069,9 +3252,8 @@ auto SettingsPanel::draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_al
 	const float lines = title.line_height() + state.line_height();
 	const float top   = snapped_to_pixel(pane.center().y - lines * 0.5f);
 
-	t_draw_list->add_shadow(pane, K_RADIUS_LARGE, K_GLASS_PANE_BLUR, faded(with_alpha(g_theme.shadow, to_alpha(K_GLASS_PANE_SHADOW)), t_alpha));
-	controls::draw_glass(t_draw_list, pane, rounded(K_RADIUS_LARGE), controls::GlassSurface::CARD, t_alpha, false);
-	t_draw_list->add_rounded_outline(pane, rounded(K_RADIUS_LARGE), 1.0f, faded(lift(K_HAIR_STRONG), t_alpha));
+	controls::draw_glass(t_draw_list, pane, rounded(K_RADIUS), controls::GlassSurface::CARD, t_alpha, false);
+	t_draw_list->add_rounded_outline(pane, rounded(K_RADIUS), 1.0f, faded(lift(K_HAIR), t_alpha));
 
 	const std::string_view status = m_settings->glass ? "on" : "off";
 	draw_text(t_draw_list, title, Vec2{snapped_to_pixel(pane.center().x - text_width(title, K_GLASS_DEMO_TITLE) * 0.5f), top + title.ascent}, K_GLASS_DEMO_TITLE, faded(g_theme.text, t_alpha));
@@ -3080,9 +3262,10 @@ auto SettingsPanel::draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_al
 
 auto SettingsPanel::draw_motion_demo(DrawList* t_draw_list, Rect t_demo, u8 t_alpha) const -> void
 {
-	const float swing  = m_motion_phase < 1.0f ? m_motion_phase : 2.0f - m_motion_phase;
-	const float travel = t_demo.w - K_MOTION_DOT_INSET * 2.0f - K_MOTION_DOT_SIZE;
-	const Rect  dot{t_demo.x + K_MOTION_DOT_INSET + travel * smoothed(swing), t_demo.center().y - K_MOTION_DOT_SIZE * 0.5f, K_MOTION_DOT_SIZE, K_MOTION_DOT_SIZE};
+	const float glide    = smoothed(m_motion_progress);
+	const float position = m_motion_forward ? glide : 1.0f - glide;
+	const float travel   = t_demo.w - K_MOTION_DOT_INSET * 2.0f - K_MOTION_DOT_SIZE;
+	const Rect  dot{t_demo.x + K_MOTION_DOT_INSET + travel * position, t_demo.center().y - K_MOTION_DOT_SIZE * 0.5f, K_MOTION_DOT_SIZE, K_MOTION_DOT_SIZE};
 
 	draw_field(t_draw_list, t_demo, t_alpha);
 	t_draw_list->add_rounded_rect(dot, rounded(K_RADIUS), faded(m_settings->accent, t_alpha));
@@ -3092,37 +3275,39 @@ auto SettingsPanel::draw_rank_tiles(DrawList* t_draw_list, Rect t_block, RowBloc
 {
 	const bool                              emblems = t_kind == RowBlock::RANK_EMBLEMS;
 	const ChoiceKind                        choice  = emblems ? ChoiceKind::RANK_EMBLEM : ChoiceKind::RANK_BORDER;
+	const TileGroup                         group   = emblems ? TileGroup::RANK_EMBLEMS : TileGroup::RANK_BORDERS;
 	const ChoiceSpec&                       spec    = K_CHOICES[choice];
 	const std::span<const std::string_view> notes   = emblems ? std::span<const std::string_view>{K_RANK_EMBLEM_NOTES} : std::span<const std::string_view>{K_RANK_BORDER_NOTES};
-	const u32                               chosen  = spec.chosen(m_settings);
 	const Font&                             name    = m_fonts->secondary;
 	const Font&                             note    = m_fonts->caption;
 
 	for (const u32 option : std::views::iota(0u, static_cast<u32>(spec.labels.size()))) {
-		const Rect tile    = tile_rect(t_block, t_kind, option);
-		const Rect face    = tile_face(tile, t_kind);
-		const bool on      = option == chosen;
-		const bool hovered = is_hovered(Hit{Target::SEGMENT, enum_index(choice), option});
-
-		if (on) {
-			draw_selection_ring(t_draw_list, face, m_settings->accent, t_alpha);
-		}
+		const Rect  tile    = tile_rect(t_block, t_kind, option);
+		const Rect  face    = tile_face(tile, t_kind);
+		const float lit     = m_tile_lit[group][option];
+		const bool  hovered = is_hovered(Hit{Target::SEGMENT, enum_index(choice), option});
 
 		controls::draw_glass(t_draw_list, face, rounded(K_RADIUS), controls::GlassSurface::CARD, t_alpha, false);
 		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(hovered ? K_HAIR_HOVER : K_HAIR_STRONG), t_alpha));
+		draw_selection_ring(t_draw_list, face, m_settings->accent, lit, t_alpha);
 
 		if (emblems) {
 			account_badges::set_rank_emblem(enum_at<RankEmblem>(option));
 			account_badges::draw_rank_image(t_draw_list, m_assets, on_pixels(face.centered(K_RANK_EMBLEM_SIZE, K_RANK_EMBLEM_SIZE)), account_badges::emblem_image(RankedGame::LEAGUE, K_SAMPLE_EMBLEM_RANK), t_alpha);
 		} else {
 			account_badges::set_rank_border(enum_at<RankBorder>(option));
-			account_badges::draw_framed_avatar(t_draw_list, m_assets, m_fonts->caption, on_pixels(face.centered(K_RANK_AVATAR_SIZE, K_RANK_AVATAR_SIZE)), border_sample(), RankedGame::LEAGUE, g_theme.popup, t_alpha);
+
+			const account_badges::FrameReach reach  = account_badges::frame_reach(border_sample(), RankedGame::LEAGUE, K_RANK_AVATAR_SIZE);
+			const Vec2                       center = {face.center().x, face.center().y + (reach.up - reach.down) * 0.5f};
+			const Rect                       avatar = circle_at(center, K_RANK_AVATAR_SIZE * 0.5f);
+
+			account_badges::draw_framed_avatar(t_draw_list, m_assets, m_fonts->caption, on_pixels(avatar), border_sample(), RankedGame::LEAGUE, g_theme.popup, t_alpha);
 		}
 
 		const Vec2 name_at{tile.x, face.bottom() + K_TILE_NAME_GAP + name.ascent};
 		const Vec2 note_at{tile.x, face.bottom() + K_TILE_NAME_GAP + name.line_height() + K_TILE_NOTE_GAP + note.ascent};
 
-		draw_text_truncated(t_draw_list, name, name_at, spec.labels[option], tile.w, faded(on ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, name, name_at, spec.labels[option], tile.w, faded(mix(g_theme.text_dim, g_theme.text, lit), t_alpha));
 		draw_text_truncated(t_draw_list, note, note_at, notes[option], tile.w, faded(g_theme.text_faint, t_alpha));
 	}
 

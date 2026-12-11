@@ -60,6 +60,7 @@ class LibraryView {
 	[[nodiscard]] auto toolbar_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto sample_height() const -> float;
 	auto draw_sample(DrawList* t_draw_list, Rect t_area, u8 t_alpha) const -> void;
+	auto draw_art(DrawList* t_draw_list, const Game& t_game, Rect t_art, float t_amount) const -> void;
 	[[nodiscard]] auto shown_game() const -> const Game*;
 	[[nodiscard]] auto cursor() const -> CursorKind;
 
@@ -277,7 +278,6 @@ class LibraryView {
 	auto draw_toolbar(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_menu, u8 t_alpha) const -> void;
 	auto draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_icon, bool t_on, u8 t_alpha) const -> void;
-	auto draw_art(DrawList* t_draw_list, const Game& t_game, Rect t_art, float t_amount) const -> void;
 	auto draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_labels(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_slot(DrawList* t_draw_list, const Layout& t_layout, Rect t_slot, AccountRef t_account, u32 t_index, bool t_raised, u8 t_alpha) const -> void;

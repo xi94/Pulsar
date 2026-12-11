@@ -21,6 +21,7 @@ constexpr float K_TEXT_PADDING       = 8.0f;
 constexpr float K_HIGHLIGHT_INSET    = 4.0f;
 constexpr float K_CARET_OVERHANG     = 2.0f;
 constexpr u8    K_SELECTION_ALPHA    = 70;
+constexpr float K_FOCUS_RATE         = 14.0f;
 
 constexpr float            K_UNDERLINE_HEIGHT = 2.0f;
 constexpr std::string_view K_END_OF_TEXT_CELL = "0";
@@ -92,8 +93,9 @@ auto TextInput::on_right_click(const Font& t_font, Rect t_field, float t_x) -> v
 auto TextInput::update(float t_delta_seconds) -> void
 {
 	m_trail_seconds += t_delta_seconds;
+	m_focus_amount = animation::ease_toward(m_focus_amount, m_focused ? 1.0f : 0.0f, K_FOCUS_RATE, t_delta_seconds);
 
-	if (m_focused) {
+	if (m_focused && caret_blinks()) {
 		const float phase       = caret_blink_phase();
 		const float half_period = K_CARET_BLINK_PERIOD * 0.5f;
 		const float next_toggle = phase < half_period ? half_period - phase : K_CARET_BLINK_PERIOD - phase;
@@ -145,7 +147,7 @@ auto TextInput::draw(DrawList* t_draw_list, const Font& t_font, Rect t_field, Co
 	t_draw_list->pop_clip();
 
 	// Outside the field's clip, so a caret hopping in from another field shows on its way over. The text goes on top of it.
-	const bool caret_shown = m_focused && caret_blink_phase() < K_CARET_BLINK_PERIOD * 0.5f;
+	const bool caret_shown = m_focused && (!caret_blinks() || caret_blink_phase() < K_CARET_BLINK_PERIOD * 0.5f);
 	if (caret_shown) {
 		draw_caret(t_draw_list, caret_origin, caret_extent, t_caret_color);
 	}

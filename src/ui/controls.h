@@ -73,6 +73,7 @@ auto draw_notice(DrawList* t_draw_list, const Font& t_font, Vec2 t_top_left, Not
 auto draw_eye(DrawList* t_draw_list, const Assets* t_assets, Rect t_rect, bool t_revealed, Color t_color) -> void;
 
 auto draw_lift(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_glow, u8 t_alpha) -> void;
+auto draw_focus_glow(DrawList* t_draw_list, Rect t_rect, float t_radius, float t_blur, Color t_glow, float t_amount) -> void;
 auto draw_panel_shadow(DrawList* t_draw_list, Rect t_panel, float t_radius, float t_amount) -> void;
 auto draw_popup_shadow(DrawList* t_draw_list, Rect t_popup, float t_radius, float t_amount) -> void;
 

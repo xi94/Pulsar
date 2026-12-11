@@ -176,6 +176,11 @@ constexpr CornerRadii K_SQUARE_CORNERS{0.0f, 0.0f, 0.0f, 0.0f};
 	return Color{blend(t_from.r, t_to.r), blend(t_from.g, t_to.g), blend(t_from.b, t_to.b), 255};
 }
 
+[[nodiscard]] inline auto mix_with_alpha(Color t_from, Color t_to, float t_amount) -> Color
+{
+	return with_alpha(mix(t_from, t_to, t_amount), static_cast<u8>(lerp(t_from.a, t_to.a, t_amount) + 0.5f));
+}
+
 [[nodiscard]] inline auto luminance(Color t_color) -> float
 {
 	const float r = t_color.r / 255.0f;

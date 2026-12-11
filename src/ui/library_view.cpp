@@ -2445,6 +2445,7 @@ auto LibraryView::draw_sample(DrawList* t_draw_list, Rect t_area, u8 t_alpha) co
 
 	for (const u32 index : std::views::iota(0u, std::min(columns, accounts.count))) {
 		const Rect card = on_pixels(Rect{left + static_cast<float>(index) * (card_width + K_CARD_GAP), top, card_width, card_height()});
+		controls::draw_glass_blur(t_draw_list, card, rounded(K_CARD_RADIUS), controls::GlassSurface::CARD, t_alpha);
 		draw_card(t_draw_list, shown, card, accounts.refs[index], K_MAX_VISIBLE_ACCOUNTS, true, t_alpha);
 	}
 
@@ -2540,19 +2541,15 @@ auto LibraryView::draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_i
 
 auto LibraryView::draw_search(DrawList* t_draw_list, Rect t_search, u8 t_alpha) -> void
 {
-	const CornerRadii radii   = rounded(K_CONTROL_RADIUS);
-	const Color       accent  = m_settings->accent;
-	const bool        focused = m_search.m_focused;
-	const Color       border  = focused ? accent : lift_fill(K_HAIR_STRONG);
+	const CornerRadii radii  = rounded(K_CONTROL_RADIUS);
+	const Color       accent = m_settings->accent;
+	const float       focus  = m_search.focus_amount();
+	const Color       border = mix_with_alpha(lift_fill(K_HAIR_STRONG), accent, focus);
 
 	draw_control_shadow(t_draw_list, t_search, t_alpha);
-
-	if (focused) {
-		t_draw_list->add_shadow(t_search, K_CONTROL_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha));
-	}
-
+	controls::draw_focus_glow(t_draw_list, t_search, K_CONTROL_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(accent, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), focus);
 	controls::draw_glass(t_draw_list, t_search, radii, controls::GlassSurface::SOFT, t_alpha, false);
-	t_draw_list->add_rounded_outline(t_search, radii, focused ? K_FOCUS_BORDER : 1.0f, faded(border, t_alpha));
+	t_draw_list->add_rounded_outline(t_search, radii, lerp(1.0f, K_FOCUS_BORDER, focus), faded(border, t_alpha));
 
 	controls::draw_search_contents(t_draw_list, m_fonts->secondary, t_search, K_SEARCH_INSET, &m_search, m_mouse, accent, t_alpha, controls::PlaceholderPlacement::LEADING);
 }

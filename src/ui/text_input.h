@@ -27,6 +27,10 @@ class TextInput : public TextEditor {
 	auto on_right_click(const Font& t_font, Rect t_field, float t_x) -> void;
 
 	auto update(float t_delta_seconds) -> void;
+	[[nodiscard]] auto focus_amount() const -> float
+	{
+		return m_focus_amount;
+	}
 	auto draw(DrawList* t_draw_list, const Font& t_font, Rect t_field, Color t_text_color, Color t_caret_color, std::optional<Rect> t_placeholder_box = std::nullopt) -> void;
 
 	bool             m_focused = false;
@@ -43,5 +47,6 @@ class TextInput : public TextEditor {
 	float                                 m_scroll_x          = 0.0f;
 	std::chrono::steady_clock::time_point m_caret_blink_start = std::chrono::steady_clock::now();
 	float                                 m_trail_seconds     = 0.0f;
+	float                                 m_focus_amount      = 0.0f;
 	CaretMotion                           m_caret;
 };

@@ -164,6 +164,7 @@ struct Settings {
 	CaretStyle      caret_style                = CaretStyle::BAR;
 	bool            caret_trail                = true;
 	float           caret_trail_strength       = 0.5f;
+	bool            caret_blink                = true;
 	float           corner_roundness           = 1.0f;
 	BackgroundStyle background_style           = BackgroundStyle::NONE;
 	bool            background_light           = true;

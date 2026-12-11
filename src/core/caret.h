@@ -12,6 +12,8 @@ struct CaretTrail {
 
 auto set_caret_style(CaretStyle t_style, bool t_trail, float t_trail_strength) -> void;
 [[nodiscard]] auto caret_style() -> CaretStyle;
+auto set_caret_blinks(bool t_blinks) -> void;
+[[nodiscard]] auto caret_blinks() -> bool;
 
 class CaretMotion {
   public:

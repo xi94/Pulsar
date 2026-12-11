@@ -1994,6 +1994,7 @@ auto App::frame() -> void
 	m_settings_panel.m_bounds   = m_library_screen.library_pane();
 	set_pixel_scale(m_window.m_dpi_scale);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
+	set_caret_blinks(m_settings.caret_blink);
 	controls::set_glass(m_renderer.supports_backdrop_blur(), m_settings.glass, m_settings.glass_tint, m_settings.glass_blur);
 	update_theme(delta_seconds);
 

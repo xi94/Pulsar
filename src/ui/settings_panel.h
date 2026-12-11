@@ -4,8 +4,10 @@
 #include <iterator>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "core/enum_array.h"
 #include "core/library.h"
@@ -175,6 +177,7 @@ class SettingsPanel : public Widget {
 		Rect    caret_style;
 		Rect    caret_trail;
 		Rect    trail_strength;
+		Rect    caret_blink;
 		Rect    glass;
 		Rect    glass_blur;
 		Rect    glass_tint;
@@ -253,6 +256,17 @@ class SettingsPanel : public Widget {
 		COUNT,
 	};
 
+	enum class TileGroup : u8 {
+		THEMES,
+		ACCENTS,
+		PATTERNS,
+		RANK_EMBLEMS,
+		RANK_BORDERS,
+		COUNT,
+	};
+
+	static constexpr u32 K_MAX_GROUP_TILES = 16;
+
 	struct ChoiceSpec {
 		Rect Rows::*                      row;
 		std::span<const std::string_view> labels;
@@ -269,6 +283,7 @@ class SettingsPanel : public Widget {
 		{&Settings::show_notifications, &Rows::notifications},
 		{&Settings::animations_enabled, &Rows::animations},
 		{&Settings::caret_trail, &Rows::caret_trail},
+		{&Settings::caret_blink, &Rows::caret_blink},
 		{&Settings::glass, &Rows::glass},
 		{&Settings::hide_from_capture, &Rows::hide_from_capture},
 		{&Settings::block_overlay_injection, &Rows::block_overlay_injection},
@@ -320,6 +335,7 @@ class SettingsPanel : public Widget {
 		CARET_STYLE,
 		CARET_TRAIL,
 		TRAIL_STRENGTH,
+		CARET_BLINK,
 		GLASS,
 		GLASS_BLUR,
 		GLASS_TINT,
@@ -469,10 +485,12 @@ class SettingsPanel : public Widget {
 	[[nodiscard]] auto accent_swatch(Rect t_block, u32 t_index) const -> Rect;
 	[[nodiscard]] auto chosen_accent() const -> std::optional<u32>;
 	[[nodiscard]] auto banner_pills(Rect t_face, bool t_custom) const -> BannerPills;
+	[[nodiscard]] auto font_search_rect(Rect t_box) const -> Rect;
 	[[nodiscard]] auto font_list_rect(Rect t_box) const -> Rect;
 	[[nodiscard]] auto font_scroll(Rect t_box) const -> ScrollGeometry;
-	[[nodiscard]] auto font_item_rect(Rect t_box, u32 t_index) const -> Rect;
+	[[nodiscard]] auto font_item_rect(Rect t_box, u32 t_position) const -> Rect;
 	[[nodiscard]] auto font_at(Rect t_box, Vec2 t_point) const -> std::optional<u32>;
+	[[nodiscard]] auto font_box(const Layout& t_layout, const Rows& t_rows) const -> std::optional<Rect>;
 	[[nodiscard]] auto caret_field_rect(const Rows& t_rows) const -> Rect;
 	[[nodiscard]] auto border_sample() const -> const Account&;
 	[[nodiscard]] auto demo_game() const -> const Game*;
@@ -484,6 +502,7 @@ class SettingsPanel : public Widget {
 	[[nodiscard]] auto is_dragging() const -> bool;
 	[[nodiscard]] auto is_pointer_live() const -> bool;
 	[[nodiscard]] auto is_hovered(Hit t_hit) const -> bool;
+	[[nodiscard]] auto is_tile_chosen(TileGroup t_group, u32 t_tile) const -> bool;
 
 	auto select_section(SettingsSection t_section) -> void;
 	auto jump_to_row(u32 t_row) -> void;
@@ -501,6 +520,7 @@ class SettingsPanel : public Widget {
 	auto reveal_chosen_font(Rect t_box) -> void;
 	auto start_font_scan() -> void;
 	auto take_font_scan() -> void;
+	auto refresh_font_matches() -> void;
 	auto choose_font(u32 t_index) -> void;
 	auto restore_font() -> void;
 	auto restore_font_size(float Settings::* t_size) -> void;
@@ -509,6 +529,7 @@ class SettingsPanel : public Widget {
 	auto pull_picked_color() -> void;
 	auto handle_click(const Rows& t_rows, Hit t_hit) -> void;
 
+	auto update_caret_sample(float t_delta_seconds) -> void;
 	auto update_motion_demo(float t_delta_seconds) -> void;
 	auto update_hover(float t_delta_seconds, const Layout& t_layout, const Rows& t_rows) -> void;
 
@@ -559,6 +580,9 @@ class SettingsPanel : public Widget {
 	u32                                 m_font_sample_loads  = 0;
 	bool                                m_font_list_revealed = false;
 	Scrollable                          m_font_scroll;
+	TextInput                           m_font_query;
+	std::string                         m_applied_font_query;
+	std::vector<u32>                    m_font_matches;
 
 	ColorPicker m_color_picker;
 	Scrollable  m_rows_scroll;
@@ -566,19 +590,24 @@ class SettingsPanel : public Widget {
 	TextInput   m_search;
 	char        m_applied_query[K_TEXT_INPUT_CAPACITY]{};
 	TextInput   m_caret_sample;
+	u32         m_caret_sample_typed = 0;
+	float       m_caret_sample_clock = 0.0f;
 
-	EnumArray<SliderKind, Draggable>    m_slider_drags{};
-	EnumArray<SliderKind, float>        m_slider_shown{};
-	EnumArray<SliderKind, float>        m_slider_hover{};
-	EnumArray<ChoiceKind, float>        m_choice_shown{};
-	float                               m_toggles_shown[K_TOGGLE_COUNT]{};
-	float                               m_row_reveal[K_MAX_ROWS]{};
-	float                               m_font_size_shown           = 0.0f;
-	float                               m_secondary_font_size_shown = 0.0f;
-	EnumArray<ResettableSetting, float> m_reset_visible{};
-	EnumArray<ResettableSetting, float> m_reset_spin{};
-	std::optional<u32>                  m_flash_row;
-	float                               m_flash        = 0.0f;
-	float                               m_motion_phase = 0.0f;
-	Account                             m_border_sample;
+	EnumArray<SliderKind, Draggable>               m_slider_drags{};
+	EnumArray<SliderKind, float>                   m_slider_shown{};
+	EnumArray<SliderKind, float>                   m_slider_hover{};
+	EnumArray<ChoiceKind, float>                   m_choice_shown{};
+	EnumArray<TileGroup, float[K_MAX_GROUP_TILES]> m_tile_lit{};
+	float                                          m_toggles_shown[K_TOGGLE_COUNT]{};
+	float                                          m_row_reveal[K_MAX_ROWS]{};
+	float                                          m_font_size_shown           = 0.0f;
+	float                                          m_secondary_font_size_shown = 0.0f;
+	EnumArray<ResettableSetting, float>            m_reset_visible{};
+	EnumArray<ResettableSetting, float>            m_reset_spin{};
+	std::optional<u32>                             m_flash_row;
+	float                                          m_flash           = 0.0f;
+	float                                          m_motion_progress = 0.0f;
+	bool                                           m_motion_forward  = true;
+	float                                          m_motion_held     = 0.0f;
+	Account                                        m_border_sample;
 };

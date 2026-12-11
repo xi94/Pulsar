@@ -43,6 +43,7 @@ auto SetupApp::create() -> bool
 	animation::set_enabled(m_settings.animations_enabled);
 	animation::set_speed(m_settings.animation_speed);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
+	set_caret_blinks(m_settings.caret_blink);
 	set_corner_roundness(m_settings.corner_roundness);
 
 	if (!m_window.create("Pulsar setup", K_WINDOW_WIDTH, K_WINDOW_HEIGHT, os::WindowKind::DIALOG)) return false;

@@ -448,6 +448,28 @@ auto controls::draw_lift(DrawList* t_draw_list, Rect t_rect, float t_radius, Col
 	t_draw_list->add_shadow(t_rect, t_radius, SPREAD, glow);
 }
 
+auto controls::draw_focus_glow(DrawList* t_draw_list, Rect t_rect, float t_radius, float t_blur, Color t_glow, float t_amount) -> void
+{
+	if (t_amount <= 0.0f) return;
+
+	const float inside_corner = rounded(t_radius).top_left * (1.0f - std::numbers::sqrt2_v<float> * 0.5f);
+	const Rect  inner         = t_rect.inset(inside_corner);
+	const Rect  reach         = t_rect.inset(-t_blur);
+	const Color glow          = faded(t_glow, to_alpha(t_amount));
+	const Rect  around[]{
+		Rect{reach.x, reach.y, reach.w, inner.y - reach.y},
+		Rect{reach.x, inner.bottom(), reach.w, reach.bottom() - inner.bottom()},
+		Rect{reach.x, inner.y, inner.x - reach.x, inner.h},
+		Rect{inner.right(), inner.y, reach.right() - inner.right(), inner.h},
+	};
+
+	for (const Rect band : around) {
+		t_draw_list->push_clip(band);
+		t_draw_list->add_shadow(t_rect, t_radius, t_blur, glow);
+		t_draw_list->pop_clip();
+	}
+}
+
 auto controls::draw_panel_shadow(DrawList* t_draw_list, Rect t_panel, float t_radius, float t_amount) -> void
 {
 	constexpr float BLUR     = 22.0f;
