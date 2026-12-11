@@ -6747,14 +6747,12 @@ static stbi_uc *stbi__process_gif_raster(stbi__context *s, stbi__gif *g)
             }
 
             if (oldcode >= 0) {
-               p = &g->codes[avail++];
-               if (avail > 8192) {
-                  return stbi__errpuc("too many codes", "Corrupt GIF");
+               if (avail <= 0x0FFF) {
+                  p = &g->codes[avail++];
+                  p->prefix = (stbi__int16) oldcode;
+                  p->first = g->codes[oldcode].first;
+                  p->suffix = (code == avail) ? p->first : g->codes[code].first;
                }
-
-               p->prefix = (stbi__int16) oldcode;
-               p->first = g->codes[oldcode].first;
-               p->suffix = (code == avail) ? p->first : g->codes[code].first;
             } else if (code == avail)
                return stbi__errpuc("illegal code in raster", "Corrupt GIF");
 
