@@ -2,8 +2,9 @@
 
 namespace animation {
 
-constexpr float K_SETTLED_AMOUNT = 0.002f;
-constexpr float K_SETTLED_PIXELS = 0.25f;
+constexpr float K_SETTLED_AMOUNT       = 0.002f;
+constexpr float K_SETTLED_PIXELS       = 0.25f;
+constexpr float K_RESUME_FRAME_SECONDS = 1.0f / 60.0f;
 
 [[nodiscard]] auto ease_toward(float t_value, float t_target, float t_rate, float t_delta_seconds, float t_settle_distance = K_SETTLED_AMOUNT) -> float;
 

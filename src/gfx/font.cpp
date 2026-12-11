@@ -35,6 +35,8 @@ struct FontFace {
 std::vector<std::unique_ptr<FontFace>> g_faces;
 std::vector<const FontFace*>           g_fallbacks;
 bool                                   g_fallbacks_opened = false;
+const FontFace*                        g_reference_face   = nullptr;
+bool                                   g_reference_opened = false;
 
 [[nodiscard]] auto atlas_size_for(float t_baked_pixel_height) -> u32
 {
@@ -93,6 +95,26 @@ bool                                   g_fallbacks_opened = false;
 	}
 
 	return g_fallbacks;
+}
+
+[[nodiscard]] auto line_height_in_ems(const FontFace* t_face) -> float
+{
+	int ascent   = 0;
+	int descent  = 0;
+	int line_gap = 0;
+	stbtt_GetFontVMetrics(&t_face->info, &ascent, &descent, &line_gap);
+
+	return static_cast<float>(ascent - descent) * t_face->em_scale;
+}
+
+[[nodiscard]] auto em_pixels_for(float t_line_height, const FontFace* t_face) -> float
+{
+	if (!g_reference_opened) {
+		g_reference_opened = true;
+		g_reference_face   = open_face(os::system_font_path(PULSAR_DEFAULT_FONT_FILE));
+	}
+
+	return t_line_height / line_height_in_ems(g_reference_face != nullptr ? g_reference_face : t_face);
 }
 
 [[nodiscard]] auto is_outline_font(std::string_view t_file) -> bool
@@ -307,7 +329,7 @@ auto Font::load(Renderer* t_renderer, const char* t_path, float t_pixel_height, 
 	atlas = std::make_unique<Texture>(t_renderer, std::span{&level, 1}, true);
 	if (!atlas->is_valid()) return false;
 
-	const float scale = stbtt_ScaleForPixelHeight(&face->info, baked_pixel_height);
+	const float scale = em_pixels_for(baked_pixel_height, face) * face->em_scale;
 
 	glyphs                = std::make_unique<GlyphCache>();
 	glyphs->atlas         = atlas.get();

@@ -106,6 +106,7 @@ class SettingsPanel : public Widget {
 		FONTS,
 		CARET,
 		GLASS_DEMO,
+		MOTION_DEMO,
 		RANK_EMBLEMS,
 		RANK_BORDERS,
 		AUTO_LOCK,
@@ -175,9 +176,9 @@ class SettingsPanel : public Widget {
 		Rect    font_size;
 		Rect    secondary_font_size;
 		Rect    caret_style;
+		Rect    caret_blink;
 		Rect    caret_trail;
 		Rect    trail_strength;
-		Rect    caret_blink;
 		Rect    glass;
 		Rect    glass_blur;
 		Rect    glass_tint;
@@ -256,6 +257,13 @@ class SettingsPanel : public Widget {
 		COUNT,
 	};
 
+	enum class CaretSampleStep : u8 {
+		TYPING,
+		RESTING,
+		SELECTED,
+		CLEARED,
+	};
+
 	enum class TileGroup : u8 {
 		THEMES,
 		ACCENTS,
@@ -282,8 +290,8 @@ class SettingsPanel : public Widget {
 	static constexpr Toggle K_TOGGLES[]{
 		{&Settings::show_notifications, &Rows::notifications},
 		{&Settings::animations_enabled, &Rows::animations},
-		{&Settings::caret_trail, &Rows::caret_trail},
 		{&Settings::caret_blink, &Rows::caret_blink},
+		{&Settings::caret_trail, &Rows::caret_trail},
 		{&Settings::glass, &Rows::glass},
 		{&Settings::hide_from_capture, &Rows::hide_from_capture},
 		{&Settings::block_overlay_injection, &Rows::block_overlay_injection},
@@ -333,9 +341,9 @@ class SettingsPanel : public Widget {
 		FONT_SIZE,
 		SECONDARY_FONT_SIZE,
 		CARET_STYLE,
+		CARET_BLINK,
 		CARET_TRAIL,
 		TRAIL_STRENGTH,
-		CARET_BLINK,
 		GLASS,
 		GLASS_BLUR,
 		GLASS_TINT,
@@ -456,6 +464,7 @@ class SettingsPanel : public Widget {
 	[[nodiscard]] auto nav_title_top(const Layout& t_layout) const -> float;
 	[[nodiscard]] auto search_rect(const Layout& t_layout) const -> Rect;
 	[[nodiscard]] auto nav_footer(const Layout& t_layout) const -> Rect;
+	[[nodiscard]] auto footer_fits_one_line(float t_width) const -> bool;
 	[[nodiscard]] auto nav_item_height(const Layout& t_layout) const -> float;
 	[[nodiscard]] auto section_rect(const Layout& t_layout, SettingsSection t_section) const -> Rect;
 	[[nodiscard]] auto shows_nav_footer(const Layout& t_layout) const -> bool;
@@ -531,6 +540,8 @@ class SettingsPanel : public Widget {
 
 	auto update_caret_sample(float t_delta_seconds) -> void;
 	auto update_motion_demo(float t_delta_seconds) -> void;
+	auto advance_caret_sample() -> void;
+	[[nodiscard]] auto caret_sample_wait() const -> float;
 	auto update_hover(float t_delta_seconds, const Layout& t_layout, const Rows& t_rows) -> void;
 
 	auto draw_nav(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
@@ -541,6 +552,8 @@ class SettingsPanel : public Widget {
 	auto draw_highlighted(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_room, Color t_color, u8 t_alpha) const -> void;
 	auto draw_row_label(DrawList* t_draw_list, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) const -> void;
 	auto draw_segmented(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, u8 t_alpha) const -> void;
+	auto draw_segmented_marker(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, float t_shown, u8 t_alpha) const -> void;
+	auto draw_segment_label(DrawList* t_draw_list, Rect t_segment, std::string_view t_label, bool t_lit, u8 t_alpha) const -> void;
 	auto draw_stepper(DrawList* t_draw_list, Rect t_stepper, Rect Rows::* t_row, u8 t_alpha) const -> void;
 	auto draw_page_button(DrawList* t_draw_list, const Rows& t_rows, PageButton t_button, u8 t_alpha) const -> void;
 	auto draw_control(DrawList* t_draw_list, const Rows& t_rows, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) const -> void;
@@ -552,7 +565,7 @@ class SettingsPanel : public Widget {
 	auto draw_font_box(DrawList* t_draw_list, Rect t_box, u8 t_alpha) -> void;
 	auto draw_caret_block(DrawList* t_draw_list, const Rows& t_rows, u8 t_alpha) -> void;
 	auto draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_alpha) const -> void;
-	auto draw_motion_demo(DrawList* t_draw_list, Rect t_demo, u8 t_alpha) const -> void;
+	auto draw_motion_demo(DrawList* t_draw_list, Rect t_block, u8 t_alpha) const -> void;
 	auto draw_rank_tiles(DrawList* t_draw_list, Rect t_block, RowBlock t_kind, u8 t_alpha) const -> void;
 	auto draw_riot_client_block(DrawList* t_draw_list, const Rows& t_rows, Rect t_block, u8 t_alpha) const -> void;
 	auto draw_block(DrawList* t_draw_list, const Rows& t_rows, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) -> void;
@@ -584,14 +597,15 @@ class SettingsPanel : public Widget {
 	std::string                         m_applied_font_query;
 	std::vector<u32>                    m_font_matches;
 
-	ColorPicker m_color_picker;
-	Scrollable  m_rows_scroll;
-	Tooltip     m_tooltip;
-	TextInput   m_search;
-	char        m_applied_query[K_TEXT_INPUT_CAPACITY]{};
-	TextInput   m_caret_sample;
-	u32         m_caret_sample_typed = 0;
-	float       m_caret_sample_clock = 0.0f;
+	ColorPicker     m_color_picker;
+	Scrollable      m_rows_scroll;
+	Tooltip         m_tooltip;
+	TextInput       m_search;
+	char            m_applied_query[K_TEXT_INPUT_CAPACITY]{};
+	TextInput       m_caret_sample;
+	u32             m_caret_sample_typed = 0;
+	CaretSampleStep m_caret_sample_step  = CaretSampleStep::RESTING;
+	float           m_caret_sample_clock = 0.0f;
 
 	EnumArray<SliderKind, Draggable>               m_slider_drags{};
 	EnumArray<SliderKind, float>                   m_slider_shown{};
@@ -605,9 +619,11 @@ class SettingsPanel : public Widget {
 	EnumArray<ResettableSetting, float>            m_reset_visible{};
 	EnumArray<ResettableSetting, float>            m_reset_spin{};
 	std::optional<u32>                             m_flash_row;
-	float                                          m_flash           = 0.0f;
-	float                                          m_motion_progress = 0.0f;
-	bool                                           m_motion_forward  = true;
-	float                                          m_motion_held     = 0.0f;
+	float                                          m_flash          = 0.0f;
+	u32                                            m_motion_step    = 0;
+	float                                          m_motion_clock   = 0.0f;
+	float                                          m_motion_segment = 0.0f;
+	float                                          m_motion_switch  = 0.0f;
+	float                                          m_motion_value   = 0.0f;
 	Account                                        m_border_sample;
 };

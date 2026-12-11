@@ -22,7 +22,7 @@ constexpr u32   K_DRAW_LIST_INDEX_CAPACITY  = (1 << 14) * 3 / 2;
 constexpr float K_HEADING_FONT_SCALE        = 1.3f;
 constexpr float K_TITLE_FONT_SCALE          = 1.75f;
 constexpr float K_IDLE_POLL_SECONDS         = 0.25f;
-constexpr auto  K_RESUME_FRAME_TIME         = std::chrono::microseconds(16667);
+constexpr auto  K_RESUME_FRAME_TIME         = std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(animation::K_RESUME_FRAME_SECONDS));
 constexpr auto  K_GRAPHICS_RETRY            = std::chrono::seconds(1);
 constexpr float K_CONTROL_ICON_SIZE         = 16.0f;
 }
