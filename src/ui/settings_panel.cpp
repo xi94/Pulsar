@@ -118,6 +118,7 @@ constexpr float K_ABOUT_GAP          = 14.0f;
 
 constexpr Vec2  K_SWITCH_SIZE{36.0f, 20.0f};
 constexpr float K_SWITCH_INSET         = 3.0f;
+constexpr float K_SWITCH_EDGE_SOFTNESS = 1.0f;
 constexpr float K_SEGMENT_HEIGHT       = 26.0f;
 constexpr float K_SEGMENT_PADDING_X    = 12.0f;
 constexpr float K_SEGMENT_SQUEEZED_PAD = 4.0f;
@@ -507,13 +508,13 @@ auto draw_switch(DrawList* t_draw_list, Rect t_switch, float t_on, Color t_accen
 	const float knob  = t_switch.h - K_SWITCH_INSET * 2.0f;
 	const Rect  thumb{t_switch.x + K_SWITCH_INSET + (t_switch.w - t_switch.h) * t_on, t_switch.y + K_SWITCH_INSET, knob, knob};
 
-	t_draw_list->add_rounded_rect(t_switch, rounded(t_switch.h * 0.5f), faded(track, t_alpha));
+	t_draw_list->add_shadow(t_switch, t_switch.h * 0.5f, K_SWITCH_EDGE_SOFTNESS, faded(track, t_alpha));
 
 	if (t_on < 1.0f) {
 		t_draw_list->add_rounded_outline(t_switch, rounded(t_switch.h * 0.5f), 1.0f, faded(lift(K_HAIR), scaled_alpha(t_alpha, 1.0f - t_on)));
 	}
 
-	t_draw_list->add_rounded_rect(thumb, rounded(knob * 0.5f), faded(mix(g_theme.text_dim, contrasting_text(t_accent), t_on), t_alpha));
+	t_draw_list->add_shadow(thumb, knob * 0.5f, K_SWITCH_EDGE_SOFTNESS, faded(mix(g_theme.text_dim, contrasting_text(t_accent), t_on), t_alpha));
 }
 
 auto draw_slider_track(DrawList* t_draw_list, Rect t_track, float t_fraction, float t_hover, Color t_accent, u8 t_alpha) -> void
