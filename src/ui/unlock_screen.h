@@ -9,6 +9,7 @@
 #include "core/crypto.h"
 #include "core/enum_array.h"
 #include "ui/commands.h"
+#include "ui/hover_fades.h"
 #include "ui/text_input.h"
 #include "ui/widget.h"
 
@@ -57,6 +58,22 @@ class UnlockScreen : public Widget {
 		COUNT,
 	};
 
+	enum class HoverPart : u8 {
+		NONE,
+		SUBMIT,
+		REVEAL,
+		FORGOT,
+		CANCEL,
+		ERASE,
+	};
+
+	struct HoverKey {
+		HoverPart     part  = HoverPart::NONE;
+		PasswordField field = PasswordField::PASSWORD;
+
+		auto operator==(const HoverKey&) const -> bool = default;
+	};
+
 	static constexpr PasswordField K_UNLOCK_FIELDS[]{PasswordField::PASSWORD};
 	static constexpr PasswordField K_SETUP_FIELDS[]{PasswordField::PASSWORD, PasswordField::CONFIRMATION};
 
@@ -92,6 +109,8 @@ class UnlockScreen : public Widget {
 	[[nodiscard]] auto title() const -> std::string_view;
 	[[nodiscard]] auto subtitle() const -> std::string_view;
 	[[nodiscard]] auto owns_point(Vec2 t_point) const -> bool;
+	[[nodiscard]] auto hover_key_at(Vec2 t_point) const -> HoverKey;
+	[[nodiscard]] auto hover_amount(HoverPart t_part, PasswordField t_field = PasswordField::PASSWORD) const -> float;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto shake_offset() const -> float;
 	[[nodiscard]] auto field_text_rect(const Layout& t_layout, PasswordField t_field) const -> Rect;
@@ -150,4 +169,5 @@ class UnlockScreen : public Widget {
 	std::future<std::unique_ptr<DerivedKey>> m_derivation;
 
 	EnumArray<PasswordField, TextInput> m_fields{};
+	HoverFades<HoverKey>                m_hover_fades;
 };

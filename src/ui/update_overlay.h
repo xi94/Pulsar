@@ -4,6 +4,7 @@
 
 #include "core/updater.h"
 #include "ui/controls.h"
+#include "ui/hover_fades.h"
 #include "ui/scrollable.h"
 #include "ui/widget.h"
 
@@ -13,6 +14,12 @@ namespace os {
 class Window;
 }
 struct Settings;
+
+enum class ActionButton : u8 {
+	NONE,
+	PRIMARY,
+	SECONDARY,
+};
 
 class UpdateOverlay : public Widget {
   public:
@@ -48,6 +55,7 @@ class UpdateOverlay : public Widget {
 	}
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
+	[[nodiscard]] auto hovered_button() const -> ActionButton;
 
 	bool        m_open                  = false;
 	UpdateStage m_shown_stage           = UpdateStage::IDLE;
@@ -113,17 +121,18 @@ class UpdateOverlay : public Widget {
 	const Assets*     m_assets;
 	const os::Window* m_window;
 
-	float      m_open_amount     = 0.0f;
-	float      m_height          = 0.0f;
-	float      m_content_fade    = 1.0f;
-	float      m_progress        = 0.0f;
-	float      m_spin            = 0.0f;
-	u32        m_content_key     = 0;
-	float      m_shown_seconds   = 0.0f;
-	bool       m_check_requested = false;
-	float      m_status_linger   = 0.0f;
-	bool       m_pressed_outside = false;
-	Scrollable m_notes_scroll;
+	float                    m_open_amount = 0.0f;
+	HoverFades<ActionButton> m_button_fades;
+	float                    m_height          = 0.0f;
+	float                    m_content_fade    = 1.0f;
+	float                    m_progress        = 0.0f;
+	float                    m_spin            = 0.0f;
+	u32                      m_content_key     = 0;
+	float                    m_shown_seconds   = 0.0f;
+	bool                     m_check_requested = false;
+	float                    m_status_linger   = 0.0f;
+	bool                     m_pressed_outside = false;
+	Scrollable               m_notes_scroll;
 
 	char m_release_version[32]{};
 	char m_release_notes[1024]{};

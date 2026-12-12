@@ -9,6 +9,7 @@
 #include "core/enum_array.h"
 #include "core/library.h"
 #include "ui/account_form_view.h"
+#include "ui/hover_fades.h"
 #include "ui/account_list.h"
 #include "ui/commands.h"
 #include "ui/controls.h"
@@ -109,6 +110,13 @@ class LibraryView {
 		auto operator==(const Hit&) const -> bool = default;
 	};
 
+	struct TargetKey {
+		Target target = Target::NONE;
+		u32    index  = 0;
+
+		auto operator==(const TargetKey&) const -> bool = default;
+	};
+
 	struct Columns {
 		float avatar;
 		float account;
@@ -198,7 +206,7 @@ class LibraryView {
 
 	[[nodiscard]] static auto is_row_target(Target t_target) -> bool;
 	[[nodiscard]] static auto filter_target(FilterMenu t_menu) -> Target;
-	[[nodiscard]] auto hover_amount(Target t_target, u32 t_index) const -> float;
+	[[nodiscard]] auto hover_amount(Target t_target, u32 t_index = 0) const -> float;
 	[[nodiscard]] auto content_top(float t_pane_top) const -> float;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto ranked_game() const -> RankedGame;
@@ -331,8 +339,7 @@ class LibraryView {
 	Hit                     m_pressed;
 	Hit                     m_hovered;
 
-	EnumArray<Target, float> m_target_hover{};
-	EnumArray<Target, u32>   m_target_index{};
+	HoverFades<TargetKey> m_target_fades;
 
 	std::optional<AccountRef> m_flash_account;
 	float                     m_flash = 0.0f;

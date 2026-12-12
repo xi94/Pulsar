@@ -353,6 +353,11 @@ auto AccountSearch::has_group_gap() const -> bool
 auto AccountSearch::update(float t_delta_seconds) -> void
 {
 	m_open_amount = animation::ease_toward(m_open_amount, m_open ? 1.0f : 0.0f, K_OPEN_EASE_RATE, t_delta_seconds);
+
+	const bool on_back = m_open && m_account && back_button_rect(layout()).contains(m_mouse);
+	m_back_hover       = animation::ease_toward(m_back_hover, on_back ? 1.0f : 0.0f, K_HOVER_FADE_RATE, t_delta_seconds);
+	m_row_fades.update(m_open && row_count() > 0 ? std::optional{m_highlighted} : std::nullopt, t_delta_seconds);
+
 	if (!m_open) return;
 
 	m_query.update(t_delta_seconds);
@@ -597,16 +602,12 @@ auto AccountSearch::draw_header(DrawList* t_draw_list, const Layout& t_layout, u
 		return;
 	}
 
-	const Account* account      = m_library->account(*m_account);
-	const Rect     back         = back_button_rect(t_layout);
-	const Rect     arrow        = back.centered(K_HEADER_ICON_SIZE, K_HEADER_ICON_SIZE);
-	const bool     back_hovered = back.contains(m_mouse);
-	const Color    arrow_color  = back_hovered ? g_theme.text : g_theme.text_dim;
+	const Account* account     = m_library->account(*m_account);
+	const Rect     back        = back_button_rect(t_layout);
+	const Rect     arrow       = back.centered(K_HEADER_ICON_SIZE, K_HEADER_ICON_SIZE);
+	const Color    arrow_color = mix(g_theme.text_dim, g_theme.text, m_back_hover);
 
-	if (back_hovered) {
-		const Color highlight = faded(controls::glass_highlight(), t_alpha);
-		t_draw_list->add_rounded_rect(back, rounded(K_ROW_RADIUS), highlight);
-	}
+	t_draw_list->add_rounded_rect(back, rounded(K_ROW_RADIUS), faded(controls::glass_highlight(m_back_hover), t_alpha));
 
 	t_draw_list->add_image(arrow, m_assets->texture(Asset::ICON_ARROW_BACK), faded(arrow_color, t_alpha));
 
@@ -633,7 +634,7 @@ auto AccountSearch::draw_header(DrawList* t_draw_list, const Layout& t_layout, u
 	}
 }
 
-auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_account, bool t_highlighted, u8 t_alpha) const -> void
+auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_account, float t_highlighted, u8 t_alpha) const -> void
 {
 	const Font&      body      = m_fonts->body;
 	const Font&      secondary = m_fonts->secondary;
@@ -641,10 +642,7 @@ auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_
 	const Game&      game      = m_library->games[t_account.game];
 	const RankedGame ranked    = account_badges::ranked_game(game);
 
-	if (t_highlighted) {
-		const Color highlight = faded(controls::glass_highlight(), t_alpha);
-		t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), highlight);
-	}
+	t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), faded(controls::glass_highlight(t_highlighted), t_alpha));
 
 	const Rect face{t_row.x + K_ROW_PADDING, snapped_to_pixel(t_row.center().y - K_FACE_SIZE * 0.5f), K_FACE_SIZE, K_FACE_SIZE};
 	account_badges::draw_face(t_draw_list, m_assets, face, account, ranked, t_alpha);
@@ -673,7 +671,7 @@ auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_
 	const float            room   = std::max(0.0f, right - text_x);
 	const float            block  = body.line_height() + K_LINE_GAP + secondary.line_height();
 	const float            top    = snapped_to_pixel(t_row.center().y - block * 0.5f);
-	const Color            name   = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
+	const Color            name   = mix(mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT), g_theme.text, t_highlighted);
 	char                   detail_text[K_DETAIL_CAPACITY];
 	const std::string_view detail = result_detail(account, m_library->game_count > 1 ? game_label(game) : std::string_view{}, detail_text);
 
@@ -681,14 +679,11 @@ auto AccountSearch::draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_
 	draw_text_truncated(t_draw_list, secondary, Vec2{text_x, top + body.line_height() + K_LINE_GAP + secondary.ascent}, detail, room, faded(g_theme.text_dim, t_alpha));
 }
 
-auto AccountSearch::draw_action(DrawList* t_draw_list, Rect t_row, const Action& t_action, bool t_highlighted, u8 t_alpha) const -> void
+auto AccountSearch::draw_action(DrawList* t_draw_list, Rect t_row, const Action& t_action, float t_highlighted, u8 t_alpha) const -> void
 {
 	const Font& body = m_fonts->body;
 
-	if (t_highlighted) {
-		const Color highlight = faded(controls::glass_highlight(), t_alpha);
-		t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), highlight);
-	}
+	t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), faded(controls::glass_highlight(t_highlighted), t_alpha));
 
 	const Rect       icon{t_row.x + K_ROW_PADDING, t_row.center().y - K_ROW_ICON_SIZE * 0.5f, K_ROW_ICON_SIZE, K_ROW_ICON_SIZE};
 	const Color      icon_color = faded(g_theme.text_dim, t_alpha);
@@ -732,7 +727,7 @@ auto AccountSearch::draw_action(DrawList* t_draw_list, Rect t_row, const Action&
 
 	const Vec2  text_baseline{icon.right() + K_ROW_ICON_GAP, body.centered_baseline(t_row)};
 	const float text_room  = t_row.right() - K_ROW_PADDING - text_baseline.x;
-	const Color text_color = t_highlighted ? g_theme.text : mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT);
+	const Color text_color = mix(mix(g_theme.text_dim, g_theme.text, K_RESTING_TEXT_LIFT), g_theme.text, t_highlighted);
 
 	draw_text_truncated(t_draw_list, body, text_baseline, text, text_room, faded(text_color, t_alpha));
 }
@@ -812,8 +807,8 @@ auto AccountSearch::draw(DrawList* t_draw_list) -> void
 	}
 
 	for (const u32 row : rows_in_view()) {
-		const Rect rect        = row_rect(current, row);
-		const bool highlighted = row == m_highlighted;
+		const Rect  rect        = row_rect(current, row);
+		const float highlighted = m_row_fades.amount(row);
 
 		if (m_account) {
 			if (row == K_GROUP_BREAK_ROW && row > m_first_row) {

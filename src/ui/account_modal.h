@@ -11,6 +11,7 @@
 #include "ui/account_list.h"
 #include "ui/commands.h"
 #include "ui/controls.h"
+#include "ui/hover_fades.h"
 #include "ui/list_popup.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
@@ -76,6 +77,26 @@ class AccountModal : public Widget {
 		ACCOUNT_LIST,
 		LOGIN_PROGRESS,
 		EDIT_ACCOUNT,
+	};
+
+	enum class HoverTarget : u8 {
+		NONE,
+		CLOSE,
+		BACK,
+		ADD,
+		SEARCH,
+		SYNC,
+		PRIMARY,
+		CANCEL,
+		LOGIN,
+		RIOT_ID,
+	};
+
+	struct HoverKey {
+		HoverTarget target = HoverTarget::NONE;
+		u32         row    = 0;
+
+		auto operator==(const HoverKey&) const -> bool = default;
 	};
 
 	struct Layout {
@@ -179,6 +200,9 @@ class AccountModal : public Widget {
 	auto leave_login() -> void;
 
 	[[nodiscard]] auto list_cursor(const Layout& t_layout) const -> CursorKind;
+	[[nodiscard]] auto hover_key_at(const Layout& t_layout) const -> HoverKey;
+	[[nodiscard]] auto list_hover_key(const Layout& t_layout) const -> HoverKey;
+	[[nodiscard]] auto hover_amount(HoverTarget t_target, u32 t_row = 0) const -> float;
 	[[nodiscard]] auto form_cursor(const Layout& t_layout) const -> CursorKind;
 
 	auto draw_chrome(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
@@ -188,7 +212,7 @@ class AccountModal : public Widget {
 	auto draw_header_tools(DrawList* t_draw_list, Rect t_header, u8 t_alpha) -> void;
 	auto draw_account_list(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_account_rows(DrawList* t_draw_list, const Layout& t_layout, const ListLayout& t_list, u8 t_alpha) -> void;
-	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void;
+	auto draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u32 t_index, u8 t_alpha) const -> void;
 	auto draw_login_progress(DrawList* t_draw_list, Rect t_main, u8 t_alpha) const -> void;
 	auto draw_login_identity(DrawList* t_draw_list, float t_center_x, float t_top, float t_room, u8 t_alpha) const -> void;
 	auto draw_login_avatar(DrawList* t_draw_list, Rect t_avatar, const Account& t_account, RankedGame t_ranked, u8 t_alpha) const -> void;
@@ -208,14 +232,15 @@ class AccountModal : public Widget {
 	LoginSession*     m_session;
 	CommandQueue*     m_commands;
 
-	AccountList     m_list;
-	AccountForm     m_form;
-	AccountFormView m_form_view;
-	TextInput       m_search;
-	Scrollable      m_rows_scroll;
-	Scrollable      m_form_scroll;
-	Tooltip         m_tooltip;
-	ListPopup       m_region_list;
+	AccountList          m_list;
+	HoverFades<HoverKey> m_hover_fades;
+	AccountForm          m_form;
+	AccountFormView      m_form_view;
+	TextInput            m_search;
+	Scrollable           m_rows_scroll;
+	Scrollable           m_form_scroll;
+	Tooltip              m_tooltip;
+	ListPopup            m_region_list;
 
 	Mode       m_mode            = Mode::ACCOUNT_LIST;
 	AfterLogin m_after_login     = AfterLogin::SHOW_ACCOUNTS;

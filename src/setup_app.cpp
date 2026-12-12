@@ -218,6 +218,9 @@ auto SetupApp::frame() -> void
 	m_screen.update(delta_seconds);
 	m_truncation_hint.update(delta_seconds, m_pointer_down);
 
+	const TitleBarButton held = m_pressed_button != TitleBarButton::NONE ? m_pressed_button : title_bar().button_at(m_mouse);
+	m_control_fades.update(title_bar().button_rect(held).contains(m_mouse) ? held : TitleBarButton::NONE, delta_seconds);
+
 	const bool       over_controls = title_bar().button_at(m_mouse) != TitleBarButton::NONE;
 	const CursorKind cursor        = over_controls ? CursorKind::ARROW : m_screen.cursor();
 	m_window.set_cursor(cursor);
@@ -249,24 +252,16 @@ auto SetupApp::render() -> void
 
 auto SetupApp::draw_window_controls() -> void
 {
-	const TitleBarButton hovered_button = m_pressed_button != TitleBarButton::NONE ? m_pressed_button : title_bar().button_at(m_mouse);
-
 	for (const TitleBarButton button : {TitleBarButton::MINIMIZE, TitleBarButton::CLOSE}) {
 		const Rect rect = title_bar().button_rect(button);
 		if (rect.w <= 0.0f) continue;
 
-		const bool close      = button == TitleBarButton::CLOSE;
-		const bool is_hovered = hovered_button == button && rect.contains(m_mouse);
+		const bool  close      = button == TitleBarButton::CLOSE;
+		const float is_hovered = m_control_fades.amount(button);
+		const Color hover      = close ? K_TITLE_BAR_CLOSE_HOVER : with_alpha(g_theme.text, K_TITLE_BAR_HOVER_ALPHA);
+		const Color glyph      = mix(g_theme.text_dim, close ? K_TITLE_BAR_CLOSE_GLYPH_HOVER : g_theme.text, is_hovered);
 
-		if (is_hovered) {
-			const Color hover = close ? K_TITLE_BAR_CLOSE_HOVER : with_alpha(g_theme.text, K_TITLE_BAR_HOVER_ALPHA);
-			m_draw_list.add_rect(rect, hover);
-		}
-
-		Color glyph = g_theme.text_dim;
-		if (is_hovered) {
-			glyph = close ? K_TITLE_BAR_CLOSE_GLYPH_HOVER : g_theme.text;
-		}
+		m_draw_list.add_rect(rect, faded(hover, to_alpha(is_hovered)));
 
 		const Rect  icon  = rect.centered(K_CONTROL_ICON_SIZE, K_CONTROL_ICON_SIZE);
 		const Asset image = close ? Asset::ICON_CLOSE : Asset::ICON_MINIMIZE;

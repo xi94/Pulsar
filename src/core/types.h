@@ -162,6 +162,11 @@ constexpr CornerRadii K_SQUARE_CORNERS{0.0f, 0.0f, 0.0f, 0.0f};
 	return with_alpha(t_color, static_cast<u8>(t_color.a * t_alpha / 255));
 }
 
+[[nodiscard]] inline auto scaled_alpha(u8 t_alpha, float t_amount) -> u8
+{
+	return static_cast<u8>(static_cast<float>(t_alpha) * std::clamp(t_amount, 0.0f, 1.0f));
+}
+
 [[nodiscard]] inline auto lightened(Color t_color, u8 t_amount) -> Color
 {
 	const auto brighten = [t_amount](u8 t_channel) { return static_cast<u8>(std::min(255, t_channel + t_amount)); };

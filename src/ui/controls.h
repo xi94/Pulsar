@@ -84,9 +84,9 @@ auto draw_popup_backdrop(DrawList* t_draw_list, Rect t_rect, float t_amount) -> 
 auto draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha, bool t_framed = true) -> void;
 auto draw_glass_blur(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void;
 auto draw_glass_tint(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radii, GlassSurface t_surface, u8 t_alpha) -> void;
-auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void;
+auto draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, float t_lit, u8 t_alpha) -> void;
 [[nodiscard]] auto tool_button_width(const Font& t_font, std::string_view t_label) -> float;
-auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void;
+auto draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, float t_lit, u8 t_alpha) -> void;
 constexpr std::string_view K_UPDATE_RANKS_LABEL   = "Update ranks";
 constexpr std::string_view K_UPDATING_RANKS_LABEL = "Updating ranks\u2026";
 
@@ -98,7 +98,7 @@ enum class SyncPillSurface : u8 {
 struct SyncPill {
 	std::string_view resting_label;
 	SyncPillSurface  surface;
-	bool             hovered;
+	float            hover;
 	bool             busy;
 	float            turn;
 };
@@ -118,7 +118,7 @@ auto draw_field(DrawList* t_draw_list, Rect t_rect, float t_radius, Color t_bord
 [[nodiscard]] auto search_text_rect(Rect t_search, float t_inset) -> Rect;
 [[nodiscard]] auto search_clear_rect(Rect t_search) -> Rect;
 auto draw_search_contents(DrawList* t_draw_list, const Font& t_font, Rect t_search, float t_inset, TextInput* t_input, Vec2 t_mouse, Color t_accent, u8 t_alpha, PlaceholderPlacement t_placement = PlaceholderPlacement::CENTERED) -> void;
-auto draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, bool t_hovered, u8 t_alpha) -> void;
+auto draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, float t_hover, u8 t_alpha) -> void;
 
 auto draw_marquee(DrawList* t_draw_list, Rect t_box, Color t_accent, u8 t_alpha) -> void;
 auto draw_empty_message(DrawList* t_draw_list, const Font& t_title_font, const Font& t_hint_font, Rect t_area, std::string_view t_title, std::string_view t_hint, u8 t_alpha) -> void;

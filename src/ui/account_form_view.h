@@ -6,6 +6,7 @@
 #include "core/enum_array.h"
 #include "core/library.h"
 #include "ui/account_list.h"
+#include "ui/hover_fades.h"
 
 class Assets;
 class DrawList;
@@ -81,8 +82,10 @@ class AccountFormView {
 	[[nodiscard]] auto can_save(const AccountForm& t_form) const -> bool;
 	[[nodiscard]] auto cursor(const AccountForm& t_form, FormHit t_hit) const -> CursorKind;
 
-	auto draw(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void;
-	auto draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, const Game& t_game, bool t_region_open, u8 t_alpha) const -> void;
+	auto draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, u8 t_alpha) const -> void;
+
+	auto update_hover(FormHit t_hovered, float t_delta_seconds) -> void;
 
   private:
 	[[nodiscard]] auto input_height() const -> float;
@@ -91,21 +94,24 @@ class AccountFormView {
 	[[nodiscard]] auto tile_min_width() const -> float;
 	[[nodiscard]] auto tile_height() const -> float;
 	[[nodiscard]] auto save_hint_width() const -> float;
+	[[nodiscard]] auto hover_amount(FormHit t_hit) const -> float;
 
-	auto draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, u8 t_alpha) const -> void;
 	auto draw_identity(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, u8 t_alpha) const -> void;
 	auto draw_avatar(DrawList* t_draw_list, const Account* t_account, Rect t_avatar, RankedGame t_ranked, u8 t_alpha) const -> void;
 	auto draw_standing(DrawList* t_draw_list, const Account& t_account, RankedGame t_game, Rect t_line, u8 t_alpha) const -> void;
 	auto draw_caption(DrawList* t_draw_list, Rect t_caption, std::string_view t_title, std::string_view t_aside, std::optional<std::string_view> t_problem, bool t_caps_lock, u8 t_alpha) const -> void;
-	auto draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, bool t_hovered, u8 t_alpha) const -> void;
-	auto draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void;
-	auto draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;
-	auto draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void;
-	auto draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, Vec2 t_mouse, u8 t_alpha) const -> void;
+	auto draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, float t_hovered, u8 t_alpha) const -> void;
+	auto draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, bool t_region_open, u8 t_alpha) const -> void;
+	auto draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, bool t_live, u8 t_alpha) const -> void;
+	auto draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, bool t_live, u8 t_alpha) const -> void;
+	auto draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, u8 t_alpha) const -> void;
 	auto draw_save_hint(DrawList* t_draw_list, Rect t_hint, u8 t_alpha) const -> void;
 
 	const Library*  m_library;
 	const Settings* m_settings;
 	const Fonts*    m_fonts;
 	const Assets*   m_assets;
+
+	HoverFades<FormHit> m_hover_fades;
 };

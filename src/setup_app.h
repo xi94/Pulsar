@@ -9,6 +9,7 @@
 #include "gfx/font.h"
 #include "os/window.h"
 #include "render/renderer.h"
+#include "ui/hover_fades.h"
 #include "ui/setup_screen.h"
 #include "ui/truncation_hint.h"
 #include "ui/window_layout.h"
@@ -47,7 +48,8 @@ class SetupApp {
 
 	Vec2                                  m_mouse{-1.0f, -1.0f};
 	TitleBarButton                        m_pressed_button = TitleBarButton::NONE;
-	bool                                  m_pointer_down   = false;
+	HoverFades<TitleBarButton>            m_control_fades;
+	bool                                  m_pointer_down = false;
 	std::chrono::steady_clock::time_point m_last_frame_time;
 	bool                                  m_in_frame = false;
 	std::chrono::steady_clock::time_point m_graphics_retry_at;

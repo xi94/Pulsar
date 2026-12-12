@@ -4,6 +4,7 @@
 
 #include "core/animation.h"
 #include "gfx/draw_list.h"
+#include "ui/hover_fades.h"
 #include "ui/theme.h"
 
 namespace {
@@ -78,6 +79,7 @@ auto Scrollable::update(float t_delta_seconds) -> void
 
 	const bool active = held || m_activity_seconds > 0.0f;
 	m_thickness       = animation::ease_toward(m_thickness, active ? 1.0f : 0.0f, active ? K_GROW_EASE_RATE : K_SHRINK_EASE_RATE, step);
+	m_thumb_hover     = animation::ease_toward(m_thumb_hover, m_dragging || m_thumb_hovered ? 1.0f : 0.0f, K_HOVER_FADE_RATE, step);
 }
 
 auto Scrollable::draw(DrawList* t_draw_list, const ScrollGeometry& t_geometry, Vec2 t_mouse, u8 t_alpha) const -> void
@@ -95,10 +97,15 @@ auto Scrollable::draw(DrawList* t_draw_list, const ScrollGeometry& t_geometry, V
 	const float inset         = (t_geometry.track.w - width) * 0.5f;
 	const Rect  track         = t_geometry.track.inset(inset, 0.0f);
 	const Rect  thumb         = thumb_rect(m_offset, t_geometry).inset(inset, 0.0f);
-	const bool  hovered       = m_dragging || thumb_grab_rect(m_offset, t_geometry).contains(t_mouse);
+	const bool  hovered       = thumb_grab_rect(m_offset, t_geometry).contains(t_mouse);
 	const Color hover_tint    = mix(g_theme.scroll_thumb, g_theme.text, K_THUMB_HOVER_STRENGTH);
 	const Color hovered_thumb = with_alpha(hover_tint, g_theme.scroll_thumb.a);
-	const Color thumb_color   = hovered ? hovered_thumb : g_theme.scroll_thumb;
+	const Color thumb_color   = mix_with_alpha(g_theme.scroll_thumb, hovered_thumb, m_thumb_hover);
+
+	if (hovered != m_thumb_hovered) {
+		m_thumb_hovered = hovered;
+		animation::request_frame();
+	}
 
 	if (m_thickness > 0.001f) {
 		const auto track_alpha = static_cast<u8>(static_cast<float>(t_alpha) * m_thickness);

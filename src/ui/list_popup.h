@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "os/input.h"
+#include "ui/hover_fades.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
 
@@ -105,9 +106,9 @@ class ListPopup {
 	auto move_highlight(i32 t_rows) -> void;
 	[[nodiscard]] auto choose_highlighted() -> std::optional<u32>;
 
-	auto draw_search(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) -> void;
+	auto draw_search(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
 	auto draw_rows(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) const -> void;
-	auto draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, bool t_highlighted, u8 t_alpha) const -> void;
+	auto draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, u8 t_alpha) const -> void;
 	auto draw_label(DrawList* t_draw_list, Rect t_row, float t_left, float t_max_width, std::string_view t_label, const Font& t_font, u8 t_alpha) const -> void;
 	auto draw_key_hints(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 
@@ -123,6 +124,9 @@ class ListPopup {
 	u32                               m_highlighted = 0;
 	std::optional<u32>                m_previewed_item;
 	float                             m_hover_seconds = 0.0f;
+	HoverFades<std::optional<u32>>    m_row_fades;
+	Vec2                              m_pointer{-1.0f, -1.0f};
+	float                             m_clear_hover = 0.0f;
 
 	TextInput          m_search;
 	Scrollable         m_scroll;

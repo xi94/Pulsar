@@ -359,11 +359,6 @@ template <auto MEMBER>
 	return t_min + std::clamp(t_fraction, 0.0f, 1.0f) * (t_max - t_min);
 }
 
-[[nodiscard]] auto scaled_alpha(u8 t_alpha, float t_amount) -> u8
-{
-	return static_cast<u8>(static_cast<float>(t_alpha) * std::clamp(t_amount, 0.0f, 1.0f));
-}
-
 [[nodiscard]] auto lift(float t_share) -> Color
 {
 	return with_alpha(g_theme.text, to_alpha(t_share));
@@ -539,7 +534,7 @@ auto draw_slider_track(DrawList* t_draw_list, Rect t_track, float t_fraction, fl
 	t_draw_list->add_rounded_rect(thumb, rounded(radius), faded(K_SLIDER_THUMB_COLOR, t_alpha));
 }
 
-auto draw_reset_button(DrawList* t_draw_list, const Texture* t_icon, Rect t_button, float t_visible, float t_spin, bool t_hovered, u8 t_alpha) -> void
+auto draw_reset_button(DrawList* t_draw_list, const Texture* t_icon, Rect t_button, float t_visible, float t_spin, float t_hover, u8 t_alpha) -> void
 {
 	if (t_visible <= K_HIDDEN_AMOUNT) return;
 
@@ -547,11 +542,8 @@ auto draw_reset_button(DrawList* t_draw_list, const Texture* t_icon, Rect t_butt
 	const Rect  icon  = t_button.centered(K_RESET_ICON_SIZE, K_RESET_ICON_SIZE);
 	const float angle = -t_spin * 2.0f * std::numbers::pi_v<float>;
 
-	if (t_hovered) {
-		t_draw_list->add_rounded_rect(t_button, rounded(K_RADIUS), faded(lift(K_LIFT_STRONG), alpha));
-	}
-
-	t_draw_list->add_rotated_image(icon, angle, t_icon, faded(t_hovered ? g_theme.text : g_theme.text_faint, alpha));
+	t_draw_list->add_rounded_rect(t_button, rounded(K_RADIUS), faded(lift(K_LIFT_STRONG), scaled_alpha(alpha, t_hover)));
+	t_draw_list->add_rotated_image(icon, angle, t_icon, faded(mix(g_theme.text_faint, g_theme.text, t_hover), alpha));
 }
 
 auto draw_left_truncated(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_max_width, Color t_color) -> void
@@ -1915,6 +1907,11 @@ auto SettingsPanel::is_hovered(Hit t_hit) const -> bool
 	return m_hovered == t_hit;
 }
 
+auto SettingsPanel::hover_amount(Hit t_hit) const -> float
+{
+	return m_hover_fades.amount(t_hit);
+}
+
 auto SettingsPanel::is_tile_chosen(TileGroup t_group, u32 t_tile) const -> bool
 {
 	switch (t_group) {
@@ -2347,7 +2344,7 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 		refresh_font_matches();
 	}
 
-	m_color_picker.update(t_delta_seconds);
+	m_color_picker.update(t_delta_seconds, m_mouse);
 	pull_picked_color();
 
 	const Layout current      = layout();
@@ -2450,6 +2447,7 @@ auto SettingsPanel::update_hover(float t_delta_seconds, const Layout& t_layout, 
 {
 	const bool live = is_pointer_live();
 	m_hovered       = live ? hit_at(t_layout, t_rows, m_mouse) : Hit{};
+	m_hover_fades.update(m_hovered, t_delta_seconds);
 
 	for (const SliderKind slider : each<SliderKind>()) {
 		const bool engaged     = m_slider_drags[slider].m_pressed || is_hovered(Hit{Target::SLIDER, enum_index(slider)});
@@ -2743,13 +2741,11 @@ auto SettingsPanel::draw_nav(DrawList* t_draw_list, const Layout& t_layout, u8 t
 	const Font& label = m_fonts->body;
 
 	const Rect  back    = back_rect(t_layout);
-	const bool  on_back = is_hovered(Hit{Target::BACK});
-	const Color ink     = faded(on_back ? g_theme.text : g_theme.text_dim, t_alpha);
+	const float on_back = hover_amount(Hit{Target::BACK});
+	const Color ink     = faded(mix(g_theme.text_dim, g_theme.text, on_back), t_alpha);
 	const Rect  arrow{back.x + K_BACK_PADDING_X, snapped_to_pixel(back.center().y - K_BACK_ICON_SIZE * 0.5f), K_BACK_ICON_SIZE, K_BACK_ICON_SIZE};
 
-	if (on_back) {
-		t_draw_list->add_rounded_rect(back, rounded(K_RADIUS), faded(lift(K_LIFT_STRONG), t_alpha));
-	}
+	t_draw_list->add_rounded_rect(back, rounded(K_RADIUS), faded(lift(K_LIFT_STRONG), scaled_alpha(t_alpha, on_back)));
 
 	t_draw_list->add_image(arrow, m_assets->texture(Asset::ICON_ARROW_BACK), ink);
 	draw_text(t_draw_list, small, Vec2{arrow.right() + K_BACK_ICON_GAP, small.centered_baseline(back)}, K_BACK_LABEL, ink);
@@ -2768,14 +2764,12 @@ auto SettingsPanel::draw_nav(DrawList* t_draw_list, const Layout& t_layout, u8 t
 	for (const SettingsSection section : each<SettingsSection>()) {
 		const Rect  item    = section_rect(t_layout, section);
 		const bool  active  = !searching && section == m_section;
-		const bool  hovered = is_hovered(Hit{Target::SECTION, 0, enum_index(section)});
-		const Color color   = faded(active || hovered ? g_theme.text : g_theme.text_dim, t_alpha);
+		const float hovered = active ? 0.0f : hover_amount(Hit{Target::SECTION, 0, enum_index(section)});
+		const Color color   = faded(active ? g_theme.text : mix(g_theme.text_dim, g_theme.text, hovered), t_alpha);
 		const Rect  icon{item.x + K_NAV_ITEM_PADDING, snapped_to_pixel(item.center().y - K_NAV_ICON_SIZE * 0.5f), K_NAV_ICON_SIZE, K_NAV_ICON_SIZE};
 		const float text_x = icon.right() + K_NAV_ICON_GAP;
 
-		if (hovered && !active) {
-			t_draw_list->add_rounded_rect(item, rounded(K_RADIUS), faded(lift(K_LIFT), t_alpha));
-		}
+		t_draw_list->add_rounded_rect(item, rounded(K_RADIUS), faded(lift(K_LIFT), scaled_alpha(t_alpha, hovered)));
 
 		t_draw_list->add_image(icon, m_assets->texture(K_SECTIONS[section].icon), color);
 		draw_text_truncated(t_draw_list, label, Vec2{text_x, label.centered_baseline(item)}, K_SECTIONS[section].name, std::max(0.0f, item.right() - K_NAV_ITEM_PADDING - text_x), color);
@@ -2787,10 +2781,10 @@ auto SettingsPanel::draw_nav(DrawList* t_draw_list, const Layout& t_layout, u8 t
 	const Rect  footer  = nav_footer(t_layout);
 	const Rect  version{footer.x, footer.y, footer.w, caption.line_height()};
 	const Rect  link    = update_link_rect(t_layout);
-	const bool  on_link = is_hovered(Hit{Target::UPDATE_LINK});
+	const float on_link = hover_amount(Hit{Target::UPDATE_LINK});
 
 	draw_text_truncated(t_draw_list, caption, Vec2{version.x, caption.centered_baseline(version)}, K_VERSION_LABEL, version.w, faded(g_theme.text_faint, t_alpha));
-	draw_text_truncated(t_draw_list, caption, Vec2{link.x, caption.centered_baseline(link)}, K_UPDATE_LINK, link.w, faded(on_link ? g_theme.text : g_theme.text_dim, t_alpha));
+	draw_text_truncated(t_draw_list, caption, Vec2{link.x, caption.centered_baseline(link)}, K_UPDATE_LINK, link.w, faded(mix(g_theme.text_dim, g_theme.text, on_link), t_alpha));
 }
 
 auto SettingsPanel::draw_search(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void
@@ -2866,7 +2860,7 @@ auto SettingsPanel::draw_headings(DrawList* t_draw_list, const Layout& t_layout,
 		char        label[64];
 		const Rect  target = jump_link_rect(heading);
 		const Color accent = m_settings->accent;
-		const Color color  = is_hovered(Hit{Target::JUMP, heading.first_row}) ? hovered(accent) : accent;
+		const Color color  = mix(accent, hovered(accent), hover_amount(Hit{Target::JUMP, heading.first_row}));
 
 		draw_text(t_draw_list, link, Vec2{target.x, link.centered_baseline(target)}, jump_label(*heading.jump, label), faded(color, t_alpha));
 	}
@@ -2940,12 +2934,12 @@ auto SettingsPanel::draw_segmented(DrawList* t_draw_list, Rect t_control, Choice
 	for (const u32 option : std::views::iota(0u, last + 1)) {
 		const Rect             segment = segment_rect(t_control, t_choice, option);
 		const std::string_view label   = spec.labels[option];
-		const bool             lit     = option == chosen || is_hovered(Hit{Target::SEGMENT, enum_index(t_choice), option});
+		const float            lit     = option == chosen ? 1.0f : hover_amount(Hit{Target::SEGMENT, enum_index(t_choice), option});
 		const float            room    = std::max(0.0f, segment.w - K_SEGMENT_SQUEEZED_PAD * 2.0f);
 		const float            width   = std::min(text_width(font, label), room);
 		const Vec2             baseline{snapped_to_pixel(segment.center().x - width * 0.5f), font.centered_baseline(segment)};
 
-		draw_text_truncated(t_draw_list, font, baseline, label, room, faded(lit ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, font, baseline, label, room, faded(mix(g_theme.text_dim, g_theme.text, lit), t_alpha));
 	}
 }
 
@@ -2956,8 +2950,8 @@ auto SettingsPanel::draw_stepper(DrawList* t_draw_list, Rect t_stepper, Rect Row
 	const Rect  plus     = stepper_plus(t_stepper);
 	const Vec2  down     = minus.center();
 	const Vec2  up       = plus.center();
-	const Color down_ink = faded(is_hovered(Hit{Target::STEP_DOWN, row}) ? g_theme.text : g_theme.text_dim, t_alpha);
-	const Color up_ink   = faded(is_hovered(Hit{Target::STEP_UP, row}) ? g_theme.text : g_theme.text_dim, t_alpha);
+	const Color down_ink = faded(mix(g_theme.text_dim, g_theme.text, hover_amount(Hit{Target::STEP_DOWN, row})), t_alpha);
+	const Color up_ink   = faded(mix(g_theme.text_dim, g_theme.text, hover_amount(Hit{Target::STEP_UP, row})), t_alpha);
 	const float value    = t_row == &Rows::font_size ? m_font_size_shown : m_secondary_font_size_shown;
 
 	draw_field(t_draw_list, t_stepper, t_alpha);
@@ -2974,7 +2968,7 @@ auto SettingsPanel::draw_page_button(DrawList* t_draw_list, const Rows& t_rows, 
 {
 	const ButtonSpec& spec = K_BUTTONS[t_button];
 
-	controls::draw_tool_button(t_draw_list, m_fonts->secondary, button_rect(t_rows, t_button), m_assets->texture(spec.icon), spec.label, is_hovered(Hit{Target::BUTTON, enum_index(t_button)}), t_alpha);
+	controls::draw_tool_button(t_draw_list, m_fonts->secondary, button_rect(t_rows, t_button), m_assets->texture(spec.icon), spec.label, hover_amount(Hit{Target::BUTTON, enum_index(t_button)}), t_alpha);
 }
 
 auto SettingsPanel::draw_control(DrawList* t_draw_list, const Rows& t_rows, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) const -> void
@@ -3031,7 +3025,7 @@ auto SettingsPanel::draw_reset(DrawList* t_draw_list, const RowSpec& t_spec, con
 	const std::optional<ResettableSetting> reset = reset_on(t_spec.row);
 	if (!reset) return;
 
-	const bool hovered = is_hovered(Hit{Target::RESET, enum_index(*reset)});
+	const float hovered = hover_amount(Hit{Target::RESET, enum_index(*reset)});
 	draw_reset_button(t_draw_list, m_assets->texture(Asset::ICON_RESET), t_parts.reset, m_reset_visible[*reset], m_reset_spin[*reset], hovered, t_alpha);
 }
 
@@ -3045,7 +3039,7 @@ auto SettingsPanel::draw_theme_tiles(DrawList* t_draw_list, Rect t_block, u8 t_a
 		const Rect   tile    = tile_rect(t_block, RowBlock::THEMES, index);
 		const Rect   thumb   = tile_face(tile, RowBlock::THEMES);
 		const float  lit     = m_tile_lit[TileGroup::THEMES][index];
-		const bool   hovered = is_hovered(Hit{Target::THEME, 0, index});
+		const float  hovered = hover_amount(Hit{Target::THEME, 0, index});
 		const float  card_w  = std::floor((thumb.w - K_THUMB_CARD_ROOM) * 0.5f);
 		const float  card_h  = thumb.h - K_THUMB_CARD_TOP - K_THUMB_CARD_BOTTOM;
 		const Rect   rail{thumb.x, thumb.y, K_THUMB_RAIL_WIDTH, thumb.h};
@@ -3066,7 +3060,7 @@ auto SettingsPanel::draw_theme_tiles(DrawList* t_draw_list, Rect t_block, u8 t_a
 			t_draw_list->add_rounded_outline(slot, rounded(K_THUMB_CARD_ROUND), 1.0f, faded(edge, t_alpha));
 		}
 
-		t_draw_list->add_rounded_outline(thumb, rounded(K_RADIUS), 1.0f, faded(with_alpha(preset.text, to_alpha(hovered ? K_HAIR_HOVER : K_HAIR_STRONG)), t_alpha));
+		t_draw_list->add_rounded_outline(thumb, rounded(K_RADIUS), 1.0f, faded(with_alpha(preset.text, to_alpha(lerp(K_HAIR_STRONG, K_HAIR_HOVER, hovered))), t_alpha));
 		draw_selection_ring(t_draw_list, thumb, m_settings->accent, lit, t_alpha);
 
 		const Vec2 baseline{tile.x, thumb.bottom() + K_TILE_NAME_GAP + name.ascent};
@@ -3082,11 +3076,11 @@ auto SettingsPanel::draw_accent_swatches(DrawList* t_draw_list, Rect t_block, u8
 	const RoundnessScope     circles{K_CIRCLE_ROUNDNESS};
 	const float              reach = K_SWATCH_RING_GAP + K_SWATCH_RING;
 
-	const auto draw_ring = [&](Rect t_swatch, u32 t_index, bool t_hovered) {
+	const auto draw_ring = [&](Rect t_swatch, u32 t_index, float t_hover) {
 		const Rect  ring  = t_swatch.inset(-reach);
 		const float lit   = m_tile_lit[TileGroup::ACCENTS][t_index];
-		const Color color = t_hovered ? mix(g_theme.text_faint, g_theme.text, lit) : g_theme.text;
-		const u8    alpha = t_hovered ? t_alpha : scaled_alpha(t_alpha, lit);
+		const Color color = mix(g_theme.text, mix(g_theme.text_faint, g_theme.text, lit), t_hover);
+		const u8    alpha = scaled_alpha(t_alpha, lerp(lit, 1.0f, t_hover));
 
 		t_draw_list->add_rounded_outline(ring, rounded(ring.w * 0.5f), K_SWATCH_RING, faded(color, alpha));
 	};
@@ -3095,12 +3089,12 @@ auto SettingsPanel::draw_accent_swatches(DrawList* t_draw_list, Rect t_block, u8
 		const Rect swatch = accent_swatch(t_block, index);
 
 		t_draw_list->add_rounded_rect(swatch, rounded(swatch.w * 0.5f), faded(colors[index], t_alpha));
-		draw_ring(swatch, index, is_hovered(Hit{Target::ACCENT, 0, index}));
+		draw_ring(swatch, index, hover_amount(Hit{Target::ACCENT, 0, index}));
 	}
 
 	const Rect custom = accent_swatch(t_block, count);
 	draw_rainbow_swatch(t_draw_list, custom, t_alpha);
-	draw_ring(custom, count, is_hovered(Hit{Target::CUSTOM_ACCENT}));
+	draw_ring(custom, count, hover_amount(Hit{Target::CUSTOM_ACCENT}));
 
 	if (chosen != 0u) return;
 
@@ -3120,10 +3114,10 @@ auto SettingsPanel::draw_pattern_tiles(DrawList* t_draw_list, Rect t_block, u8 t
 		const Rect  tile    = tile_rect(t_block, RowBlock::PATTERNS, index);
 		const Rect  face    = tile_face(tile, RowBlock::PATTERNS);
 		const float lit     = m_tile_lit[TileGroup::PATTERNS][index];
-		const bool  hovered = is_hovered(Hit{Target::PATTERN, 0, index});
+		const float hovered = hover_amount(Hit{Target::PATTERN, 0, index});
 
 		t_draw_list->add_pattern_swatch(face, rounded(K_RADIUS), faded(g_theme.window, t_alpha), style);
-		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(hovered ? K_HAIR_HOVER : K_HAIR_STRONG), t_alpha));
+		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(lerp(K_HAIR_STRONG, K_HAIR_HOVER, hovered)), t_alpha));
 		draw_selection_ring(t_draw_list, face, m_settings->accent, lit, t_alpha);
 
 		const Vec2 baseline{tile.x, face.bottom() + K_TILE_NAME_GAP + name.ascent};
@@ -3139,7 +3133,7 @@ auto SettingsPanel::draw_banner_tiles(DrawList* t_draw_list, Rect t_block, u8 t_
 	for (const u32 index : std::views::iota(0u, m_library->game_count)) {
 		const Game& game    = m_library->games[index];
 		const Rect  face    = tile_face(tile_rect(t_block, RowBlock::BANNERS, index), RowBlock::BANNERS);
-		const bool  hovered = is_hovered(Hit{Target::BANNER, 0, index}) || is_hovered(Hit{Target::BANNER_RESET, 0, index});
+		const float hovered = std::min(1.0f, hover_amount(Hit{Target::BANNER, 0, index}) + hover_amount(Hit{Target::BANNER_RESET, 0, index}));
 		const Rect  shade{face.x, face.y + face.h * K_BANNER_SHADE_START, face.w, face.h * (1.0f - K_BANNER_SHADE_START)};
 		const Color dark  = faded(with_alpha(K_BLACK, to_alpha(K_BANNER_SHADE)), t_alpha);
 		const Color clear = with_alpha(K_BLACK, 0);
@@ -3171,20 +3165,22 @@ auto SettingsPanel::draw_banner_tiles(DrawList* t_draw_list, Rect t_block, u8 t_
 			draw_tracked_text(t_draw_list, label, Vec2{badge.x + K_BADGE_PADDING.x, label.centered_baseline(badge)}, K_CUSTOM_BADGE, K_BADGE_TRACKING, faded(contrasting_text(accent), t_alpha));
 		}
 
-		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(hovered ? K_HAIR_HOVER : K_HAIR_STRONG), t_alpha));
+		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(lerp(K_HAIR_STRONG, K_HAIR_HOVER, hovered)), t_alpha));
 
-		if (!hovered) continue;
+		if (hovered <= 0.0f) continue;
 
+		const u8          shown = scaled_alpha(t_alpha, hovered);
 		const BannerPills pills = banner_pills(face, game.custom_banner);
-		const Color       pill  = faded(with_alpha(K_WHITE, to_alpha(K_BANNER_PILL_SHARE)), t_alpha);
+		const Color       pill  = faded(with_alpha(K_WHITE, to_alpha(K_BANNER_PILL_SHARE)), shown);
+		const Color       ink   = faded(K_WHITE, shown);
 
-		t_draw_list->add_rounded_rect(face, rounded(K_RADIUS), faded(with_alpha(K_BLACK, to_alpha(K_BANNER_VEIL)), t_alpha));
+		t_draw_list->add_rounded_rect(face, rounded(K_RADIUS), faded(with_alpha(K_BLACK, to_alpha(K_BANNER_VEIL)), shown));
 		t_draw_list->add_rounded_rect(pills.replace, rounded(K_RADIUS), pill);
-		draw_text_centered(t_draw_list, label, pills.replace, K_REPLACE_LABEL, white);
+		draw_text_centered(t_draw_list, label, pills.replace, K_REPLACE_LABEL, ink);
 
 		if (game.custom_banner) {
 			t_draw_list->add_rounded_rect(pills.restore, rounded(K_RADIUS), pill);
-			draw_text_centered(t_draw_list, label, pills.restore, K_RESTORE_LABEL, white);
+			draw_text_centered(t_draw_list, label, pills.restore, K_RESTORE_LABEL, ink);
 		}
 	}
 }
@@ -3227,17 +3223,15 @@ auto SettingsPanel::draw_font_box(DrawList* t_draw_list, Rect t_box, u8 t_alpha)
 		const u32   index   = m_font_matches[position];
 		const Rect  item    = font_item_rect(t_box, position);
 		const bool  on      = chosen == index;
-		const bool  hovered = is_hovered(Hit{Target::FONT, 0, index});
+		const float hovered = on ? 1.0f : hover_amount(Hit{Target::FONT, 0, index});
 		const Font* face    = font_sample(index);
 		const Font& font    = face != nullptr ? *face : m_fonts->body;
 		const float check   = on ? K_FONT_CHECK_SIZE + K_FONT_ITEM_PADDING : 0.0f;
 		const Vec2  baseline{item.x + K_FONT_ITEM_PADDING, font.centered_baseline(item)};
 
-		if (on || hovered) {
-			t_draw_list->add_rounded_rect(item, rounded(K_RADIUS - 1.0f), faded(lift(on ? K_LIFT_STRONG : K_LIFT), t_alpha));
-		}
+		t_draw_list->add_rounded_rect(item, rounded(K_RADIUS - 1.0f), faded(lift(on ? K_LIFT_STRONG : K_LIFT), scaled_alpha(t_alpha, hovered)));
 
-		draw_text_truncated(t_draw_list, font, baseline, m_installed_fonts.names[index], std::max(0.0f, item.w - K_FONT_ITEM_PADDING * 2.0f - check), faded(on || hovered ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, font, baseline, m_installed_fonts.names[index], std::max(0.0f, item.w - K_FONT_ITEM_PADDING * 2.0f - check), faded(mix(g_theme.text_dim, g_theme.text, hovered), t_alpha));
 
 		if (on) {
 			const Rect mark{item.right() - K_FONT_ITEM_PADDING - K_FONT_CHECK_SIZE, snapped_to_pixel(item.center().y - K_FONT_CHECK_SIZE * 0.5f), K_FONT_CHECK_SIZE, K_FONT_CHECK_SIZE};
@@ -3302,10 +3296,10 @@ auto SettingsPanel::draw_rank_tiles(DrawList* t_draw_list, Rect t_block, RowBloc
 		const Rect  tile    = tile_rect(t_block, t_kind, option);
 		const Rect  face    = tile_face(tile, t_kind);
 		const float lit     = m_tile_lit[group][option];
-		const bool  hovered = is_hovered(Hit{Target::SEGMENT, enum_index(choice), option});
+		const float hovered = hover_amount(Hit{Target::SEGMENT, enum_index(choice), option});
 
 		controls::draw_glass(t_draw_list, face, rounded(K_RADIUS), controls::GlassSurface::CARD, t_alpha, false);
-		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(hovered ? K_HAIR_HOVER : K_HAIR_STRONG), t_alpha));
+		t_draw_list->add_rounded_outline(face, rounded(K_RADIUS), 1.0f, faded(lift(lerp(K_HAIR_STRONG, K_HAIR_HOVER, hovered)), t_alpha));
 		draw_selection_ring(t_draw_list, face, m_settings->accent, lit, t_alpha);
 
 		if (emblems) {
@@ -3477,7 +3471,7 @@ auto SettingsPanel::draw(DrawList* t_draw_list) -> void
 	m_rows_scroll.draw(t_draw_list, content_scroll(current, current_rows), m_mouse, alpha);
 
 	if (is_on_screen(current, current_rows.accent)) {
-		m_color_picker.draw(t_draw_list, m_mouse);
+		m_color_picker.draw(t_draw_list);
 	}
 
 	t_draw_list->pop_clip();

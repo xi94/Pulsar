@@ -74,6 +74,8 @@ auto ContextMenu::close() -> void
 
 auto ContextMenu::update(float t_delta_seconds) -> void
 {
+	m_item_fades.update(m_open ? item_at(m_mouse) : std::nullopt, t_delta_seconds);
+
 	if (!m_armed) return;
 
 	m_armed_seconds -= t_delta_seconds;
@@ -172,9 +174,9 @@ auto ContextMenu::draw(DrawList* t_draw_list) -> void
 		const Rect             row  = item_rect(i);
 		const ContextMenuItem& item = m_items[i];
 
-		const bool  hovered_row = item.enabled && row.contains(m_mouse);
 		const bool  armed       = m_armed == i;
-		const Color backdrop    = hovered_row ? hovered(g_theme.popup) : g_theme.popup;
+		const float hovered_row = armed ? 1.0f : m_item_fades.amount(i);
+		const Color backdrop    = mix(g_theme.popup, hovered(g_theme.popup), hovered_row);
 		const Color danger      = armed ? controls::confirm_red() : g_theme.error;
 		const float baseline    = font.centered_baseline(row);
 
@@ -189,10 +191,8 @@ auto ContextMenu::draw(DrawList* t_draw_list) -> void
 			t_draw_list->add_rect(line, g_theme.separator);
 		}
 
-		if (hovered_row || armed) {
-			const Color highlight = item.destructive ? with_alpha(danger, K_DANGER_HIGHLIGHT_ALPHA) : controls::glass_highlight();
-			t_draw_list->add_rounded_rect(row, rounded(K_ITEM_RADIUS), highlight);
-		}
+		const Color highlight = item.destructive ? with_alpha(danger, K_DANGER_HIGHLIGHT_ALPHA) : controls::glass_highlight();
+		t_draw_list->add_rounded_rect(row, rounded(K_ITEM_RADIUS), faded(highlight, to_alpha(hovered_row)));
 
 		if (item.icon != Asset::COUNT) {
 			const Rect icon{row.x + K_LABEL_INSET, snapped_to_pixel(row.center().y - K_ICON_SIZE * 0.5f), K_ICON_SIZE, K_ICON_SIZE};

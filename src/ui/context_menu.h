@@ -6,6 +6,7 @@
 
 #include "gfx/assets.h"
 #include "ui/commands.h"
+#include "ui/hover_fades.h"
 #include "ui/widget.h"
 
 class Assets;
@@ -63,4 +64,6 @@ class ContextMenu : public Widget {
 
 	std::optional<u32> m_armed;
 	float              m_armed_seconds = 0.0f;
+
+	HoverFades<std::optional<u32>> m_item_fades;
 };

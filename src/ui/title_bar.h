@@ -2,6 +2,7 @@
 
 #include "os/window.h"
 #include "ui/commands.h"
+#include "ui/hover_fades.h"
 #include "ui/widget.h"
 #include "ui/window_layout.h"
 
@@ -27,14 +28,14 @@ class TitleBar : public Widget {
 	bool m_search_visible = false;
 
   private:
-	auto draw_hover(DrawList* t_draw_list, TitleBarButton t_button, TitleBarButton t_hovered) const -> void;
-	auto draw_search_pill(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void;
+	auto draw_hover(DrawList* t_draw_list, TitleBarButton t_button) const -> void;
+	auto draw_search_pill(DrawList* t_draw_list) const -> void;
 	[[nodiscard]] auto identity_width() const -> float;
 	auto draw_identity(DrawList* t_draw_list, float t_amount) const -> void;
 	[[nodiscard]] auto status_leading() const -> float;
 	auto draw_update_status(DrawList* t_draw_list, float t_amount) const -> void;
 	auto draw_maximize_glyph(DrawList* t_draw_list, Color t_color) const -> void;
-	auto draw_window_controls(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void;
+	auto draw_window_controls(DrawList* t_draw_list) const -> void;
 
 	os::Window*          m_window;
 	const Updater*       m_updater;
@@ -49,4 +50,6 @@ class TitleBar : public Widget {
 	float m_status_emphasis = 0.0f;
 	float m_status_spin     = 0.0f;
 	float m_status_hover    = 0.0f;
+
+	HoverFades<TitleBarButton> m_hover_fades;
 };

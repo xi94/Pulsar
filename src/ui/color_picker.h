@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "os/input.h"
 #include "ui/draggable.h"
+#include "ui/hover_fades.h"
 #include "ui/text_input.h"
 
 class Assets;
@@ -16,6 +17,12 @@ struct Fonts;
 struct ColorPickerHint {
 	std::string_view text;
 	Rect             anchor;
+};
+
+enum class ClipButton : u8 {
+	NONE,
+	COPY,
+	PASTE,
 };
 
 class ColorPicker {
@@ -34,7 +41,7 @@ class ColorPicker {
 
 	[[nodiscard]] auto take_changed() -> bool;
 
-	auto update(float t_delta_seconds) -> void;
+	auto update(float t_delta_seconds, Vec2 t_mouse) -> void;
 
 	auto on_pointer_down(Vec2 t_point) -> bool;
 	auto on_pointer_move(Vec2 t_point) -> void;
@@ -45,7 +52,7 @@ class ColorPicker {
 
 	[[nodiscard]] auto hint(Vec2 t_mouse) const -> std::optional<ColorPickerHint>;
 	[[nodiscard]] auto cursor(Vec2 t_mouse) const -> CursorKind;
-	auto draw(DrawList* t_draw_list, Vec2 t_mouse) -> void;
+	auto draw(DrawList* t_draw_list) -> void;
 
 	bool  m_open = false;
 	Color m_color{};
@@ -85,6 +92,7 @@ class ColorPicker {
 	};
 
 	[[nodiscard]] auto layout() const -> Layout;
+	[[nodiscard]] auto button_at(Vec2 t_point) const -> ClipButton;
 	[[nodiscard]] auto field_text_rect(const Layout& t_layout, ColorField t_field) const -> Rect;
 	[[nodiscard]] auto field_at(const Layout& t_layout, Vec2 t_point) const -> std::optional<ColorField>;
 	[[nodiscard]] auto focused_field() const -> std::optional<ColorField>;
@@ -118,7 +126,8 @@ class ColorPicker {
 	EnumArray<ColorField, TextInput>                   m_fields{};
 	EnumArray<ColorField, char[K_TEXT_INPUT_CAPACITY]> m_synced_text{};
 
-	Press m_press                = Press::NONE;
-	float m_copied_seconds       = 0.0f;
-	float m_paste_failed_seconds = 0.0f;
+	Press                  m_press          = Press::NONE;
+	float                  m_copied_seconds = 0.0f;
+	HoverFades<ClipButton> m_button_fades;
+	float                  m_paste_failed_seconds = 0.0f;
 };

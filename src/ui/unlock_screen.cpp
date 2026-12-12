@@ -168,6 +168,36 @@ auto UnlockScreen::owns_point(Vec2 t_point) const -> bool
 	return m_active && m_bounds.contains(t_point);
 }
 
+auto UnlockScreen::hover_key_at(Vec2 t_point) const -> HoverKey
+{
+	using enum HoverPart;
+
+	if (!owns_point(t_point) || is_deriving()) return HoverKey{};
+
+	const Layout current = layout();
+
+	if (m_reset) {
+		if (cancel_rect(current).contains(t_point)) return HoverKey{CANCEL};
+		if (erase_rect(current).contains(t_point)) return HoverKey{ERASE};
+
+		return HoverKey{};
+	}
+
+	if (offers_reset() && forgot_rect(current).contains(t_point)) return HoverKey{FORGOT};
+	if (submit_rect(current).contains(t_point)) return HoverKey{SUBMIT};
+
+	for (const PasswordField field : shown_fields()) {
+		if (reveal_rect(current, field).contains(t_point)) return HoverKey{REVEAL, field};
+	}
+
+	return HoverKey{};
+}
+
+auto UnlockScreen::hover_amount(HoverPart t_part, PasswordField t_field) const -> float
+{
+	return m_hover_fades.amount(HoverKey{t_part, t_field});
+}
+
 auto UnlockScreen::layout() const -> Layout
 {
 	const Font& heading         = m_fonts->display_strong;
@@ -431,6 +461,8 @@ auto UnlockScreen::update(float t_delta_seconds) -> void
 		}
 	}
 
+	m_hover_fades.update(hover_key_at(m_mouse), t_delta_seconds);
+
 	if (!m_active) return;
 
 	for (const PasswordField field : shown_fields()) {
@@ -617,7 +649,7 @@ auto UnlockScreen::draw_field(DrawList* t_draw_list, const Layout& t_layout, Pas
 	const Rect  text_area = field_text_rect(t_layout, t_field);
 	const Color ink       = faded(g_theme.text, t_alpha);
 	const Color caret     = faded(m_settings->accent, t_alpha);
-	const Color eye       = reveal.contains(m_mouse) ? g_theme.text : g_theme.text_dim;
+	const Color eye       = mix(g_theme.text_dim, g_theme.text, hover_amount(HoverPart::REVEAL, t_field));
 	const bool  revealed  = !field->m_masked;
 
 	controls::draw_focus_glow(t_draw_list, box, K_FIELD_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(glow, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), lit);
@@ -632,7 +664,7 @@ auto UnlockScreen::draw_submit_button(DrawList* t_draw_list, const Layout& t_lay
 	const Color accent = m_settings->accent;
 	const Rect  button = submit_rect(t_layout);
 	const Rect  arrow  = button.centered(K_SUBMIT_ICON_SIZE, K_SUBMIT_ICON_SIZE);
-	const Color fill   = button.contains(m_mouse) ? hovered(accent) : accent;
+	const Color fill   = mix(accent, hovered(accent), hover_amount(HoverPart::SUBMIT));
 	const Color ink    = faded(controls::contrasting_theme_text(accent), t_alpha);
 
 	t_draw_list->add_rounded_rect(button, rounded(K_SUBMIT_RADIUS), faded(fill, t_alpha));
@@ -671,7 +703,7 @@ auto UnlockScreen::draw_forgot(DrawList* t_draw_list, const Layout& t_layout, u8
 {
 	const Font& font  = m_fonts->secondary;
 	const Rect  area  = forgot_rect(t_layout);
-	const Color color = area.contains(m_mouse) && !is_deriving() ? g_theme.text_dim : g_theme.text_faint;
+	const Color color = mix(g_theme.text_faint, g_theme.text_dim, hover_amount(HoverPart::FORGOT));
 	const Vec2  baseline{area.x + K_FORGOT_PAD, t_layout.forgot_top + font.ascent};
 
 	draw_text(t_draw_list, font, baseline, K_FORGOT_LABEL, faded(color, t_alpha));
@@ -687,8 +719,8 @@ auto UnlockScreen::draw_reset_buttons(DrawList* t_draw_list, const Layout& t_lay
 	const auto  label  = armed ? K_CONFIRM_LABEL : K_ERASE_LABEL;
 	const Color accent = m_settings->accent;
 
-	controls::draw_button(t_draw_list, font, cancel, K_CANCEL_LABEL, controls::ButtonStyle::NEUTRAL, accent, true, cancel.contains(m_mouse), t_alpha);
-	controls::draw_button(t_draw_list, font, erase, label, style, accent, true, erase.contains(m_mouse), t_alpha);
+	controls::draw_button(t_draw_list, font, cancel, K_CANCEL_LABEL, controls::ButtonStyle::NEUTRAL, accent, true, hover_amount(HoverPart::CANCEL), t_alpha);
+	controls::draw_button(t_draw_list, font, erase, label, style, accent, true, hover_amount(HoverPart::ERASE), t_alpha);
 
 	if (armed) {
 		const float left       = m_armed_seconds / K_ARMED_SECONDS;

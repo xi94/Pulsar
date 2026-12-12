@@ -152,6 +152,7 @@ auto TitleBar::update(float t_delta_seconds) -> void
 
 	const bool hovered = chrome_floats() && visible && layout().button_at(m_mouse) == TitleBarButton::UPDATE;
 	m_status_hover     = animation::ease_toward(m_status_hover, hovered ? 1.0f : 0.0f, K_STATUS_HOVER_RATE, t_delta_seconds);
+	m_hover_fades.update(layout().button_at(m_mouse), t_delta_seconds);
 
 	if (!visible && m_update_reveal <= 0.0f) return;
 
@@ -240,12 +241,13 @@ auto TitleBar::cursor() const -> CursorKind
 	return layout().button_at(m_mouse) == TitleBarButton::NONE ? CursorKind::ARROW : CursorKind::HAND;
 }
 
-auto TitleBar::draw_hover(DrawList* t_draw_list, TitleBarButton t_button, TitleBarButton t_hovered) const -> void
+auto TitleBar::draw_hover(DrawList* t_draw_list, TitleBarButton t_button) const -> void
 {
-	if (t_button != t_hovered) return;
+	const float amount = m_hover_fades.amount(t_button);
+	if (amount <= 0.0f) return;
 
 	const Color hover = t_button == TitleBarButton::CLOSE ? K_TITLE_BAR_CLOSE_HOVER : with_alpha(g_theme.text, K_TITLE_BAR_HOVER_ALPHA);
-	t_draw_list->add_rect(layout().button_rect(t_button), hover);
+	t_draw_list->add_rect(layout().button_rect(t_button), faded(hover, to_alpha(amount)));
 }
 
 auto TitleBar::draw_identity(DrawList* t_draw_list, float t_amount) const -> void
@@ -305,18 +307,18 @@ auto TitleBar::draw_update_status(DrawList* t_draw_list, float t_amount) const -
 	t_draw_list->pop_clip();
 }
 
-auto TitleBar::draw_search_pill(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void
+auto TitleBar::draw_search_pill(DrawList* t_draw_list) const -> void
 {
 	if (!m_search_visible) return;
 
 	const Rect area = layout().button_rect(TitleBarButton::SEARCH);
 	if (area.w <= 0.0f) return;
 
-	const bool  is_hovered = t_hovered == TitleBarButton::SEARCH;
+	const float is_hovered = m_hover_fades.amount(TitleBarButton::SEARCH);
 	const Rect  pill       = area.inset(0.0f, (area.h - K_SEARCH_PILL_HEIGHT) * 0.5f);
-	const Color fill       = is_hovered ? hovered(g_theme.field) : g_theme.field;
-	const Color border     = is_hovered ? g_theme.border : g_theme.separator;
-	const Color label      = is_hovered ? g_theme.text_dim : g_theme.text_faint;
+	const Color fill       = mix(g_theme.field, hovered(g_theme.field), is_hovered);
+	const Color border     = mix_with_alpha(g_theme.separator, g_theme.border, is_hovered);
+	const Color label      = mix(g_theme.text_faint, g_theme.text_dim, is_hovered);
 	const Font& font       = m_fonts->secondary;
 	const Font& key_font   = m_fonts->caption;
 
@@ -361,14 +363,12 @@ auto TitleBar::draw_maximize_glyph(DrawList* t_draw_list, Color t_color) const -
 
 auto TitleBar::draw(DrawList* t_draw_list) -> void
 {
-	const TitleBarButton hovered = layout().button_at(m_mouse);
-
 	if (chrome_floats()) {
 		if (m_update_reveal > 0.001f) {
 			draw_update_status(t_draw_list, m_update_reveal);
 		}
 
-		draw_window_controls(t_draw_list, hovered);
+		draw_window_controls(t_draw_list);
 		return;
 	}
 
@@ -377,7 +377,7 @@ auto TitleBar::draw(DrawList* t_draw_list) -> void
 
 	const Rect menu_icon = layout().button_rect(TitleBarButton::MENU).centered(K_ICON_SIZE, K_ICON_SIZE);
 
-	draw_hover(t_draw_list, TitleBarButton::MENU, hovered);
+	draw_hover(t_draw_list, TitleBarButton::MENU);
 	t_draw_list->add_image(menu_icon, m_assets->texture(Asset::ICON_MENU), g_theme.text);
 
 	// On Windows the update status takes the name's place beside the menu. On macOS they sit at opposite ends, so the name stays.
@@ -390,26 +390,26 @@ auto TitleBar::draw(DrawList* t_draw_list) -> void
 		draw_update_status(t_draw_list, m_update_reveal);
 	}
 
-	draw_search_pill(t_draw_list, hovered);
-	draw_window_controls(t_draw_list, hovered);
+	draw_search_pill(t_draw_list);
+	draw_window_controls(t_draw_list);
 }
 
-auto TitleBar::draw_window_controls(DrawList* t_draw_list, TitleBarButton t_hovered) const -> void
+auto TitleBar::draw_window_controls(DrawList* t_draw_list) const -> void
 {
 	if (m_window->m_native_controls_width > 0.0f) return;
 
 	const auto  icon_rect   = [this](TitleBarButton t_button) { return layout().button_rect(t_button).centered(K_ICON_SIZE, K_ICON_SIZE); };
 	const Color resting     = chrome_floats() ? g_theme.text : g_theme.text_dim;
-	const auto  glyph_color = [t_hovered, resting](TitleBarButton t_button) { return t_hovered == t_button ? g_theme.text : resting; };
+	const auto  glyph_color = [this, resting](TitleBarButton t_button) { return mix(resting, g_theme.text, m_hover_fades.amount(t_button)); };
 
-	draw_hover(t_draw_list, TitleBarButton::MINIMIZE, t_hovered);
+	draw_hover(t_draw_list, TitleBarButton::MINIMIZE);
 	t_draw_list->add_image(icon_rect(TitleBarButton::MINIMIZE), m_assets->texture(Asset::ICON_MINIMIZE), glyph_color(TitleBarButton::MINIMIZE));
 
-	draw_hover(t_draw_list, TitleBarButton::MAXIMIZE, t_hovered);
+	draw_hover(t_draw_list, TitleBarButton::MAXIMIZE);
 	draw_maximize_glyph(t_draw_list, glyph_color(TitleBarButton::MAXIMIZE));
 
-	const Color close_glyph = t_hovered == TitleBarButton::CLOSE ? K_TITLE_BAR_CLOSE_GLYPH_HOVER : g_theme.text;
+	const Color close_glyph = mix(g_theme.text, K_TITLE_BAR_CLOSE_GLYPH_HOVER, m_hover_fades.amount(TitleBarButton::CLOSE));
 
-	draw_hover(t_draw_list, TitleBarButton::CLOSE, t_hovered);
+	draw_hover(t_draw_list, TitleBarButton::CLOSE);
 	t_draw_list->add_image(icon_rect(TitleBarButton::CLOSE), m_assets->texture(Asset::ICON_CLOSE), close_glyph);
 }

@@ -502,6 +502,7 @@ auto UpdateOverlay::update(float t_delta_seconds) -> void
 {
 	m_open_amount = animation::ease_toward(m_open_amount, m_open ? 1.0f : 0.0f, K_OPEN_EASE_RATE, t_delta_seconds);
 	advance_shown_stage(t_delta_seconds);
+	m_button_fades.update(hovered_button(), t_delta_seconds);
 
 	if (!m_open && m_open_amount <= 0.01f) {
 		m_showing_release_notes = false;
@@ -661,6 +662,18 @@ auto UpdateOverlay::on_key_down(os::Key t_key) -> bool
 	}
 
 	return true;
+}
+
+auto UpdateOverlay::hovered_button() const -> ActionButton
+{
+	if (!m_open || m_notes_scroll.m_dragging) return ActionButton::NONE;
+
+	const Layout current = layout(describe());
+
+	if (current.primary.w > 0.0f && current.primary.contains(m_mouse)) return ActionButton::PRIMARY;
+	if (current.secondary.w > 0.0f && current.secondary.contains(m_mouse)) return ActionButton::SECONDARY;
+
+	return ActionButton::NONE;
 }
 
 auto UpdateOverlay::cursor() const -> CursorKind
@@ -839,17 +852,15 @@ auto UpdateOverlay::draw(DrawList* t_draw_list) -> void
 		draw_notes(t_draw_list, notes, notes_scroll(current), alpha);
 	}
 
-	const bool live        = m_open && !m_notes_scroll.m_dragging;
-	const auto draw_action = [&](Rect t_area, const Button& t_button) {
+	const auto draw_action = [&](Rect t_area, const Button& t_button, ActionButton t_which) {
 		if (t_area.w <= 0.0f) return;
 
-		const Rect area       = t_area.moved(rise_offset);
-		const bool is_hovered = live && t_area.contains(m_mouse);
-		controls::draw_button(t_draw_list, body, area, t_button.label, t_button.style, m_settings->accent, true, is_hovered, alpha);
+		const Rect area = t_area.moved(rise_offset);
+		controls::draw_button(t_draw_list, body, area, t_button.label, t_button.style, m_settings->accent, true, m_button_fades.amount(t_which), alpha);
 	};
 
-	draw_action(current.secondary, content.secondary);
-	draw_action(current.primary, content.primary);
+	draw_action(current.secondary, content.secondary, ActionButton::SECONDARY);
+	draw_action(current.primary, content.primary, ActionButton::PRIMARY);
 
 	t_draw_list->pop_clip();
 }

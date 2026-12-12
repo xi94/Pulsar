@@ -35,6 +35,7 @@ constexpr float K_ARROW_KEYS_GAP         = 3.0f;
 constexpr Vec2  K_ARROW_SIZE{7.0f, 4.0f};
 constexpr u8    K_GLASS_RIM_ALPHA       = 46;
 constexpr u8    K_GLASS_RIM_HOVER_ALPHA = 90;
+constexpr float K_SYNC_LABEL_SWAP_HOVER = 0.5f;
 constexpr float K_TOOL_RADIUS           = 8.0f;
 constexpr float K_TOOL_PADDING_LEFT     = 9.0f;
 constexpr float K_TOOL_PADDING_RIGHT    = 12.0f;
@@ -490,15 +491,15 @@ auto controls::draw_popup_shadow(DrawList* t_draw_list, Rect t_popup, float t_ra
 	t_draw_list->add_shadow(shadow, t_radius, BLUR, with_alpha(g_theme.shadow, static_cast<u8>(STRENGTH * t_amount)));
 }
 
-auto controls::draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, bool t_lit, u8 t_alpha) -> void
+auto controls::draw_glass_control(DrawList* t_draw_list, Rect t_rect, float t_radius, float t_lit, u8 t_alpha) -> void
 {
 	const CornerRadii radii = rounded(t_radius);
-	const Color       rim   = with_alpha(g_theme.text, t_lit ? K_GLASS_RIM_HOVER_ALPHA : K_GLASS_RIM_ALPHA);
+	const Color       rim   = mix_with_alpha(with_alpha(g_theme.text, K_GLASS_RIM_ALPHA), with_alpha(g_theme.text, K_GLASS_RIM_HOVER_ALPHA), t_lit);
 
 	draw_glass(t_draw_list, t_rect, radii, GlassSurface::SOFT, t_alpha, false);
 
-	if (t_lit) {
-		t_draw_list->add_rounded_rect(t_rect, radii, faded(glass_highlight(), t_alpha));
+	if (t_lit > 0.0f) {
+		t_draw_list->add_rounded_rect(t_rect, radii, faded(glass_highlight(t_lit), t_alpha));
 	}
 
 	t_draw_list->add_rounded_outline(t_rect, radii, 1.0f, faded(rim, t_alpha));
@@ -509,7 +510,7 @@ auto controls::tool_button_width(const Font& t_font, std::string_view t_label) -
 	return std::ceil(K_TOOL_PADDING_LEFT + K_TOOL_ICON_SIZE + K_TOOL_ICON_GAP + text_width(t_font, t_label) + K_TOOL_PADDING_RIGHT);
 }
 
-auto controls::draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, bool t_lit, u8 t_alpha) -> void
+auto controls::draw_tool_button(DrawList* t_draw_list, const Font& t_font, Rect t_button, const Texture* t_icon, std::string_view t_label, float t_lit, u8 t_alpha) -> void
 {
 	const float icon_y = snapped_to_pixel(t_button.center().y - K_TOOL_ICON_SIZE * 0.5f);
 	const Rect  icon{t_button.x + K_TOOL_PADDING_LEFT, icon_y, K_TOOL_ICON_SIZE, K_TOOL_ICON_SIZE};
@@ -554,29 +555,27 @@ auto controls::sync_pill_width(const Font& t_font, std::string_view t_resting_la
 
 auto controls::draw_sync_pill(DrawList* t_draw_list, const Assets* t_assets, const Font& t_font, Rect t_pill, const SyncPill& t_state, Color t_accent, u8 t_alpha) -> void
 {
-	const bool  lit    = t_state.hovered && !t_state.busy;
+	const float lit    = t_state.busy ? 0.0f : t_state.hover;
 	const bool  glass  = t_state.surface == SyncPillSurface::GLASS;
 	const float icon_y = snapped_to_pixel(t_pill.center().y - K_SYNC_ICON_SIZE * 0.5f);
 	const Rect  icon{t_pill.x + K_SYNC_PADDING_LEFT, icon_y, K_SYNC_ICON_SIZE, K_SYNC_ICON_SIZE};
 	const Vec2  label_baseline{icon.right() + K_SYNC_ICON_GAP, t_font.centered_baseline(t_pill)};
-	const Color ink   = glass || lit ? g_theme.text : g_theme.text_dim;
+	const Color ink   = glass ? g_theme.text : mix(g_theme.text_dim, g_theme.text, lit);
 	const Color spin  = t_state.busy ? t_accent : ink;
 	const float angle = t_state.turn * 2.0f * std::numbers::pi_v<float>;
 
 	std::string_view label = t_state.resting_label;
 	if (t_state.busy) {
 		label = K_UPDATING_RANKS_LABEL;
-	} else if (lit) {
+	} else if (lit >= K_SYNC_LABEL_SWAP_HOVER) {
 		label = K_UPDATE_RANKS_LABEL;
 	}
 
 	if (glass) {
 		draw_glass_control(t_draw_list, t_pill, K_SYNC_RADIUS, lit, t_alpha);
-	} else if (lit) {
-		t_draw_list->add_rounded_rect(t_pill, rounded(K_SYNC_RADIUS), faded(g_theme.control, t_alpha));
-		t_draw_list->add_rounded_outline(t_pill, rounded(K_SYNC_RADIUS), 1.0f, faded(g_theme.control_hover, t_alpha));
 	} else {
-		t_draw_list->add_rounded_outline(t_pill, rounded(K_SYNC_RADIUS), 1.0f, faded(g_theme.border, t_alpha));
+		t_draw_list->add_rounded_rect(t_pill, rounded(K_SYNC_RADIUS), faded(g_theme.control, scaled_alpha(t_alpha, lit)));
+		t_draw_list->add_rounded_outline(t_pill, rounded(K_SYNC_RADIUS), 1.0f, faded(mix_with_alpha(g_theme.border, g_theme.control_hover, lit), t_alpha));
 	}
 
 	t_draw_list->add_rotated_image(icon, angle, t_assets->texture(Asset::ICON_SYNC), faded(spin, t_alpha));
@@ -643,20 +642,20 @@ auto controls::draw_glass(DrawList* t_draw_list, Rect t_rect, CornerRadii t_radi
 	t_draw_list->add_rounded_outline(t_rect, t_radii, 1.0f, faded(g_theme.border, t_alpha));
 }
 
-auto controls::draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, bool t_hovered, u8 t_alpha) -> void
+auto controls::draw_button(DrawList* t_draw_list, const Font& t_font, Rect t_rect, std::string_view t_label, ButtonStyle t_style, Color t_accent, bool t_enabled, float t_hover, u8 t_alpha) -> void
 {
 	const RoundnessScope corners{user_roundness()};
 
 	const ButtonLook look   = t_enabled ? button_look(t_style, t_accent) : disabled_button_look();
-	const bool       lifted = t_enabled && t_hovered;
+	const float      lifted = t_enabled ? t_hover : 0.0f;
 	const bool       ghost  = t_style == ButtonStyle::GHOST;
 
-	if (lifted && !ghost) {
-		draw_lift(t_draw_list, t_rect, K_BUTTON_RADIUS, look.fill, t_alpha);
+	if (lifted > 0.0f && !ghost) {
+		draw_lift(t_draw_list, t_rect, K_BUTTON_RADIUS, look.fill, scaled_alpha(t_alpha, lifted));
 	}
 
-	const Color label = ghost && lifted ? g_theme.text : look.label;
-	const Color fill  = lifted ? look.hover_fill : look.fill;
+	const Color label = ghost ? mix(look.label, g_theme.text, lifted) : look.label;
+	const Color fill  = mix_with_alpha(look.fill, look.hover_fill, lifted);
 
 	t_draw_list->add_rounded_rect(t_rect, rounded(K_BUTTON_RADIUS), faded(fill, t_alpha));
 	draw_text_centered(t_draw_list, t_font, t_rect, t_label, faded(label, t_alpha));

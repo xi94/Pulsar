@@ -115,11 +115,6 @@ constexpr EnumArray<EditField, std::string_view> K_FIELD_LABELS{{"Note", "Userna
 constexpr EditField                              K_PREFIXED_FIELDS[]{EditField::USERNAME, EditField::PASSWORD};
 constexpr Color                                  K_COLOR_IMAGE{255, 255, 255, 255};
 
-[[nodiscard]] auto scaled_alpha(u8 t_alpha, float t_amount) -> u8
-{
-	return static_cast<u8>(static_cast<float>(t_alpha) * t_amount);
-}
-
 [[nodiscard]] auto hair(float t_share) -> Color
 {
 	return with_alpha(g_theme.text, to_alpha(t_share));
@@ -364,6 +359,16 @@ auto AccountFormView::hit(const FormLayout& t_layout, const FormButtons& t_butto
 	return FormHit{};
 }
 
+auto AccountFormView::update_hover(FormHit t_hovered, float t_delta_seconds) -> void
+{
+	m_hover_fades.update(t_hovered, t_delta_seconds);
+}
+
+auto AccountFormView::hover_amount(FormHit t_hit) const -> float
+{
+	return m_hover_fades.amount(t_hit);
+}
+
 auto AccountFormView::can_save(const AccountForm& t_form) const -> bool
 {
 	return t_form.has_changes(*m_library) && !t_form.region_problem();
@@ -402,12 +407,12 @@ auto AccountFormView::cursor(const AccountForm& t_form, FormHit t_hit) const -> 
 	return CursorKind::ARROW;
 }
 
-auto AccountFormView::draw(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void
+auto AccountFormView::draw(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, const Game& t_game, bool t_region_open, u8 t_alpha) const -> void
 {
 	const bool live = !t_region_open;
 
 	if (t_layout.shape == FormShape::SHEET) {
-		draw_head(t_draw_list, *t_form, t_layout, t_game, t_mouse, t_alpha);
+		draw_head(t_draw_list, *t_form, t_layout, t_game, t_alpha);
 		t_draw_list->add_rect(t_layout.head_rule, faded(hair(K_HAIR), t_alpha));
 	} else {
 		draw_identity(t_draw_list, *t_form, t_layout, t_game, t_alpha);
@@ -423,22 +428,22 @@ auto AccountFormView::draw(DrawList* t_draw_list, AccountForm* t_form, const For
 	const bool caps_lock       = t_form->m_fields[EditField::PASSWORD].m_focused && os::is_caps_lock_on();
 
 	draw_caption(t_draw_list, t_layout.captions[FormSection::SIGN_IN], K_SIGN_IN_CAPTION, {}, sign_in_problem, caps_lock, t_alpha);
-	draw_field(t_draw_list, t_form, t_layout, EditField::USERNAME, t_mouse, live, t_alpha);
-	draw_field(t_draw_list, t_form, t_layout, EditField::PASSWORD, t_mouse, live, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::USERNAME, live, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::PASSWORD, live, t_alpha);
 
 	const bool  shown_password = !t_form->m_fields[EditField::PASSWORD].m_masked;
-	const Color eye            = live && t_layout.reveal.contains(t_mouse) ? g_theme.text : g_theme.text_faint;
+	const Color eye            = mix(g_theme.text_faint, g_theme.text, live ? hover_amount(FormHit{FormPart::REVEAL}) : 0.0f);
 	controls::draw_eye(t_draw_list, m_assets, t_layout.reveal, shown_password, faded(eye, t_alpha));
 
 	if (t_layout.riot_id_box.w > 0.0f) {
-		draw_riot_id(t_draw_list, t_form, t_layout, t_mouse, t_region_open, t_alpha);
+		draw_riot_id(t_draw_list, t_form, t_layout, t_region_open, t_alpha);
 	}
 
 	draw_caption(t_draw_list, t_layout.captions[FormSection::NOTE], K_NOTE_CAPTION, {}, t_form->field_problem(EditField::NOTE), false, t_alpha);
-	draw_field(t_draw_list, t_form, t_layout, EditField::NOTE, t_mouse, live, t_alpha);
+	draw_field(t_draw_list, t_form, t_layout, EditField::NOTE, live, t_alpha);
 
 	if (t_layout.has_games) {
-		draw_games(t_draw_list, *t_form, t_layout, t_mouse, live, t_alpha);
+		draw_games(t_draw_list, *t_form, t_layout, live, t_alpha);
 	}
 }
 
@@ -453,7 +458,7 @@ auto AccountFormView::draw_avatar(DrawList* t_draw_list, const Account* t_accoun
 	account_badges::draw_face(t_draw_list, m_assets, t_avatar, blank, t_ranked, t_alpha);
 }
 
-auto AccountFormView::draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, Vec2 t_mouse, u8 t_alpha) const -> void
+auto AccountFormView::draw_head(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, const Game& t_game, u8 t_alpha) const -> void
 {
 	const Font&    title     = m_fonts->title_strong;
 	const Font&    secondary = m_fonts->secondary;
@@ -461,13 +466,10 @@ auto AccountFormView::draw_head(DrawList* t_draw_list, const AccountForm& t_form
 
 	draw_avatar(t_draw_list, account, t_layout.avatar, account_badges::ranked_game(t_game), t_alpha);
 
-	const bool on_close = t_layout.close.contains(t_mouse);
+	const float on_close = hover_amount(FormHit{FormPart::CLOSE});
 
-	if (on_close) {
-		t_draw_list->add_rounded_rect(t_layout.close, rounded(K_FIELD_RADIUS), faded(g_theme.control_hover, t_alpha));
-	}
-
-	controls::draw_x(t_draw_list, t_layout.close.centered(K_CLOSE_ICON_SIZE, K_CLOSE_ICON_SIZE), faded(on_close ? g_theme.text : g_theme.text_faint, t_alpha));
+	t_draw_list->add_rounded_rect(t_layout.close, rounded(K_FIELD_RADIUS), faded(g_theme.control_hover, scaled_alpha(t_alpha, on_close)));
+	controls::draw_x(t_draw_list, t_layout.close.centered(K_CLOSE_ICON_SIZE, K_CLOSE_ICON_SIZE), faded(mix(g_theme.text_faint, g_theme.text, on_close), t_alpha));
 
 	const Rect  text  = t_layout.identity;
 	const float block = title.line_height() + K_HEAD_LINE_GAP + secondary.line_height();
@@ -607,11 +609,11 @@ auto AccountFormView::draw_caption(DrawList* t_draw_list, Rect t_caption, std::s
 	}
 }
 
-auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, bool t_hovered, u8 t_alpha) const -> void
+auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem, float t_focus, float t_hovered, u8 t_alpha) const -> void
 {
 	const CornerRadii radii   = rounded(K_FIELD_RADIUS);
 	const float       width   = lerp(1.0f, K_FOCUS_BORDER, t_focus);
-	const Color       resting = hair(t_hovered ? K_HAIR_HOVER : K_HAIR_STRONG);
+	const Color       resting = hair(lerp(K_HAIR_STRONG, K_HAIR_HOVER, t_hovered));
 	const Color       lit     = t_problem ? g_theme.error : m_settings->accent;
 	const Color       border  = t_problem ? g_theme.error : mix_with_alpha(resting, lit, t_focus);
 	const Color       glow    = with_alpha(lit, to_alpha(K_FOCUS_GLOW_SHARE));
@@ -622,7 +624,7 @@ auto AccountFormView::draw_box(DrawList* t_draw_list, Rect t_box, bool t_problem
 	t_draw_list->add_rounded_outline(t_box, radii, width, faded(border, t_alpha));
 }
 
-auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_region_open, u8 t_alpha) const -> void
+auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, bool t_region_open, u8 t_alpha) const -> void
 {
 	const Font& body           = m_fonts->body;
 	const Color accent         = m_settings->accent;
@@ -634,14 +636,14 @@ auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, c
 	const auto  riot_problem   = t_form->field_problem(EditField::RIOT_ID);
 	const auto  region_problem = t_form->region_problem();
 	const bool  live           = !t_region_open;
-	const auto  hovered        = [&](Rect t_box) { return live && t_box.contains(t_mouse); };
+	const auto  hovered        = [&](FormHit t_hit) { return live ? hover_amount(t_hit) : 0.0f; };
 	const Color hash_color     = mix(g_theme.text_faint, accent, K_HASH_FOCUS_TINT * tag->focus_amount());
 
 	draw_caption(t_draw_list, t_layout.captions[FormSection::RIOT_ID], K_RIOT_ID_CAPTION, K_RIOT_ID_HINT, riot_problem.or_else([&] { return region_problem; }), false, t_alpha);
 
-	draw_box(t_draw_list, name_box, riot_problem.has_value(), name->focus_amount(), hovered(name_box), t_alpha);
-	draw_box(t_draw_list, tag_box, riot_problem.has_value(), tag->focus_amount(), hovered(tag_box), t_alpha);
-	draw_box(t_draw_list, region, region_problem.has_value(), t_region_open ? 1.0f : 0.0f, hovered(region), t_alpha);
+	draw_box(t_draw_list, name_box, riot_problem.has_value(), name->focus_amount(), hovered(FormHit{.part = FormPart::FIELD, .field = EditField::RIOT_ID}), t_alpha);
+	draw_box(t_draw_list, tag_box, riot_problem.has_value(), tag->focus_amount(), hovered(FormHit{.part = FormPart::FIELD, .field = EditField::RIOT_TAG}), t_alpha);
+	draw_box(t_draw_list, region, region_problem.has_value(), t_region_open ? 1.0f : 0.0f, hovered(FormHit{FormPart::REGION}), t_alpha);
 
 	draw_text(t_draw_list, body, Vec2{t_layout.hash.x, body.centered_baseline(t_layout.hash)}, K_HASH, faded(hash_color, t_alpha));
 	name->draw(t_draw_list, body, field_text_rect(t_layout, EditField::RIOT_ID), faded(g_theme.text, t_alpha), faded(accent, t_alpha));
@@ -650,20 +652,20 @@ auto AccountFormView::draw_riot_id(DrawList* t_draw_list, AccountForm* t_form, c
 	const u32              choice  = region_index(t_form->m_region);
 	const bool             chosen  = choice != 0;
 	const std::string_view value   = chosen ? K_REGION_OPTIONS[choice].code : K_REGION_PLACEHOLDER;
-	const Color            chevron = t_region_open || hovered(region) ? g_theme.text : g_theme.text_faint;
+	const Color            chevron = t_region_open ? g_theme.text : mix(g_theme.text_faint, g_theme.text, hovered(FormHit{FormPart::REGION}));
 	const Vec2             region_baseline{region.x + K_FIELD_PADDING_X, body.centered_baseline(region)};
 
 	draw_text(t_draw_list, body, region_baseline, value, faded(chosen ? g_theme.text : g_theme.text_faint, t_alpha));
 	controls::draw_chevron(t_draw_list, chevron_in(region), t_region_open, faded(chevron, t_alpha));
 }
 
-auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void
+auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, const FormLayout& t_layout, EditField t_field, bool t_live, u8 t_alpha) const -> void
 {
 	const Font& body  = m_fonts->body;
 	TextInput*  input = &t_form->m_fields[t_field];
 	const Rect  box   = t_layout.fields[t_field];
 
-	draw_box(t_draw_list, box, t_form->field_problem(t_field).has_value(), input->focus_amount(), t_live && box.contains(t_mouse), t_alpha);
+	draw_box(t_draw_list, box, t_form->field_problem(t_field).has_value(), input->focus_amount(), t_live ? hover_amount(FormHit{.part = FormPart::FIELD, .field = t_field}) : 0.0f, t_alpha);
 
 	if (has_prefix(t_field)) {
 		const Font& secondary = m_fonts->secondary;
@@ -673,7 +675,7 @@ auto AccountFormView::draw_field(DrawList* t_draw_list, AccountForm* t_form, con
 	input->draw(t_draw_list, body, field_text_rect(t_layout, t_field), faded(g_theme.text, t_alpha), faded(m_settings->accent, t_alpha));
 }
 
-auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, Vec2 t_mouse, bool t_live, u8 t_alpha) const -> void
+auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_form, const FormLayout& t_layout, bool t_live, u8 t_alpha) const -> void
 {
 	const Font&       caption = m_fonts->caption;
 	const Color       accent  = m_settings->accent;
@@ -688,7 +690,7 @@ auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_for
 		const Game& game     = m_library->games[index];
 		const Rect  tile     = t_layout.games[index];
 		const bool  selected = (t_form.m_visible_mask & (1u << index)) != 0;
-		const bool  hovered  = t_live && !t_form.is_only_game(index) && tile.contains(t_mouse);
+		const float hovered  = t_live && !t_form.is_only_game(index) ? hover_amount(FormHit{.part = FormPart::GAME, .game = index}) : 0.0f;
 		const float block    = K_TILE_ICON_SIZE + K_TILE_LABEL_GAP + caption.line_height();
 		const float top      = snapped_to_pixel(tile.center().y - block * 0.5f);
 		const Rect  icon{snapped_to_pixel(tile.center().x - K_TILE_ICON_SIZE * 0.5f), top, K_TILE_ICON_SIZE, K_TILE_ICON_SIZE};
@@ -698,11 +700,11 @@ auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_for
 			t_draw_list->add_rounded_rect(tile, radii, faded(with_alpha(accent, to_alpha(K_TILE_ON_FILL)), t_alpha));
 			t_draw_list->add_rounded_outline(tile, radii, 1.0f, faded(with_alpha(accent, to_alpha(K_TILE_ON_BORDER)), t_alpha));
 		} else {
-			t_draw_list->add_rounded_outline(tile, radii, 1.0f, faded(hair(hovered ? K_HAIR_HOVER : K_HAIR), t_alpha));
+			t_draw_list->add_rounded_outline(tile, radii, 1.0f, faded(hair(lerp(K_HAIR, K_HAIR_HOVER, hovered)), t_alpha));
 		}
 
 		const Texture* image      = selected || game.muted_icon == nullptr ? game.icon : game.muted_icon;
-		const u8       icon_alpha = selected ? t_alpha : scaled_alpha(t_alpha, hovered ? K_MUTED_ICON_HOVER : K_MUTED_ICON_OPACITY);
+		const u8       icon_alpha = selected ? t_alpha : scaled_alpha(t_alpha, lerp(K_MUTED_ICON_OPACITY, K_MUTED_ICON_HOVER, hovered));
 		const Color    icon_tint  = selected ? K_COLOR_IMAGE : g_theme.text;
 
 		if (image != nullptr) {
@@ -711,13 +713,7 @@ auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_for
 			t_draw_list->add_rounded_rect(icon, rounded(K_TILE_ICON_RADIUS), faded(game.accent, icon_alpha));
 		}
 
-		Color ink = g_theme.text_faint;
-
-		if (selected) {
-			ink = g_theme.text;
-		} else if (hovered) {
-			ink = g_theme.text_dim;
-		}
+		const Color ink = selected ? g_theme.text : mix(g_theme.text_faint, g_theme.text_dim, hovered);
 
 		const std::string_view name       = tile_title(game);
 		const float            name_width = std::min(text_width(caption, name), name_line.w);
@@ -727,19 +723,17 @@ auto AccountFormView::draw_games(DrawList* t_draw_list, const AccountForm& t_for
 	}
 }
 
-auto AccountFormView::draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, Vec2 t_mouse, u8 t_alpha) const -> void
+auto AccountFormView::draw_remove(DrawList* t_draw_list, const AccountForm& t_form, Rect t_button, u8 t_alpha) const -> void
 {
 	const Font&            body    = m_fonts->body;
 	const float            fuse    = t_form.remove_fuse();
 	const bool             armed   = fuse > 0.0f;
-	const bool             hovered = t_button.contains(t_mouse);
+	const float            hovered = armed ? 1.0f : hover_amount(FormHit{FormPart::REMOVE});
 	const Color            danger  = armed ? controls::confirm_red() : g_theme.error;
 	const std::string_view label   = armed ? K_CONFIRM_REMOVE_LABEL : K_REMOVE_LABEL;
-	const Color            ink     = armed || hovered ? danger : g_theme.text_faint;
+	const Color            ink     = mix(g_theme.text_faint, danger, hovered);
 
-	if (armed || hovered) {
-		t_draw_list->add_rounded_rect(t_button, rounded(K_FIELD_RADIUS), faded(with_alpha(danger, to_alpha(K_REMOVE_HOVER_TINT)), t_alpha));
-	}
+	t_draw_list->add_rounded_rect(t_button, rounded(K_FIELD_RADIUS), faded(with_alpha(danger, to_alpha(K_REMOVE_HOVER_TINT)), scaled_alpha(t_alpha, hovered)));
 
 	const Rect  trash{t_button.x + K_REMOVE_PADDING_X, snapped_to_pixel(t_button.center().y - K_TRASH_SIZE * 0.5f), K_TRASH_SIZE, K_TRASH_SIZE};
 	const float label_x  = trash.right() + K_TRASH_GAP;
@@ -764,19 +758,19 @@ auto AccountFormView::draw_save_hint(DrawList* t_draw_list, Rect t_hint, u8 t_al
 	draw_text(t_draw_list, secondary, Vec2{keycap.right() + K_KEYCAP_TEXT_GAP, secondary.centered_baseline(keycap)}, K_SAVE_HINT, faded(g_theme.text_faint, t_alpha));
 }
 
-auto AccountFormView::draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, Vec2 t_mouse, u8 t_alpha) const -> void
+auto AccountFormView::draw_buttons(DrawList* t_draw_list, const AccountForm& t_form, const FormButtons& t_buttons, u8 t_alpha) const -> void
 {
 	const Font& body   = m_fonts->body;
 	const Color accent = m_settings->accent;
 
 	if (t_buttons.remove.w > 0.0f) {
-		draw_remove(t_draw_list, t_form, t_buttons.remove, t_mouse, t_alpha);
+		draw_remove(t_draw_list, t_form, t_buttons.remove, t_alpha);
 	}
 
 	if (t_buttons.hint.w > 0.0f) {
 		draw_save_hint(t_draw_list, t_buttons.hint, t_alpha);
 	}
 
-	controls::draw_button(t_draw_list, body, t_buttons.cancel, K_CANCEL_LABEL, controls::ButtonStyle::GHOST, accent, true, t_buttons.cancel.contains(t_mouse), t_alpha);
-	controls::draw_button(t_draw_list, body, t_buttons.save, save_label(t_form), controls::ButtonStyle::ACCENT, accent, can_save(t_form), t_buttons.save.contains(t_mouse), t_alpha);
+	controls::draw_button(t_draw_list, body, t_buttons.cancel, K_CANCEL_LABEL, controls::ButtonStyle::GHOST, accent, true, hover_amount(FormHit{FormPart::CANCEL}), t_alpha);
+	controls::draw_button(t_draw_list, body, t_buttons.save, save_label(t_form), controls::ButtonStyle::ACCENT, accent, can_save(t_form), hover_amount(FormHit{FormPart::SAVE}), t_alpha);
 }

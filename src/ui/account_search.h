@@ -7,6 +7,7 @@
 
 #include "core/library.h"
 #include "ui/commands.h"
+#include "ui/hover_fades.h"
 #include "ui/text_input.h"
 #include "ui/widget.h"
 
@@ -86,8 +87,8 @@ class AccountSearch : public Widget {
 	[[nodiscard]] auto row_at(const Layout& t_layout, Vec2 t_point) const -> std::optional<u32>;
 
 	auto draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void;
-	auto draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_account, bool t_highlighted, u8 t_alpha) const -> void;
-	auto draw_action(DrawList* t_draw_list, Rect t_row, const Action& t_action, bool t_highlighted, u8 t_alpha) const -> void;
+	auto draw_result(DrawList* t_draw_list, Rect t_row, AccountRef t_account, float t_highlighted, u8 t_alpha) const -> void;
+	auto draw_action(DrawList* t_draw_list, Rect t_row, const Action& t_action, float t_highlighted, u8 t_alpha) const -> void;
 	auto draw_footer(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 
 	const Library*    m_library;
@@ -97,17 +98,19 @@ class AccountSearch : public Widget {
 	const os::Window* m_window;
 	CommandQueue*     m_commands;
 
-	float                     m_open_amount = 0.0f;
-	TextInput                 m_query;
-	std::vector<AccountRef>   m_results;
-	float                     m_rank_column   = 0.0f;
-	float                     m_region_column = 0.0f;
-	std::optional<AccountRef> m_account;
-	Action                    m_actions[K_MAX_ACTIONS]{};
-	u32                       m_action_count = 0;
-	u32                       m_highlighted  = 0;
-	u32                       m_first_row    = 0;
-	std::optional<u32>        m_pressed_row;
-	bool                      m_pressed_outside = false;
-	bool                      m_pressed_back    = false;
+	float                          m_open_amount = 0.0f;
+	float                          m_back_hover  = 0.0f;
+	HoverFades<std::optional<u32>> m_row_fades;
+	TextInput                      m_query;
+	std::vector<AccountRef>        m_results;
+	float                          m_rank_column   = 0.0f;
+	float                          m_region_column = 0.0f;
+	std::optional<AccountRef>      m_account;
+	Action                         m_actions[K_MAX_ACTIONS]{};
+	u32                            m_action_count = 0;
+	u32                            m_highlighted  = 0;
+	u32                            m_first_row    = 0;
+	std::optional<u32>             m_pressed_row;
+	bool                           m_pressed_outside = false;
+	bool                           m_pressed_back    = false;
 };

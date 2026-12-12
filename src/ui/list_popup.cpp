@@ -327,6 +327,11 @@ auto ListPopup::update(float t_delta_seconds, Rect t_anchor, Rect t_bounds) -> v
 		refresh_matches();
 	}
 
+	const bool highlights = m_open && m_highlighted < m_matches.size();
+	const bool on_clear   = m_open && !m_search.value().empty() && clear_button_rect(layout()).contains(m_pointer);
+	m_row_fades.update(highlights ? std::optional{m_matches[m_highlighted]} : std::nullopt, t_delta_seconds);
+	m_clear_hover = animation::ease_toward(m_clear_hover, on_clear ? 1.0f : 0.0f, K_HOVER_FADE_RATE, t_delta_seconds);
+
 	if (m_open && m_highlighted < m_matches.size()) {
 		m_hover_seconds += t_delta_seconds;
 
@@ -369,6 +374,8 @@ auto ListPopup::on_pointer_down(Vec2 t_point) -> void
 
 auto ListPopup::on_pointer_move(Vec2 t_point) -> void
 {
+	m_pointer = t_point;
+
 	if (!m_open) return;
 
 	const Layout current = layout();
@@ -524,7 +531,7 @@ auto ListPopup::cursor(Vec2 t_mouse) const -> CursorKind
 	return match_at(current, t_mouse) ? CursorKind::HAND : CursorKind::ARROW;
 }
 
-auto ListPopup::draw_search(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_mouse, u8 t_alpha) -> void
+auto ListPopup::draw_search(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) -> void
 {
 	const Rect& search    = t_layout.search;
 	const bool  has_query = !m_search.value().empty();
@@ -540,13 +547,10 @@ auto ListPopup::draw_search(DrawList* t_draw_list, const Layout& t_layout, Vec2 
 
 	if (!has_query) return;
 
-	const Rect  clear   = clear_button_rect(t_layout);
-	const bool  hovered = clear.contains(t_mouse);
-	const Color cross   = hovered ? g_theme.text : g_theme.text_faint;
+	const Rect  clear = clear_button_rect(t_layout);
+	const Color cross = mix(g_theme.text_faint, g_theme.text, m_clear_hover);
 
-	if (hovered) {
-		t_draw_list->add_rounded_rect(clear, rounded(clear.w * 0.5f), faded(g_theme.control_hover, t_alpha));
-	}
+	t_draw_list->add_rounded_rect(clear, rounded(clear.w * 0.5f), faded(g_theme.control_hover, scaled_alpha(t_alpha, m_clear_hover)));
 
 	controls::draw_x(t_draw_list, clear.inset(2.0f), faded(cross, t_alpha));
 }
@@ -577,14 +581,12 @@ auto ListPopup::draw_label(DrawList* t_draw_list, Rect t_row, float t_left, floa
 	draw_text(t_draw_list, t_font, after_baseline, after, text);
 }
 
-auto ListPopup::draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, bool t_highlighted, u8 t_alpha) const -> void
+auto ListPopup::draw_row(DrawList* t_draw_list, Rect t_row, u32 t_item, u8 t_alpha) const -> void
 {
-	const Color backdrop = t_highlighted ? hovered(g_theme.popup) : g_theme.popup;
+	const float highlighted = m_row_fades.amount(t_item);
+	const Color backdrop    = mix(g_theme.popup, hovered(g_theme.popup), highlighted);
 
-	if (t_highlighted) {
-		const Color highlight = faded(controls::glass_highlight(), t_alpha);
-		t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), highlight);
-	}
+	t_draw_list->add_rounded_rect(t_row, rounded(K_ROW_RADIUS), faded(controls::glass_highlight(highlighted), t_alpha));
 
 	float left = t_row.x + K_ROW_INSET;
 
@@ -622,7 +624,7 @@ auto ListPopup::draw_rows(DrawList* t_draw_list, const Layout& t_layout, Vec2 t_
 	t_draw_list->push_clip(t_layout.list);
 
 	for (const u32 match : std::views::iota(first, last)) {
-		draw_row(t_draw_list, row_rect(t_layout, match), m_matches[match], match == m_highlighted, t_alpha);
+		draw_row(t_draw_list, row_rect(t_layout, match), m_matches[match], t_alpha);
 	}
 
 	t_draw_list->pop_clip();
@@ -642,7 +644,7 @@ auto ListPopup::draw(DrawList* t_draw_list, Vec2 t_mouse) -> void
 	controls::draw_glass(t_draw_list, current.popup, rounded(K_POPUP_RADIUS), controls::GlassSurface::MENU, alpha);
 
 	if (is_searchable()) {
-		draw_search(t_draw_list, current, t_mouse, alpha);
+		draw_search(t_draw_list, current, alpha);
 	}
 
 	draw_rows(t_draw_list, current, t_mouse, alpha);

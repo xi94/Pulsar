@@ -1088,18 +1088,18 @@ auto SetupScreen::draw_footer(DrawList* t_draw_list, Page t_page, const PageDraw
 
 	const std::string_view secondary = secondary_label(t_page);
 	if (!secondary.empty()) {
-		const auto style   = t_page == Page::MANAGE ? controls::ButtonStyle::DANGER : controls::ButtonStyle::GHOST;
-		const bool hovered = live && m_hover[Hit::SECONDARY] > 0.5f;
-		const Rect button  = footer_button(false, secondary).moved(offset);
+		const auto  style   = t_page == Page::MANAGE ? controls::ButtonStyle::DANGER : controls::ButtonStyle::GHOST;
+		const float hovered = live ? m_hover[Hit::SECONDARY] : 0.0f;
+		const Rect  button  = footer_button(false, secondary).moved(offset);
 
 		controls::draw_button(t_draw_list, body, button, secondary, style, accent, !m_saving, hovered, alpha);
 	}
 
 	const std::string_view primary = primary_label(t_page);
 	if (!primary.empty()) {
-		const auto style   = t_page == Page::CONFIRM_UNINSTALL ? controls::ButtonStyle::DANGER_CONFIRM : controls::ButtonStyle::ACCENT;
-		const bool hovered = live && m_hover[Hit::PRIMARY] > 0.5f;
-		const Rect button  = footer_button(true, primary).moved(offset);
+		const auto  style   = t_page == Page::CONFIRM_UNINSTALL ? controls::ButtonStyle::DANGER_CONFIRM : controls::ButtonStyle::ACCENT;
+		const float hovered = live ? m_hover[Hit::PRIMARY] : 0.0f;
+		const Rect  button  = footer_button(true, primary).moved(offset);
 
 		controls::draw_button(t_draw_list, body, button, primary, style, accent, !m_saving, hovered, alpha);
 	}

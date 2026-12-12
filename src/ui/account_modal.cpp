@@ -949,6 +949,8 @@ auto AccountModal::update(float t_delta_seconds) -> void
 	const Layout layout = this->layout();
 
 	m_region_list.update(t_delta_seconds, form_layout(layout.main_column).riot_id_box, layout.inner);
+	m_hover_fades.update(hover_key_at(layout), t_delta_seconds);
+	m_form_view.update_hover(m_mode == Mode::EDIT_ACCOUNT && is_blocking() && !m_region_list.m_open ? form_hit(layout, m_mouse) : FormHit{}, t_delta_seconds);
 	request_tooltip();
 	m_tooltip.update(t_delta_seconds);
 }
@@ -1460,6 +1462,61 @@ auto AccountModal::on_char(u32 t_character) -> bool
 	return true;
 }
 
+auto AccountModal::list_hover_key(const Layout& t_layout) const -> HoverKey
+{
+	using enum HoverTarget;
+
+	if (m_list.m_drag.lifted || m_list.m_selection.m_box || m_rows_scroll.m_dragging) return HoverKey{};
+	if (add_button_rect(t_layout.header).contains(m_mouse)) return HoverKey{ADD};
+	if (search_rect(t_layout.header).contains(m_mouse)) return HoverKey{SEARCH};
+	if (sync_pill_rect(t_layout.footer).contains(m_mouse)) return HoverKey{SYNC};
+
+	const ListLayout         list = list_layout(t_layout);
+	const std::optional<u32> row  = row_at(t_layout, list, m_mouse);
+	if (!row) return HoverKey{};
+
+	const Rect     rect    = row_rect(t_layout, list, *row);
+	const Account& account = *m_library->account(list.accounts.refs[*row]);
+
+	if (shows_profiles() && riot_id_link_rect(rect, account).contains(m_mouse)) return HoverKey{RIOT_ID, *row};
+	if (login_button_rect(rect).contains(m_mouse)) return HoverKey{LOGIN, *row};
+
+	return HoverKey{};
+}
+
+auto AccountModal::hover_key_at(const Layout& t_layout) const -> HoverKey
+{
+	using enum HoverTarget;
+
+	if (!is_blocking() || m_open_amount < K_INTERACTIVE_OPEN_AMOUNT) return HoverKey{};
+	if (m_mode != Mode::LOGIN_PROGRESS && close_button_rect(t_layout.header).contains(m_mouse)) return HoverKey{CLOSE};
+
+	switch (m_mode) {
+		case Mode::ACCOUNT_LIST: {
+			return m_list.has_game() ? list_hover_key(t_layout) : HoverKey{};
+		}
+
+		case Mode::LOGIN_PROGRESS: {
+			const Rect primary = primary_button_rect(t_layout.footer);
+			if (primary.contains(m_mouse)) return HoverKey{PRIMARY};
+			if ((asks_for_permission() || offers_retry()) && cancel_button_rect(primary).contains(m_mouse)) return HoverKey{CANCEL};
+
+			return HoverKey{};
+		}
+
+		case Mode::EDIT_ACCOUNT: {
+			return back_button_rect(t_layout.header).contains(m_mouse) ? HoverKey{BACK} : HoverKey{};
+		}
+	}
+
+	return HoverKey{};
+}
+
+auto AccountModal::hover_amount(HoverTarget t_target, u32 t_row) const -> float
+{
+	return m_hover_fades.amount(HoverKey{t_target, t_row});
+}
+
 auto AccountModal::list_cursor(const Layout& t_layout) const -> CursorKind
 {
 	if (m_list.m_drag.lifted) return CursorKind::MOVE;
@@ -1631,27 +1688,27 @@ auto AccountModal::draw_header_tools(DrawList* t_draw_list, Rect t_header, u8 t_
 	const Rect  close      = close_button_rect(t_header);
 	const float icon_inset = (K_CLOSE_SIZE - K_CLOSE_ICON_SIZE) * 0.5f;
 
-	controls::draw_glass_control(t_draw_list, close, K_CLOSE_SIZE * 0.5f, close.contains(m_mouse), t_alpha);
+	controls::draw_glass_control(t_draw_list, close, K_CLOSE_SIZE * 0.5f, hover_amount(HoverTarget::CLOSE), t_alpha);
 	t_draw_list->add_image(close.inset(icon_inset), m_assets->texture(Asset::ICON_CLOSE), faded(g_theme.text, t_alpha));
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
 		const Rect back = back_button_rect(t_header);
-		controls::draw_tool_button(t_draw_list, secondary, back, m_assets->texture(Asset::ICON_ARROW_BACK), K_BACK_LABEL, back.contains(m_mouse), t_alpha);
+		controls::draw_tool_button(t_draw_list, secondary, back, m_assets->texture(Asset::ICON_ARROW_BACK), K_BACK_LABEL, hover_amount(HoverTarget::BACK), t_alpha);
 		return;
 	}
 
 	const Rect add = add_button_rect(t_header);
-	controls::draw_tool_button(t_draw_list, secondary, add, m_assets->texture(Asset::ICON_ADD), K_ADD_LABEL, add.contains(m_mouse), t_alpha);
+	controls::draw_tool_button(t_draw_list, secondary, add, m_assets->texture(Asset::ICON_ADD), K_ADD_LABEL, hover_amount(HoverTarget::ADD), t_alpha);
 
 	const Rect search = search_rect(t_header);
 	if (search.w <= 0.0f) return;
 
-	const bool search_lit = m_search.m_focused || search.contains(m_mouse);
+	const float search_lit = std::max(m_search.focus_amount(), hover_amount(HoverTarget::SEARCH));
 	controls::draw_glass_control(t_draw_list, search, search.h * 0.5f, search_lit, t_alpha);
 	controls::draw_search_contents(t_draw_list, secondary, search, K_SEARCH_INSET, &m_search, m_mouse, m_settings->accent, t_alpha);
 }
 
-auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u8 t_alpha) const -> void
+auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Account& t_account, bool t_raised, bool t_selected, float t_hover, u32 t_index, u8 t_alpha) const -> void
 {
 	const bool  interactive = !m_list.m_drag.lifted && !t_raised;
 	const float hover       = t_raised ? 0.0f : t_hover;
@@ -1689,8 +1746,8 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 	}
 
 	if (shows_profiles()) {
-		const bool  on_link = interactive && riot_id_link_rect(t_row, t_account).contains(m_mouse);
-		const Color link    = on_link ? hovered(accent) : accent;
+		const float on_link = interactive ? hover_amount(HoverTarget::RIOT_ID, t_index) : 0.0f;
+		const Color link    = mix(accent, hovered(accent), on_link);
 		account_badges::draw_subline(t_draw_list, secondary, text.details, text.room, t_account, ranked_game(), link, t_alpha);
 	} else if (t_account.note[0] != '\0' || t_account.last_played[*m_list.m_game] != 0) {
 		controls::draw_account_details(t_draw_list, secondary, text.details, text.room, t_account, *m_list.m_game, t_alpha);
@@ -1709,8 +1766,8 @@ auto AccountModal::draw_account_row(DrawList* t_draw_list, Rect t_row, const Acc
 	const auto  shown = static_cast<u8>(t_alpha * hover);
 	const Vec2  slide{snapped_to_pixel((1.0f - hover) * K_PILL_SLIDE), 0.0f};
 	const Rect  pill    = login_button_rect(t_row).moved(slide);
-	const bool  on_pill = interactive && pill.contains(m_mouse);
-	const Color fill    = on_pill ? hovered(accent) : accent;
+	const float on_pill = interactive ? hover_amount(HoverTarget::LOGIN, t_index) : 0.0f;
+	const Color fill    = mix(accent, hovered(accent), on_pill);
 	const Color ink     = faded(controls::contrasting_theme_text(accent), shown);
 
 	t_draw_list->add_rounded_rect(pill, rounded(K_PILL_RADIUS), faded(fill, shown));
@@ -1749,7 +1806,7 @@ auto AccountModal::draw_account_rows(DrawList* t_draw_list, const Layout& t_layo
 		if (!rect.overlaps_vertically(t_list.area)) continue;
 
 		const Account& account = *m_library->account(t_list.accounts.refs[row]);
-		draw_account_row(t_draw_list, rect, account, false, m_list.m_selection.contains(row), m_list.m_hover[row], t_alpha);
+		draw_account_row(t_draw_list, rect, account, false, m_list.m_selection.contains(row), m_list.m_hover[row], row, t_alpha);
 	}
 
 	// Lifted rows go on top, with all their shadows first so none falls across another lifted row.
@@ -1772,7 +1829,7 @@ auto AccountModal::draw_account_rows(DrawList* t_draw_list, const Layout& t_layo
 		const Account& account = *m_library->account(t_list.accounts.refs[row]);
 
 		t_draw_list->push_scale(rect.center(), growth);
-		draw_account_row(t_draw_list, rect, account, true, m_list.m_selection.contains(row), 0.0f, t_alpha);
+		draw_account_row(t_draw_list, rect, account, true, m_list.m_selection.contains(row), 0.0f, row, t_alpha);
 		t_draw_list->pop_scale();
 	}
 
@@ -2013,10 +2070,9 @@ auto AccountModal::draw_form(DrawList* t_draw_list, Rect t_main, u8 t_alpha) -> 
 {
 	const FormLayout form        = form_layout(t_main);
 	const bool       region_open = m_region_list.m_open;
-	const Vec2       pointer     = region_open || !t_main.contains(m_mouse) ? Vec2{-1.0f, -1.0f} : m_mouse;
 
 	t_draw_list->push_clip(t_main);
-	m_form_view.draw(t_draw_list, &m_form, form, m_library->games[*m_list.m_game], pointer, region_open, t_alpha);
+	m_form_view.draw(t_draw_list, &m_form, form, m_library->games[*m_list.m_game], region_open, t_alpha);
 	t_draw_list->pop_clip();
 
 	m_form_scroll.draw(t_draw_list, form_scroll(t_main, form), m_mouse, t_alpha);
@@ -2035,7 +2091,7 @@ auto AccountModal::draw_footer(DrawList* t_draw_list, Rect t_footer, u8 t_alpha)
 	}
 
 	if (m_mode == Mode::EDIT_ACCOUNT) {
-		m_form_view.draw_buttons(t_draw_list, m_form, form_buttons(t_footer), m_mouse, t_alpha);
+		m_form_view.draw_buttons(t_draw_list, m_form, form_buttons(t_footer), t_alpha);
 		return;
 	}
 
@@ -2048,11 +2104,11 @@ auto AccountModal::draw_login_footer(DrawList* t_draw_list, Rect t_footer, u8 t_
 	const Font& secondary       = m_fonts->secondary;
 	const Color accent          = m_settings->accent;
 	const Rect  primary         = primary_button_rect(t_footer);
-	const bool  primary_hovered = primary.contains(m_mouse);
+	const float primary_hovered = hover_amount(HoverTarget::PRIMARY);
 
 	if (asks_for_permission() || offers_retry()) {
 		const Rect             back         = cancel_button_rect(primary);
-		const bool             back_hovered = back.contains(m_mouse);
+		const float            back_hovered = hover_amount(HoverTarget::CANCEL);
 		const std::string_view label        = asks_for_permission() ? K_PERMISSION_BUTTON_LABEL : K_RETRY_LABEL;
 
 		controls::draw_button(t_draw_list, body, primary, label, controls::ButtonStyle::ACCENT, accent, true, primary_hovered, t_alpha);
@@ -2099,7 +2155,7 @@ auto AccountModal::draw_list_footer(DrawList* t_draw_list, Rect t_footer, u8 t_a
 	if (pill.w <= 0.0f) return;
 
 	char                     label[48];
-	const controls::SyncPill state{sync_label(label), controls::SyncPillSurface::OUTLINED, pill.contains(m_mouse), m_refreshing, m_sync_spin.turn};
+	const controls::SyncPill state{sync_label(label), controls::SyncPillSurface::OUTLINED, hover_amount(HoverTarget::SYNC), m_refreshing, m_sync_spin.turn};
 
 	controls::draw_sync_pill(t_draw_list, m_assets, secondary, pill, state, m_settings->accent, t_alpha);
 }

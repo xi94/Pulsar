@@ -16,6 +16,7 @@
 #include "ui/color_picker.h"
 #include "ui/commands.h"
 #include "ui/draggable.h"
+#include "ui/hover_fades.h"
 #include "ui/scrollable.h"
 #include "ui/text_input.h"
 #include "ui/tooltip.h"
@@ -510,6 +511,7 @@ class SettingsPanel : public Widget {
 	[[nodiscard]] auto is_dragging() const -> bool;
 	[[nodiscard]] auto is_pointer_live() const -> bool;
 	[[nodiscard]] auto is_hovered(Hit t_hit) const -> bool;
+	[[nodiscard]] auto hover_amount(Hit t_hit) const -> float;
 	[[nodiscard]] auto is_tile_chosen(TileGroup t_group, u32 t_tile) const -> bool;
 
 	auto select_section(SettingsSection t_section) -> void;
@@ -581,6 +583,7 @@ class SettingsPanel : public Widget {
 	SettingsSection m_section           = SettingsSection::APPEARANCE;
 	float           m_section_indicator = 0.0f;
 	Hit             m_hovered;
+	HoverFades<Hit> m_hover_fades;
 
 	InstalledFonts                      m_installed_fonts;
 	std::future<InstalledFonts>         m_font_scan;

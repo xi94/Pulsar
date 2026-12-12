@@ -63,7 +63,6 @@ constexpr float K_FOCUS_BORDER         = 1.5f;
 constexpr float K_FOCUS_GLOW_BLUR      = 8.0f;
 constexpr float K_FOCUS_GLOW_SHARE     = 0.24f;
 constexpr float K_CHEVRON_SHARE        = 0.7f;
-constexpr float K_HOVER_EASE_RATE      = 18.0f;
 constexpr float K_REGION_TRACKING      = 0.7f;
 constexpr float K_TIER_TRACKING        = 0.8f;
 constexpr float K_HEADING_TRACKING     = 0.9f;
@@ -213,11 +212,6 @@ struct ColumnTitle {
 [[nodiscard]] auto eased_out(float t_amount) -> float
 {
 	return 1.0f - std::pow(1.0f - t_amount, 3.0f);
-}
-
-[[nodiscard]] auto scaled_alpha(u8 t_alpha, float t_amount) -> u8
-{
-	return static_cast<u8>(static_cast<float>(t_alpha) * std::clamp(t_amount, 0.0f, 1.0f));
 }
 
 [[nodiscard]] auto lift_fill(float t_share) -> Color
@@ -405,7 +399,7 @@ auto LibraryView::filter_target(FilterMenu t_menu) -> Target
 
 auto LibraryView::hover_amount(Target t_target, u32 t_index) const -> float
 {
-	return m_target_index[t_target] == t_index ? m_target_hover[t_target] : 0.0f;
+	return m_target_fades.amount(TargetKey{t_target, t_index});
 }
 
 auto LibraryView::show_game(std::optional<u32> t_game) -> void
@@ -1834,15 +1828,9 @@ auto LibraryView::update(float t_delta_seconds) -> void
 	const bool busy = m_scroll.m_dragging || m_list.m_drag.lifted || m_list.m_selection.m_box.has_value() || open_menu() != nullptr;
 	m_hovered       = busy ? Hit{} : hit_at(m_mouse);
 
-	for (const Target target : each<Target>()) {
-		const bool lit = m_hovered.target == target;
+	m_target_fades.update(TargetKey{m_hovered.target, m_hovered.index}, t_delta_seconds);
 
-		if (lit) {
-			m_target_index[target] = m_hovered.index;
-		}
-
-		m_target_hover[target] = animation::ease_toward(m_target_hover[target], lit ? 1.0f : 0.0f, K_HOVER_EASE_RATE, t_delta_seconds);
-	}
+	m_form_view.update_hover(m_hovered.target == Target::DIALOG && !m_region_list.m_open ? m_hovered.form : FormHit{}, t_delta_seconds);
 
 	const std::optional<u32> hovered_row = is_row_target(m_hovered.target) ? std::optional{m_hovered.index} : std::nullopt;
 	m_list.ease_hover(hovered_row, accounts.count, t_delta_seconds);
@@ -2471,14 +2459,14 @@ auto LibraryView::draw_header(DrawList* t_draw_list, const Layout& t_layout, u8 
 	const Rect add = t_layout.add;
 	const Rect add_icon{snapped_to_pixel(add.x + K_BUTTON_PAD_X), snapped_to_pixel(add.center().y - K_BUTTON_ICON * 0.5f), K_BUTTON_ICON, K_BUTTON_ICON};
 
-	draw_quiet_surface(t_draw_list, add, m_target_hover[Target::ADD], t_alpha);
+	draw_quiet_surface(t_draw_list, add, hover_amount(Target::ADD), t_alpha);
 	t_draw_list->add_image(add_icon, m_assets->texture(Asset::ICON_ADD), faded(g_theme.text, t_alpha));
 	draw_text(t_draw_list, label, Vec2{snapped_to_pixel(add_icon.right() + K_BUTTON_ICON_GAP), label.centered_baseline(add)}, K_ADD_LABEL, faded(g_theme.text, t_alpha));
 
 	if (t_layout.sync.w <= 0.0f) return;
 
 	const Rect  sync  = t_layout.sync;
-	const float hover = m_refreshing ? 0.0f : m_target_hover[Target::SYNC];
+	const float hover = m_refreshing ? 0.0f : hover_amount(Target::SYNC);
 	const Color ink   = m_refreshing ? accent : g_theme.text;
 	const Rect  icon  = icon_button_rect(sync, K_BUTTON_ICON);
 	const float angle = m_sync_spin.turn * std::numbers::pi_v<float> * 2.0f;
@@ -2498,7 +2486,7 @@ auto LibraryView::draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_m
 	const std::string_view words[]{{}, K_RANK_WORD, K_REGION_WORD, K_SORT_WORD};
 	const Target           owner  = filter_target(t_menu);
 	const bool             open   = m_menu == t_menu && (m_rank_menu.m_open || m_choice_menu.m_open);
-	const float            lit    = open ? 1.0f : m_target_hover[owner];
+	const float            lit    = open ? 1.0f : hover_amount(owner);
 	const bool             set    = t_menu == FilterMenu::RANK ? m_list.m_view.tier.has_value() : (t_menu == FilterMenu::REGION && m_list.m_view.region[0] != '\0');
 	const Color            accent = m_settings->accent;
 	char                   buffer[48];
@@ -2520,13 +2508,13 @@ auto LibraryView::draw_filter(DrawList* t_draw_list, Rect t_rect, FilterMenu t_m
 
 	draw_text(t_draw_list, font, word_at, word, faded(word_ink, t_alpha));
 	draw_text(t_draw_list, strong, value_at, value, faded(value_ink, t_alpha));
-	controls::draw_chevron(t_draw_list, chevron, false, faded(word_ink, scaled_alpha(t_alpha, K_CHEVRON_SHARE)));
+	controls::draw_chevron(t_draw_list, chevron, open, faded(word_ink, scaled_alpha(t_alpha, K_CHEVRON_SHARE)));
 }
 
 auto LibraryView::draw_view_button(DrawList* t_draw_list, Rect t_rect, Asset t_icon, bool t_on, u8 t_alpha) const -> void
 {
 	const Target target = t_icon == Asset::ICON_GRID ? Target::CARDS_VIEW : Target::LIST_VIEW;
-	const float  hover  = m_target_hover[target];
+	const float  hover  = hover_amount(target);
 	const Rect   face   = t_rect.inset(K_VIEW_INSET);
 
 	if (t_on) {
@@ -2581,8 +2569,8 @@ auto LibraryView::draw_banner_edit(DrawList* t_draw_list, const Layout& t_layout
 	t_draw_list->add_rect_outline(frame.inset(K_BANNER_EDIT_BORDER * 0.5f), K_BANNER_EDIT_BORDER, faded(accent, t_alpha));
 	draw_text(t_draw_list, secondary, Vec2{t_layout.banner_hint_x, secondary.centered_baseline(cancel)}, K_REPOSITION_HINT, faded(g_theme.text, t_alpha));
 
-	draw_quiet_button(t_draw_list, secondary, cancel, K_CANCEL_LABEL, m_target_hover[Target::BANNER_CANCEL], t_alpha);
-	controls::draw_button(t_draw_list, m_fonts->secondary_strong, done, K_DONE_LABEL, controls::ButtonStyle::ACCENT, accent, true, done.contains(m_mouse), t_alpha);
+	draw_quiet_button(t_draw_list, secondary, cancel, K_CANCEL_LABEL, hover_amount(Target::BANNER_CANCEL), t_alpha);
+	controls::draw_button(t_draw_list, m_fonts->secondary_strong, done, K_DONE_LABEL, controls::ButtonStyle::ACCENT, accent, true, hover_amount(Target::BANNER_DONE), t_alpha);
 }
 
 auto LibraryView::draw_tool(DrawList* t_draw_list, Rect t_tool, Asset t_icon, Color t_ink, float t_hover, u8 t_alpha) const -> void
@@ -2811,7 +2799,7 @@ auto LibraryView::draw_row(DrawList* t_draw_list, const Layout& t_layout, Rect t
 	const Vec2  sub_baseline{x, block_y + body.line_height() + K_LINE_GAP + secondary.ascent};
 
 	if (shows_profiles()) {
-		const Color link = m_hovered == Hit{Target::ADD_RIOT_ID, t_index} ? hovered(accent) : accent;
+		const Color link = mix(accent, hovered(accent), hover_amount(Target::ADD_RIOT_ID, t_index));
 
 		account_badges::draw_name(t_draw_list, m_fonts->body_strong, body, Vec2{x, username_y}, columns.account_width, account, g_theme.text, t_alpha);
 		account_badges::draw_subline(t_draw_list, secondary, sub_baseline, columns.account_width, account, ranked_game(), link, t_alpha);
@@ -2952,8 +2940,8 @@ auto LibraryView::draw_card_standing(DrawList* t_draw_list, const Layout& t_layo
 		using enum Standing;
 
 		case NO_RIOT_ID: {
-			const bool  on_link = m_hovered == Hit{Target::ADD_RIOT_ID, t_index};
-			const Color link    = on_link ? hovered(m_settings->accent) : m_settings->accent;
+			const float on_link = hover_amount(Target::ADD_RIOT_ID, t_index);
+			const Color link    = mix(m_settings->accent, hovered(m_settings->accent), on_link);
 			const Rect  target  = riot_id_link_rect(t_layout, t_card, t_account);
 
 			account_badges::draw_rank_image(t_draw_list, m_assets, emblem, unranked, scaled_alpha(t_alpha, K_BLANK_EMBLEM));
@@ -3004,7 +2992,6 @@ auto LibraryView::draw_dialog(DrawList* t_draw_list, u8 t_alpha) -> void
 	const DialogParts parts       = dialog_parts();
 	const u8          shown       = scaled_alpha(t_alpha, m_form_amount);
 	const bool        region_open = m_region_list.m_open;
-	const Vec2        pointer     = region_open ? Vec2{-1.0f, -1.0f} : m_mouse;
 	const Rect        dialog      = parts.dialog;
 
 	controls::draw_popup_backdrop(t_draw_list, m_art_bounds.w > 0.0f ? m_art_bounds : m_bounds, m_form_amount);
@@ -3014,17 +3001,16 @@ auto LibraryView::draw_dialog(DrawList* t_draw_list, u8 t_alpha) -> void
 	t_draw_list->add_rounded_rect(parts.footer, rounded(0.0f, 0.0f, K_DIALOG_RADIUS, K_DIALOG_RADIUS), faded(lift_fill(K_LIFT_SHARE), shown));
 	t_draw_list->add_rect(Rect{dialog.x, parts.footer.y, dialog.w, 1.0f}, faded(g_theme.separator, shown));
 
-	const ScrollGeometry scroll       = dialog_scroll(parts);
-	const Vec2           form_pointer = parts.body.contains(m_mouse) ? m_mouse : Vec2{-1.0f, -1.0f};
+	const ScrollGeometry scroll = dialog_scroll(parts);
 
 	t_draw_list->push_clip(parts.body);
-	m_form_view.draw(t_draw_list, &m_form, parts.form, m_library->games[*m_list.m_game], form_pointer, region_open, shown);
+	m_form_view.draw(t_draw_list, &m_form, parts.form, m_library->games[*m_list.m_game], region_open, shown);
 	m_dialog_scroll.draw_edge_shadows(t_draw_list, parts.body, scroll, faded(g_theme.shadow, shown));
 	t_draw_list->pop_clip();
 
 	m_dialog_scroll.draw(t_draw_list, scroll, m_mouse, shown);
 
-	m_form_view.draw_buttons(t_draw_list, m_form, parts.buttons, pointer, shown);
+	m_form_view.draw_buttons(t_draw_list, m_form, parts.buttons, shown);
 	t_draw_list->pop_clip();
 }
 
@@ -3039,7 +3025,7 @@ auto LibraryView::draw_message(DrawList* t_draw_list, const Layout& t_layout, st
 	const Rect text_area{t_layout.rows_area.x, t_layout.rows_area.y, t_layout.rows_area.w, std::max(0.0f, (button.y - K_MESSAGE_BUTTON_GAP - t_layout.rows_area.y) * 2.0f)};
 
 	controls::draw_empty_message(t_draw_list, m_fonts->body, m_fonts->secondary, Rect{text_area.x, button.y - K_MESSAGE_BUTTON_GAP - m_fonts->body.line_height() * 2.0f - K_LINE_GAP, text_area.w, m_fonts->body.line_height() * 2.0f}, t_title, t_hint, t_alpha);
-	draw_quiet_button(t_draw_list, m_fonts->secondary, button, K_CLEAR_FILTERS_LABEL, m_target_hover[Target::CLEAR_FILTERS], t_alpha);
+	draw_quiet_button(t_draw_list, m_fonts->secondary, button, K_CLEAR_FILTERS_LABEL, hover_amount(Target::CLEAR_FILTERS), t_alpha);
 }
 
 auto LibraryView::draw(DrawList* t_draw_list, u8 t_alpha) -> void

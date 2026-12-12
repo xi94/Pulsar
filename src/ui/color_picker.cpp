@@ -517,8 +517,21 @@ auto ColorPicker::close() -> void
 	end_drags();
 }
 
-auto ColorPicker::update(float t_delta_seconds) -> void
+auto ColorPicker::button_at(Vec2 t_point) const -> ClipButton
 {
+	if (!m_open) return ClipButton::NONE;
+
+	const Layout current = layout();
+	if (current.copy.contains(t_point)) return ClipButton::COPY;
+	if (current.paste.contains(t_point)) return ClipButton::PASTE;
+
+	return ClipButton::NONE;
+}
+
+auto ColorPicker::update(float t_delta_seconds, Vec2 t_mouse) -> void
+{
+	m_button_fades.update(button_at(t_mouse), t_delta_seconds);
+
 	m_copied_seconds       = std::max(0.0f, m_copied_seconds - t_delta_seconds);
 	m_paste_failed_seconds = std::max(0.0f, m_paste_failed_seconds - t_delta_seconds);
 
@@ -769,7 +782,7 @@ auto ColorPicker::cursor(Vec2 t_mouse) const -> CursorKind
 	return over_control ? CursorKind::HAND : CursorKind::ARROW;
 }
 
-auto ColorPicker::draw(DrawList* t_draw_list, Vec2 t_mouse) -> void
+auto ColorPicker::draw(DrawList* t_draw_list) -> void
 {
 	if (!m_open) return;
 
@@ -834,16 +847,14 @@ auto ColorPicker::draw(DrawList* t_draw_list, Vec2 t_mouse) -> void
 		m_fields[edit].draw(t_draw_list, font, field_text_rect(current, edit), g_theme.text, g_theme.text);
 	}
 
-	const Rect buttons[]{current.copy, current.paste};
-	for (const Rect& button : buttons) {
-		if (button.contains(t_mouse)) {
-			t_draw_list->add_rounded_rect(button, rounded(K_CONTROL_RADIUS), g_theme.control_hover);
-		}
-	}
+	const float copy_hovered  = m_button_fades.amount(ClipButton::COPY);
+	const float paste_hovered = m_button_fades.amount(ClipButton::PASTE);
 
-	const bool  copy_hovered  = current.copy.contains(t_mouse);
-	const Color copy_color    = copy_hovered ? g_theme.text : g_theme.text_dim;
-	const Color copy_backdrop = copy_hovered ? g_theme.control_hover : g_theme.popup;
+	t_draw_list->add_rounded_rect(current.copy, rounded(K_CONTROL_RADIUS), faded(g_theme.control_hover, to_alpha(copy_hovered)));
+	t_draw_list->add_rounded_rect(current.paste, rounded(K_CONTROL_RADIUS), faded(g_theme.control_hover, to_alpha(paste_hovered)));
+
+	const Color copy_color    = mix(g_theme.text_dim, g_theme.text, copy_hovered);
+	const Color copy_backdrop = mix(g_theme.popup, g_theme.control_hover, copy_hovered);
 	const Rect  copy_glyph    = current.copy.centered(K_GLYPH_SIZE, K_GLYPH_SIZE);
 	if (m_copied_seconds > 0.0f) {
 		controls::draw_check(t_draw_list, m_assets, copy_glyph, g_theme.success);
@@ -851,13 +862,12 @@ auto ColorPicker::draw(DrawList* t_draw_list, Vec2 t_mouse) -> void
 		draw_copy_glyph(t_draw_list, copy_glyph, copy_backdrop, copy_color);
 	}
 
-	const bool paste_hovered = current.paste.contains(t_mouse);
-	Color      paste_color   = paste_hovered ? g_theme.text : g_theme.text_dim;
+	Color paste_color = mix(g_theme.text_dim, g_theme.text, paste_hovered);
 	if (m_paste_failed_seconds > 0.0f) {
 		paste_color = g_theme.error;
 	}
 
 	const Rect  paste_glyph    = current.paste.centered(K_GLYPH_SIZE, K_GLYPH_SIZE);
-	const Color paste_backdrop = paste_hovered ? g_theme.control_hover : g_theme.popup;
+	const Color paste_backdrop = mix(g_theme.popup, g_theme.control_hover, paste_hovered);
 	draw_paste_glyph(t_draw_list, paste_glyph, paste_backdrop, paste_color);
 }
