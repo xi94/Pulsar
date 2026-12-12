@@ -96,7 +96,7 @@ class App {
 	auto apply_valorant_stats(const StatsResult& t_result) -> bool;
 	auto load_profile_icons() -> void;
 	auto commit_new_vault_key() -> void;
-	auto reset_everything() -> void;
+	auto reset_vault() -> void;
 	auto copy_password(std::string_view t_password) -> void;
 	auto open_account_search() -> void;
 	auto start_login(u32 t_game, AccountRef t_account) -> void;
@@ -143,8 +143,6 @@ class App {
 	auto frame() -> void;
 	auto render() -> void;
 	[[nodiscard]] auto is_title_bar_control(Vec2 t_point) const -> bool;
-	auto draw_status_bar() -> void;
-	auto draw_auto_lock_countdown(float t_x, float t_baseline) -> void;
 
 	os::SingleInstanceGuard m_instance_guard;
 	Settings                m_settings;

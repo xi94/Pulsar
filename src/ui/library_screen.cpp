@@ -190,6 +190,16 @@ auto LibraryScreen::is_covered() const -> bool
 	return m_cover > K_HALF_COVERED;
 }
 
+auto LibraryScreen::is_locked() const -> bool
+{
+	return m_lock_cover > 0.0f;
+}
+
+auto LibraryScreen::library_shown() const -> float
+{
+	return (1.0f - m_cover) * (1.0f - m_lock_cover);
+}
+
 auto LibraryScreen::library_pane() const -> Rect
 {
 	const Rect  column = rail_column();
@@ -449,6 +459,8 @@ auto LibraryScreen::on_pointer_down(Vec2 t_point) -> bool
 		return true;
 	}
 
+	if (is_locked()) return rail_column().contains(t_point);
+
 	if (is_over_settings_button(t_point)) {
 		m_settings_pressed = true;
 		return true;
@@ -525,6 +537,8 @@ auto LibraryScreen::on_pointer_up(Vec2 t_point) -> bool
 		return true;
 	}
 
+	if (is_locked()) return rail_column().contains(t_point);
+
 	if (m_library_view.on_pointer_up(t_point)) return true;
 
 	if (m_rail_scroll.m_dragging) {
@@ -600,6 +614,7 @@ auto LibraryScreen::cursor() const -> CursorKind
 {
 	if (m_reorder.active) return CursorKind::MOVE;
 	if (m_rail_scroll.m_dragging) return CursorKind::DRAG;
+	if (is_locked()) return is_over_rail_menu(m_mouse) ? CursorKind::HAND : CursorKind::ARROW;
 	if (is_over_rail_menu(m_mouse) || is_over_settings_button(m_mouse)) return CursorKind::HAND;
 	if (library_pane().contains(m_mouse)) return m_library_view.cursor();
 
@@ -620,7 +635,8 @@ auto LibraryScreen::update(float t_delta_seconds) -> void
 	update_reorder(t_delta_seconds);
 
 	const bool               settled = !m_reorder.active;
-	const std::optional<u32> hovered = settled ? game_at(m_mouse) : std::nullopt;
+	const bool               usable  = settled && !is_locked();
+	const std::optional<u32> hovered = usable ? game_at(m_mouse) : std::nullopt;
 	const bool               on_menu = settled && is_over_rail_menu(m_mouse);
 
 	for (const u32 game : std::views::iota(0u, m_library->game_count)) {
@@ -630,7 +646,7 @@ auto LibraryScreen::update(float t_delta_seconds) -> void
 
 	m_menu_hover = animation::ease_toward(m_menu_hover, on_menu ? 1.0f : 0.0f, K_HOVER_RATE, t_delta_seconds);
 
-	const bool on_settings = settled && is_over_settings_button(m_mouse);
+	const bool on_settings = usable && is_over_settings_button(m_mouse);
 	m_settings_hover       = animation::ease_toward(m_settings_hover, on_settings ? 1.0f : 0.0f, K_HOVER_RATE, t_delta_seconds);
 
 	if (on_settings) {
@@ -649,7 +665,7 @@ auto LibraryScreen::update(float t_delta_seconds) -> void
 
 	m_library_view.m_bounds     = library_pane();
 	m_library_view.m_art_bounds = m_bounds;
-	m_library_view.m_mouse      = settled && m_cover == 0.0f ? m_mouse : Vec2{-1.0f, -1.0f};
+	m_library_view.m_mouse      = usable && m_cover == 0.0f ? m_mouse : Vec2{-1.0f, -1.0f};
 	m_library_view.show_game(selected_game());
 	m_library_view.set_arrangement(m_settings->account_arrangement);
 	m_library_view.update(t_delta_seconds);
@@ -687,7 +703,7 @@ auto LibraryScreen::draw_settings_button(DrawList* t_draw_list) const -> void
 
 auto LibraryScreen::draw_game_tile(DrawList* t_draw_list, Rect t_tile, u32 t_game) const -> void
 {
-	const float chosen = t_game == selected_game() ? 1.0f - m_cover : 0.0f;
+	const float chosen = t_game == selected_game() ? library_shown() : 0.0f;
 	const float hover  = m_tile_hover[t_game] * (1.0f - chosen);
 	const float lit    = std::max(chosen, hover);
 
@@ -712,7 +728,7 @@ auto LibraryScreen::draw_rail(DrawList* t_draw_list) const -> void
 	if (m_library->game_count == 0) return;
 
 	const Rect  selection = rail_slot(m_selection);
-	const float chosen    = 1.0f - m_cover;
+	const float chosen    = library_shown();
 
 	t_draw_list->push_clip(area);
 
@@ -787,7 +803,7 @@ auto LibraryScreen::draw(DrawList* t_draw_list) -> void
 {
 	PULSAR_PROFILE_SCOPE("LibraryScreen.Draw");
 
-	const float shown = 1.0f - m_cover;
+	const float shown = library_shown();
 
 	if (shown > 0.0f) {
 		m_library_view.draw_backdrop(t_draw_list, to_alpha(shown));

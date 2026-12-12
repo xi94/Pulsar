@@ -782,29 +782,20 @@ auto storage::save_accounts(const Library* t_library, const MasterKey* t_master_
 	return true;
 }
 
-auto storage::delete_all_data() -> bool
+auto storage::delete_vault() -> bool
 {
-	bool deleted = true;
+	const std::string path = storage_path(K_ACCOUNTS_FILE_NAME);
 
-	for (const char* name : {K_ACCOUNTS_FILE_NAME, K_SETTINGS_FILE_NAME}) {
-		const std::string path = storage_path(name);
-		if (path.empty()) continue;
-
-		std::error_code error;
+	std::error_code error;
+	if (!path.empty()) {
 		std::filesystem::remove(to_path(path), error);
-		deleted = deleted && !error;
-	}
-
-	if (const std::string banners = storage_path(K_BANNERS_FOLDER_NAME); !banners.empty()) {
-		std::error_code error;
-		std::filesystem::remove_all(to_path(banners), error);
 	}
 
 	sodium_memzero(g_saved_accounts_digest, sizeof(g_saved_accounts_digest));
 	g_settings_writable = true;
 	g_accounts_writable = true;
 
-	return deleted;
+	return !error;
 }
 
 auto storage::can_save_settings() -> bool

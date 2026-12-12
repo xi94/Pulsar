@@ -38,7 +38,6 @@ constexpr float K_RESET_APPEAR_RATE   = 20.0f;
 constexpr float K_RESET_SPIN_RATE     = 6.0f;
 constexpr float K_FLASH_SECONDS       = 1.8f;
 constexpr float K_FLASH_HOLD          = 0.35f;
-constexpr float K_MOTION_STEP_SECONDS = 1.1f;
 constexpr float K_HIDDEN_AMOUNT       = 0.001f;
 constexpr float K_HALF_SHOWN          = 0.5f;
 constexpr u32   K_FIRST_PRINTABLE     = 32;
@@ -231,14 +230,6 @@ constexpr float K_CARET_CLEARED_SECONDS  = 0.4f;
 constexpr float K_GLASS_DEMO_HEIGHT = 92.0f;
 constexpr float K_GLASS_PANE_SHARE  = 0.62f;
 constexpr float K_GLASS_PANE_HEIGHT = 52.0f;
-
-constexpr float K_MOTION_DEMO_HEIGHT       = 92.0f;
-constexpr float K_MOTION_DEMO_INSET        = 24.0f;
-constexpr float K_MOTION_DEMO_GAP          = 28.0f;
-constexpr float K_MOTION_DEMO_SLIDER_WIDTH = 150.0f;
-constexpr u32   K_MOTION_STOP_COUNT        = 4;
-constexpr u32   K_MOTION_SEGMENT_STOPS[K_MOTION_STOP_COUNT]{0, 1, 2, 1};
-constexpr float K_MOTION_SLIDER_STOPS[K_MOTION_STOP_COUNT]{0.3f, 0.8f, 0.55f, 0.15f};
 
 constexpr float K_BANNER_SHADE_START = 0.3f;
 constexpr float K_BANNER_SHADE       = 0.72f;
@@ -620,7 +611,7 @@ const SettingsPanel::RowSpec SettingsPanel::K_ROW_SPECS[]{
 	{&Rows::glass, SettingsSection::EFFECTS, "Glass", "Frosted glass", "Blurs what sits behind cards, menus and popups.", "blur popups menus translucent transparent acrylic vibrancy frost", RowControl::TOGGLE, RowBlock::GLASS_DEMO, false, nullptr},
 	{&Rows::glass_blur, SettingsSection::EFFECTS, "Glass", "Blur", "", "glass frost strength", RowControl::SLIDER, RowBlock::NONE, true, shows_glass},
 	{&Rows::glass_tint, SettingsSection::EFFECTS, "Glass", "Tint", "", "glass popups menus opacity darkness transparency see through", RowControl::SLIDER, RowBlock::NONE, true, shows_glass},
-	{&Rows::animations, SettingsSection::EFFECTS, "Motion", "Animations", "Turn off to make every change instant.", "motion effects reduce animate popups", RowControl::TOGGLE, RowBlock::MOTION_DEMO, false, nullptr},
+	{&Rows::animations, SettingsSection::EFFECTS, "Motion", "Animations", "Turn off to make every change instant.", "motion effects reduce animate popups", RowControl::TOGGLE, RowBlock::NONE, false, nullptr},
 	{&Rows::animation_speed, SettingsSection::EFFECTS, "Motion", "Speed", "", "animation motion fast slow", RowControl::SLIDER, RowBlock::NONE, true, shows_animations},
 	{&Rows::look_up_ranks, SettingsSection::ACCOUNTS, "Ranks", "Ranks and icons", "Looks up each Riot ID on OP.GG for its icon, level and rank.", "opgg op.gg profile icon level rank tier lp lookup online stats", RowControl::TOGGLE, RowBlock::NONE, false, nullptr},
 	{&Rows::rank_emblem, SettingsSection::ACCOUNTS, "Ranks", "Rank emblem", "The art beside each rank.", "emblem helmet classic crest icon tier badge art style", RowControl::NONE, RowBlock::RANK_EMBLEMS, false, shows_ranks},
@@ -1262,10 +1253,6 @@ auto SettingsPanel::block_height(RowBlock t_block, float t_width) const -> float
 			return K_GLASS_DEMO_HEIGHT;
 		}
 
-		case MOTION_DEMO: {
-			return K_MOTION_DEMO_HEIGHT;
-		}
-
 		case AUTO_LOCK: {
 			return K_SEGMENTED_HEIGHT;
 		}
@@ -1838,7 +1825,6 @@ auto SettingsPanel::block_hit(const Rows& t_rows, const RowSpec& t_spec, Rect t_
 		}
 
 		case GLASS_DEMO:
-		case MOTION_DEMO:
 		case NONE: {
 			break;
 		}
@@ -2375,10 +2361,6 @@ auto SettingsPanel::update(float t_delta_seconds) -> void
 		update_caret_sample(t_delta_seconds);
 	}
 
-	if (m_open && is_on_screen(current, current_rows.animations)) {
-		update_motion_demo(t_delta_seconds);
-	}
-
 	update_hover(t_delta_seconds, current, current_rows);
 
 	m_rows_scroll.update(t_delta_seconds);
@@ -2462,27 +2444,6 @@ auto SettingsPanel::advance_caret_sample() -> void
 			break;
 		}
 	}
-}
-
-auto SettingsPanel::update_motion_demo(float t_delta_seconds) -> void
-{
-	m_motion_clock += t_delta_seconds;
-
-	const bool  stepped = m_motion_clock >= K_MOTION_STEP_SECONDS;
-	const float seconds = stepped ? input_frame_seconds(t_delta_seconds) : t_delta_seconds;
-
-	if (stepped) {
-		m_motion_clock = 0.0f;
-		m_motion_step  = (m_motion_step + 1) % K_MOTION_STOP_COUNT;
-	}
-
-	const float segment_target = static_cast<float>(K_MOTION_SEGMENT_STOPS[m_motion_step]);
-	const float switch_target  = m_motion_step % 2 == 1 ? 1.0f : 0.0f;
-
-	m_motion_segment = animation::ease_toward(m_motion_segment, segment_target, K_SLIDE_EASE_RATE, seconds);
-	m_motion_switch  = animation::ease_toward(m_motion_switch, switch_target, K_TOGGLE_EASE_RATE, seconds);
-	m_motion_value   = animation::ease_toward(m_motion_value, K_MOTION_SLIDER_STOPS[m_motion_step], K_VALUE_EASE_RATE, seconds);
-	animation::request_frame_after(K_MOTION_STEP_SECONDS - m_motion_clock);
 }
 
 auto SettingsPanel::update_hover(float t_delta_seconds, const Layout& t_layout, const Rows& t_rows) -> void
@@ -2961,40 +2922,31 @@ auto SettingsPanel::draw_row_label(DrawList* t_draw_list, const RowSpec& t_spec,
 
 auto SettingsPanel::draw_segmented(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, u8 t_alpha) const -> void
 {
-	const ChoiceSpec& spec   = K_CHOICES[t_choice];
+	const ChoiceSpec& spec  = K_CHOICES[t_choice];
+	const Font&       font  = m_fonts->secondary;
+	const auto        last  = static_cast<u32>(spec.labels.size() - 1);
+	const float       shown = std::clamp(m_choice_shown[t_choice], 0.0f, static_cast<float>(last));
+	const auto        low   = static_cast<u32>(shown);
+	const float       blend = shown - static_cast<float>(low);
+	const Rect        from  = segment_rect(t_control, t_choice, low);
+	const Rect        to    = segment_rect(t_control, t_choice, std::min(low + 1, last));
+	const Rect        marker{lerp(from.x, to.x, blend), from.y, lerp(from.w, to.w, blend), from.h};
 	const u32         chosen = spec.chosen(m_settings);
-
-	draw_segmented_marker(t_draw_list, t_control, t_choice, m_choice_shown[t_choice], t_alpha);
-
-	for (const u32 option : std::views::iota(0u, static_cast<u32>(spec.labels.size()))) {
-		const bool lit = option == chosen || is_hovered(Hit{Target::SEGMENT, enum_index(t_choice), option});
-		draw_segment_label(t_draw_list, segment_rect(t_control, t_choice, option), spec.labels[option], lit, t_alpha);
-	}
-}
-
-auto SettingsPanel::draw_segmented_marker(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, float t_shown, u8 t_alpha) const -> void
-{
-	const auto  last  = static_cast<u32>(K_CHOICES[t_choice].labels.size() - 1);
-	const float shown = std::clamp(t_shown, 0.0f, static_cast<float>(last));
-	const auto  low   = static_cast<u32>(shown);
-	const float blend = shown - static_cast<float>(low);
-	const Rect  from  = segment_rect(t_control, t_choice, low);
-	const Rect  to    = segment_rect(t_control, t_choice, std::min(low + 1, last));
-	const Rect  marker{lerp(from.x, to.x, blend), from.y, lerp(from.w, to.w, blend), from.h};
 
 	draw_field(t_draw_list, t_control, t_alpha);
 	t_draw_list->add_shadow(marker, K_RADIUS - 1.0f, K_SEGMENT_SHADOW_BLUR, faded(with_alpha(g_theme.shadow, to_alpha(K_SEGMENT_SHADOW_SHARE)), t_alpha));
 	t_draw_list->add_rounded_rect(marker, rounded(K_RADIUS - 1.0f), faded(g_theme.control_hover, t_alpha));
-}
 
-auto SettingsPanel::draw_segment_label(DrawList* t_draw_list, Rect t_segment, std::string_view t_label, bool t_lit, u8 t_alpha) const -> void
-{
-	const Font& font  = m_fonts->secondary;
-	const float room  = std::max(0.0f, t_segment.w - K_SEGMENT_SQUEEZED_PAD * 2.0f);
-	const float width = std::min(text_width(font, t_label), room);
-	const Vec2  baseline{snapped_to_pixel(t_segment.center().x - width * 0.5f), font.centered_baseline(t_segment)};
+	for (const u32 option : std::views::iota(0u, last + 1)) {
+		const Rect             segment = segment_rect(t_control, t_choice, option);
+		const std::string_view label   = spec.labels[option];
+		const bool             lit     = option == chosen || is_hovered(Hit{Target::SEGMENT, enum_index(t_choice), option});
+		const float            room    = std::max(0.0f, segment.w - K_SEGMENT_SQUEEZED_PAD * 2.0f);
+		const float            width   = std::min(text_width(font, label), room);
+		const Vec2             baseline{snapped_to_pixel(segment.center().x - width * 0.5f), font.centered_baseline(segment)};
 
-	draw_text_truncated(t_draw_list, font, baseline, t_label, room, faded(t_lit ? g_theme.text : g_theme.text_dim, t_alpha));
+		draw_text_truncated(t_draw_list, font, baseline, label, room, faded(lit ? g_theme.text : g_theme.text_dim, t_alpha));
+	}
 }
 
 auto SettingsPanel::draw_stepper(DrawList* t_draw_list, Rect t_stepper, Rect Rows::* t_row, u8 t_alpha) const -> void
@@ -3336,35 +3288,6 @@ auto SettingsPanel::draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_al
 	draw_text(t_draw_list, state, Vec2{snapped_to_pixel(pane.center().x - text_width(state, status) * 0.5f), top + title.line_height() + state.ascent}, status, faded(g_theme.text_dim, t_alpha));
 }
 
-auto SettingsPanel::draw_motion_demo(DrawList* t_draw_list, Rect t_block, u8 t_alpha) const -> void
-{
-	const ChoiceKind  choice    = ChoiceKind::CARET_STYLE;
-	const ChoiceSpec& spec      = K_CHOICES[choice];
-	const float       segments  = segmented_width(choice);
-	const float       room      = t_block.w - K_MOTION_DEMO_INSET * 2.0f - segments - K_SWITCH_SIZE.x - K_MOTION_DEMO_GAP * 2.0f;
-	const float       slider    = std::clamp(room, 0.0f, K_MOTION_DEMO_SLIDER_WIDTH);
-	const float       width     = segments + K_MOTION_DEMO_GAP + K_SWITCH_SIZE.x + (slider > 0.0f ? K_MOTION_DEMO_GAP + slider : 0.0f);
-	const float       middle    = t_block.center().y;
-	const Rect        segmented = on_pixels(Rect{t_block.center().x - width * 0.5f, middle - K_SEGMENTED_HEIGHT * 0.5f, segments, K_SEGMENTED_HEIGHT});
-	const Rect        toggle    = on_pixels(Rect{segmented.right() + K_MOTION_DEMO_GAP, middle - K_SWITCH_SIZE.y * 0.5f, K_SWITCH_SIZE.x, K_SWITCH_SIZE.y});
-	const Rect        track     = on_pixels(Rect{toggle.right() + K_MOTION_DEMO_GAP, middle - K_SLIDER_HEIGHT * 0.5f, slider, K_SLIDER_HEIGHT});
-	const auto        lit       = static_cast<u32>(std::lround(m_motion_segment));
-
-	t_draw_list->add_rounded_rect(t_block, rounded(K_RADIUS_LARGE), faded(g_theme.window, t_alpha));
-	t_draw_list->add_rounded_outline(t_block, rounded(K_RADIUS_LARGE), 1.0f, faded(lift(K_HAIR), t_alpha));
-	draw_segmented_marker(t_draw_list, segmented, choice, m_motion_segment, t_alpha);
-
-	for (const u32 option : std::views::iota(0u, static_cast<u32>(spec.labels.size()))) {
-		draw_segment_label(t_draw_list, segment_rect(segmented, choice, option), spec.labels[option], option == lit, t_alpha);
-	}
-
-	draw_switch(t_draw_list, toggle, m_motion_switch, m_settings->accent, t_alpha);
-
-	if (slider > 0.0f) {
-		draw_slider_track(t_draw_list, track, m_motion_value, 0.0f, m_settings->accent, t_alpha);
-	}
-}
-
 auto SettingsPanel::draw_rank_tiles(DrawList* t_draw_list, Rect t_block, RowBlock t_kind, u8 t_alpha) const -> void
 {
 	const bool                              emblems = t_kind == RowBlock::RANK_EMBLEMS;
@@ -3459,11 +3382,6 @@ auto SettingsPanel::draw_block(DrawList* t_draw_list, const Rows& t_rows, const 
 
 		case GLASS_DEMO: {
 			draw_glass_demo(t_draw_list, block, t_alpha);
-			break;
-		}
-
-		case MOTION_DEMO: {
-			draw_motion_demo(t_draw_list, block, t_alpha);
 			break;
 		}
 

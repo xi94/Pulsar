@@ -48,8 +48,9 @@ class LibraryScreen : public Widget {
 
 	LibraryView m_library_view;
 	Rect        m_bounds{};
-	float       m_rail_top = 0.0f;
-	float       m_cover    = 0.0f;
+	float       m_rail_top   = 0.0f;
+	float       m_cover      = 0.0f;
+	float       m_lock_cover = 0.0f;
 
   private:
 	struct Reorder {
@@ -73,6 +74,8 @@ class LibraryScreen : public Widget {
 	[[nodiscard]] auto settings_button_rect() const -> Rect;
 	[[nodiscard]] auto is_over_settings_button(Vec2 t_point) const -> bool;
 	[[nodiscard]] auto is_covered() const -> bool;
+	[[nodiscard]] auto is_locked() const -> bool;
+	[[nodiscard]] auto library_shown() const -> float;
 	[[nodiscard]] auto rail_slot(float t_position) const -> Rect;
 	[[nodiscard]] auto rail_icon(Rect t_tile) const -> Rect;
 	[[nodiscard]] auto rail_marker(Rect t_tile) const -> Rect;

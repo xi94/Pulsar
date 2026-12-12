@@ -14,15 +14,11 @@
 
 class Assets;
 struct Fonts;
-class Texture;
-namespace os {
-class Window;
-}
 struct Settings;
 
 class UnlockScreen : public Widget {
   public:
-	UnlockScreen(Settings* t_settings, MasterKey* t_master_key, const Fonts* t_fonts, const Assets* t_assets, const os::Window* t_window, CommandQueue* t_commands);
+	UnlockScreen(Settings* t_settings, MasterKey* t_master_key, const Fonts* t_fonts, const Assets* t_assets, CommandQueue* t_commands);
 
 	auto show_unlock(bool t_animated) -> void;
 	auto show_setup(bool t_animated) -> void;
@@ -34,6 +30,11 @@ class UnlockScreen : public Widget {
 		return m_backdrop >= 1.0f;
 	}
 
+	[[nodiscard]] auto cover_amount() const -> float
+	{
+		return m_backdrop;
+	}
+
 	auto update(float t_delta_seconds) -> void override;
 	auto draw(DrawList* t_draw_list) -> void override;
 
@@ -43,15 +44,11 @@ class UnlockScreen : public Widget {
 	auto on_right_click(Vec2 t_point) -> bool override;
 	auto on_key_down(os::Key t_key) -> bool override;
 	auto on_char(u32 t_character) -> bool override;
-
-	[[nodiscard]] auto is_blocking() const -> bool override
-	{
-		return m_active;
-	}
+	auto on_scroll(Vec2 t_point, float t_wheel_delta) -> bool override;
 
 	[[nodiscard]] auto cursor() const -> CursorKind override;
 
-	const Texture* m_app_icon = nullptr;
+	Rect m_bounds{};
 
   private:
 	enum class PasswordField : u8 {
@@ -70,7 +67,6 @@ class UnlockScreen : public Widget {
 	};
 
 	struct Layout {
-		Rect                           icon;
 		float                          title_baseline;
 		float                          subtitle_baseline;
 		EnumArray<PasswordField, Rect> fields;
@@ -88,16 +84,14 @@ class UnlockScreen : public Widget {
 		return m_derivation.valid();
 	}
 
-	[[nodiscard]] auto subtitle_lines() const -> u32
-	{
-		return m_setup || m_reset ? 2 : 1;
-	}
-
 	[[nodiscard]] auto offers_reset() const -> bool
 	{
 		return !m_setup && !m_reset;
 	}
 
+	[[nodiscard]] auto title() const -> std::string_view;
+	[[nodiscard]] auto subtitle() const -> std::string_view;
+	[[nodiscard]] auto owns_point(Vec2 t_point) const -> bool;
 	[[nodiscard]] auto layout() const -> Layout;
 	[[nodiscard]] auto shake_offset() const -> float;
 	[[nodiscard]] auto field_text_rect(const Layout& t_layout, PasswordField t_field) const -> Rect;
@@ -133,12 +127,11 @@ class UnlockScreen : public Widget {
 	auto draw_forgot(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 	auto draw_reset_buttons(DrawList* t_draw_list, const Layout& t_layout, u8 t_alpha) const -> void;
 
-	Settings*         m_settings;
-	MasterKey*        m_master_key;
-	const Fonts*      m_fonts;
-	const Assets*     m_assets;
-	const os::Window* m_window;
-	CommandQueue*     m_commands;
+	Settings*     m_settings;
+	MasterKey*    m_master_key;
+	const Fonts*  m_fonts;
+	const Assets* m_assets;
+	CommandQueue* m_commands;
 
 	bool  m_active           = false;
 	bool  m_setup            = false;

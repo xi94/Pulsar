@@ -106,7 +106,6 @@ class SettingsPanel : public Widget {
 		FONTS,
 		CARET,
 		GLASS_DEMO,
-		MOTION_DEMO,
 		RANK_EMBLEMS,
 		RANK_BORDERS,
 		AUTO_LOCK,
@@ -539,7 +538,6 @@ class SettingsPanel : public Widget {
 	auto handle_click(const Rows& t_rows, Hit t_hit) -> void;
 
 	auto update_caret_sample(float t_delta_seconds) -> void;
-	auto update_motion_demo(float t_delta_seconds) -> void;
 	auto advance_caret_sample() -> void;
 	[[nodiscard]] auto caret_sample_wait() const -> float;
 	auto update_hover(float t_delta_seconds, const Layout& t_layout, const Rows& t_rows) -> void;
@@ -552,8 +550,6 @@ class SettingsPanel : public Widget {
 	auto draw_highlighted(DrawList* t_draw_list, const Font& t_font, Vec2 t_baseline, std::string_view t_text, float t_room, Color t_color, u8 t_alpha) const -> void;
 	auto draw_row_label(DrawList* t_draw_list, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) const -> void;
 	auto draw_segmented(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, u8 t_alpha) const -> void;
-	auto draw_segmented_marker(DrawList* t_draw_list, Rect t_control, ChoiceKind t_choice, float t_shown, u8 t_alpha) const -> void;
-	auto draw_segment_label(DrawList* t_draw_list, Rect t_segment, std::string_view t_label, bool t_lit, u8 t_alpha) const -> void;
 	auto draw_stepper(DrawList* t_draw_list, Rect t_stepper, Rect Rows::* t_row, u8 t_alpha) const -> void;
 	auto draw_page_button(DrawList* t_draw_list, const Rows& t_rows, PageButton t_button, u8 t_alpha) const -> void;
 	auto draw_control(DrawList* t_draw_list, const Rows& t_rows, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) const -> void;
@@ -565,7 +561,6 @@ class SettingsPanel : public Widget {
 	auto draw_font_box(DrawList* t_draw_list, Rect t_box, u8 t_alpha) -> void;
 	auto draw_caret_block(DrawList* t_draw_list, const Rows& t_rows, u8 t_alpha) -> void;
 	auto draw_glass_demo(DrawList* t_draw_list, Rect t_block, u8 t_alpha) const -> void;
-	auto draw_motion_demo(DrawList* t_draw_list, Rect t_block, u8 t_alpha) const -> void;
 	auto draw_rank_tiles(DrawList* t_draw_list, Rect t_block, RowBlock t_kind, u8 t_alpha) const -> void;
 	auto draw_riot_client_block(DrawList* t_draw_list, const Rows& t_rows, Rect t_block, u8 t_alpha) const -> void;
 	auto draw_block(DrawList* t_draw_list, const Rows& t_rows, const RowSpec& t_spec, const RowParts& t_parts, u8 t_alpha) -> void;
@@ -619,11 +614,6 @@ class SettingsPanel : public Widget {
 	EnumArray<ResettableSetting, float>            m_reset_visible{};
 	EnumArray<ResettableSetting, float>            m_reset_spin{};
 	std::optional<u32>                             m_flash_row;
-	float                                          m_flash          = 0.0f;
-	u32                                            m_motion_step    = 0;
-	float                                          m_motion_clock   = 0.0f;
-	float                                          m_motion_segment = 0.0f;
-	float                                          m_motion_switch  = 0.0f;
-	float                                          m_motion_value   = 0.0f;
+	float                                          m_flash = 0.0f;
 	Account                                        m_border_sample;
 };

@@ -52,15 +52,6 @@ constexpr float K_INTRO_MAX_STEP            = 1.0f / 30.0f;
 constexpr float K_INTRO_START_SCALE         = 0.97f;
 constexpr float K_TRAY_ACCENT_TINT          = 0.06f;
 
-constexpr float K_STATUS_PADDING        = 14.0f;
-constexpr float K_STATUS_MARK_SIZE      = 15.0f;
-constexpr float K_STATUS_MARK_GAP       = 7.0f;
-constexpr float K_STATUS_DOT_SIZE       = 3.0f;
-constexpr float K_STATUS_DOT_GAP        = 7.0f;
-constexpr float K_STATUS_BASELINE_NUDGE = 2.0f;
-constexpr float K_STATUS_DOT_RISE       = 0.35f;
-constexpr float K_COUNTDOWN_REDRAW_LAG  = 0.05f;
-
 constexpr os::AppMenuItem K_APP_MENU_ITEMS[]{
 	{.label = "Settings\u2026", .shortcut = os::Key::COMMA, .id = enum_index(CommandType::OPEN_SETTINGS)},
 	{.label = "Check for Updates\u2026", .shortcut = os::Key::NONE, .id = enum_index(CommandType::CHECK_FOR_UPDATES)},
@@ -338,7 +329,7 @@ App::App()
 	, m_toasts(&m_settings, &m_fonts, &m_assets, &m_window, &m_commands)
 	, m_account_modal(&m_library, &m_settings, &m_fonts, &m_assets, &m_window, &m_toasts, &m_login_session, &m_commands)
 	, m_settings_panel(&m_settings, &m_library, &m_library_screen.m_library_view, &m_fonts, &m_renderer, &m_window, &m_assets, &m_commands)
-	, m_unlock_screen(&m_settings, &m_master_key, &m_fonts, &m_assets, &m_window, &m_commands)
+	, m_unlock_screen(&m_settings, &m_master_key, &m_fonts, &m_assets, &m_commands)
 	, m_app_menu(&m_window, &m_fonts, &m_assets, &m_commands)
 	, m_update_overlay(&m_updater, &m_settings, &m_fonts, &m_assets, &m_window)
 	, m_account_search(&m_library, &m_settings, &m_fonts, &m_assets, &m_window, &m_commands)
@@ -458,7 +449,7 @@ auto App::create_graphics() -> bool
 	m_snowfall.create_texture(&m_renderer);
 	m_rainfall.create_texture(&m_renderer);
 
-	m_unlock_screen.m_app_icon = m_assets.texture(Asset::ICON_LOGO);
+	set_chrome_floats(true);
 
 	if (!reload_fonts()) {
 		std::println("Failed to load the UI font.");
@@ -788,12 +779,12 @@ auto App::commit_new_vault_key() -> void
 	m_replaced_vault_key.reset();
 }
 
-auto App::reset_everything() -> void
+auto App::reset_vault() -> void
 {
 	if (!m_locked) return;
 
-	if (!storage::delete_all_data()) {
-		debug_log::write("app", "reset could not delete every saved file");
+	if (!storage::delete_vault()) {
+		debug_log::write("app", "reset could not delete the vault");
 	}
 
 	m_library.wipe_accounts();
@@ -802,19 +793,8 @@ auto App::reset_everything() -> void
 	m_replaced_vault_key.reset();
 	m_master_key.lock();
 
-	Settings fresh{};
-	fresh.window_width      = m_settings.window_width;
-	fresh.window_height     = m_settings.window_height;
-	fresh.start_with_system = m_settings.start_with_system;
-	m_settings              = fresh;
-
-	for (const u32 game : std::views::iota(0u, m_library.game_count)) {
-		use_banner(game, nullptr, {});
-		m_library.games[game].banner_focus_y = m_library.games[game].default_banner_focus_y;
-	}
-
-	apply_settings(storage::LoadResult::NO_FILE);
-	reload_fonts();
+	m_settings.master_password_enabled = false;
+	m_settings.master_key              = MasterKeyParams{};
 	save_settings();
 	m_unlock_screen.show_setup(true);
 }
@@ -906,7 +886,7 @@ auto App::play_banners(Clock::time_point t_now, bool t_shown) -> void
 
 		if (!m_settings.animations_enabled) {
 			banner->rewind(t_now);
-		} else if (t_shown && m_library_screen.m_visible) {
+		} else if (t_shown && !m_unlock_screen.covers_window()) {
 			banner->play(t_now);
 		}
 	}
@@ -1501,8 +1481,8 @@ auto App::run_command(const Command& t_command) -> void
 			break;
 		}
 
-		case RESET_EVERYTHING: {
-			reset_everything();
+		case RESET_VAULT: {
+			reset_vault();
 			break;
 		}
 
@@ -1985,13 +1965,12 @@ auto App::frame() -> void
 		m_settings.window_height = static_cast<u32>(std::lround(restored.y));
 	}
 
-	// The games stay drawn under the lock screen until it covers them, so locking fades over them instead of blanking first.
-	m_library_screen.m_visible = !m_locked || !m_unlock_screen.covers_window();
-	set_chrome_floats(m_library_screen.m_visible);
-	m_library_screen.m_rail_top = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
-	m_library_screen.m_bounds   = chrome_floats() ? Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y} : content_rect(m_window.size());
-	m_library_screen.m_cover    = m_settings_panel.open_amount();
-	m_settings_panel.m_bounds   = m_library_screen.library_pane();
+	m_library_screen.m_rail_top   = m_window.m_native_controls_width > 0.0f ? K_TITLE_BAR_HEIGHT : 0.0f;
+	m_library_screen.m_bounds     = Rect{0.0f, 0.0f, m_window.size().x, m_window.size().y};
+	m_library_screen.m_cover      = m_settings_panel.open_amount();
+	m_library_screen.m_lock_cover = m_unlock_screen.cover_amount();
+	m_settings_panel.m_bounds     = m_library_screen.library_pane();
+	m_unlock_screen.m_bounds      = m_library_screen.library_pane();
 	set_pixel_scale(m_window.m_dpi_scale);
 	set_caret_style(m_settings.caret_style, m_settings.caret_trail, m_settings.caret_trail_strength);
 	set_caret_blinks(m_settings.caret_blink);
@@ -2016,18 +1995,17 @@ auto App::frame() -> void
 
 	const Weather weather = m_settings.animations_enabled ? m_settings.weather : Weather::OFF;
 	const Rect    whole_window{0.0f, 0.0f, m_window.size().x, m_window.size().y};
-	const Rect    weather_area = chrome_floats() ? whole_window : content_rect(m_window.size());
 
 	if (weather != Weather::SNOW) {
 		m_snowfall.clear();
 	} else if (shown) {
-		m_snowfall.update(delta_seconds, weather_area, m_window.is_focused(), m_settings.snow_speed, m_settings.snow_angle);
+		m_snowfall.update(delta_seconds, whole_window, m_window.is_focused(), m_settings.snow_speed, m_settings.snow_angle);
 	}
 
 	if (weather != Weather::RAIN) {
 		m_rainfall.clear();
 	} else if (shown) {
-		m_rainfall.update(delta_seconds, weather_area, m_window.is_focused(), m_settings.rain_speed, m_settings.rain_angle);
+		m_rainfall.update(delta_seconds, whole_window, m_window.is_focused(), m_settings.rain_speed, m_settings.rain_angle);
 	}
 
 	if (shown) {
@@ -2045,66 +2023,6 @@ auto App::is_title_bar_control(Vec2 t_point) const -> bool
 	if (m_app_menu.is_blocking() || m_context_menu.is_blocking()) return true;
 
 	return layout.floating && (t_point.y >= K_FLOATING_BAR_HEIGHT || m_library_screen.is_over_rail_menu(t_point));
-}
-
-auto App::draw_status_bar() -> void
-{
-	if (chrome_floats()) return;
-
-	const Vec2 window = m_window.size();
-	const Rect status_bar{0.0f, window.y - K_STATUS_BAR_HEIGHT, window.x, K_STATUS_BAR_HEIGHT};
-	const Rect title_seam{0.0f, K_TITLE_BAR_HEIGHT, window.x, 1.0f};
-	const Rect status_seam{0.0f, status_bar.y - 1.0f, window.x, 1.0f};
-
-	m_draw_list.add_rect(title_seam, g_theme.chrome_seam);
-	m_draw_list.add_rect(status_seam, g_theme.chrome_seam);
-	m_draw_list.add_rect(status_bar, g_theme.chrome);
-
-	const Font& font   = m_fonts.secondary;
-	const float mark_y = status_bar.y + (K_STATUS_BAR_HEIGHT - K_STATUS_MARK_SIZE) * 0.5f;
-	const Rect  mark{K_STATUS_PADDING, mark_y, K_STATUS_MARK_SIZE, K_STATUS_MARK_SIZE};
-	const float baseline        = font.centered_baseline(status_bar) - K_STATUS_BASELINE_NUDGE;
-	const bool  protected_vault = m_settings.master_password_enabled;
-
-	controls::draw_lock(&m_draw_list, mark, g_theme.text_dim, g_theme.chrome, !m_locked);
-
-	std::string_view state = "Vault unlocked";
-	if (m_locked) {
-		state = "Vault locked";
-	} else if (!protected_vault) {
-		state = "No master password";
-	}
-
-	const Vec2 state_baseline{mark.right() + K_STATUS_MARK_GAP, baseline};
-	draw_text(&m_draw_list, font, state_baseline, state, g_theme.text_dim);
-
-	if (!m_locked && protected_vault && m_settings.auto_lock_minutes != 0) {
-		const float state_end = state_baseline.x + text_width(font, state);
-		draw_auto_lock_countdown(state_end, baseline);
-	}
-}
-
-auto App::draw_auto_lock_countdown(float t_x, float t_baseline) -> void
-{
-	using std::chrono::seconds;
-
-	const Font& font      = m_fonts.secondary;
-	const auto  limit     = std::chrono::minutes(m_settings.auto_lock_minutes);
-	const auto  idle      = std::chrono::duration_cast<seconds>(Clock::now() - m_last_activity);
-	const auto  remaining = std::max(seconds(1), limit - idle);
-	const auto  minutes   = static_cast<u32>(std::chrono::ceil<std::chrono::minutes>(remaining).count());
-
-	char                   countdown[48];
-	const std::string_view text  = format_into(countdown, "auto-locks in {} min", minutes);
-	const float            dot_y = t_baseline - font.ascent * K_STATUS_DOT_RISE - K_STATUS_DOT_SIZE * 0.5f;
-	const Rect             dot{t_x + K_STATUS_DOT_GAP, dot_y, K_STATUS_DOT_SIZE, K_STATUS_DOT_SIZE};
-	const Vec2             text_baseline{dot.right() + K_STATUS_DOT_GAP, t_baseline};
-	const auto             next_minute_in = remaining - std::chrono::minutes(minutes - 1);
-	const float            redraw_after   = std::chrono::duration<float>(next_minute_in).count() + K_COUNTDOWN_REDRAW_LAG;
-
-	m_draw_list.add_rounded_rect(dot, rounded(K_STATUS_DOT_SIZE * 0.5f), g_theme.text_faint);
-	draw_text(&m_draw_list, font, text_baseline, text, g_theme.text_faint);
-	animation::request_frame_after(redraw_after);
 }
 
 auto App::render() -> void
@@ -2126,7 +2044,6 @@ auto App::render() -> void
 	}
 
 	begin_truncation_probe(&m_draw_list, m_mouse);
-	draw_status_bar();
 	m_snowfall.draw(&m_draw_list);
 	m_rainfall.draw(&m_draw_list);
 
@@ -2134,7 +2051,7 @@ auto App::render() -> void
 		PULSAR_PROFILE_SCOPE("Render.BuildGeometry");
 		m_widgets.draw(&m_draw_list);
 		m_truncation_hint.capture(&m_draw_list);
-		m_truncation_hint.draw(&m_draw_list, content_rect(m_window.size()));
+		m_truncation_hint.draw(&m_draw_list, whole_window);
 
 		if (in_intro) {
 			const Color cover = faded(backdrop, to_alpha(1.0f - intro));

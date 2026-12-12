@@ -15,25 +15,21 @@
 #include "gfx/draw_list.h"
 #include "gfx/font.h"
 #include "os/input.h"
-#include "os/window.h"
 #include "ui/controls.h"
 #include "ui/text.h"
 #include "ui/theme.h"
-#include "ui/window_layout.h"
 
 namespace {
-constexpr float K_FORM_WIDTH       = 300.0f;
-constexpr float K_ICON_SIZE        = 64.0f;
-constexpr float K_ICON_GAP         = 20.0f;
+constexpr float K_FORM_WIDTH       = 320.0f;
 constexpr float K_TITLE_GAP        = 6.0f;
 constexpr float K_FIELDS_GAP       = 22.0f;
-constexpr float K_FIELD_HEIGHT     = 40.0f;
-constexpr float K_FIELD_RADIUS     = 8.0f;
+constexpr float K_FIELD_HEIGHT     = 38.0f;
+constexpr float K_FIELD_RADIUS     = 4.0f;
 constexpr float K_FIELD_SPACING    = 10.0f;
 constexpr float K_NOTICE_GAP       = 12.0f;
 constexpr float K_SUBMIT_SIZE      = 28.0f;
-constexpr float K_SUBMIT_INSET     = 6.0f;
-constexpr float K_SUBMIT_RADIUS    = 6.0f;
+constexpr float K_SUBMIT_INSET     = 5.0f;
+constexpr float K_SUBMIT_RADIUS    = 3.0f;
 constexpr float K_SUBMIT_ICON_SIZE = 16.0f;
 constexpr float K_REVEAL_SIZE      = 20.0f;
 constexpr float K_REVEAL_GAP       = 8.0f;
@@ -41,6 +37,10 @@ constexpr float K_OPTICAL_CENTER   = 0.46f;
 constexpr float K_SHAKE_SECONDS    = 0.4f;
 constexpr float K_SHAKE_DISTANCE   = 8.0f;
 constexpr float K_SHAKE_TURNS      = 3.0f;
+constexpr float K_HAIR_STRONG      = 0.12f;
+constexpr float K_FOCUS_BORDER     = 1.5f;
+constexpr float K_FOCUS_GLOW_BLUR  = 8.0f;
+constexpr float K_FOCUS_GLOW_SHARE = 0.24f;
 
 constexpr float K_BACKDROP_IN_RATE  = 16.0f;
 constexpr float K_BACKDROP_OUT_RATE = 9.0f;
@@ -64,16 +64,20 @@ constexpr float K_FUSE_BOTTOM   = 6.0f;
 
 constexpr std::string_view K_FORGOT_LABEL  = "Forgot your password?";
 constexpr std::string_view K_CANCEL_LABEL  = "Cancel";
-constexpr std::string_view K_ERASE_LABEL   = "Delete everything";
+constexpr std::string_view K_ERASE_LABEL   = "Delete vault";
 constexpr std::string_view K_CONFIRM_LABEL = "Confirm";
+
+constexpr std::string_view K_LOCKED_TITLE = "Pulsar is locked";
+constexpr std::string_view K_SETUP_TITLE  = "Create a master password";
+constexpr std::string_view K_RESET_TITLE  = "Reset vault";
+constexpr std::string_view K_SETUP_NOTE   = "It can't be recovered, so pick something memorable.";
 }
 
-UnlockScreen::UnlockScreen(Settings* t_settings, MasterKey* t_master_key, const Fonts* t_fonts, const Assets* t_assets, const os::Window* t_window, CommandQueue* t_commands)
+UnlockScreen::UnlockScreen(Settings* t_settings, MasterKey* t_master_key, const Fonts* t_fonts, const Assets* t_assets, CommandQueue* t_commands)
 	: m_settings(t_settings)
 	, m_master_key(t_master_key)
 	, m_fonts(t_fonts)
 	, m_assets(t_assets)
-	, m_window(t_window)
 	, m_commands(t_commands)
 {
 	m_fields[PasswordField::PASSWORD].m_placeholder     = "Master password";
@@ -146,28 +150,44 @@ auto UnlockScreen::clear_errors() -> void
 	m_setup_failed     = false;
 }
 
+auto UnlockScreen::title() const -> std::string_view
+{
+	if (m_reset) return K_RESET_TITLE;
+	if (m_setup) return K_SETUP_TITLE;
+
+	return K_LOCKED_TITLE;
+}
+
+auto UnlockScreen::subtitle() const -> std::string_view
+{
+	return m_setup && !m_reset ? K_SETUP_NOTE : std::string_view{};
+}
+
+auto UnlockScreen::owns_point(Vec2 t_point) const -> bool
+{
+	return m_active && m_bounds.contains(t_point);
+}
+
 auto UnlockScreen::layout() const -> Layout
 {
-	const Font& title     = m_fonts->title;
-	const Font& secondary = m_fonts->secondary;
-	const auto  fields    = static_cast<float>(shown_fields().size());
-	const float forgot    = offers_reset() ? K_FORGOT_GAP + secondary.line_height() : 0.0f;
-	const float height    = K_ICON_SIZE + K_ICON_GAP + title.line_height() + K_TITLE_GAP + secondary.line_height() * static_cast<float>(subtitle_lines()) + K_FIELDS_GAP + fields * K_FIELD_HEIGHT + (fields - 1.0f) * K_FIELD_SPACING + K_NOTICE_GAP + secondary.line_height() + forgot;
+	const Font& heading         = m_fonts->display_strong;
+	const Font& body            = m_fonts->body;
+	const Font& secondary       = m_fonts->secondary;
+	const auto  fields          = static_cast<float>(shown_fields().size());
+	const float subtitle_height = subtitle().empty() ? 0.0f : K_TITLE_GAP + body.line_height();
+	const float forgot          = offers_reset() ? K_FORGOT_GAP + secondary.line_height() : 0.0f;
+	const float height          = heading.line_height() + subtitle_height + K_FIELDS_GAP + fields * K_FIELD_HEIGHT + (fields - 1.0f) * K_FIELD_SPACING + K_NOTICE_GAP + secondary.line_height() + forgot;
 
-	const Rect  area   = content_rect(m_window->size());
-	const float center = area.center().x;
+	const float center = m_bounds.center().x;
 	const float left   = snapped_to_pixel(center - K_FORM_WIDTH * 0.5f + shake_offset());
-	float       y      = snapped_to_pixel(area.y + std::max(0.0f, area.h - height) * K_OPTICAL_CENTER);
+	float       y      = snapped_to_pixel(m_bounds.y + std::max(0.0f, m_bounds.h - height) * K_OPTICAL_CENTER);
 
 	Layout result{};
-	result.icon = Rect{snapped_to_pixel(center - K_ICON_SIZE * 0.5f), y, K_ICON_SIZE, K_ICON_SIZE};
-	y += K_ICON_SIZE + K_ICON_GAP;
+	result.title_baseline = y + heading.ascent;
+	y += heading.line_height();
 
-	result.title_baseline = y + title.ascent;
-	y += title.line_height() + K_TITLE_GAP;
-
-	result.subtitle_baseline = y + secondary.ascent;
-	y += secondary.line_height() * static_cast<float>(subtitle_lines()) + K_FIELDS_GAP;
+	result.subtitle_baseline = y + K_TITLE_GAP + body.ascent;
+	y += subtitle_height + K_FIELDS_GAP;
 
 	for (const PasswordField field : shown_fields()) {
 		result.fields[field] = Rect{left, snapped_to_pixel(y), K_FORM_WIDTH, K_FIELD_HEIGHT};
@@ -184,7 +204,7 @@ auto UnlockScreen::forgot_rect(const Layout& t_layout) const -> Rect
 {
 	const Font& font  = m_fonts->secondary;
 	const float width = text_width(font, K_FORGOT_LABEL);
-	const float left  = snapped_to_pixel(content_rect(m_window->size()).center().x - width * 0.5f);
+	const float left  = snapped_to_pixel(m_bounds.center().x - width * 0.5f);
 
 	return Rect{left, t_layout.forgot_top, width, font.line_height()}.inset(-K_FORGOT_PAD);
 }
@@ -230,7 +250,7 @@ auto UnlockScreen::press_erase() -> void
 	}
 
 	m_armed_seconds = 0.0f;
-	m_commands->push(Command{.type = CommandType::RESET_EVERYTHING});
+	m_commands->push(Command{.type = CommandType::RESET_VAULT});
 }
 
 auto UnlockScreen::shake_offset() const -> float
@@ -466,7 +486,7 @@ auto UnlockScreen::on_key_down(os::Key t_key) -> bool
 
 auto UnlockScreen::on_pointer_down(Vec2 t_point) -> bool
 {
-	if (!m_active) return false;
+	if (!owns_point(t_point)) return false;
 	if (is_deriving() || m_reset_wanted) return true;
 
 	const Layout current = layout();
@@ -490,7 +510,7 @@ auto UnlockScreen::on_pointer_move(Vec2 t_point) -> bool
 		}
 	}
 
-	return true;
+	return owns_point(t_point);
 }
 
 auto UnlockScreen::on_pointer_up(Vec2 t_point) -> bool
@@ -505,6 +525,7 @@ auto UnlockScreen::on_pointer_up(Vec2 t_point) -> bool
 	}
 
 	if (ended_text_selection) return true;
+	if (!owns_point(t_point)) return false;
 
 	const Layout current = layout();
 
@@ -533,9 +554,14 @@ auto UnlockScreen::on_pointer_up(Vec2 t_point) -> bool
 	return true;
 }
 
+auto UnlockScreen::on_scroll(Vec2 t_point, float) -> bool
+{
+	return owns_point(t_point);
+}
+
 auto UnlockScreen::on_right_click(Vec2 t_point) -> bool
 {
-	if (!m_active) return false;
+	if (!owns_point(t_point)) return false;
 	if (is_deriving() || m_reset_wanted) return true;
 
 	const Layout current = layout();
@@ -579,13 +605,14 @@ auto UnlockScreen::error_message() const -> std::string_view
 
 auto UnlockScreen::draw_field(DrawList* t_draw_list, const Layout& t_layout, PasswordField t_field, u8 t_alpha) -> void
 {
-	TextInput* field  = &m_fields[t_field];
-	const Rect reveal = reveal_rect(t_layout, t_field);
-	const bool failed = !error_message().empty() && (m_wrong_password || t_field == PasswordField::CONFIRMATION);
-	Color      border = mix(g_theme.control, m_settings->accent, field->focus_amount());
-	if (failed) {
-		border = g_theme.error;
-	}
+	TextInput*  field   = &m_fields[t_field];
+	const Rect  box     = t_layout.fields[t_field];
+	const Rect  reveal  = reveal_rect(t_layout, t_field);
+	const bool  failed  = !error_message().empty() && (m_wrong_password || t_field == PasswordField::CONFIRMATION);
+	const float lit     = failed ? 1.0f : field->focus_amount();
+	const Color glow    = failed ? g_theme.error : m_settings->accent;
+	const Color resting = with_alpha(g_theme.text, to_alpha(K_HAIR_STRONG));
+	const Color border  = mix_with_alpha(resting, glow, lit);
 
 	const Rect  text_area = field_text_rect(t_layout, t_field);
 	const Color ink       = faded(g_theme.text, t_alpha);
@@ -593,7 +620,9 @@ auto UnlockScreen::draw_field(DrawList* t_draw_list, const Layout& t_layout, Pas
 	const Color eye       = reveal.contains(m_mouse) ? g_theme.text : g_theme.text_dim;
 	const bool  revealed  = !field->m_masked;
 
-	controls::draw_field(t_draw_list, t_layout.fields[t_field], K_FIELD_RADIUS, border, g_theme.field, t_alpha);
+	controls::draw_focus_glow(t_draw_list, box, K_FIELD_RADIUS, K_FOCUS_GLOW_BLUR, faded(with_alpha(glow, to_alpha(K_FOCUS_GLOW_SHARE)), t_alpha), lit);
+	t_draw_list->add_rounded_rect(box, rounded(K_FIELD_RADIUS), faded(g_theme.field, t_alpha));
+	t_draw_list->add_rounded_outline(box, rounded(K_FIELD_RADIUS), lerp(1.0f, K_FOCUS_BORDER, lit), faded(border, t_alpha));
 	field->draw(t_draw_list, m_fonts->body, text_area, ink, caret);
 	controls::draw_eye(t_draw_list, m_assets, reveal, revealed, faded(eye, t_alpha));
 }
@@ -632,7 +661,7 @@ auto UnlockScreen::draw_notice(DrawList* t_draw_list, const Layout& t_layout, u8
 		color = controls::caution_color();
 	}
 
-	const float center = content_rect(m_window->size()).center().x;
+	const float center = m_bounds.center().x;
 	const float left   = snapped_to_pixel(center - controls::notice_width(font, text) * 0.5f);
 	const Vec2  top_left{left, t_layout.notice_top};
 	controls::draw_notice(t_draw_list, font, top_left, kind, text, faded(color, t_alpha));
@@ -673,25 +702,16 @@ auto UnlockScreen::draw_reset_buttons(DrawList* t_draw_list, const Layout& t_lay
 
 auto UnlockScreen::draw(DrawList* t_draw_list) -> void
 {
-	if (m_backdrop <= 0.0f) return;
-
-	const Vec2   window    = m_window->size();
-	const Layout current   = layout();
-	const Font&  title     = m_fonts->title;
-	const Font&  secondary = m_fonts->secondary;
-	const float  center    = content_rect(window).center().x;
-
-	const Color backdrop = faded(g_theme.window, to_alpha(m_backdrop));
-	const Rect  above_status_bar{0.0f, 0.0f, window.x, window.y - K_STATUS_BAR_HEIGHT};
-	t_draw_list->add_backdrop(above_status_bar, backdrop, backdrop, backdrop, backdrop);
-
 	if (m_content <= 0.0f) return;
 
-	const u8    alpha       = to_alpha(m_content);
-	const u8    view_alpha  = to_alpha(m_content * m_view);
-	const float start_scale = m_active ? K_ARRIVE_SCALE : K_LEAVE_SCALE;
-	const float scale       = std::lerp(start_scale, 1.0f, m_content);
-	const Vec2  scale_origin{center, (current.icon.y + current.notice_top) * 0.5f};
+	const Layout current     = layout();
+	const Font&  heading     = m_fonts->display_strong;
+	const Font&  body        = m_fonts->body;
+	const float  center      = m_bounds.center().x;
+	const u8     view_alpha  = to_alpha(m_content * m_view);
+	const float  start_scale = m_active ? K_ARRIVE_SCALE : K_LEAVE_SCALE;
+	const float  scale       = std::lerp(start_scale, 1.0f, m_content);
+	const Vec2   scale_origin{center, (current.title_baseline - heading.ascent + current.notice_top) * 0.5f};
 	t_draw_list->push_scale(scale_origin, scale);
 
 	const auto draw_centered = [&](const Font& t_font, float t_baseline, std::string_view t_text, Color t_color) {
@@ -699,26 +719,16 @@ auto UnlockScreen::draw(DrawList* t_draw_list) -> void
 		draw_text(t_draw_list, t_font, Vec2{left, t_baseline}, t_text, faded(t_color, view_alpha));
 	};
 
-	if (m_app_icon != nullptr) {
-		t_draw_list->add_image(current.icon, m_app_icon, faded(Color{255, 255, 255, 255}, alpha));
+	draw_centered(heading, current.title_baseline, title(), g_theme.text);
+
+	if (!subtitle().empty()) {
+		draw_centered(body, current.subtitle_baseline, subtitle(), g_theme.text_dim);
 	}
 
 	if (m_reset) {
-		draw_centered(title, current.title_baseline, "Reset Pulsar", g_theme.text);
-		draw_centered(secondary, current.subtitle_baseline, "A forgotten master password can't be recovered.", g_theme.text_dim);
-		draw_centered(secondary, current.subtitle_baseline + secondary.line_height(), "Resetting deletes all saved accounts and settings.", g_theme.text_dim);
 		draw_reset_buttons(t_draw_list, current, view_alpha);
 		t_draw_list->pop_scale();
 		return;
-	}
-
-	if (m_setup) {
-		draw_centered(title, current.title_baseline, "Create a master password", g_theme.text);
-		draw_centered(secondary, current.subtitle_baseline, "It encrypts your saved account passwords.", g_theme.text_dim);
-		draw_centered(secondary, current.subtitle_baseline + secondary.line_height(), "Pick something memorable - it can't be recovered.", g_theme.text_dim);
-	} else {
-		draw_centered(title, current.title_baseline, "Pulsar is locked", g_theme.text);
-		draw_centered(secondary, current.subtitle_baseline, "Enter your master password to open your vault.", g_theme.text_dim);
 	}
 
 	for (const PasswordField field : shown_fields()) {

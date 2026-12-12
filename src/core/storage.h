@@ -31,7 +31,7 @@ auto save_custom_banner(std::string_view t_game_id, std::span<const u8> t_bytes)
 auto remove_custom_banner(std::string_view t_game_id) -> void;
 
 // Both files can be written again afterwards, even if they failed to load.
-auto delete_all_data() -> bool;
+auto delete_vault() -> bool;
 
 [[nodiscard]] auto can_save_settings() -> bool;
 [[nodiscard]] auto can_save_accounts() -> bool;
