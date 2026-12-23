@@ -36,8 +36,9 @@ pub use instance::{AppIdentity, Claim, RunningCopy, SingleInstance};
 pub(crate) use instance::{Signal, Signals};
 pub(crate) use screen::{Placement, Screen};
 pub use screen::{ScreenPoint, ScreenRect};
+pub use window::Window;
 pub(crate) use window::WindowId;
-pub(crate) use window::{NativeHandle, Window, WindowIcon, WindowKind, WindowOptions};
+pub(crate) use window::{NativeHandle, WindowIcon, WindowKind, WindowOptions};
 
 /// How long two clicks may be apart and still count as a double-click. This is the default on every
 /// supported system.

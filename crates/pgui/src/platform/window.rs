@@ -26,7 +26,7 @@ const MACOS_TRAFFIC_LIGHTS_WIDTH: f32 = 70.0;
 
 /// Identifies a window in [`crate::platform::WindowEvent`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct WindowId(winit::window::WindowId);
+pub(crate) struct WindowId(winit::window::WindowId);
 
 impl From<winit::window::WindowId> for WindowId {
     fn from(id: winit::window::WindowId) -> Self {
@@ -36,7 +36,7 @@ impl From<winit::window::WindowId> for WindowId {
 
 /// What a window is for, which decides how it can be resized.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum WindowKind {
+pub(crate) enum WindowKind {
     /// The application's main window: resizable, with minimize, maximize and close.
     #[default]
     Main,
@@ -208,16 +208,12 @@ impl Window {
     }
 
     /// The identifier events for this window carry.
-    pub fn id(&self) -> WindowId {
+    pub(crate) fn id(&self) -> WindowId {
         WindowId(self.native.id())
     }
 
-    pub fn kind(&self) -> WindowKind {
-        self.kind
-    }
-
     /// A handle the renderer can create a drawing surface from.
-    pub fn handle(&self) -> NativeHandle {
+    pub(crate) fn handle(&self) -> NativeHandle {
         NativeHandle(Arc::clone(&self.native))
     }
 
@@ -253,14 +249,14 @@ impl Window {
         self.native.scale_factor() as f32
     }
 
-    /// Asks for a [`crate::platform::WindowEvent::RedrawRequested`] at the next opportunity.
+    /// Asks for a new frame at the next opportunity.
     pub fn request_redraw(&self) {
         self.native.request_redraw();
     }
 
     /// Tells the windowing system a frame is about to be presented. Call right before rendering. Some
     /// compositors use it to pace frames.
-    pub fn pre_present_notify(&self) {
+    pub(crate) fn pre_present_notify(&self) {
         self.native.pre_present_notify();
     }
 
@@ -401,7 +397,7 @@ impl Window {
     }
 
     /// Starts resizing the window from `edge` with the pointer.
-    pub fn drag_resize(&self, edge: ResizeEdge) {
+    pub(crate) fn drag_resize(&self, edge: ResizeEdge) {
         if let Err(error) = self.native.drag_resize_window(edge.direction()) {
             tracing::debug!(%error, "the window cannot be resized");
         }
@@ -507,7 +503,7 @@ fn as_flyout(attributes: WindowAttributes, _is_composited: bool) -> WindowAttrib
 /// It implements the `raw-window-handle` traits and is `Send + Sync`, which is what GPU APIs need to
 /// create a surface. It keeps the native window alive, so the surface can never outlive it.
 #[derive(Clone)]
-pub struct NativeHandle(Arc<winit::window::Window>);
+pub(crate) struct NativeHandle(Arc<winit::window::Window>);
 
 impl fmt::Debug for NativeHandle {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

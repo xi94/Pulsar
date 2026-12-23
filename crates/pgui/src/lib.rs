@@ -89,7 +89,7 @@ pub use input::{
     shortcut_label,
 };
 pub use platform::{
-    AppIdentity, Claim, RunningCopy, ScreenPoint, ScreenRect, SingleInstance, Waker, tray,
+    AppIdentity, Claim, RunningCopy, ScreenPoint, ScreenRect, SingleInstance, Waker, Window, tray,
 };
 pub use render::{GraphicsApi, RendererSettings};
 pub use style::{

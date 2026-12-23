@@ -26,7 +26,7 @@ const DOUBLE_CLICK_SLOP: f32 = 4.0;
 
 /// An edge or corner a window can be resized from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ResizeEdge {
+pub(crate) enum ResizeEdge {
     Top,
     Bottom,
     Left,
@@ -39,7 +39,7 @@ pub enum ResizeEdge {
 
 impl ResizeEdge {
     /// The edge under `point` in a window of `size`, or `None` away from the border.
-    pub fn at(point: Vec2, size: Vec2) -> Option<Self> {
+    pub(crate) fn at(point: Vec2, size: Vec2) -> Option<Self> {
         let near_left = point.x < RESIZE_BORDER;
         let near_right = point.x >= size.x - RESIZE_BORDER;
         let near_top = point.y < RESIZE_BORDER;
