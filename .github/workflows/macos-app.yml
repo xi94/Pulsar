@@ -1,18 +1,27 @@
 name: macOS app
 
-# Builds the app to try out on a Mac. Start it on the Actions page, or push a version tag.
-# It does not run for every push, because time on a Mac is expensive for a private repository.
+# Builds the app for every new release and adds it to that release.
+#
+# It can also be started on the Actions page. With the tag of a release, the app is built from that
+# tag and added to it. Without one, the app is only there to download from the finished run.
 
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Add it to this release, such as v2.0.1. Leave empty to only try it out."
+        type: string
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+
+  # The release that gets the app, or nothing.
+  RELEASE: ${{ github.event_name == 'push' && github.ref_name || inputs.release }}
 
 jobs:
   build:
@@ -21,6 +30,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release && format('refs/tags/{0}', inputs.release) || github.ref }}
+
       - run: rustup update stable && rustup default stable
 
       - name: Build
@@ -41,3 +53,21 @@ jobs:
           target/macos/*.app/Contents/MacOS/Pulsar --demo &
           sleep 15
           kill $!
+
+  # Only this job may change a release, and it runs none of the code that was built.
+  publish:
+    name: Add it to the release
+    needs: build
+    if: github.event_name == 'push' || inputs.release != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name Pulsar-macOS
+
+      # The name has the version in it, so an app of another version is never added.
+      - run: gh release upload "$RELEASE" "Pulsar-${RELEASE#v}-macos.dmg" --clobber

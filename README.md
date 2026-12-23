@@ -22,8 +22,13 @@
 
 ## Download
 
-Get `Pulsar.exe` from [the latest release](https://github.com/xi94/Pulsar/releases/latest). It runs on
-Windows 10 and 11, and keeps itself up to date.
+Everything is in [the latest release](https://github.com/xi94/Pulsar/releases/latest):
+
+- **Windows 10 and 11:** `Pulsar.exe`, which keeps itself up to date
+- **macOS 13.3 or newer:** `Pulsar-<version>-macos.dmg`, for Apple silicon and Intel
+
+macOS may refuse to open Pulsar the first time, because it isn't notarized. Allow it under **System
+Settings > Privacy & Security > Open Anyway**.
 
 ## Build from source
 
