@@ -1,0 +1,25 @@
+[package]
+name = "installer"
+description = "Lets a program that is a single file install and remove itself on Windows, without admin rights."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+windows-registry.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }

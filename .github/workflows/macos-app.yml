@@ -1,0 +1,43 @@
+name: macOS app
+
+# Builds the app to try out on a Mac. Start it on the Actions page, or push a version tag.
+# It does not run for every push, because time on a Mac is expensive for a private repository.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Apple silicon and Intel
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup default stable
+
+      - name: Build
+        run: bash packaging/macos/build.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Pulsar-macOS
+          path: target/macos/*.dmg
+          if-no-files-found: error
+
+      # A build that cannot even open its window is still uploaded, to look into it.
+      - name: Check that it starts and keeps running
+        env:
+          PULSAR_DATA_DIR: ${{ runner.temp }}/pulsar
+          PULSAR_DEBUG_LOG: 1
+        run: |
+          target/macos/*.app/Contents/MacOS/Pulsar --demo &
+          sleep 15
+          kill $!

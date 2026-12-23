@@ -1,0 +1,114 @@
+[
+  {
+    "title": "League of Legends",
+    "accounts": [
+      {
+        "username": "sample_one",
+        "note": "main",
+        "region": "EUW",
+        "riot_id": "Sample One#EUW",
+        "password": "fake-password-1",
+        "last_played": {
+          "League of Legends": 1764900000,
+          "Teamfight Tactics": 1764800000
+        },
+        "order": 1,
+        "visible_in": [
+          "Teamfight Tactics"
+        ],
+        "stats": {
+          "level": 312,
+          "icon": 29,
+          "puuid": "sample-puuid",
+          "fetched_at": 1764900000,
+          "unknown_riot_id": false,
+          "solo": {
+            "tier": "emerald",
+            "division": 2,
+            "lp": 43,
+            "wins": 120,
+            "losses": 101
+          },
+          "flex": {
+            "tier": "unranked",
+            "division": 0,
+            "lp": 0,
+            "wins": 0,
+            "losses": 0
+          },
+          "tft": {
+            "tier": "master",
+            "division": 0,
+            "lp": 212,
+            "wins": 30,
+            "losses": 51
+          },
+          "double_up": {
+            "tier": "unranked",
+            "division": 0,
+            "lp": 0,
+            "wins": 0,
+            "losses": 0
+          },
+          "has_tft_ranks": true,
+          "valorant": {
+            "rank": {
+              "tier": "ascendant",
+              "division": 1,
+              "lp": 0,
+              "wins": 0,
+              "losses": 0
+            },
+            "level": 88,
+            "card": "",
+            "fetched_at": 1764900000,
+            "unknown_riot_id": false
+          }
+        }
+      },
+      {
+        "username": "sample_two",
+        "note": "привет",
+        "region": "SG",
+        "riot_id": "",
+        "password": " spaces kept ",
+        "order": 2,
+        "last_used": 1700000000
+      }
+    ]
+  },
+  {
+    "title": "Teamfight Tactics",
+    "accounts": []
+  },
+  {
+    "title": "Valorant",
+    "accounts": [
+      {
+        "username": "sample_three",
+        "note": "",
+        "region": "",
+        "riot_id": "",
+        "password": "fake-password-3",
+        "last_played": {},
+        "order": 3,
+        "visible_mask": 5
+      }
+    ]
+  },
+  {
+    "title": "A Game This Version Does Not Know",
+    "accounts": [
+      {
+        "username": "sample_four",
+        "note": "",
+        "region": "",
+        "riot_id": "",
+        "password": "fake-password-4",
+        "last_played": {},
+        "order": 4,
+        "future_field": "keep me"
+      }
+    ]
+  }
+]

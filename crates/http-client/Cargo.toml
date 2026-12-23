@@ -1,0 +1,15 @@
+[package]
+name = "http-client"
+description = "Small web requests with a size limit, a way to cancel and a report of how far they are."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true
+ureq.workspace = true

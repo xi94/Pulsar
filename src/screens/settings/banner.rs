@@ -1,0 +1,311 @@
+//! The window where the banner of a game is picked, moved and faded.
+
+use std::ops::RangeInclusive;
+
+use pgui::prelude::*;
+
+use crate::accounts::games::Game;
+use crate::command::{Command, Commands};
+use crate::screens::library::{self, LibraryView};
+use crate::settings::{BANNER_HEIGHT, BANNER_STRENGTH, BannerLook, SHARE, Settings};
+
+const PADDING: f32 = 20.0;
+const ROW_GAP: f32 = 8.0;
+
+/// The window, which keeps its game while it fades out.
+#[derive(Debug, Default)]
+pub(super) struct BannerEditor {
+    game: Option<Game>,
+    is_open: bool,
+}
+
+/// What a button in the window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Choice {
+    Reset,
+    Close,
+}
+
+impl BannerEditor {
+    pub(super) fn open(&mut self, game: Game) {
+        self.game = Some(game);
+        self.is_open = true;
+    }
+
+    pub(super) fn close(&mut self) {
+        self.is_open = false;
+    }
+
+    /// Shows the window while it is open or fading out. Changes go into `settings` right away.
+    pub(super) fn show(
+        &mut self,
+        ui: &mut Ui<'_>,
+        view: &LibraryView<'_>,
+        settings: &mut Settings,
+        commands: &mut Commands,
+    ) {
+        const WIDTH: f32 = 1040.0;
+
+        let Some(game) = self.game else {
+            return;
+        };
+
+        let view = LibraryView { game, ..*view };
+        let dialog = Modal::new("banner_editor")
+            .width(WIDTH)
+            .padding(0.0)
+            .spacing(0.0)
+            .growing()
+            .show(ui, self.is_open, |ui| {
+                show_content(ui, &view, settings, commands)
+            });
+
+        let Some(dialog) = dialog else {
+            return;
+        };
+
+        match dialog.inner {
+            Some(Choice::Reset) => settings.reset_banner(game),
+            Some(Choice::Close) => self.close(),
+            None if dialog.close_requested => self.close(),
+            None => {}
+        }
+    }
+}
+
+fn show_content(
+    ui: &mut Ui<'_>,
+    view: &LibraryView<'_>,
+    settings: &mut Settings,
+    commands: &mut Commands,
+) -> Option<Choice> {
+    const FOOTER: f32 = 64.0;
+    const TITLE_GAP: f32 = 2.0;
+    const COLUMN_GAP: f32 = 24.0;
+    const CONTROLS_WIDTH: f32 = 310.0;
+
+    /// The body cuts off what sticks out of it, and the first button has a shadow.
+    const SHADOW_ROOM: f32 = 10.0;
+
+    let head = Margin {
+        left: PADDING,
+        right: PADDING,
+        top: 18.0,
+        bottom: 14.0 - SHADOW_ROOM,
+    };
+
+    Frame::none().margin(head).show(ui, |ui| {
+        ui.set_spacing(TITLE_GAP);
+        ui.add(Label::new(format!("{} banner", view.game.title())).style(TextStyle::TitleStrong));
+
+        let hint = "Drag the image to choose which part of it shows.";
+        ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+    });
+
+    let body = Margin {
+        left: PADDING,
+        right: PADDING,
+        top: SHADOW_ROOM,
+        bottom: PADDING,
+    };
+
+    ui.dialog_body(FOOTER, body, |ui| {
+        let preview_width = ui.available_width() - COLUMN_GAP - CONTROLS_WIDTH;
+        let side_by_side = Layout::left_to_right()
+            .with_cross_align(Align::Start)
+            .with_spacing(COLUMN_GAP);
+
+        ui.with_layout(side_by_side, |ui| {
+            show_preview(ui, preview_width, view, settings);
+
+            ui.vertical(|ui| {
+                ui.set_spacing(ROW_GAP);
+                show_image_buttons(ui, view, commands);
+                show_sliders(ui, view.game, settings);
+            });
+        });
+    });
+
+    let reset = Button::neutral("Reset all").enabled(settings.is_banner_changed(view.game));
+    match ui.dialog_buttons(PADDING, vec![reset, Button::primary("Done")]) {
+        Some(0) => Some(Choice::Reset),
+        Some(_) => Some(Choice::Close),
+        None => None,
+    }
+}
+
+/// The banner on the background of the window, as it looks behind the library.
+fn show_preview(ui: &mut Ui<'_>, width: f32, view: &LibraryView<'_>, settings: &mut Settings) {
+    const MIN_HEIGHT: f32 = 120.0;
+
+    /// What the rest of the dialog and the space around it take up.
+    const REST: f32 = 210.0;
+
+    // It gets smaller in a low window, so that all of it stays in view.
+    let window = ui.ctx().screen_rect();
+    let highest = (window.h - REST).max(MIN_HEIGHT);
+    let scale = (width / window.w).min(highest / window.h);
+    let size = Vec2::new((window.w * scale).round(), (window.h * scale).round());
+
+    let mut focus = view.banner_focus();
+    let mut art = Rect::default();
+
+    let area = Preview::new(size).on_window(scale).show(ui, |ui| {
+        art = view.banner_area(ui.max_rect());
+
+        HeroArt::new((view.game, view.has_custom_banner()), view.banner())
+            .focus(focus)
+            .look(view.banner_look())
+            .radius(ui.style().radii.panel)
+            .show(ui, art);
+    });
+
+    if let Some(picture) = view.banner()
+        && HeroArt::reposition(ui, picture, art, area, &mut focus)
+    {
+        let position = library::banner_position(focus);
+        settings.move_banner(view.game, Some(position));
+    }
+}
+
+fn show_image_buttons(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands) {
+    const HEIGHT: f32 = 32.0;
+    const GAP: f32 = 8.0;
+
+    ui.row(HEIGHT, |ui| {
+        ui.set_spacing(GAP);
+
+        let choose = Button::new("Choose image")
+            .icon(Icon::FolderOpen)
+            .height(HEIGHT);
+
+        if ui.add(choose).clicked() {
+            commands.push(Command::ChooseBanner(view.game));
+        }
+
+        if view.has_custom_banner() {
+            let remove = Button::new("Use original").icon(Icon::Reset).height(HEIGHT);
+
+            if ui.add(remove).clicked() {
+                commands.push(Command::RemoveBanner(view.game));
+            }
+        }
+    });
+
+    let formats = Label::new("PNG, JPEG or looping GIF").style(TextStyle::Caption);
+    ui.add(formats.faint());
+}
+
+fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
+    const GROUP_GAP: f32 = 6.0;
+    const BUTTON_HEIGHT: f32 = 32.0;
+
+    let mut look = settings.banner_look(game);
+    let before = look;
+    let usual = BannerLook::default();
+
+    ui.add_space(GROUP_GAP);
+    ui.add(Label::new("Image").style(TextStyle::SecondaryStrong));
+    show_position(ui, game, settings);
+    show_slider(ui, "Height", &mut look.height, usual.height, BANNER_HEIGHT);
+    show_slider(
+        ui,
+        "Strength",
+        &mut look.strength,
+        usual.strength,
+        BANNER_STRENGTH,
+    );
+
+    ui.add_space(GROUP_GAP);
+    ui.add(Label::new("Fade from each side").style(TextStyle::SecondaryStrong));
+    show_slider(ui, "Top", &mut look.fade_top, usual.fade_top, SHARE);
+    show_slider(
+        ui,
+        "Bottom",
+        &mut look.fade_bottom,
+        usual.fade_bottom,
+        SHARE,
+    );
+    show_slider(ui, "Left", &mut look.fade_left, usual.fade_left, SHARE);
+    show_slider(ui, "Right", &mut look.fade_right, usual.fade_right, SHARE);
+
+    ui.add_space(GROUP_GAP);
+    let fill = Button::new("Fill the window, no fades")
+        .height(BUTTON_HEIGHT)
+        .enabled(look != BannerLook::FULL_WINDOW)
+        .fill_width();
+
+    if ui.add(fill).clicked() {
+        look = BannerLook::FULL_WINDOW;
+    }
+
+    if look != before {
+        settings.set_banner_look(game, look);
+    }
+}
+
+/// Whether the image was dragged, with the way back.
+fn show_position(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
+    let is_moved = settings.banner_position(game).is_some();
+
+    let is_reset = show_value(ui, "Position", is_moved, |ui| {
+        let state = if is_moved { "Moved" } else { "Not moved" };
+        ui.add(Label::new(state).style(TextStyle::Secondary).faint());
+    });
+
+    if is_reset {
+        settings.move_banner(game, None);
+    }
+}
+
+fn show_slider(
+    ui: &mut Ui<'_>,
+    name: &str,
+    value: &mut f32,
+    usual: f32,
+    range: RangeInclusive<f32>,
+) {
+    const WIDTH: f32 = 216.0;
+
+    let is_changed = *value != usual;
+    let is_reset = show_value(ui, name, is_changed, |ui| {
+        let slider = Slider::new(value, range)
+            .width(WIDTH)
+            .show_value(ValueFormat::Percent)
+            .id_salt(name);
+
+        ui.add(slider);
+    });
+
+    if is_reset {
+        *value = usual;
+    }
+}
+
+/// A row with a name, a control at its right end, and a way back in between once the value was
+/// changed. Returns whether that was used.
+fn show_value(
+    ui: &mut Ui<'_>,
+    name: &str,
+    is_changed: bool,
+    add: impl FnOnce(&mut Ui<'_>),
+) -> bool {
+    const HEIGHT: f32 = 28.0;
+    const NAME_WIDTH: f32 = 58.0;
+
+    ui.row(HEIGHT, |ui| {
+        ui.set_spacing(0.0);
+
+        let name_space = Vec2::new(NAME_WIDTH, HEIGHT);
+        ui.allocate_ui(name_space, Layout::left_to_right(), |ui| {
+            ui.add(Label::new(name).style(TextStyle::Secondary).dim());
+        });
+
+        let undo = UndoButton::new(is_changed).tooltip("Back to the usual");
+        let is_reset = ui.add(undo).clicked();
+
+        ui.with_layout(Layout::right_to_left(), add);
+        is_reset
+    })
+    .inner
+}

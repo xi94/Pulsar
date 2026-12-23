@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "theme": "tokyo_night",
+  "accent_color": [
+    122,
+    162,
+    247,
+    255
+  ],
+  "caret_color": null,
+  "minimize_to_tray": true,
+  "snow": true,
+  "glass_tint": 0.1,
+  "carousel_selected_banner": 2,
+  "carousel_order": [
+    "Valorant",
+    "League of Legends"
+  ],
+  "banner_positions": {
+    "Valorant": 0.4
+  },
+  "window_width": 1200,
+  "window_height": 800,
+  "master_password": {
+    "enabled": true,
+    "salt_hex": "000102030405060708090a0b0c0d0e0f",
+    "ops_limit": 3,
+    "mem_limit": 1048576,
+    "wrap_nonce_hex": "6465666768696a6b6c6d6e6f707172737475767778797a7b",
+    "wrapped_dek_hex": "6d17455069cc665f652ada322571c84a0da93304e9b730c8e41355c15358634b0116d198be7aa60cb393d7d2659ab1e2"
+  }
+}

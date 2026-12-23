@@ -1,0 +1,286 @@
+//! The files on disk: what older versions wrote, damage, and backups.
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crate::accounts::games::{Game, GameSet};
+use crate::accounts::library::{AccountDetails, Library};
+use crate::accounts::stats::Tier;
+use crate::settings::{Settings, Theme, Weather};
+use crate::storage::Error;
+use crate::storage::Storage;
+use crate::storage::crypto::DataKey;
+
+const PASSWORD: &str = "correct horse battery staple";
+const SETTINGS: &str = include_str!("fixtures/v1/settings.json");
+const VAULT: &str = include_str!("fixtures/v1/accounts.vault");
+
+/// A folder of its own for each test, deleted afterwards.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn empty() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "pulsar-accounts-tests-{}-{number}",
+            std::process::id()
+        ));
+
+        fs::create_dir_all(&path).expect("create a folder");
+        Self(path)
+    }
+
+    fn with_sample() -> Self {
+        let folder = Self::empty();
+        folder.write("settings.json", SETTINGS);
+        folder.write("accounts.vault", VAULT);
+        folder
+    }
+
+    fn open(&self) -> Storage {
+        Storage::open(self.0.clone()).expect("open")
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        fs::write(self.0.join(name), text).expect("write");
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.0.join(name)).expect("read")
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn unlock(settings: &Settings) -> DataKey {
+    let params = settings.master_key.as_ref().expect("a master password");
+    DataKey::unlock(PASSWORD, params).expect("unlock")
+}
+
+fn load(storage: &mut Storage) -> (Settings, DataKey, Library) {
+    let settings = storage.load_settings().expect("settings");
+    let key = unlock(&settings);
+    let library = storage.load_library(&key).expect("library");
+    (settings, key, library)
+}
+
+fn add_account(library: &mut Library, username: &str) {
+    let details = AccountDetails {
+        username: username.to_owned(),
+        password: "pw".into(),
+        ..AccountDetails::default()
+    };
+
+    library.add(Game::League, details).expect("room");
+}
+
+#[test]
+fn the_sample_settings_load_with_their_old_values_brought_up_to_date() {
+    let settings = Folder::with_sample()
+        .open()
+        .load_settings()
+        .expect("settings");
+
+    assert_eq!(settings.theme, Theme::TokyoNight);
+    assert_eq!(settings.accent.0, [122, 162, 247, 255]);
+    assert_eq!(settings.weather, Weather::Snow);
+    assert!(settings.close_to_tray);
+    assert_eq!(settings.glass_tint, 0.3);
+    assert_eq!(settings.game(), Game::Valorant);
+    assert_eq!(
+        settings.ordered_games()[..2],
+        [Game::Valorant, Game::League]
+    );
+
+    let position = settings.banner_position(Game::Valorant);
+    assert_eq!(position.map(|position| position.down), Some(0.4));
+    assert_eq!((settings.window_width, settings.window_height), (1200, 800));
+}
+
+#[test]
+fn the_sample_vault_opens_with_every_account_as_it_was_saved() {
+    let folder = Folder::with_sample();
+    let (_, _, library) = load(&mut folder.open());
+
+    let [one, two] = library.belonging_to(Game::League) else {
+        panic!("expected two accounts in League");
+    };
+
+    assert_eq!(one.username, "sample_one");
+    assert_eq!(one.password.expose(), "fake-password-1");
+    assert_eq!(one.shown_in, GameSet::only(Game::Tactics));
+    assert_eq!(one.last_played_in(Game::Tactics), Some(1_764_800_000));
+    assert_eq!(
+        (one.stats.solo.tier, one.stats.solo.lp),
+        (Tier::Emerald, 43)
+    );
+
+    assert_eq!(one.stats.tft.tier, Tier::Master);
+    assert_eq!(one.stats.valorant.rank.tier, Tier::Ascendant);
+
+    assert_eq!(two.note, "привет");
+    assert_eq!(two.password.expose(), " spaces kept ");
+    assert_eq!(two.region, "SEA");
+    assert_eq!(two.last_played_in(Game::League), Some(1_700_000_000));
+
+    let three = &library.belonging_to(Game::Valorant)[0];
+    assert_eq!(
+        three.shown_in,
+        [Game::League, Game::Valorant].into_iter().collect()
+    );
+}
+
+#[test]
+fn saved_accounts_load_again_with_the_new_one_among_them() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    add_account(&mut library, "new");
+    storage.save_library(&library, &key).expect("save");
+
+    let (_, _, again) = load(&mut folder.open());
+    let names = |library: &Library| -> Vec<String> {
+        library
+            .all()
+            .map(|(_, account)| account.username.clone())
+            .collect()
+    };
+
+    assert_eq!(names(&again), names(&library));
+    assert_eq!(again.len(), 4);
+}
+
+#[test]
+fn accounts_are_never_written_as_readable_text() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    add_account(&mut library, "visible_name");
+    storage.save_library(&library, &key).expect("save");
+
+    let saved = folder.read("accounts.vault");
+    assert!(!saved.contains("visible_name"));
+    assert!(!saved.contains("sample_one"));
+}
+
+#[test]
+fn saving_unchanged_accounts_leaves_the_file_and_its_backup_alone() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    add_account(&mut library, "new");
+    storage.save_library(&library, &key).expect("save");
+    let saved = folder.read("accounts.vault");
+    assert_eq!(folder.read("accounts.vault.bak"), VAULT);
+
+    storage.save_library(&library, &key).expect("save again");
+    assert_eq!(folder.read("accounts.vault"), saved);
+    assert_eq!(folder.read("accounts.vault.bak"), VAULT);
+}
+
+#[test]
+fn damaged_files_fall_back_to_their_backups() {
+    let folder = Folder::with_sample();
+    folder.write("settings.json.bak", SETTINGS);
+    folder.write("settings.json", "{ cut off");
+    folder.write("accounts.vault.bak", VAULT);
+    folder.write(
+        "accounts.vault",
+        &VAULT.replace("\"tag_hex\":\"58", "\"tag_hex\":\"59"),
+    );
+
+    let (_, _, library) = load(&mut folder.open());
+    assert_eq!(library.len(), 3);
+}
+
+#[test]
+fn settings_that_do_not_load_stop_both_files_from_being_written() {
+    let folder = Folder::with_sample();
+    let key = unlock(&folder.open().load_settings().expect("settings"));
+    folder.write("settings.json", "{ cut off");
+
+    let mut storage = folder.open();
+    assert!(matches!(
+        storage.load_settings(),
+        Err(Error::Damaged { .. })
+    ));
+
+    assert!(!storage.can_save_settings() && !storage.can_save_accounts());
+
+    let refused = storage.save_settings(&Settings::default());
+    assert!(matches!(refused, Err(Error::SavingPaused { .. })));
+    let refused = storage.save_library(&Library::default(), &key);
+    assert!(matches!(refused, Err(Error::SavingPaused { .. })));
+    assert_eq!(folder.read("accounts.vault"), VAULT);
+}
+
+#[test]
+fn a_vault_that_does_not_open_is_not_overwritten() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let settings = storage.load_settings().expect("settings");
+    let key = unlock(&settings);
+    folder.write("accounts.vault", "{}");
+
+    assert!(storage.load_library(&key).is_err());
+    assert!(storage.can_save_settings());
+    assert!(storage.save_library(&Library::default(), &key).is_err());
+    assert_eq!(folder.read("accounts.vault"), "{}");
+}
+
+#[test]
+fn a_vault_whose_settings_are_gone_is_not_taken_for_a_first_start() {
+    let folder = Folder::with_sample();
+    fs::remove_file(folder.0.join("settings.json")).expect("delete");
+
+    let mut storage = folder.open();
+    assert!(matches!(
+        storage.load_settings(),
+        Err(Error::VaultWithoutKey)
+    ));
+
+    assert!(!storage.can_save_accounts());
+
+    storage.delete_vault().expect("delete the vault");
+    assert!(storage.load_settings().is_ok());
+    assert!(storage.can_save_accounts());
+}
+
+#[test]
+fn a_new_folder_starts_with_the_defaults_and_no_accounts() {
+    let folder = Folder::empty();
+    assert_eq!(
+        folder.open().load_settings().expect("defaults"),
+        Settings::default()
+    );
+}
+
+#[test]
+fn a_custom_banner_is_kept_until_it_is_removed() {
+    let folder = Folder::empty();
+    let banners = folder.open().banners();
+    assert_eq!(banners.read(Game::League).expect("read"), None);
+    assert!(banners.games().is_empty());
+
+    banners.save(Game::League, b"image").expect("save");
+    banners.save(Game::League, b"another").expect("save");
+    assert_eq!(
+        banners.read(Game::League).expect("read").as_deref(),
+        Some(b"another".as_slice())
+    );
+
+    assert_eq!(banners.games(), GameSet::only(Game::League));
+
+    banners.remove(Game::League).expect("remove");
+    assert_eq!(banners.read(Game::League).expect("read"), None);
+}

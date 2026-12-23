@@ -1,0 +1,351 @@
+//! The renderer: puts a [`DrawList`] on the window through one of the system's graphics APIs.
+
+use std::collections::HashMap;
+use std::fmt;
+
+use crate::Color;
+use crate::error::{Error, Result};
+use crate::graphics::DrawList;
+use crate::graphics::texture::{ImageData, TexelRect, Texture, TextureHost, TextureId};
+use crate::render::backend::{Backend, SurfaceId, SurfaceTarget};
+use crate::render::pacing::Pacing;
+use crate::render::plan::{Backdrop, FrameSize};
+use crate::weather::{Particle, WeatherKind};
+
+/// The graphics API that draws the window.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum GraphicsApi {
+    /// The system's own API: Direct3D 11 on Windows, Metal on macOS, Vulkan on Linux.
+    #[default]
+    Native,
+
+    /// OpenGL, for drivers that have trouble with the native one. macOS does not offer it.
+    OpenGl,
+}
+
+impl GraphicsApi {
+    /// The API's name on this system.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Native if cfg!(windows) => "Direct3D 11",
+            Self::Native if cfg!(target_os = "macos") => "Metal",
+            Self::Native => "Vulkan",
+            Self::OpenGl => "OpenGL",
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::Native => Self::OpenGl,
+            Self::OpenGl => Self::Native,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RendererSettings {
+    /// The API to try first. The other is tried if it fails.
+    pub preferred_api: GraphicsApi,
+
+    /// Whether to wait for the display's refresh. Without it frames may tear.
+    pub vsync: bool,
+
+    /// How many frames the GPU may queue. 1 gives the lowest input latency.
+    pub frame_latency: u32,
+}
+
+impl Default for RendererSettings {
+    fn default() -> Self {
+        Self {
+            preferred_api: GraphicsApi::Native,
+            vsync: true,
+            frame_latency: 1,
+        }
+    }
+}
+
+/// What happened to a frame passed to [`Renderer::render`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FrameStatus {
+    /// The frame is on its way to the screen.
+    Presented,
+
+    /// The frame was dropped, for example because the window was resizing or minimized. Draw again
+    /// once the window changes.
+    Skipped,
+}
+
+/// Everything the renderer needs to draw one frame.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Frame<'a> {
+    /// The finished geometry.
+    pub draw_list: &'a DrawList,
+
+    /// The colour the frame is cleared to before drawing. Only transparent windows use its alpha.
+    pub clear_color: Color,
+
+    /// How the window background is drawn.
+    pub backdrop: Backdrop,
+
+    /// What falls between the window background and everything else.
+    pub weather: Option<(WeatherKind, &'a [Particle])>,
+
+    /// Whether only the weather is different from the frame before, so the rest is not uploaded
+    /// again.
+    pub only_weather_moved: bool,
+}
+
+/// Draws the application's windows. Which graphics API does it is decided when it starts.
+///
+/// All windows share one device, so a texture that was uploaded once can be drawn in any of them.
+pub(crate) struct Renderer {
+    /// Empty once the graphics device was lost, until [`restart`](Renderer::restart).
+    backend: Option<Box<dyn Backend>>,
+
+    api: GraphicsApi,
+    settings: RendererSettings,
+    surfaces: HashMap<SurfaceId, SurfaceTarget>,
+    next_surface: u32,
+
+    /// The window whose geometry the backend holds. A frame with only new weather draws it again.
+    has_geometry_of: Option<SurfaceId>,
+    pacing: Pacing,
+}
+
+impl fmt::Debug for Renderer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Renderer")
+            .field("api", &self.api)
+            .field("adapter", &self.adapter_name())
+            .field("surfaces", &self.surfaces)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Renderer {
+    /// Starts the renderer for `main`, trying the preferred API first and the other one if it fails.
+    ///
+    /// # Errors
+    ///
+    /// Fails when neither API can draw into the window.
+    pub(crate) fn new(main: SurfaceTarget, settings: RendererSettings) -> Result<Self> {
+        let mut renderer = Self {
+            backend: None,
+            api: settings.preferred_api,
+            settings,
+            surfaces: HashMap::from([(SurfaceId::MAIN, main)]),
+            next_surface: SurfaceId::MAIN.0 + 1,
+            has_geometry_of: None,
+            pacing: Pacing::default(),
+        };
+
+        renderer.restart()?;
+
+        Ok(renderer)
+    }
+
+    /// Starts again after the graphics device was lost. Every texture has to be uploaded anew, and
+    /// every window except the main one has to be closed first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when neither API can draw into the window. It can be tried again later.
+    pub(crate) fn restart(&mut self) -> Result<()> {
+        let preferred = self.settings.preferred_api;
+
+        // A window can only have one device at a time, so the old one has to go first.
+        self.backend = None;
+        self.has_geometry_of = None;
+
+        self.start(preferred).or_else(|error| {
+            tracing::warn!(
+                fallback = preferred.other().name(),
+                error = &error as &dyn std::error::Error,
+                "a graphics system could not start, so another one is tried"
+            );
+
+            self.start(preferred.other())
+        })
+    }
+
+    fn start(&mut self, api: GraphicsApi) -> Result<()> {
+        let main = &self.surfaces[&SurfaceId::MAIN];
+        let backend = super::start_backend(api, main, self.settings).map_err(|source| {
+            Error::StartGraphics {
+                api: api.name(),
+                source,
+            }
+        })?;
+
+        tracing::info!(
+            api = api.name(),
+            adapter = backend.adapter_name(),
+            "graphics started"
+        );
+
+        self.backend = Some(backend);
+        self.api = api;
+
+        Ok(())
+    }
+
+    fn adapter_name(&self) -> &str {
+        self.backend
+            .as_ref()
+            .map_or("no device", |backend| backend.adapter_name())
+    }
+
+    /// The API that is in use, which is not the preferred one if that did not start.
+    pub(crate) fn api(&self) -> GraphicsApi {
+        self.api
+    }
+
+    /// A short description of the GPU and API, for diagnostics.
+    pub(crate) fn description(&self) -> String {
+        format!("{} via {}", self.adapter_name(), self.api.name())
+    }
+
+    /// Whether the graphics device has been lost and the renderer must be restarted.
+    pub(crate) fn is_device_lost(&self) -> bool {
+        self.backend.is_none()
+    }
+
+    /// Whether transparent windows are handed straight to the system's compositor, and have to be
+    /// created for that.
+    pub(crate) fn composites_transparent_windows(&self) -> bool {
+        cfg!(windows) && self.api == GraphicsApi::Native
+    }
+
+    /// Draws into another window from now on.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the graphics API cannot draw into the window, or there is no device right now.
+    pub(crate) fn open_surface(&mut self, target: SurfaceTarget) -> Result<SurfaceId> {
+        let backend = self.backend.as_mut().ok_or(Error::NoGraphicsDevice)?;
+        let surface = SurfaceId(self.next_surface);
+
+        backend
+            .open_surface(surface, &target)
+            .map_err(|source| Error::StartGraphics {
+                api: self.api.name(),
+                source,
+            })?;
+
+        self.next_surface += 1;
+        self.surfaces.insert(surface, target);
+        Ok(surface)
+    }
+
+    /// Stops drawing into a window, before it closes.
+    pub(crate) fn close_surface(&mut self, surface: SurfaceId) {
+        self.surfaces.remove(&surface);
+        self.pacing.forget(surface);
+
+        if let Some(backend) = &mut self.backend {
+            backend.close_surface(surface);
+        }
+    }
+
+    /// Adapts to a new window size or display scale.
+    pub(crate) fn resize(&mut self, surface: SurfaceId, size: FrameSize) {
+        let Some(target) = self.surfaces.get_mut(&surface) else {
+            return;
+        };
+
+        let has_new_pixels = (size.physical_width, size.physical_height)
+            != (target.size.physical_width, target.size.physical_height);
+
+        target.size = size;
+
+        if has_new_pixels
+            && !size.is_empty()
+            && let Some(backend) = &mut self.backend
+            && let Err(error) = backend.resize(surface, size)
+        {
+            tracing::error!(
+                error = &*error as &dyn std::error::Error,
+                "graphics stopped while resizing"
+            );
+
+            self.backend = None;
+        }
+    }
+
+    /// Draws a frame into a window and presents it.
+    ///
+    /// A frame that cannot be drawn right now, because the window is minimised, covered or being
+    /// resized, is skipped without an error.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::DeviceLost`] when the graphics device went away. The renderer has to be
+    /// restarted then.
+    pub(crate) fn render(&mut self, surface: SurfaceId, frame: &Frame<'_>) -> Result<FrameStatus> {
+        let (Some(backend), Some(target)) = (&mut self.backend, self.surfaces.get(&surface)) else {
+            return Ok(FrameStatus::Skipped);
+        };
+
+        let has_nothing_to_show = frame.draw_list.commands().is_empty() && !target.is_transparent;
+        if target.size.is_empty() || has_nothing_to_show {
+            return Ok(FrameStatus::Skipped);
+        }
+
+        let has_geometry = self.has_geometry_of == Some(surface);
+        let frame = Frame {
+            only_weather_moved: frame.only_weather_moved && has_geometry,
+            ..*frame
+        };
+
+        let waits = self.settings.vsync && self.pacing.has_to_wait(surface);
+        let result = backend.render(surface, &frame, target.size, waits);
+
+        // A skipped frame may not have got as far as uploading its geometry.
+        let was_presented = matches!(result, Ok(FrameStatus::Presented));
+        self.has_geometry_of = (was_presented || frame.only_weather_moved).then_some(surface);
+
+        if was_presented {
+            let open = self.surfaces.keys().copied();
+            self.pacing.presented(surface, waits, open);
+        }
+
+        if result.is_err() {
+            self.backend = None;
+        }
+
+        result.map_err(Error::DeviceLost)
+    }
+}
+
+impl TextureHost for Renderer {
+    fn create_texture(&mut self, image: &ImageData) -> Result<Texture> {
+        let (width, height) = (image.width, image.height);
+        let expected_bytes = width as usize * height as usize * 4;
+        if expected_bytes == 0 || image.pixels.len() != expected_bytes {
+            return Err(Error::TextureSizeMismatch);
+        }
+
+        let backend = self.backend.as_mut().ok_or(Error::NoGraphicsDevice)?;
+        let id = backend.create_texture(image)?;
+        Ok(Texture { id, width, height })
+    }
+
+    fn update_texture(&mut self, id: TextureId, region: TexelRect, pixels: &[u8]) {
+        debug_assert_eq!(
+            pixels.len(),
+            region.width as usize * region.height as usize * 4,
+            "pixel data must match the region"
+        );
+
+        if let Some(backend) = &mut self.backend {
+            backend.update_texture(id, region, pixels);
+        }
+    }
+
+    fn destroy_texture(&mut self, id: TextureId) {
+        if let Some(backend) = &mut self.backend {
+            backend.destroy_texture(id);
+        }
+    }
+}

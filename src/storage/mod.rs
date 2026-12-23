@@ -1,0 +1,445 @@
+//! The files Pulsar keeps: the settings, the encrypted accounts and the user's own banners.
+//!
+//! Every file is replaced in one step and the version before it stays next to it as a `.bak`, so
+//! a crash or a full disk never costs more than the last change. When a file does not load, it is
+//! not written for the rest of the run, since saving would replace what might still be rescued.
+
+pub(crate) mod crypto;
+mod error;
+mod hex;
+mod vault_file;
+
+use std::fs::{self, File};
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::accounts::games::{Game, GameSet};
+use crate::accounts::library::Library;
+use crate::settings::Settings;
+use crate::storage::crypto::{DataKey, NONCE_SIZE, Sealed, TAG_SIZE};
+
+pub(crate) use error::{Error, Result};
+
+const FORMAT_VERSION: u32 = 1;
+const SETTINGS_FILE: &str = "settings.json";
+const VAULT_FILE: &str = "accounts.vault";
+const BANNERS_FOLDER: &str = "banners";
+const PROFILE_PICTURES_FOLDER: &str = "profile_icons";
+
+/// The encrypted vault as it is on disk.
+#[derive(Serialize, Deserialize)]
+struct Envelope {
+    #[serde(default)]
+    format_version: u32,
+    #[serde(rename = "nonce_hex", with = "hex")]
+    nonce: [u8; NONCE_SIZE],
+    #[serde(rename = "tag_hex", with = "hex")]
+    tag: [u8; TAG_SIZE],
+    #[serde(rename = "ciphertext_b64", with = "base64")]
+    ciphertext: Vec<u8>,
+}
+
+/// Pulsar's data folder.
+#[derive(Debug)]
+pub(crate) struct Storage {
+    folder: PathBuf,
+    settings_are_safe: bool,
+    vault_is_safe: bool,
+
+    /// The fingerprint of the accounts as they were last loaded or saved. Every encryption gives
+    /// other bytes, so this is how unchanged accounts are noticed.
+    saved_accounts: Option<[u8; 32]>,
+}
+
+impl Storage {
+    /// Uses `folder`, creating it if it is not there.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the folder cannot be created.
+    pub(crate) fn open(folder: PathBuf) -> Result<Self> {
+        fs::create_dir_all(&folder).map_err(Error::file("create", &folder))?;
+        Ok(Self {
+            folder,
+            settings_are_safe: true,
+            vault_is_safe: true,
+            saved_accounts: None,
+        })
+    }
+
+    /// The folder everything is in.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Whether the settings can be saved, which they cannot after failing to load.
+    pub(crate) fn can_save_settings(&self) -> bool {
+        self.settings_are_safe
+    }
+
+    /// Whether the accounts can be saved, which they cannot after failing to load.
+    pub(crate) fn can_save_accounts(&self) -> bool {
+        self.vault_is_safe
+    }
+
+    fn settings_path(&self) -> PathBuf {
+        self.folder.join(SETTINGS_FILE)
+    }
+
+    fn vault_path(&self) -> PathBuf {
+        self.folder.join(VAULT_FILE)
+    }
+
+    /// Reads the settings, or gives the defaults when there are none yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails when neither the file nor its backup is readable, or when there is a vault but
+    /// nothing to open it with. Neither file is written from then on, because a new master
+    /// password would replace accounts that might still be rescued.
+    pub(crate) fn load_settings(&mut self) -> Result<Settings> {
+        let path = self.settings_path();
+        let loaded = load_with_backup(&path, |bytes| {
+            Settings::from_json(bytes).map_err(|source| Error::Damaged {
+                path: path.clone(),
+                source,
+            })
+        });
+
+        let settings = loaded.and_then(|settings| {
+            let settings = settings.unwrap_or_default();
+            if settings.master_key.is_none() && self.vault_path().exists() {
+                return Err(Error::VaultWithoutKey);
+            }
+
+            Ok(settings)
+        });
+
+        self.settings_are_safe = settings.is_ok();
+        self.vault_is_safe = settings.is_ok();
+        settings
+    }
+
+    /// Saves the settings.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when the file
+    /// cannot be written.
+    pub(crate) fn save_settings(&self, settings: &Settings) -> Result<()> {
+        let path = self.settings_path();
+        if !self.settings_are_safe {
+            return Err(Error::SavingPaused { path });
+        }
+
+        let text = serde_json::to_vec_pretty(settings).map_err(Error::Encode)?;
+        write_atomically(&path, &text)
+    }
+
+    /// Decrypts the accounts, or gives an empty library when there is no vault yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails when neither the vault nor its backup opens with `key`. The vault is not written
+    /// from then on.
+    pub(crate) fn load_library(&mut self, key: &DataKey) -> Result<Library> {
+        let path = self.vault_path();
+        let loaded = load_with_backup(&path, |bytes| {
+            let envelope: Envelope =
+                serde_json::from_slice(bytes).map_err(|source| Error::Damaged {
+                    path: path.clone(),
+                    source,
+                })?;
+
+            let plain = key.open(&Sealed {
+                nonce: envelope.nonce,
+                tag: envelope.tag,
+                ciphertext: envelope.ciphertext,
+            })?;
+
+            Ok((vault_file::decode(&plain)?, key.fingerprint(&plain)))
+        });
+
+        self.vault_is_safe = loaded.is_ok();
+        let (library, fingerprint) = loaded?.unzip();
+        self.saved_accounts = fingerprint;
+        Ok(library.unwrap_or_default())
+    }
+
+    /// Encrypts and saves the accounts. Does nothing when they are as they were last saved.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::SavingPaused`] after the vault or the settings did not load, and when
+    /// the file cannot be written.
+    pub(crate) fn save_library(&mut self, library: &Library, key: &DataKey) -> Result<()> {
+        let path = self.vault_path();
+        if !self.vault_is_safe {
+            return Err(Error::SavingPaused { path });
+        }
+
+        let plain = vault_file::encode(library)?;
+        let fingerprint = key.fingerprint(&plain);
+        if self.saved_accounts == Some(fingerprint) {
+            return Ok(());
+        }
+
+        let Sealed {
+            nonce,
+            tag,
+            ciphertext,
+        } = key.seal(&plain)?;
+        let envelope = Envelope {
+            format_version: FORMAT_VERSION,
+            nonce,
+            tag,
+            ciphertext,
+        };
+
+        write_atomically(
+            &path,
+            &serde_json::to_vec(&envelope).map_err(Error::Encode)?,
+        )?;
+
+        self.saved_accounts = Some(fingerprint);
+        Ok(())
+    }
+
+    /// Deletes the vault and allows saving again, for starting over with a new master password.
+    /// The backup stays where it is, as a last way back.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file is there but cannot be deleted.
+    pub(crate) fn delete_vault(&mut self) -> Result<()> {
+        remove_if_present(&self.vault_path())?;
+
+        self.saved_accounts = None;
+        self.settings_are_safe = true;
+        self.vault_is_safe = true;
+        Ok(())
+    }
+
+    /// The banners the user chose.
+    pub(crate) fn banners(&self) -> CustomBanners {
+        CustomBanners {
+            folder: self.folder.join(BANNERS_FOLDER),
+        }
+    }
+
+    /// The profile pictures that were downloaded.
+    pub(crate) fn profile_pictures(&self) -> ProfilePictures {
+        ProfilePictures {
+            folder: self.folder.join(PROFILE_PICTURES_FOLDER),
+        }
+    }
+}
+
+/// The banner images the user chose in place of the ones that come with Pulsar.
+///
+/// They are kept as the files they were, so an animated one stays animated.
+#[derive(Debug, Clone)]
+pub(crate) struct CustomBanners {
+    folder: PathBuf,
+}
+
+impl CustomBanners {
+    /// The games that have one.
+    pub(crate) fn games(&self) -> GameSet {
+        let mut games = GameSet::default();
+
+        for game in Game::ALL {
+            if self.path(game).is_file() {
+                games.toggle(game);
+            }
+        }
+
+        games
+    }
+
+    /// The image for `game`, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is one but it cannot be read.
+    pub(crate) fn read(&self, game: Game) -> Result<Option<Vec<u8>>> {
+        read_if_present(&self.path(game))
+    }
+
+    /// Keeps `image` as the banner of `game`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be written.
+    pub(crate) fn save(&self, game: Game, image: &[u8]) -> Result<()> {
+        fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
+        write_atomically(&self.path(game), image)
+    }
+
+    /// Goes back to the banner that comes with Pulsar.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the user's image is there but cannot be deleted.
+    pub(crate) fn remove(&self, game: Game) -> Result<()> {
+        let path = self.path(game);
+        remove_if_present(&path)?;
+        remove_if_present(&with_suffix(&path, ".bak"))
+    }
+
+    fn path(&self, game: Game) -> PathBuf {
+        self.folder.join(game.file_name())
+    }
+}
+
+/// Downloaded profile pictures, by the key from
+/// [`AccountStats::icon_in`](crate::accounts::stats::AccountStats::icon_in).
+#[derive(Debug, Clone)]
+pub(crate) struct ProfilePictures {
+    folder: PathBuf,
+}
+
+impl ProfilePictures {
+    pub(crate) fn has(&self, key: u32) -> bool {
+        self.path(key).is_file()
+    }
+
+    /// The image file kept under `key`, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there is one but it cannot be read.
+    pub(crate) fn read(&self, key: u32) -> Result<Option<Vec<u8>>> {
+        read_if_present(&self.path(key))
+    }
+
+    /// Keeps `image` under `key`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file cannot be written.
+    pub(crate) fn save(&self, key: u32, image: &[u8]) -> Result<()> {
+        fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
+        write_atomically(&self.path(key), image)
+    }
+
+    fn path(&self, key: u32) -> PathBuf {
+        self.folder.join(format!("{key}.image"))
+    }
+}
+
+/// Reads `path` with `parse`, and its backup when that fails. Gives nothing when there is no file.
+fn load_with_backup<T>(path: &Path, parse: impl Fn(&[u8]) -> Result<T>) -> Result<Option<T>> {
+    let load = |path: &Path| {
+        read_if_present(path)?
+            .map(|bytes| parse(&bytes))
+            .transpose()
+    };
+
+    let error = match load(path) {
+        Ok(Some(loaded)) => return Ok(Some(loaded)),
+        Ok(None) => None,
+        Err(error) => Some(error),
+    };
+
+    match (load(&with_suffix(path, ".bak")), error) {
+        (Ok(Some(loaded)), error) => {
+            let cause = error.as_ref().map(|error| error as &dyn std::error::Error);
+            tracing::warn!(path = %path.display(), error = cause, "loaded the backup instead");
+            Ok(Some(loaded))
+        }
+        (_, Some(error)) => Err(error),
+        // The backup alone is no reason to fail. It is what a deleted vault leaves behind.
+        (_, None) => Ok(None),
+    }
+}
+
+fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(path).map_err(Error::file("read", path)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.is_missing_file() => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn remove_if_present(path: &Path) -> Result<()> {
+    match fs::remove_file(path).map_err(Error::file("delete", path)) {
+        Err(error) if !error.is_missing_file() => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Replaces `path` with `bytes` in one step, keeping the version before as its backup.
+///
+/// # Errors
+///
+/// Fails when the new file cannot be written or moved into place. The old one is kept then.
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    // Saves happen on nearly every click. Rewriting the same bytes would push the last version
+    // that differed out of the backup.
+    if fs::read(path).is_ok_and(|current| current == bytes) {
+        return Ok(());
+    }
+
+    let temporary = with_suffix(path, ".tmp");
+    let backup = with_suffix(path, ".bak");
+
+    let written = write_durably(&temporary, bytes)
+        .map_err(Error::file("write", &temporary))
+        .and_then(|()| {
+            let had_file = path.exists();
+            if had_file {
+                fs::rename(path, &backup).map_err(Error::file("back up", path))?;
+            }
+
+            fs::rename(&temporary, path).map_err(Error::file("replace", path)).inspect_err(|_| {
+                if had_file && let Err(error) = fs::rename(&backup, path) {
+                    tracing::error!(path = %path.display(), %error, "could not put the old file back");
+                }
+            })
+        });
+
+    if written.is_err()
+        && let Err(error) = remove_if_present(&temporary)
+    {
+        tracing::debug!(
+            error = &error as &dyn std::error::Error,
+            "left a temporary file behind"
+        );
+    }
+
+    written
+}
+
+/// Writes a file and waits until it has reached the disk.
+fn write_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+mod base64 {
+    use base64ct::{Base64, Encoding as _};
+    use serde::{Deserialize as _, Deserializer, Serializer, de::Error as _};
+
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&Base64::encode_string(bytes))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        Base64::decode_vec(&String::deserialize(deserializer)?).map_err(D::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests;

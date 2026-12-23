@@ -1,0 +1,169 @@
+[package]
+name = "pulsar"
+description = "Every account of every Riot game in one place, one click away from playing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Users see this name, as Pulsar.exe on Windows.
+[[bin]]
+name = "Pulsar"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+argon2.workspace = true
+base64ct.workspace = true
+blake2.workspace = true
+chacha20poly1305.workspace = true
+crash-report.workspace = true
+http-client.workspace = true
+open.workspace = true
+pgui.workspace = true
+riot-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing-subscriber.workspace = true
+tracing.workspace = true
+updater.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+installer.workspace = true
+
+[build-dependencies]
+winresource.workspace = true
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.100"
+authors = ["xi94"]
+publish = false
+
+[workspace.dependencies]
+# Internal crates. Every crate refers to its siblings through these entries so versions move together.
+crash-report = { path = "crates/crash-report" }
+http-client = { path = "crates/http-client" }
+installer = { path = "crates/installer" }
+pgui = { path = "crates/pgui" }
+riot-client = { path = "crates/riot-client" }
+updater = { path = "crates/updater" }
+
+# Third-party crates.
+anyhow = "1.0"
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "std", "zeroize"] }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"] }
+base64ct = { version = "1.8", features = ["alloc"] }
+blake2 = "0.10"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std", "zeroize"] }
+sha2 = "0.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt", "tracing-log"] }
+arboard = { version = "3.7", default-features = false }
+bytemuck = { version = "1.25", features = ["derive"] }
+ab_glyph = "0.2"
+fontdb = "0.23"
+glow = "0.18"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+open = "5.3"
+pelite = { version = "0.10", default-features = false, features = ["std"] }
+pollster = "1.0"
+raw-window-handle = "0.6"
+rfd = "0.18"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["raw_value"] }
+thiserror = "2.0"
+ureq = { version = "3.6", default-features = false, features = ["gzip", "native-tls-no-default", "win-system-proxy"] }
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles"] }
+windows = "0.62"
+windows-registry = "0.6"
+winit = "0.30.13"
+winresource = { version = "0.1", default-features = false }
+zeroize = { version = "1.8", features = ["derive"] }
+
+[workspace.lints.rust]
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+unsafe_code = "deny"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Geometry code converts between f32, u32 and i32 constantly; every conversion is intentional and bounded.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# Drawing functions mirror the shape of the thing they draw, so they take many small parameters.
+too_many_arguments = "allow"
+too_many_lines = "allow"
+module_name_repetitions = "allow"
+missing_panics_doc = "allow"
+similar_names = "allow"
+# Pure functions are everywhere in geometry and colour code; annotating each one adds noise without catching bugs.
+must_use_candidate = "allow"
+return_self_not_must_use = "allow"
+# Widgets and settings are made of switches that are independent of each other.
+struct_excessive_bools = "allow"
+# Animations settle by snapping exactly onto their target, so comparing against it is intentional.
+float_cmp = "allow"
+dbg_macro = "warn"
+print_stdout = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.dev]
+# Keep the debug build responsive: unoptimised image decoding and font rasterisation make every frame visibly slow.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+# The program is downloaded and updated as a whole, so size counts more than speed for most of it.
+opt-level = "s"
+codegen-units = 1
+lto = "fat"
+strip = "symbols"
+# A bug ends the program instead of leaving it running with half-changed accounts. It also spares the
+# tables that unwinding needs, more than a megabyte.
+panic = "abort"
+
+# What users get: the same program, with its debug symbols beside it. They turn the addresses in a crash
+# report back into names and lines.
+[profile.dist]
+inherits = "release"
+debug = "line-tables-only"
+strip = "none"
+
+# What runs for every frame, every picture and every unlock stays as fast as it can be.
+[profile.release.package.pgui]
+opt-level = 3
+
+[profile.release.package.ab_glyph_rasterizer]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.image-webp]
+opt-level = 3
+
+[profile.release.package.argon2]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3

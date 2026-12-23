@@ -1,0 +1,2 @@
+# Words that are names, not code, and need no backticks in documentation. ".." keeps clippy's defaults.
+doc-valid-idents = ["AltGr", "AppKit", "CoreText", "DirectX", "WebGPU", "TrueType", "..",]

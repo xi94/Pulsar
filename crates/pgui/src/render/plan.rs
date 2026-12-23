@@ -1,0 +1,498 @@
+//! The arithmetic behind a frame, kept free of GPU types so it can be unit tested.
+//!
+//! Everything here is a pure function of the frame size and the draw commands: how logical pixels map
+//! to physical ones, where scissor rectangles land, how deep into the blur chain each piece of glass
+//! samples, and the byte layout of the uniform data the shaders read.
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::Rect;
+use crate::graphics::BackgroundStyle;
+use crate::graphics::draw_list::{DrawCommand, RoundedBoxParams, ShaderKind};
+
+/// How many half-size levels the blur chain has. Level 0 is half the frame, level 3 a sixteenth.
+pub(crate) const BLUR_LEVEL_COUNT: u32 = 4;
+
+/// The size of the surface a frame renders into.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FrameSize {
+    pub physical_width: u32,
+    pub physical_height: u32,
+    pub logical_width: f32,
+    pub logical_height: f32,
+}
+
+impl FrameSize {
+    pub(crate) fn pixel_scale(self) -> f32 {
+        if self.logical_width > 0.0 {
+            self.physical_width as f32 / self.logical_width
+        } else {
+            1.0
+        }
+    }
+
+    /// Whether there is anything to draw into.
+    pub(crate) fn is_empty(self) -> bool {
+        self.physical_width == 0 || self.physical_height == 0
+    }
+}
+
+/// The user's window background settings, read by the backdrop shader.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Backdrop {
+    /// The pattern drawn over the background colour.
+    pub style: BackgroundStyle,
+
+    /// How strongly the pattern shows, from 0 to 1.
+    pub intensity: f32,
+
+    /// How strong the soft light from the top of the window is, from 0 to 1.
+    pub light: f32,
+
+    /// How strong the film grain is, from 0 to 1.
+    pub grain: f32,
+}
+
+impl Default for Backdrop {
+    /// No pattern, with the soft top light and film grain at half strength.
+    fn default() -> Self {
+        Self {
+            style: BackgroundStyle::None,
+            intensity: 0.5,
+            light: 0.5,
+            grain: 0.5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Scissor {
+    pub(crate) x: u32,
+    pub(crate) y: u32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+/// The scissor for a command clipped to `clip`, or the whole frame when it is not clipped.
+pub(crate) fn scissor_for(size: FrameSize, clip: Option<Rect>) -> Scissor {
+    let full = Scissor {
+        x: 0,
+        y: 0,
+        width: size.physical_width,
+        height: size.physical_height,
+    };
+
+    let Some(clip) = clip else {
+        return full;
+    };
+
+    let scale = size.pixel_scale();
+    let to_pixels =
+        |value: f32, limit: u32| ((value * scale) as i64).clamp(0, i64::from(limit)) as u32;
+
+    let left = to_pixels(clip.x, size.physical_width);
+    let top = to_pixels(clip.y, size.physical_height);
+    let right = to_pixels(clip.right(), size.physical_width).max(left);
+    let bottom = to_pixels(clip.bottom(), size.physical_height).max(top);
+
+    Scissor {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
+/// The size in pixels of blur level `level` for a frame of `size`.
+pub(crate) fn blur_level_size(size: FrameSize, level: u32) -> (u32, u32) {
+    (
+        blur_level_extent(size.physical_width, level),
+        blur_level_extent(size.physical_height, level),
+    )
+}
+
+/// The size of blur level `level` along one axis of a frame `frame_extent` pixels long.
+fn blur_level_extent(frame_extent: u32, level: u32) -> u32 {
+    let divisor = 2_u32 << level;
+    frame_extent.div_ceil(divisor).max(1)
+}
+
+/// How one piece of glass is blurred: which level of the chain it reads and how many passes run there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BlurPlan {
+    pub(crate) level: u32,
+    pub(crate) iterations: u32,
+
+    /// Distance between blur taps, in texels of the level.
+    pub(crate) step: f32,
+}
+
+/// Plans the blur for a Gaussian of sigma `spread` logical pixels.
+///
+/// Glass blurs at the level where its spread is one or two texels wide, so a pass or two covers it, and
+/// reads that level back through a cubic filter that hides the texels. Halving and the cubic filter
+/// already spread the image a little, so the passes only add the rest of the variance.
+pub(crate) fn blur_plan(size: FrameSize, spread: f32) -> BlurPlan {
+    const LEVEL_SPREAD: f32 = 1.5;
+    const KERNEL_SPREAD: f32 = 1.95;
+    const MAX_STEP: f32 = 1.25;
+    const FILTER_VARIANCE: f32 = 0.58;
+    const MAX_ITERATIONS: u32 = 6;
+
+    let spread = spread * size.pixel_scale();
+    let halvings = (spread / LEVEL_SPREAD).max(2.0).log2() as u32;
+    let level = halvings.min(BLUR_LEVEL_COUNT) - 1;
+    let level_spread = spread / (2_u32 << level) as f32;
+    let variance = (level_spread * level_spread - FILTER_VARIANCE).max(0.0);
+    let pass_spread = KERNEL_SPREAD * MAX_STEP;
+    let iterations = ((variance / (pass_spread * pass_spread)).ceil() as u32).min(MAX_ITERATIONS);
+    let step = if iterations > 0 {
+        (variance / iterations as f32).sqrt() / KERNEL_SPREAD
+    } else {
+        0.0
+    };
+
+    BlurPlan {
+        level,
+        iterations,
+        step,
+    }
+}
+
+/// An image that a blur reads or draws into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlurImage {
+    /// Everything drawn so far, in full size.
+    Frame,
+
+    /// One of the two images of a level. The blur bounces between them and ends in the first.
+    Level { level: u32, copy: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BlurShader {
+    /// Shrinks an image to half its size.
+    Halve,
+
+    /// Blurs along one direction.
+    Blur,
+}
+
+/// One full-screen pass of a blur.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct BlurPass {
+    pub(crate) shader: BlurShader,
+    pub(crate) source: BlurImage,
+    pub(crate) target: BlurImage,
+
+    /// The distance between two samples, as a share of the source's size.
+    pub(crate) step: [f32; 2],
+}
+
+impl BlurPlan {
+    /// The image that holds the finished blur.
+    pub(crate) fn result(self) -> BlurImage {
+        BlurImage::Level {
+            level: self.level,
+            copy: 0,
+        }
+    }
+
+    /// The passes that blur a frame of `size`, in order: down to the plan's level, then sideways and
+    /// down over and over.
+    pub(crate) fn passes(self, size: FrameSize) -> impl Iterator<Item = BlurPass> {
+        let halvings = (0..=self.level).map(move |level| {
+            let (source, (width, height)) = match level.checked_sub(1) {
+                Some(above) => (
+                    BlurImage::Level {
+                        level: above,
+                        copy: 0,
+                    },
+                    blur_level_size(size, above),
+                ),
+                None => (
+                    BlurImage::Frame,
+                    (size.physical_width, size.physical_height),
+                ),
+            };
+
+            BlurPass {
+                shader: BlurShader::Halve,
+                source,
+                target: BlurImage::Level { level, copy: 0 },
+                step: [1.0 / width as f32, 1.0 / height as f32],
+            }
+        });
+
+        let (width, height) = blur_level_size(size, self.level);
+        let scratch = BlurImage::Level {
+            level: self.level,
+            copy: 1,
+        };
+
+        let sideways = BlurPass {
+            shader: BlurShader::Blur,
+            source: self.result(),
+            target: scratch,
+            step: [self.step / width as f32, 0.0],
+        };
+
+        let down = BlurPass {
+            shader: BlurShader::Blur,
+            source: scratch,
+            target: self.result(),
+            step: [0.0, self.step / height as f32],
+        };
+
+        halvings.chain((0..self.iterations).flat_map(move |_| [sideways, down]))
+    }
+}
+
+/// Finds the glass that needs a new blur of the frame.
+///
+/// Glass shows what is drawn before it. Pieces that follow each other directly and blur alike share
+/// one blur.
+#[derive(Debug, Default)]
+pub(crate) struct GlassRun {
+    blurred: Option<BlurPlan>,
+}
+
+impl GlassRun {
+    /// The blur to do before `command` is drawn. It has to be asked about every command, in order.
+    pub(crate) fn blur_before(
+        &mut self,
+        command: &DrawCommand,
+        size: FrameSize,
+    ) -> Option<BlurPlan> {
+        if command.shader != ShaderKind::BackdropBlur {
+            self.blurred = None;
+            return None;
+        }
+
+        let plan = blur_plan(size, command.rounded_box.edge_width);
+        if self.blurred == Some(plan) {
+            return None;
+        }
+
+        self.blurred = Some(plan);
+        Some(plan)
+    }
+}
+
+/// The first uniform block: the logical size vertices are expressed in.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub(crate) struct ViewportUniform {
+    size: [f32; 2],
+    padding: [f32; 2],
+}
+
+impl ViewportUniform {
+    pub(crate) fn of(size: FrameSize) -> Self {
+        Self {
+            size: [size.logical_width, size.logical_height],
+            padding: [0.0; 2],
+        }
+    }
+}
+
+/// The second uniform block: two vectors whose meaning depends on the shader reading them.
+///
+/// - Shadow: `a = (quad width, quad height, corner radius, blur)`, `b = (line width, 0, 0, 0)`.
+/// - Backdrop: `a = (target width, target height, intensity, style)`, `b = (pixel scale, light, grain, shrink)`.
+/// - Glass and blur passes: `a = (target width, target height, step x, step y)`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Pod, Zeroable)]
+pub(crate) struct EffectUniform {
+    a: [f32; 4],
+    b: [f32; 4],
+}
+
+impl EffectUniform {
+    /// What the shader of `command` reads, or `None` if it needs nothing.
+    pub(crate) fn of(command: &DrawCommand, size: FrameSize, backdrop: Backdrop) -> Option<Self> {
+        match command.shader {
+            ShaderKind::Solid | ShaderKind::Textured | ShaderKind::ColorPicker => None,
+            ShaderKind::Shadow => Some(Self::shadow(command.rounded_box)),
+            ShaderKind::Backdrop => Some(Self::backdrop(
+                size,
+                backdrop,
+                command.rounded_box.backdrop_scale,
+            )),
+            ShaderKind::BackdropBlur => {
+                let plan = blur_plan(size, command.rounded_box.edge_width);
+                Some(Self::glass(size, plan))
+            }
+        }
+    }
+
+    fn shadow(params: RoundedBoxParams) -> Self {
+        Self {
+            a: [
+                params.quad_width,
+                params.quad_height,
+                params.corner_radius,
+                params.edge_width,
+            ],
+            b: [params.line_width, 0.0, 0.0, 0.0],
+        }
+    }
+
+    fn backdrop(size: FrameSize, backdrop: Backdrop, scale: f32) -> Self {
+        Self {
+            a: [
+                size.physical_width as f32,
+                size.physical_height as f32,
+                backdrop.intensity,
+                backdrop.style.shader_index() as f32,
+            ],
+            b: [size.pixel_scale(), backdrop.light, backdrop.grain, scale],
+        }
+    }
+
+    fn glass(size: FrameSize, plan: BlurPlan) -> Self {
+        let (width, height) = blur_level_size(size, plan.level);
+
+        Self {
+            a: [
+                size.physical_width as f32,
+                size.physical_height as f32,
+                1.0 / width as f32,
+                1.0 / height as f32,
+            ],
+            b: [0.0; 4],
+        }
+    }
+
+    pub(crate) fn blur_pass(pass: BlurPass) -> Self {
+        Self {
+            a: [0.0, 0.0, pass.step[0], pass.step[1]],
+            b: [0.0; 4],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn size(physical_width: u32, physical_height: u32, scale: f32) -> FrameSize {
+        FrameSize {
+            physical_width,
+            physical_height,
+            logical_width: physical_width as f32 / scale,
+            logical_height: physical_height as f32 / scale,
+        }
+    }
+
+    #[test]
+    fn scissors_scale_and_clamp_to_the_frame() {
+        let frame = size(200, 100, 2.0);
+
+        assert_eq!(
+            scissor_for(frame, None),
+            Scissor {
+                x: 0,
+                y: 0,
+                width: 200,
+                height: 100
+            }
+        );
+
+        assert_eq!(
+            scissor_for(frame, Some(Rect::new(10.0, 10.0, 20.0, 20.0))),
+            Scissor {
+                x: 20,
+                y: 20,
+                width: 40,
+                height: 40
+            }
+        );
+
+        assert_eq!(
+            scissor_for(frame, Some(Rect::new(-10.0, 40.0, 500.0, 500.0))),
+            Scissor {
+                x: 0,
+                y: 80,
+                width: 200,
+                height: 20
+            }
+        );
+    }
+
+    #[test]
+    fn blur_levels_halve_and_never_reach_zero() {
+        assert_eq!(blur_level_extent(1000, 0), 500);
+        assert_eq!(blur_level_extent(1001, 0), 501);
+        assert_eq!(blur_level_extent(1000, 3), 63);
+        assert_eq!(blur_level_extent(1, 3), 1);
+    }
+
+    #[test]
+    fn wider_blurs_read_deeper_levels() {
+        let frame = size(1600, 1000, 1.0);
+
+        let soft = blur_plan(frame, 4.0);
+        let heavy = blur_plan(frame, 14.0);
+
+        assert!(heavy.level > soft.level);
+        assert!(heavy.level < BLUR_LEVEL_COUNT);
+        assert!(soft.iterations <= 6 && heavy.iterations <= 6);
+    }
+
+    #[test]
+    fn high_dpi_blurs_as_far_in_logical_pixels() {
+        let normal = blur_plan(size(1000, 1000, 1.0), 9.0);
+        let retina = blur_plan(size(2000, 2000, 2.0), 9.0);
+
+        assert_eq!(retina.level, normal.level + 1);
+    }
+
+    #[test]
+    fn every_pass_of_a_blur_goes_on_from_the_one_before() {
+        let frame = size(1600, 1000, 1.0);
+        let plan = blur_plan(frame, 14.0);
+        let passes: Vec<_> = plan.passes(frame).collect();
+
+        assert_eq!(passes[0].source, BlurImage::Frame);
+        for (before, after) in passes.iter().zip(&passes[1..]) {
+            assert_eq!(before.target, after.source);
+        }
+
+        assert_eq!(passes.last().map(|pass| pass.target), Some(plan.result()));
+    }
+
+    #[test]
+    fn glass_in_a_row_shares_a_blur() {
+        let frame = size(800, 600, 1.0);
+        let command = |shader, spread| DrawCommand {
+            shader,
+            texture: None,
+            clip: None,
+            index_offset: 0,
+            index_count: 6,
+            rounded_box: RoundedBoxParams {
+                edge_width: spread,
+                ..RoundedBoxParams::default()
+            },
+        };
+
+        let glass = command(ShaderKind::BackdropBlur, 9.0);
+        let softer_glass = command(ShaderKind::BackdropBlur, 3.0);
+        let shape = command(ShaderKind::Solid, 0.0);
+
+        let mut run = GlassRun::default();
+
+        assert!(run.blur_before(&glass, frame).is_some());
+        assert!(run.blur_before(&glass, frame).is_none());
+        assert!(run.blur_before(&softer_glass, frame).is_some());
+        assert!(run.blur_before(&shape, frame).is_none());
+        assert!(run.blur_before(&softer_glass, frame).is_some());
+    }
+
+    #[test]
+    fn uniform_blocks_match_the_shader_layout() {
+        assert_eq!(size_of::<ViewportUniform>(), 16);
+        assert_eq!(size_of::<EffectUniform>(), 32);
+    }
+}

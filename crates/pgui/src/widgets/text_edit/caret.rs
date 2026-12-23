@@ -1,0 +1,245 @@
+//! The text caret's motion.
+//!
+//! The caret glides to its new spot: quickly for a move the size of typing, so it keeps up with the
+//! text, and more slowly for longer jumps. Its tail follows behind, and the stretch between them is
+//! drawn as a fading ribbon. A field that just took focus starts from the caret of the field that
+//! lost it, so the caret flies over.
+
+use std::time::{Duration, Instant};
+
+use crate::animation::SETTLED_PIXELS;
+use crate::ui::{Context, Id};
+use crate::{Color, Rect, Vec2};
+
+const TYPING_RATE: f32 = 75.0;
+const JUMP_RATE: f32 = 40.0;
+const TAIL_RATE_SHORT: f32 = 21.0;
+const TAIL_RATE_LONG: f32 = 5.25;
+
+/// A frame after an idle wait carries the whole wait, which would finish a glide in one jump.
+const MAX_STEP: f32 = 0.1;
+
+/// How long after one field loses focus the next one still picks up its caret.
+const HOP_WINDOW: Duration = Duration::from_millis(250);
+
+/// Where the caret is on its way to its target. Positions are relative to the field's text area, so
+/// moving the field does not animate the caret.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct CaretMotion {
+    pub head: Vec2,
+    tail: Vec2,
+    target: Vec2,
+    rate: f32,
+}
+
+/// Where the last focused field's caret was, in window coordinates.
+#[derive(Debug, Clone, Copy)]
+struct LastCaret {
+    position: Vec2,
+    seen_at: Instant,
+}
+
+fn last_caret_id() -> Id {
+    Id::ROOT.with("pgui.last_caret")
+}
+
+impl CaretMotion {
+    /// The caret of a field that just took focus. `origin` is the top left of its text area.
+    pub(super) fn entering(ctx: &Context, target: Vec2, origin: Vec2) -> Self {
+        let trails = ctx.style().caret.trail > 0.0;
+        let now = ctx.input().time;
+
+        let hop_from = ctx
+            .memory()
+            .get::<LastCaret>(last_caret_id())
+            .filter(|last| trails && now.saturating_duration_since(last.seen_at) < HOP_WINDOW)
+            .map(|last| last.position - origin);
+
+        let start = hop_from.unwrap_or(target);
+
+        Self {
+            head: start,
+            tail: start,
+            target,
+            rate: JUMP_RATE,
+        }
+    }
+
+    /// Moves the caret one frame closer to `target`.
+    pub(super) fn advance(
+        &mut self,
+        ctx: &mut Context,
+        target: Vec2,
+        origin: Vec2,
+        line_height: f32,
+    ) {
+        if target != self.target {
+            let distance = (target.x - self.head.x).abs();
+            let is_typing = target.y == self.head.y && distance <= line_height;
+
+            self.rate = if is_typing { TYPING_RATE } else { JUMP_RATE };
+            self.target = target;
+        }
+
+        let trail = ctx.style().caret.trail.clamp(0.0, 1.0);
+        self.head = ease(ctx, self.head, target, self.rate);
+        self.tail = if trail > 0.0 {
+            let rate = TAIL_RATE_SHORT * (TAIL_RATE_LONG / TAIL_RATE_SHORT).powf(trail);
+            ease(ctx, self.tail, target, rate)
+        } else {
+            self.head
+        };
+
+        let last = LastCaret {
+            position: origin + self.head,
+            seen_at: ctx.input().time,
+        };
+
+        ctx.memory_mut().insert(last_caret_id(), last);
+    }
+
+    /// The outline of the ribbon between the caret and its tail, or nothing while they are together.
+    ///
+    /// It is the hull around the caret and a shrunken copy of it at the tail. The caret is the
+    /// hull's front edge, so nothing pokes out of it whichever way the caret moves.
+    pub(super) fn trail(&self, origin: Vec2, size: Vec2, color: Color, strength: f32) -> Trail {
+        const MIN_LENGTH: f32 = 0.5;
+        const TAIL_SCALE: f32 = 0.45;
+        const FAINT_ALPHA: (f32, f32) = (30.0, 80.0);
+
+        let head = rect_at(origin + self.head, size);
+        let tail = rect_at(origin + self.tail, size).scale_from_center(TAIL_SCALE);
+
+        if head.center().distance(tail.center()) <= MIN_LENGTH {
+            return Trail::default();
+        }
+
+        let (weakest, strongest) = FAINT_ALPHA;
+        let alpha = weakest + (strongest - weakest) * strength.clamp(0.0, 1.0);
+        let faint = color.faded(alpha as u8);
+
+        let mut corners = Vec::with_capacity(8);
+        corners.extend(corners_of(head).map(|corner| (corner, color)));
+        corners.extend(corners_of(tail).map(|corner| (corner, faint)));
+
+        let (points, colors) = convex_hull(corners).into_iter().unzip();
+        Trail { points, colors }
+    }
+}
+
+/// A convex shape with a colour per corner.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Trail {
+    pub points: Vec<Vec2>,
+    pub colors: Vec<Color>,
+}
+
+fn ease(ctx: &Context, from: Vec2, to: Vec2, rate: f32) -> Vec2 {
+    let animator = ctx.animator();
+    let delta = ctx.input().delta_seconds.min(MAX_STEP);
+    let axis = |from, to| animator.ease_toward_within(from, to, rate, delta, SETTLED_PIXELS);
+
+    Vec2::new(axis(from.x, to.x), axis(from.y, to.y))
+}
+
+fn rect_at(position: Vec2, size: Vec2) -> Rect {
+    Rect::new(position.x, position.y, size.x, size.y)
+}
+
+fn corners_of(rect: Rect) -> [Vec2; 4] {
+    [
+        rect.origin(),
+        Vec2::new(rect.right(), rect.y),
+        Vec2::new(rect.right(), rect.bottom()),
+        Vec2::new(rect.x, rect.bottom()),
+    ]
+}
+
+/// The outline around a set of coloured points, by Andrew's monotone chain.
+fn convex_hull(mut points: Vec<(Vec2, Color)>) -> Vec<(Vec2, Color)> {
+    points.sort_by(|(a, _), (b, _)| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+
+    let mut hull = half_hull(points.iter().copied());
+    let upper = half_hull(points.iter().rev().copied());
+
+    hull.extend(upper);
+    hull
+}
+
+/// One side of the hull, without its last point, which starts the other side.
+fn half_hull(points: impl Iterator<Item = (Vec2, Color)>) -> Vec<(Vec2, Color)> {
+    let mut side: Vec<(Vec2, Color)> = Vec::new();
+
+    for point in points {
+        while let [.., (a, _), (b, _)] = side.as_slice()
+            && turn(*a, *b, point.0) <= 0.0
+        {
+            side.pop();
+        }
+
+        side.push(point);
+    }
+
+    side.pop();
+    side
+}
+
+/// Positive when going from `a` over `b` to `c` turns one way, negative for the other.
+fn turn(a: Vec2, b: Vec2, c: Vec2) -> f32 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn colored(points: &[(f32, f32)]) -> Vec<(Vec2, Color)> {
+        points
+            .iter()
+            .map(|&(x, y)| (Vec2::new(x, y), Color::WHITE))
+            .collect()
+    }
+
+    #[test]
+    fn the_hull_drops_points_inside_it() {
+        let square = colored(&[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0), (2.0, 2.0)]);
+        let hull = convex_hull(square);
+
+        assert_eq!(hull.len(), 4);
+        assert!(!hull.iter().any(|(point, _)| *point == Vec2::new(2.0, 2.0)));
+    }
+
+    #[test]
+    fn a_resting_caret_has_no_trail() {
+        let place = Vec2::new(10.0, 0.0);
+        let resting = CaretMotion {
+            head: place,
+            tail: place,
+            target: place,
+            rate: JUMP_RATE,
+        };
+
+        let moving = CaretMotion {
+            tail: Vec2::new(60.0, 0.0),
+            ..resting
+        };
+
+        let size = Vec2::new(1.5, 18.0);
+
+        assert_eq!(
+            resting
+                .trail(Vec2::ZERO, size, Color::WHITE, 0.5)
+                .points
+                .len(),
+            0
+        );
+
+        assert!(
+            moving
+                .trail(Vec2::ZERO, size, Color::WHITE, 0.5)
+                .points
+                .len()
+                >= 4
+        );
+    }
+}

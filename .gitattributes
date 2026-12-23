@@ -1,0 +1,9 @@
+# The same line endings everywhere, or formatting checks fail on Windows.
+* text=auto eol=lf
+*.ico binary
+*.icns binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary
+*.bat text eol=crlf

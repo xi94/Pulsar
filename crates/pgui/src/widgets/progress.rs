@@ -1,0 +1,244 @@
+//! Busy and progress indicators: the spinner, the progress bar and the meter.
+
+use crate::graphics::Gradient;
+use crate::style::Icon;
+use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
+use crate::{Color, Rect, Vec2};
+
+/// An icon that keeps turning while something is busy.
+#[derive(Debug, Clone, Copy)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct Spinner {
+    icon: Icon,
+    size: f32,
+    turns_per_second: f32,
+    color: Option<Color>,
+}
+
+impl Default for Spinner {
+    fn default() -> Self {
+        Self {
+            icon: Icon::Update,
+            size: 16.0,
+            turns_per_second: 1.0,
+            color: None,
+        }
+    }
+}
+
+impl Spinner {
+    /// Sets the diameter.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Turns another icon.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = icon;
+        self
+    }
+
+    /// Sets how many turns the icon makes per second.
+    pub fn speed(mut self, turns_per_second: f32) -> Self {
+        self.turns_per_second = turns_per_second;
+        self
+    }
+
+    /// Draws in `color` instead of the accent.
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = Some(color);
+        self
+    }
+}
+
+impl Widget for Spinner {
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
+        let response = ui.allocate(Vec2::new(self.size, self.size), Sense::DISPLAY);
+        let turns = (ui.ctx().seconds() * self.turns_per_second).fract();
+        let color = self.color.unwrap_or(ui.style().accent);
+
+        ui.painter()
+            .rotated_icon(response.rect, self.icon, turns, color);
+
+        ui.ctx().request_repaint();
+
+        response
+    }
+}
+
+/// The turn of an icon that spins while `busy` and finishes its last lap afterwards, in full turns.
+pub(crate) fn busy_turn(ui: &mut Ui<'_>, id: Id, busy: bool) -> f32 {
+    const TURNS_PER_SECOND: f32 = 1.2;
+    const LAST_LAP_RATE: f32 = 15.0;
+
+    let delta = ui.input().delta_seconds;
+    let turn = ui.ctx().memory().get::<f32>(id).unwrap_or(0.0);
+
+    let next = if busy {
+        ui.ctx().request_repaint();
+        (turn + TURNS_PER_SECOND * delta).fract()
+    } else if turn > 0.0 {
+        let animator = ui.ctx().animator();
+        // A whole turn looks like no turn at all, so the lap ends by starting over.
+        animator
+            .ease_toward(turn, 1.0, LAST_LAP_RATE, delta)
+            .fract()
+    } else {
+        0.0
+    };
+
+    if next != turn {
+        ui.ctx_mut().memory_mut().insert(id, next);
+    }
+
+    next
+}
+
+/// A glowing bar that fills up, with a sheen running along it.
+#[derive(Debug, Clone, Copy)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct ProgressBar {
+    fraction: f32,
+    height: f32,
+}
+
+impl ProgressBar {
+    /// A bar filled to `fraction`, 0 to 1.
+    pub fn new(fraction: f32) -> Self {
+        Self {
+            fraction: fraction.clamp(0.0, 1.0),
+            height: 3.0,
+        }
+    }
+
+    /// Sets the thickness.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+}
+
+impl Widget for ProgressBar {
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
+        let size = Vec2::new(ui.available_width(), self.height);
+        let response = ui.allocate(size, Sense::DISPLAY);
+        let seconds = ui.ctx().seconds();
+
+        paint_progress(&mut ui.painter(), response.rect, self.fraction, seconds);
+
+        if self.fraction > 0.0 {
+            ui.ctx().request_repaint();
+        }
+
+        response
+    }
+}
+
+/// Paints a progress bar into `track`. `seconds` drives the sheen.
+pub(crate) fn paint_progress(painter: &mut Painter<'_>, track: Rect, fraction: f32, seconds: f32) {
+    const GLOW_LAYERS: [(f32, u8); 2] = [(2.0, 54), (4.0, 27)];
+
+    let accent = painter.accent();
+    let control = painter.theme().control;
+    let radius = track.h * 0.5;
+    let fill = track.with_size(track.w * fraction.clamp(0.0, 1.0), track.h);
+
+    painter.rect(track, radius, control);
+
+    if fill.w <= 0.0 {
+        return;
+    }
+
+    for (spread, alpha) in GLOW_LAYERS {
+        painter.rect(
+            fill.outset(spread),
+            radius + spread,
+            accent.with_alpha(alpha),
+        );
+    }
+
+    painter.rect(fill, radius, accent);
+    painter.clipped(fill, |painter| paint_sheen(painter, fill, seconds));
+}
+
+/// The bright band that runs along a progress bar.
+fn paint_sheen(painter: &mut Painter<'_>, fill: Rect, seconds: f32) {
+    const WIDTH: f32 = 46.0;
+    const RUNS_PER_SECOND: f32 = 0.55;
+    const LIFT: u8 = 70;
+    const ALPHA: u8 = 120;
+
+    let progress = (seconds * RUNS_PER_SECOND).fract();
+    let left = fill.x - WIDTH + progress * (fill.w + WIDTH);
+    let half = WIDTH * 0.5;
+
+    let peak = painter.accent().lightened(LIFT).with_alpha(ALPHA);
+    let edge = peak.with_alpha(0);
+
+    painter.gradient(
+        Rect::new(left, fill.y, half, fill.h),
+        Gradient::horizontal(edge, peak),
+    );
+
+    painter.gradient(
+        Rect::new(left + half, fill.y, half, fill.h),
+        Gradient::horizontal(peak, edge),
+    );
+}
+
+/// A thin square-ended bar that shows how full something is, in a colour of its own.
+#[derive(Debug, Clone, Copy)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct Meter {
+    fraction: f32,
+    size: Vec2,
+    color: Color,
+}
+
+impl Meter {
+    /// A meter filled to `fraction`, 0 to 1, in `color`.
+    pub fn new(fraction: f32, size: Vec2, color: Color) -> Self {
+        Self {
+            fraction: fraction.clamp(0.0, 1.0),
+            size,
+            color,
+        }
+    }
+}
+
+impl Widget for Meter {
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
+        const TRACK_TINT: f32 = 0.16;
+        const GLOW_BLUR: f32 = 8.0;
+        const GLOW_ALPHA: u8 = 60;
+
+        let response = ui.allocate(self.size, Sense::DISPLAY);
+        let track = response.rect;
+        let fill = track.with_size(ui.ctx().snap(track.w * self.fraction), track.h);
+
+        let mut painter = ui.painter();
+        let track_color = painter.theme().tint(TRACK_TINT);
+        painter.rect(track, 0.0, track_color);
+
+        if fill.w > 0.0 {
+            let glow = self.color.with_alpha(GLOW_ALPHA);
+            painter.shadow(fill, fill.h * 0.5, GLOW_BLUR, glow);
+            painter.rect(fill, 0.0, self.color);
+        }
+
+        response
+    }
+}
+
+impl Ui<'_> {
+    /// A spinning busy indicator.
+    pub fn spinner(&mut self) -> Response {
+        self.add(Spinner::default())
+    }
+
+    /// A progress bar across the available width.
+    pub fn progress_bar(&mut self, fraction: f32) -> Response {
+        self.add(ProgressBar::new(fraction))
+    }
+}

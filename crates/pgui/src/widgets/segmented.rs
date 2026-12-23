@@ -1,0 +1,262 @@
+//! Pick one of a few: the segmented control and the icon switch.
+
+use std::hash::Hash;
+
+use crate::geometry::lerp;
+use crate::style::visuals::{FieldLook, FieldState, HAIR_STRONG, LIFT_STRONG};
+use crate::style::{Icon, TextStyle, visuals};
+use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
+use crate::{Rect, Vec2};
+
+const INSET: f32 = 3.0;
+const GAP: f32 = 2.0;
+const PADDING: f32 = 12.0;
+
+/// A row of labels with a marker that slides under the chosen one.
+#[derive(Debug)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct Segmented<'a, T> {
+    selected: &'a mut T,
+    options: Vec<(T, String)>,
+    id_salt: Id,
+    fill_width: bool,
+}
+
+impl<'a, T: PartialEq + Copy + Hash> Segmented<'a, T> {
+    /// A segmented control that writes the chosen option to `selected`.
+    pub fn new(
+        id_salt: impl Hash,
+        selected: &'a mut T,
+        options: impl IntoIterator<Item = (T, impl Into<String>)>,
+    ) -> Self {
+        let options = options
+            .into_iter()
+            .map(|(value, label)| (value, label.into()))
+            .collect();
+
+        Self {
+            selected,
+            options,
+            id_salt: Id::new(id_salt),
+            fill_width: false,
+        }
+    }
+
+    /// Stretches the control across the available width, with equal segments.
+    pub fn fill_width(mut self) -> Self {
+        self.fill_width = true;
+        self
+    }
+
+    /// How wide the control is when every label has the room it needs.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        let gaps = GAP * self.options.len().saturating_sub(1) as f32;
+        self.segment_widths(ui).iter().sum::<f32>() + gaps + INSET * 2.0
+    }
+
+    fn segment_widths(&self, ui: &Ui<'_>) -> Vec<f32> {
+        self.options
+            .iter()
+            .map(|(_, label)| {
+                ui.ctx().text_width(TextStyle::Secondary, label).ceil() + PADDING * 2.0
+            })
+            .collect()
+    }
+
+    fn chosen_index(&self) -> usize {
+        self.options
+            .iter()
+            .position(|(value, _)| *value == *self.selected)
+            .unwrap_or(0)
+    }
+}
+
+impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
+        const HEIGHT: f32 = 32.0;
+        const SQUEEZED_PADDING: f32 = 4.0;
+        const SHADOW_BLUR: f32 = 2.0;
+        const SHADOW_SHARE: f32 = 0.18;
+
+        let id = ui.make_id(("segmented", self.id_salt));
+        let count = self.options.len();
+        let gaps = GAP * count.saturating_sub(1) as f32;
+
+        let natural_widths = self.segment_widths(ui);
+        let natural = self.natural_width(ui);
+
+        // Labels that do not fit share the room equally.
+        let available = ui.available_width();
+        let shares_room = self.fill_width || natural.floor() > available;
+        let width = if shares_room { available } else { natural };
+        let shared = (width - INSET * 2.0 - gaps) / count.max(1) as f32;
+
+        let area = ui.allocate_space(Vec2::new(width, HEIGHT));
+        let mut response = ui.interact(area, id, Sense::HOVER);
+
+        let mut segments = Vec::with_capacity(count);
+        let mut x = area.x + INSET;
+        for natural_width in natural_widths {
+            let width = if shares_room { shared } else { natural_width };
+            segments.push(Rect::new(x, area.y + INSET, width, HEIGHT - INSET * 2.0));
+            x += width + GAP;
+        }
+
+        let mut lit = Vec::with_capacity(count);
+        for ((value, _), segment) in self.options.iter().zip(&segments) {
+            let segment_id = id.with(value);
+            let touch_area = segment.inset_xy(-GAP * 0.5, -INSET);
+            let touch = ui.interact(touch_area, segment_id, Sense::CLICK);
+
+            if touch.clicked() && *self.selected != *value {
+                *self.selected = *value;
+                response.mark_changed();
+            }
+
+            lit.push(ui.ctx_mut().animate_bool(segment_id, touch.hovered));
+        }
+
+        let chosen = self.chosen_index();
+        let slot = ui.ctx_mut().animate(id.with("marker"), chosen as f32);
+
+        let theme = *ui.theme();
+        let radius = ui.style().radii.control;
+        let field_radius = ui.style().radii.field;
+
+        let mut painter = ui.painter();
+        visuals::field_surface(
+            &mut painter,
+            area,
+            field_radius,
+            FieldLook::Quiet,
+            FieldState::default(),
+        );
+
+        if let Some(marker) = between_segments(&segments, slot) {
+            let shadow = theme.shadow.faded_by(SHADOW_SHARE);
+            painter.shadow(marker, radius, SHADOW_BLUR, shadow);
+            painter.rect(marker, radius, theme.control_hover);
+        }
+
+        for (index, (_, label)) in self.options.iter().enumerate() {
+            let lit = if index == chosen { 1.0 } else { lit[index] };
+
+            painter.text_in(
+                segments[index].inset_xy(SQUEEZED_PADDING, 0.0),
+                Align2::CENTER,
+                TextStyle::Secondary,
+                label,
+                theme.text_dim.mix(theme.text, lit),
+            );
+        }
+
+        response
+    }
+}
+
+/// The marker's place at a fractional `slot`, part of the way from one segment to the next.
+fn between_segments(segments: &[Rect], slot: f32) -> Option<Rect> {
+    let last = segments.len().checked_sub(1)?;
+    let slot = slot.clamp(0.0, last as f32);
+
+    let from = slot as usize;
+    let to = (from + 1).min(last);
+
+    Some(lerp(segments[from], segments[to], slot.fract()))
+}
+
+/// A toolbar control that switches between views shown as icons.
+#[derive(Debug)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct IconSwitch<'a, T> {
+    selected: &'a mut T,
+    options: Vec<(T, Icon, String)>,
+    id_salt: Id,
+}
+
+impl<'a, T: PartialEq + Copy + Hash> IconSwitch<'a, T> {
+    /// A switch without options yet. Add them with [`IconSwitch::option`].
+    pub fn new(id_salt: impl Hash, selected: &'a mut T) -> Self {
+        Self {
+            selected,
+            options: Vec::new(),
+            id_salt: Id::new(id_salt),
+        }
+    }
+
+    /// Adds a view shown as `icon`, with a tooltip.
+    pub fn option(mut self, value: T, icon: Icon, tooltip: impl Into<String>) -> Self {
+        self.options.push((value, icon, tooltip.into()));
+        self
+    }
+}
+
+impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
+        const ICON: f32 = 15.0;
+
+        let id = ui.make_id(("icon_switch", self.id_salt));
+        let side = ui.style().spacing.control_height;
+        let radius = ui.style().radii.control;
+
+        let size = Vec2::new(side * self.options.len() as f32, side);
+        let mut rest = ui.allocate_space(size);
+        let mut response = ui.interact(rest, id, Sense::HOVER);
+
+        visuals::quiet_surface(&mut ui.painter(), rest, radius, 0.0);
+
+        let was_selected = *self.selected;
+        for (value, icon, tooltip) in &self.options {
+            let part = rest.split_left(side);
+            let part_id = id.with(value);
+            let touch = ui.interact(part, part_id, Sense::CLICK);
+            let hover = ui.ctx_mut().animate_bool(part_id, touch.hovered);
+
+            let (lift, lit) = if *value == was_selected {
+                (HAIR_STRONG, 1.0)
+            } else {
+                (LIFT_STRONG * hover, hover)
+            };
+
+            let theme = *ui.theme();
+            let mut painter = ui.painter();
+            painter.rect(part.inset(INSET), radius, theme.tint(lift));
+            painter.icon(
+                part.centered(ICON, ICON),
+                *icon,
+                theme.text_dim.mix(theme.text, lit),
+            );
+
+            crate::overlays::tooltip(ui, &touch, tooltip);
+
+            if touch.clicked() && *value != was_selected {
+                *self.selected = *value;
+                response.mark_changed();
+            }
+        }
+
+        response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_marker_slides_between_segments() {
+        let segments = [
+            Rect::new(0.0, 0.0, 10.0, 10.0),
+            Rect::new(20.0, 0.0, 30.0, 10.0),
+        ];
+
+        assert_eq!(between_segments(&segments, 0.0), Some(segments[0]));
+        assert_eq!(
+            between_segments(&segments, 0.5),
+            Some(Rect::new(10.0, 0.0, 20.0, 10.0))
+        );
+
+        assert_eq!(between_segments(&segments, 5.0), Some(segments[1]));
+        assert_eq!(between_segments(&[], 0.0), None);
+    }
+}

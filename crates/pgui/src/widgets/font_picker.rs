@@ -1,0 +1,325 @@
+//! Picking one of the installed fonts.
+
+use crate::containers::ScrollArea;
+use crate::overlays::Popup;
+use crate::style::TextStyle;
+use crate::style::visuals::HAIR;
+use crate::text::{InstalledFont, InstalledFonts, SampleState};
+use crate::ui::{Align2, Id, Layout, Response, Sense, Ui, Widget};
+use crate::widgets::TextEdit;
+use crate::widgets::picker_button::picker_button;
+use crate::{Color, Rect, Vec2};
+
+const BUTTON: Vec2 = Vec2::new(184.0, 32.0);
+
+const WIDTH: f32 = 320.0;
+const SEARCH_HEIGHT: f32 = 38.0;
+const VISIBLE_ROWS: usize = 8;
+const LIST_PADDING: f32 = 6.0;
+const ROW_HEIGHT: f32 = 36.0;
+
+/// Room the popup leaves between itself and the window's edge.
+const WINDOW_MARGIN: f32 = 32.0;
+
+const ROW_PADDING: f32 = 12.0;
+const CHECK: f32 = 14.0;
+
+/// A button that shows a font and opens a popup with every font on this computer. Each is written in
+/// its own face, and a search is above them.
+///
+/// It is bound to a font's [`file`](InstalledFont::file), which is what
+/// [`Style::font`](crate::Style::font) takes. A font that turns out to be unusable cannot be picked.
+///
+/// ```
+/// use pgui::prelude::*;
+///
+/// fn font_option(ui: &mut Ui<'_>, font: &mut String) {
+///     if ui.add(FontPicker::new("font", font)).changed() {
+///         ui.ctx_mut().style_mut().font = Some(font.clone());
+///     }
+/// }
+/// ```
+#[derive(Debug)]
+#[must_use = "add it with `ui.add(...)`"]
+pub struct FontPicker<'a> {
+    id_salt: Id,
+    font: &'a mut String,
+    button_size: Vec2,
+}
+
+/// What was typed into the search of the open popup.
+#[derive(Debug, Clone, Default)]
+struct Query(String);
+
+impl<'a> FontPicker<'a> {
+    pub fn new(id_salt: impl std::hash::Hash, font: &'a mut String) -> Self {
+        Self {
+            id_salt: Id::new(id_salt),
+            font,
+            button_size: BUTTON,
+        }
+    }
+
+    pub fn button_size(mut self, size: Vec2) -> Self {
+        self.button_size = size;
+        self
+    }
+
+    fn show_button(
+        &self,
+        ui: &mut Ui<'_>,
+        id: Id,
+        is_open: bool,
+        fonts: Option<&InstalledFonts>,
+    ) -> Response {
+        let (response, content) = picker_button(ui, id, self.button_size, is_open);
+        let ink = ui.theme().text;
+
+        let picked =
+            fonts.and_then(|fonts| fonts.as_slice().iter().find(|font| self.is_picked(font)));
+
+        // The file's name stands in until the fonts are found.
+        let Some(picked) = picked else {
+            let style = TextStyle::Secondary;
+            ui.painter()
+                .text_in(content, Align2::LEFT_CENTER, style, self.font, ink);
+
+            return response;
+        };
+
+        paint_font(ui, content, picked, ink);
+        response
+    }
+
+    /// Shows the search and the fonts. Returns whether one was picked.
+    fn show_fonts(
+        &mut self,
+        ui: &mut Ui<'_>,
+        id: Id,
+        has_just_opened: bool,
+        fonts: Option<&InstalledFonts>,
+    ) -> bool {
+        const SEARCH_LENGTH: usize = 48;
+
+        let mut query = ui
+            .ctx_mut()
+            .memory_mut()
+            .take::<Query>(id)
+            .unwrap_or_default();
+
+        let search = TextEdit::new(&mut query.0)
+            .hint("Search fonts")
+            .id_salt(id)
+            .text_style(TextStyle::Secondary)
+            .max_length(SEARCH_LENGTH)
+            .height(SEARCH_HEIGHT)
+            .search()
+            .frameless()
+            .focus_when(has_just_opened)
+            .leaves_on_keys();
+
+        let search = ui.add(search);
+        let hair = ui.theme().tint(HAIR);
+        ui.painter().hline(
+            search.rect.x,
+            search.rect.right(),
+            search.rect.bottom(),
+            hair,
+        );
+
+        // The popup keeps its size while the search narrows the list down.
+        let window = ui.ctx().screen_rect().h;
+        let room = window - SEARCH_HEIGHT - (WINDOW_MARGIN + LIST_PADDING) * 2.0;
+        let height = (VISIBLE_ROWS as f32 * ROW_HEIGHT).min(room);
+        let list = ui.allocate_space(Vec2::new(WIDTH, height + LIST_PADDING * 2.0));
+        let list = list.inset(LIST_PADDING);
+
+        let found = matching(fonts, &query.0);
+        ui.ctx_mut().memory_mut().insert(id, query);
+
+        if found.is_empty() {
+            let text = match fonts {
+                None => "Finding fonts\u{2026}",
+                Some(fonts) if fonts.as_slice().is_empty() => "No fonts found",
+                Some(_) => "No matching fonts",
+            };
+
+            let ink = ui.theme().text_faint;
+            ui.painter()
+                .text_in(list, Align2::CENTER, TextStyle::Secondary, text, ink);
+
+            return false;
+        }
+
+        self.show_list(ui, list, &found, has_just_opened, search.changed())
+    }
+
+    fn show_list(
+        &mut self,
+        ui: &mut Ui<'_>,
+        area: Rect,
+        found: &[&InstalledFont],
+        reveals_picked: bool,
+        rewinds: bool,
+    ) -> bool {
+        let bar_width = ui.style().spacing.scrollbar_width;
+        let is_scrolling = found.len() as f32 * ROW_HEIGHT > area.h;
+        let mut width = area.w;
+        if is_scrolling {
+            width -= bar_width + LIST_PADDING;
+        }
+
+        let mut scroll = ScrollArea::vertical()
+            .id_salt("fonts")
+            .bleed(LIST_PADDING)
+            .content_height(found.len() as f32 * ROW_HEIGHT);
+
+        if rewinds {
+            scroll = scroll.jump_to(0.0);
+        } else if reveals_picked
+            && let Some(index) = found.iter().position(|font| self.is_picked(font))
+        {
+            let above = (area.h - ROW_HEIGHT) * 0.5;
+            scroll = scroll.jump_to(index as f32 * ROW_HEIGHT - above);
+        }
+
+        let mut has_changed = false;
+        let mut list = ui.child(area, Layout::top_down());
+
+        scroll.show(&mut list, |ui| {
+            ui.set_spacing(0.0);
+
+            for font in found {
+                let row = ui
+                    .allocate_space(Vec2::new(width, ROW_HEIGHT))
+                    .with_size(width, ROW_HEIGHT);
+
+                if ui.is_visible(row) && self.show_row(ui, row, font) {
+                    self.font.clone_from(&font.file);
+                    has_changed = true;
+                }
+            }
+        });
+
+        has_changed
+    }
+
+    /// Shows one font. Returns whether it was picked.
+    fn show_row(&self, ui: &mut Ui<'_>, row: Rect, font: &InstalledFont) -> bool {
+        const HOVER_SHARE: f32 = 0.04;
+        const PICKED_SHARE: f32 = 0.08;
+
+        let is_picked = self.is_picked(font);
+        let mut line = row.inset_xy(ROW_PADDING, 0.0);
+        let check = line.split_right(CHECK).centered(CHECK, CHECK);
+        line.split_right(ROW_PADDING);
+
+        let is_usable = !matches!(sample_of(ui, font, line.w), SampleState::Unusable);
+
+        let id = ui.make_id(&font.file);
+        let sense = if is_usable {
+            Sense::CLICK
+        } else {
+            Sense::HOVER
+        };
+
+        let response = ui.interact(row, id, sense);
+        let hover = ui.ctx_mut().animate_bool(id, is_usable && response.hovered);
+
+        let theme = *ui.theme();
+        let (lit, share) = if is_picked {
+            (1.0, PICKED_SHARE)
+        } else {
+            (hover, HOVER_SHARE)
+        };
+
+        let ink = if is_usable {
+            theme.text_dim.mix(theme.text, lit)
+        } else {
+            theme.text_faint
+        };
+
+        let radius = ui.style().radii.control;
+        let mut painter = ui.painter();
+        painter.rect(row, radius, theme.tint(share * lit));
+        if is_picked {
+            painter.check(check, theme.text);
+        }
+
+        paint_font(ui, line, font, ink);
+        response.clicked()
+    }
+
+    fn is_picked(&self, font: &InstalledFont) -> bool {
+        font.file.eq_ignore_ascii_case(self.font)
+    }
+}
+
+impl Widget for FontPicker<'_> {
+    fn ui(mut self, ui: &mut Ui<'_>) -> Response {
+        let id = ui.make_id(("font_picker", self.id_salt));
+        let popup = id.with("popup");
+        let is_open = ui.ctx().is_popup_open(popup);
+
+        let fonts = ui.ctx_mut().installed_fonts();
+        let fonts = fonts.as_deref();
+        let mut response = self.show_button(ui, id, is_open, fonts);
+
+        let has_just_opened = response.clicked();
+        if has_just_opened {
+            ui.ctx_mut().memory_mut().insert(id, Query::default());
+            ui.ctx_mut().open_popup(popup);
+        }
+
+        let is_picked = Popup::below(popup, response.rect)
+            .min_width(WIDTH)
+            .padding(0.0)
+            .show(ui, |ui| self.show_fonts(ui, id, has_just_opened, fonts))
+            .unwrap_or_default();
+
+        if is_picked {
+            ui.ctx_mut().close_popup();
+            response.mark_changed();
+        }
+
+        response
+    }
+}
+
+/// The name of a font in its own face, once that is drawn.
+fn sample_of(ui: &Ui<'_>, font: &InstalledFont, width: f32) -> SampleState {
+    let sample = ui.ctx().fonts().map_or(SampleState::Pending, |fonts| {
+        fonts.sample(font.path(), &font.name, width)
+    });
+
+    if matches!(sample, SampleState::Pending) {
+        ui.ctx().request_repaint();
+    }
+
+    sample
+}
+
+/// Writes the name of a font in its own face, or in the usual one until that is ready.
+fn paint_font(ui: &mut Ui<'_>, area: Rect, font: &InstalledFont, ink: Color) {
+    let sample = sample_of(ui, font, area.w);
+    let mut painter = ui.painter();
+
+    if let SampleState::Ready(sample) = sample {
+        painter.font_sample(area, &sample, ink);
+    } else {
+        painter.text_in(area, Align2::LEFT_CENTER, TextStyle::Body, &font.name, ink);
+    }
+}
+
+fn matching<'f>(fonts: Option<&'f InstalledFonts>, query: &str) -> Vec<&'f InstalledFont> {
+    let Some(fonts) = fonts else {
+        return Vec::new();
+    };
+
+    let wanted = query.trim().to_lowercase();
+    fonts
+        .as_slice()
+        .iter()
+        .filter(|font| font.name.to_lowercase().contains(&wanted))
+        .collect()
+}
