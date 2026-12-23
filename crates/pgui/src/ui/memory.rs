@@ -1,14 +1,17 @@
 //! State the framework keeps for widgets between frames.
 //!
 //! Widgets are values that live for one call, so anything that must outlive the frame (a hover fade,
-//! a caret, a scroll offset, whether a popup is open) is stored here under the widget's [`Id`].
+//! a caret, a scroll offset, whether a popup is open) is stored here under the widget's [`Id`] and
+//! its own type. A widget can keep several kinds of state that way without one replacing another.
 //! Entries that go unused for a while are dropped, so memory follows what is on screen.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
 use std::time::{Duration, Instant};
 
 use crate::ui::Id;
-use crate::ui::id::IdMap;
+use crate::ui::id::IdHasher;
 
 /// How many frames an entry survives without being used...
 const KEEP_FRAMES: u64 = 120;
@@ -23,10 +26,13 @@ struct Entry {
     used_at: Instant,
 }
 
-/// Type-erased widget state keyed by [`Id`].
+/// Where one kind of state of one widget is kept.
+type Slot = (Id, TypeId);
+
+/// Type-erased widget state. Each type has a place of its own under the same [`Id`].
 #[derive(Default)]
 pub struct Memory {
-    entries: IdMap<Entry>,
+    entries: HashMap<Slot, Entry, BuildHasherDefault<IdHasher>>,
     frame: u64,
     now: Option<Instant>,
 }
@@ -42,45 +48,41 @@ impl std::fmt::Debug for Memory {
 }
 
 impl Memory {
-    /// The state stored for `id`, inserting `T::default()` first if there is none (or it has another type).
+    /// The state of type `T` stored for `id`, inserting `T::default()` first if there is none.
     pub fn data_mut<T: Default + 'static>(&mut self, id: Id) -> &mut T {
         let (frame, now) = (self.frame, self.now());
-        let entry = self.entries.entry(id).or_insert_with(|| Entry {
+        let entry = self.entries.entry(slot::<T>(id)).or_insert_with(|| Entry {
             value: Box::new(T::default()),
             used_frame: frame,
             used_at: now,
         });
-
-        if !entry.value.is::<T>() {
-            tracing::debug!(?id, "a widget's state changed its type and starts over");
-            entry.value = Box::new(T::default());
-        }
 
         entry.used_frame = frame;
         entry.used_at = now;
         entry
             .value
             .downcast_mut::<T>()
-            .unwrap_or_else(|| unreachable!("the entry was just given this type"))
+            .unwrap_or_else(|| unreachable!("a slot only holds its own type"))
     }
 
     /// A copy of the state stored for `id`, if any of type `T`. Reading does not keep the entry alive.
     pub fn get<T: Clone + 'static>(&self, id: Id) -> Option<T> {
-        self.entries.get(&id)?.value.downcast_ref::<T>().cloned()
+        let entry = self.entries.get(&slot::<T>(id))?;
+        entry.value.downcast_ref::<T>().cloned()
     }
 
-    /// Removes the state stored for `id` and returns it, if it has type `T`. Put it back with
+    /// Removes the state of type `T` stored for `id` and returns it, if any. Put it back with
     /// [`Memory::insert`]. Taking state out lets a widget edit it while it also borrows the context.
     pub fn take<T: 'static>(&mut self, id: Id) -> Option<T> {
-        let entry = self.entries.remove(&id)?;
+        let entry = self.entries.remove(&slot::<T>(id))?;
         entry.value.downcast::<T>().ok().map(|value| *value)
     }
 
-    /// Stores `value` for `id`, replacing what was there.
+    /// Stores `value` for `id`, replacing the last value of the same type.
     pub fn insert<T: 'static>(&mut self, id: Id, value: T) {
         let (frame, now) = (self.frame, self.now());
         self.entries.insert(
-            id,
+            slot::<T>(id),
             Entry {
                 value: Box::new(value),
                 used_frame: frame,
@@ -89,9 +91,9 @@ impl Memory {
         );
     }
 
-    /// Forgets the state stored for `id`.
-    pub fn remove(&mut self, id: Id) {
-        self.entries.remove(&id);
+    /// Forgets the state of type `T` stored for `id`.
+    pub fn remove<T: 'static>(&mut self, id: Id) {
+        self.entries.remove(&slot::<T>(id));
     }
 
     /// How many entries are stored.
@@ -128,6 +130,10 @@ impl Memory {
     }
 }
 
+fn slot<T: 'static>(id: Id) -> Slot {
+    (id, TypeId::of::<T>())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,13 +149,17 @@ mod tests {
     }
 
     #[test]
-    fn a_new_type_replaces_the_old_state() {
+    fn every_type_has_a_place_of_its_own() {
         let mut memory = Memory::default();
-        let id = Id::new("state");
+        let id = Id::new("field");
 
-        *memory.data_mut::<u32>(id) = 7;
-        assert!(!(*memory.data_mut::<bool>(id)));
-        assert_eq!(memory.get::<u32>(id), None);
+        memory.insert(id, String::from("typed"));
+        *memory.data_mut::<f32>(id) = 0.5;
+        assert_eq!(memory.get::<String>(id).as_deref(), Some("typed"));
+
+        memory.remove::<f32>(id);
+        assert_eq!(memory.get::<f32>(id), None);
+        assert_eq!(memory.take::<String>(id).as_deref(), Some("typed"));
     }
 
     #[test]

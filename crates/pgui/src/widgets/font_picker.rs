@@ -323,3 +323,56 @@ fn matching<'f>(fonts: Option<&'f InstalledFonts>, query: &str) -> Vec<&'f Insta
         .filter(|font| font.name.to_lowercase().contains(&wanted))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::event::{InputEvent, Modifiers};
+    use crate::ui::RawInput;
+
+    #[test]
+    fn the_search_keeps_what_is_typed() {
+        let mut font = String::from("segoeui.ttf");
+        let mut ctx = crate::Context::new();
+        let mut place = Vec2::new(1.0, 1.0);
+        let mut query_id = Id::ROOT;
+
+        let mut show = |ctx: &mut crate::Context, events: Vec<InputEvent>| {
+            let input = RawInput {
+                screen_size: Vec2::new(600.0, 600.0),
+                events,
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                let picker = FontPicker::new("font", &mut font);
+                query_id = ui.make_id(("font_picker", picker.id_salt));
+                place = ui.add(picker).rect.center();
+            });
+
+            (place, query_id)
+        };
+
+        let (position, id) = show(&mut ctx, Vec::new());
+        show(&mut ctx, vec![InputEvent::PointerMove { position }]);
+        show(
+            &mut ctx,
+            vec![InputEvent::PointerDown {
+                position,
+                modifiers: Modifiers::default(),
+            }],
+        );
+
+        show(&mut ctx, vec![InputEvent::PointerUp { position }]);
+        assert!(ctx.any_popup_open());
+
+        // The frames in between are what used to lose the text.
+        for letter in ['a', 'r', 'i'] {
+            show(&mut ctx, vec![InputEvent::Character(letter)]);
+            show(&mut ctx, Vec::new());
+        }
+
+        let query = ctx.memory().get::<Query>(id).unwrap_or_default();
+        assert_eq!(query.0, "ari");
+    }
+}

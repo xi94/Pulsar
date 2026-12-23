@@ -6,7 +6,7 @@
 //! which is what lets pgui keep its hover fade, focus, caret and scroll position.
 
 use std::fmt;
-use std::hash::{BuildHasherDefault, DefaultHasher, Hash, Hasher};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// A widget's identity. Cheap to copy, compare and hash.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -62,12 +62,10 @@ impl Hasher for IdHasher {
     }
 
     fn write_u64(&mut self, value: u64) {
-        self.0 = value;
+        // A key can be an `Id` together with something else, and both have to count.
+        self.0 = self.0.rotate_left(26) ^ value;
     }
 }
-
-/// The map type used for everything keyed by [`Id`].
-pub(crate) type IdMap<V> = std::collections::HashMap<Id, V, BuildHasherDefault<IdHasher>>;
 
 #[cfg(test)]
 mod tests {

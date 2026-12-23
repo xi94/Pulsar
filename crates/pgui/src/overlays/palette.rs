@@ -108,7 +108,10 @@ impl Palette {
         let fade_id = self.id.with("fade");
         let was_shown = ui.ctx().animated_value(fade_id).unwrap_or(0.0);
         if !is_open && was_shown <= HIDDEN {
-            ui.ctx_mut().memory_mut().remove(self.state_id());
+            ui.ctx_mut()
+                .memory_mut()
+                .remove::<PaletteState>(self.state_id());
+
             return None;
         }
 

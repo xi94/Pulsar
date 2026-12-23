@@ -67,7 +67,7 @@ impl FieldGroup {
         let height = self.height.unwrap_or(ui.style().spacing.control_height);
         let size = Vec2::new(ui.available_width(), height);
 
-        ui.ctx_mut().memory_mut().remove(active_part_id());
+        ui.ctx_mut().memory_mut().remove::<Rect>(active_part_id());
 
         let layout = Layout::left_to_right().with_spacing(0.0);
         let shown = ui.allocate_ui(size, layout, |ui| {

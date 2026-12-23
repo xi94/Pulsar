@@ -32,7 +32,7 @@ impl Fuse {
 
     /// Disarms the control `id`.
     pub(crate) fn put_out(ui: &mut Ui<'_>, id: Id) {
-        ui.ctx_mut().memory_mut().remove(id);
+        ui.ctx_mut().memory_mut().remove::<Self>(id);
     }
 
     /// How much of the fuse is left, from 1 down to 0, or nothing when `id` is not armed.

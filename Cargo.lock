@@ -465,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "crash-report"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "libc",
  "thiserror 2.0.21",
@@ -972,7 +972,7 @@ dependencies = [
 
 [[package]]
 name = "http-client"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "ureq",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "installer"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "thiserror 2.0.21",
  "tracing",
@@ -1946,7 +1946,7 @@ dependencies = [
 
 [[package]]
 name = "pgui"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "ab_glyph",
  "arboard",
@@ -2107,7 +2107,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "pulsar"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -2256,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "riot-client"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "block2 0.6.2",
  "libc",
@@ -2853,7 +2853,7 @@ dependencies = [
 
 [[package]]
 name = "updater"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "base64ct",
  "ed25519-dalek",

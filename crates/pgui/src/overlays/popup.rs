@@ -87,7 +87,7 @@ impl Context {
 
     /// Closes the popup that is open, if any.
     pub fn close_popup(&mut self) {
-        self.memory_mut().remove(open_popup_id());
+        self.memory_mut().remove::<OpenPopup>(open_popup_id());
         self.request_repaint();
     }
 

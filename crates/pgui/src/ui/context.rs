@@ -641,7 +641,7 @@ impl Context {
 
     /// Makes [`Context::animate`] start over at its target, for something that will appear anew.
     pub fn forget_animation(&mut self, id: Id) {
-        self.memory.remove(id);
+        self.memory.remove::<AnimatedValue>(id);
     }
 
     /// [`Context::animate`] toward 1 while `on` and 0 otherwise.
