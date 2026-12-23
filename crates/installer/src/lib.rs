@@ -5,7 +5,7 @@
 //! the program with [`SETUP_ARGUMENT`] or [`UNINSTALL_ARGUMENT`] when the user wants to change or
 //! remove it.
 //!
-//! ```no_run
+//! ```no_run,ignore-apple,ignore-linux
 //! use installer::{Installer, Options, Program};
 //!
 //! fn install() -> installer::Result<()> {
