@@ -25,7 +25,7 @@ const CONTEXT_CORE_PROFILE: c_int = 0x0001;
 type CreateContextAttribs = unsafe extern "system" fn(HDC, HGLRC, *const c_int) -> HGLRC;
 type SwapInterval = unsafe extern "system" fn(c_int) -> BOOL;
 
-/// What a window is drawn on, given back when it is dropped.
+/// The drawing surface of a window, released on drop.
 pub(super) struct WindowSurface {
     window: HWND,
     handle: HDC,
@@ -65,8 +65,8 @@ struct ContextHandle(HGLRC);
 
 impl Drop for ContextHandle {
     fn drop(&mut self) {
-        // SAFETY: The context belongs to this thread and is not used after this. If it is the current
-        // one, it stops being that first.
+        // SAFETY: The context belongs to this thread and is not used after this. If it is the
+        // current one, it stops being that first.
         if let Err(error) = unsafe { wglDeleteContext(self.0) } {
             tracing::debug!(
                 error = &error as &dyn std::error::Error,
@@ -81,7 +81,8 @@ pub(super) struct GlContext {
     context: ContextHandle,
     library: HMODULE,
 
-    /// Sets how many refreshes of the display the current window waits for. Not every driver has it.
+    /// Sets how many refreshes of the display the current window waits for. Not every driver has
+    /// it.
     swap_interval: Option<SwapInterval>,
 }
 
@@ -121,7 +122,8 @@ impl GlContext {
 
         let mut context = Self {
             context,
-            // SAFETY: The library is loaded for as long as the program runs, because it is linked to it.
+            // SAFETY: The library is loaded for as long as the program runs, because it is linked
+            // to it.
             library: unsafe { GetModuleHandleW(w!("opengl32.dll"))? },
             swap_interval: None,
         };

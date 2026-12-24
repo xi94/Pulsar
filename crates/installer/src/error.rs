@@ -1,46 +1,52 @@
+//! The error type of the library.
+
 use std::io;
 use std::path::PathBuf;
 
-/// What every fallible function in this crate returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why something could not be installed or removed.
+/// An error from installing or removing a program.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// The folder for the program could not be created.
     #[error("could not create {}", path.display())]
     CreateFolder {
+        /// The folder.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 
     /// The program could not be copied, for example because it runs from there already.
     #[error("could not copy the program to {}", path.display())]
     Copy {
+        /// The destination of the copy.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 
     /// A file could not be deleted, most likely because it is in use.
     #[error("could not delete {}", path.display())]
     Delete {
+        /// The file or folder.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 
     /// A shortcut could not be created.
     #[error("could not create the shortcut {}", path.display())]
     Shortcut {
+        /// The shortcut.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: windows::core::Error,
     },
 

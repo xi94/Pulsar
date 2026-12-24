@@ -16,7 +16,7 @@ use crate::error::Result;
 use crate::input::CursorKind;
 use crate::platform::chrome::ResizeEdge;
 use crate::platform::screen::{ScreenPoint, ScreenRect, opening_place};
-use crate::platform::{drag_frames, floating, shadow};
+use crate::platform::{covering, drag_frames, floating, shadow};
 
 /// Width of the macOS traffic-light buttons plus their margins, in logical pixels.
 ///
@@ -34,7 +34,7 @@ impl From<winit::window::WindowId> for WindowId {
     }
 }
 
-/// What a window is for, which decides how it can be resized.
+/// The purpose of a window, which decides how it can be resized.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum WindowKind {
     /// The application's main window: resizable, with minimize, maximize and close.
@@ -72,7 +72,7 @@ impl fmt::Debug for WindowIcon {
     }
 }
 
-/// How a window starts out.
+/// The initial state of a window.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct WindowOptions {
     /// The title shown in the taskbar, dock and window switcher.
@@ -89,7 +89,7 @@ pub(crate) struct WindowOptions {
     /// The name of the window's class on Windows, by which other programs can find it.
     pub class: Option<String>,
 
-    /// Where the top left corner was the last time. Without it, or if it is out of reach, the window
+    /// The last position of the top left corner. Without it, or if it is out of reach, the window
     /// opens in the middle of the main display.
     pub position: Option<ScreenPoint>,
 
@@ -231,7 +231,7 @@ impl Window {
         (size.width, size.height)
     }
 
-    /// Where the top left corner is on the desktop. Save it and give it to
+    /// The position of the top left corner on the desktop. Save it and give it to
     /// [`AppOptions::with_position`](crate::AppOptions::with_position) to open there the next time.
     ///
     /// The place of a maximized or minimized window says little, so skip those.
@@ -254,8 +254,8 @@ impl Window {
         self.native.request_redraw();
     }
 
-    /// Tells the windowing system a frame is about to be presented. Call right before rendering. Some
-    /// compositors use it to pace frames.
+    /// Tells the windowing system a frame is about to be presented. Call right before rendering.
+    /// Some compositors use it to pace frames.
     pub(crate) fn pre_present_notify(&self) {
         self.native.pre_present_notify();
     }
@@ -274,6 +274,12 @@ impl Window {
     /// window is not, nor is one after [`AppContext::hide_window`](crate::AppContext::hide_window).
     pub fn is_on_screen(&self) -> bool {
         self.is_visible.get() && !self.is_minimized()
+    }
+
+    /// Whether the window is behind another one that leaves nothing of it to be seen. Only Windows
+    /// can tell.
+    pub(crate) fn is_covered(&self) -> bool {
+        covering::is_covered(&self.native)
     }
 
     /// Whether the window was [taken off the screen](crate::AppContext::hide_window) and out of the
@@ -397,13 +403,13 @@ impl Window {
         }
     }
 
-    /// Whether the operating system draws the window buttons. When `false` the application draws its
-    /// own minimize, maximize and close buttons in the title bar.
+    /// Whether the operating system draws the window buttons. When `false` the application draws
+    /// its own minimize, maximize and close buttons in the title bar.
     pub fn has_native_window_buttons() -> bool {
         cfg!(target_os = "macos")
     }
 
-    /// How much of the title bar's leading edge the native window buttons cover, in logical pixels.
+    /// The width of the native window buttons at the title bar's leading edge, in logical pixels.
     /// Zero where the application draws its own buttons.
     pub fn native_controls_width() -> f32 {
         if Self::has_native_window_buttons() {
@@ -494,8 +500,8 @@ fn as_flyout(attributes: WindowAttributes, _is_composited: bool) -> WindowAttrib
 
 /// A cheap, cloneable handle to a window's native surface, for the renderer.
 ///
-/// It implements the `raw-window-handle` traits and is `Send + Sync`, which is what GPU APIs need to
-/// create a surface. It keeps the native window alive, so the surface can never outlive it.
+/// It implements the `raw-window-handle` traits and is `Send + Sync`, which is what GPU APIs need
+/// to create a surface. It keeps the native window alive, so the surface can never outlive it.
 #[derive(Clone)]
 pub(crate) struct NativeHandle(Arc<winit::window::Window>);
 

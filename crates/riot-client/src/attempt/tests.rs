@@ -13,7 +13,7 @@ const INSTALLED: &str = "Riot Client/RiotClientServices.exe";
 const BUSY: &str = "Sorry, we're having trouble signing you in right now.";
 const WRONG: &str = "Your login credentials don't match an account in our system.";
 
-/// How long the made-up client takes to show its next screen.
+/// The time the made-up client takes to show its next screen.
 const LOADING: Duration = Duration::from_secs(1);
 
 /// A clock that only moves when someone sleeps, and can cancel the login at a set time.
@@ -39,7 +39,7 @@ impl Clock for FakeClock {
     }
 }
 
-/// How Riot answers when the form is submitted.
+/// Riot's answer when the form is submitted.
 #[derive(Clone, Copy)]
 enum Answer {
     Accept,
@@ -49,7 +49,7 @@ enum Answer {
     Nothing,
 }
 
-/// What the page of the game shows after signing in.
+/// The page that the made-up client shows after signing in.
 #[derive(Clone, Copy, PartialEq)]
 enum GamePage {
     Play,
@@ -57,7 +57,7 @@ enum GamePage {
     Update,
 }
 
-/// What a login did to the client.
+/// An action that a login took on the client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Act {
     Quit,
@@ -82,7 +82,7 @@ struct Script {
     is_signed_in: bool,
     can_hide: bool,
 
-    /// How long the client loads before its form comes.
+    /// The loading time before the form appears.
     loading: Duration,
 
     /// The answers in their order. Riot accepts everything after the last one.
@@ -270,7 +270,7 @@ impl RiotClient for ScriptedClient {
     }
 }
 
-/// How a scripted login went.
+/// The record of a scripted login.
 struct Report {
     outcome: Outcome,
     acts: Vec<Act>,
@@ -279,7 +279,7 @@ struct Report {
 }
 
 impl Report {
-    /// What came of the login, in short.
+    /// A short description of the result.
     fn message(&self) -> String {
         match &self.outcome {
             Outcome::Succeeded { left_to_user: None } => "Logged in".to_owned(),
@@ -374,7 +374,7 @@ fn log_in_until(script: Script, options: &Options, cancel_after: Option<Duration
     }
 }
 
-// ---- Logins that work -----------------------------------------------------------------------------
+// ---- Logins that work ---------------------------------------------------------------------------
 
 #[test]
 fn a_hidden_client_goes_through_every_step_and_ends_minimized() {

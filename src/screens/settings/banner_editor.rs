@@ -14,6 +14,12 @@ use crate::settings::{
 const PADDING: f32 = 20.0;
 const ROW_GAP: f32 = 8.0;
 
+const SLIDER_WIDTH: f32 = 216.0;
+
+/// The longest names of what can be changed about an image.
+const POSITION: &str = "Position";
+const STRENGTH: &str = "Strength";
+
 /// The window, which keeps its game while it fades out.
 #[derive(Debug, Default)]
 pub(super) struct BannerEditor {
@@ -21,7 +27,7 @@ pub(super) struct BannerEditor {
     is_open: bool,
 }
 
-/// What a button in the window does.
+/// The action of a button in the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorAction {
     Reset,
@@ -84,7 +90,7 @@ fn show_content(
     const FOOTER: f32 = 64.0;
     const TITLE_GAP: f32 = 2.0;
     const COLUMN_GAP: f32 = 24.0;
-    const CONTROLS_WIDTH: f32 = 310.0;
+    const MIN_PREVIEW: f32 = 200.0;
     const HIDDEN_OPACITY: f32 = 0.35;
 
     /// The body cuts off what sticks out of it, and the first button has a shadow.
@@ -113,12 +119,9 @@ fn show_content(
     };
 
     ui.dialog_body(FOOTER, body, |ui| {
-        let preview_width = ui.available_width() - COLUMN_GAP - CONTROLS_WIDTH;
-        let side_by_side = Layout::left_to_right()
-            .with_cross_align(Align::Start)
-            .with_spacing(COLUMN_GAP);
+        let controls = controls_width(ui);
 
-        ui.with_layout(side_by_side, |ui| {
+        ui.beside_column(MIN_PREVIEW, controls, COLUMN_GAP, |ui, preview_width| {
             show_preview(ui, preview_width, view, settings);
 
             ui.vertical(|ui| {
@@ -148,11 +151,30 @@ fn show_content(
     }
 }
 
+/// The width that the controls need for their longest texts.
+fn controls_width(ui: &Ui<'_>) -> f32 {
+    const MIN_WIDTH: f32 = 310.0;
+
+    let row = name_width(ui) + UndoButton::SIZE + SLIDER_WIDTH;
+
+    row.max(share_button().natural_width(ui)).max(MIN_WIDTH)
+}
+
+/// The width of the column with the names, which all sliders start after.
+fn name_width(ui: &Ui<'_>) -> f32 {
+    const MIN_WIDTH: f32 = 58.0;
+
+    [POSITION, STRENGTH]
+        .into_iter()
+        .map(|name| ui.ctx().text_width(TextStyle::Secondary, name).ceil())
+        .fold(MIN_WIDTH, f32::max)
+}
+
 /// The banner on the background of the window, as it looks behind the library.
 fn show_preview(ui: &mut Ui<'_>, width: f32, view: &LibraryView<'_>, settings: &mut Settings) {
     const MIN_HEIGHT: f32 = 120.0;
 
-    /// What the rest of the dialog and the space around it take up.
+    /// The space for the rest of the dialog and around it.
     const REST: f32 = 210.0;
 
     // It gets smaller in a low window, so that all of it stays in view.
@@ -232,25 +254,31 @@ fn show_image_buttons(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Co
     const HEIGHT: f32 = 32.0;
     const GAP: f32 = 8.0;
 
-    ui.row(HEIGHT, |ui| {
-        ui.set_spacing(GAP);
+    let choose = Button::new("Choose image")
+        .icon(Icon::FolderOpen)
+        .height(HEIGHT);
 
-        let choose = Button::new("Choose image")
-            .icon(Icon::FolderOpen)
-            .height(HEIGHT);
+    let remove = Button::new("Use original").icon(Icon::Reset).height(HEIGHT);
+    let both = choose.natural_width(ui) + GAP + remove.natural_width(ui);
 
-        if ui.add(choose).clicked() {
-            commands.push(Command::ChooseBanner(view.game));
-        }
+    let layout = if both <= ui.available_width() {
+        Layout::left_to_right()
+    } else {
+        Layout::top_down()
+    };
 
-        if view.has_custom_banner() {
-            let remove = Button::new("Use original").icon(Icon::Reset).height(HEIGHT);
+    ui.with_layout(
+        layout.with_cross_align(Align::Start).with_spacing(GAP),
+        |ui| {
+            if ui.add(choose).clicked() {
+                commands.push(Command::ChooseBanner(view.game));
+            }
 
-            if ui.add(remove).clicked() {
+            if view.has_custom_banner() && ui.add(remove).clicked() {
                 commands.push(Command::RemoveBanner(view.game));
             }
-        }
-    });
+        },
+    );
 
     let formats = Label::new("PNG, JPEG or looping GIF").style(TextStyle::Caption);
     ui.add(formats.faint());
@@ -258,7 +286,6 @@ fn show_image_buttons(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Co
 
 fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     const GROUP_GAP: f32 = 6.0;
-    const BUTTON_HEIGHT: f32 = 32.0;
 
     let mut look = settings.banner_look(game);
     let before = look;
@@ -270,7 +297,7 @@ fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     show_slider(ui, "Height", &mut look.height, usual.height, BANNER_HEIGHT);
     show_slider(
         ui,
-        "Strength",
+        STRENGTH,
         &mut look.strength,
         usual.strength,
         BANNER_STRENGTH,
@@ -293,8 +320,7 @@ fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     }
 
     ui.add_space(GROUP_GAP);
-    let share = Button::new("Use this look for all games")
-        .height(BUTTON_HEIGHT)
+    let share = share_button()
         .enabled(!settings.is_banner_look_shared(game))
         .fill_width();
 
@@ -303,11 +329,16 @@ fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     }
 }
 
+fn share_button() -> Button {
+    const HEIGHT: f32 = 32.0;
+    Button::new("Use this look for all games").height(HEIGHT)
+}
+
 /// Whether the image was dragged, with the way back.
 fn show_position(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     let is_moved = settings.banner_position(game).is_some();
 
-    let is_reset = show_value(ui, "Position", is_moved, |ui| {
+    let is_reset = show_value(ui, POSITION, is_moved, |ui| {
         let state = if is_moved { "Moved" } else { "Not moved" };
         ui.add(Label::new(state).style(TextStyle::Secondary).faint());
     });
@@ -324,12 +355,10 @@ fn show_slider(
     usual: f32,
     range: RangeInclusive<f32>,
 ) {
-    const WIDTH: f32 = 216.0;
-
     let is_changed = *value != usual;
     let is_reset = show_value(ui, name, is_changed, |ui| {
         let slider = Slider::new(value, range)
-            .width(WIDTH)
+            .width(SLIDER_WIDTH)
             .show_value(ValueFormat::Percent)
             .id_salt(name);
 
@@ -350,12 +379,11 @@ fn show_value(
     add: impl FnOnce(&mut Ui<'_>),
 ) -> bool {
     const HEIGHT: f32 = 28.0;
-    const NAME_WIDTH: f32 = 58.0;
 
     ui.row(HEIGHT, |ui| {
         ui.set_spacing(0.0);
 
-        let name_space = Vec2::new(NAME_WIDTH, HEIGHT);
+        let name_space = Vec2::new(name_width(ui), HEIGHT);
         ui.allocate_ui(name_space, Layout::left_to_right(), |ui| {
             ui.add(Label::new(name).style(TextStyle::Secondary).dim());
         });

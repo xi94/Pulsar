@@ -51,6 +51,7 @@ pub struct MenuItem {
 }
 
 impl MenuItem {
+    /// An item that can be chosen.
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
@@ -69,8 +70,8 @@ impl MenuItem {
         self
     }
 
-    /// Shows a white picture of the application's own in place of a built-in icon, in the same colour
-    /// as the icons. The row keeps room for it while it is still loading.
+    /// Shows a white picture of the application's own in place of a built-in icon, in the same
+    /// colour as the icons. The row keeps room for it while it is still loading.
     pub fn logo(mut self, logo: Option<Texture>) -> Self {
         self.has_logo = true;
         self.logo = logo;
@@ -235,10 +236,12 @@ impl Widget for MenuItem {
 }
 
 impl Ui<'_> {
+    /// An item of a menu.
     pub fn menu_item(&mut self, label: impl Into<String>) -> Response {
         self.add(MenuItem::new(label))
     }
 
+    /// An item of a menu with an icon before its label.
     pub fn menu_item_with_icon(&mut self, icon: Icon, label: impl Into<String>) -> Response {
         self.add(MenuItem::new(label).icon(icon))
     }

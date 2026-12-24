@@ -80,17 +80,29 @@ pub(crate) fn draw_tracked(
     tracking: f32,
     color: Color,
 ) {
-    let Some(texture) = font.texture() else {
-        return;
-    };
-
     if color.a == 0 {
         return;
     }
 
+    draw_colored(list, font, baseline, text, tracking, |_| color);
+}
+
+/// Draws `text` with a colour for each letter. `color_at` gets the byte offset of the letter.
+pub(crate) fn draw_colored(
+    list: &mut DrawList,
+    font: &Font,
+    baseline: Vec2,
+    text: &str,
+    tracking: f32,
+    mut color_at: impl FnMut(usize) -> Color,
+) {
+    let Some(texture) = font.texture() else {
+        return;
+    };
+
     let baseline = Vec2::new(list.snap(baseline.x), list.snap(baseline.y));
 
-    for (_, glyph, start) in layout(font, text, tracking) {
+    for (offset, glyph, start) in layout(font, text, tracking) {
         if glyph.bounds.is_empty() {
             continue;
         }
@@ -101,17 +113,18 @@ pub(crate) fn draw_tracked(
             Rect::new(x, y, glyph.bounds.w, glyph.bounds.h),
             texture,
             glyph.uv,
-            color,
+            color_at(offset),
         );
     }
 }
 
-/// Draws a sample of another font with its baseline starting at `baseline`.
+/// Draws the letters of a sample that fit in `max_width`, with its baseline starting at `baseline`.
 pub(crate) fn draw_sample(
     list: &mut DrawList,
     fonts: &Fonts,
     baseline: Vec2,
     sample: &FontSample,
+    max_width: f32,
     color: Color,
 ) {
     // Samples share the atlas of the interface's own fonts.
@@ -121,7 +134,12 @@ pub(crate) fn draw_sample(
 
     let baseline_y = list.snap(baseline.y);
 
-    for (bounds, uv) in &sample.glyphs {
+    let fitting = sample
+        .glyphs
+        .iter()
+        .take_while(|(bounds, _)| bounds.right() <= max_width);
+
+    for (bounds, uv) in fitting {
         let x = list.snap(baseline.x + bounds.x);
         let y = list.snap(baseline_y + bounds.y);
 
@@ -129,7 +147,8 @@ pub(crate) fn draw_sample(
     }
 }
 
-/// The longest prefix of `text` that fits in `max_width` with an ellipsis after it, or all of `text` if it fits.
+/// The longest prefix of `text` that fits in `max_width` with an ellipsis after it, or all of
+/// `text` if it fits.
 ///
 /// Returns the prefix and whether it was cut short.
 pub(crate) fn truncate<'a>(font: &Font, text: &'a str, max_width: f32) -> (&'a str, bool) {
@@ -191,7 +210,8 @@ pub(crate) fn draw_truncated(
     list.note_truncated_text(bounds, text);
 }
 
-/// Breaks `text` into lines no wider than `max_width`, at spaces where possible and anywhere otherwise.
+/// Breaks `text` into lines no wider than `max_width`, at spaces where possible and anywhere
+/// otherwise.
 ///
 /// Explicit newlines always start a new line.
 pub(crate) fn wrap<'a>(font: &Font, text: &'a str, max_width: f32) -> Vec<&'a str> {
@@ -204,8 +224,8 @@ pub(crate) fn wrap<'a>(font: &Font, text: &'a str, max_width: f32) -> Vec<&'a st
     lines
 }
 
-/// Like [`wrap`], for a place with room for `max_lines`. The last line holds everything that is left,
-/// so it is wider than `max_width` when the text does not fit.
+/// Like [`wrap`], for a place with room for `max_lines`. The last line holds everything that is
+/// left, so it is wider than `max_width` when the text does not fit.
 pub(crate) fn wrap_within<'a>(
     font: &Font,
     text: &'a str,
@@ -226,8 +246,8 @@ pub(crate) fn wrap_within<'a>(
     lines
 }
 
-/// Like [`wrap_within`], with lines of about the same length. No word is left alone on the last one,
-/// which stands out in centred text.
+/// Like [`wrap_within`], with lines of about the same length. No word is left alone on the last
+/// one, which stands out in centred text.
 pub(crate) fn wrap_evenly<'a>(
     font: &Font,
     text: &'a str,
@@ -283,7 +303,8 @@ fn wrap_paragraph<'a>(font: &Font, paragraph: &'a str, max_width: f32, lines: &m
     }
 }
 
-/// The length in bytes of the longest prefix of `text` that fits in `max_width`, at least one character.
+/// The length in bytes of the longest prefix of `text` that fits in `max_width`, at least one
+/// character.
 fn longest_fitting_prefix(font: &Font, text: &str, max_width: f32) -> usize {
     let mut end = 0;
 
@@ -323,28 +344,31 @@ pub(crate) fn draw_wrapped(
     font.line_height() * lines.len() as f32
 }
 
+/// The system's own font at the usual sizes, for tests that depend on real letters.
+#[cfg(test)]
+pub(crate) fn test_fonts() -> Fonts {
+    let sources = FontSources {
+        regular: crate::platform::system_fonts()
+            .expect("the system has a font")
+            .regular,
+        strong: None,
+        fallbacks: Vec::new(),
+    };
+
+    let em_share = EmShare::of(&sources.regular).expect("it can be read");
+
+    Fonts::load(&sources, em_share, FontSizes::default(), 1.0).expect("it can be used")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::system_fonts;
 
     const MESSAGE: &str = "The disk is used by another program. Close it there first.";
 
-    fn fonts() -> Fonts {
-        let sources = FontSources {
-            regular: system_fonts().expect("the system has a font").regular,
-            strong: None,
-            fallbacks: Vec::new(),
-        };
-
-        let em_share = EmShare::of(&sources.regular).expect("it can be read");
-
-        Fonts::load(&sources, em_share, FontSizes::default(), 1.0).expect("it can be used")
-    }
-
     #[test]
     fn even_lines_leave_no_word_alone() {
-        let fonts = fonts();
+        let fonts = test_fonts();
         let font = &fonts.body;
 
         // Only the last word does not fit on the first line.
@@ -359,7 +383,7 @@ mod tests {
 
     #[test]
     fn a_text_that_fits_on_one_line_stays_there() {
-        let fonts = fonts();
+        let fonts = test_fonts();
         let width = measure(&fonts.body, MESSAGE);
 
         assert_eq!(wrap_evenly(&fonts.body, MESSAGE, width, 3), [MESSAGE]);

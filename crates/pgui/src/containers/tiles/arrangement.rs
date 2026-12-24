@@ -1,4 +1,4 @@
-//! Where every tile is: its slot, the way it still has to go there, and the drag that moves it.
+//! The placement of the tiles: their slots, their remaining motion, and the drag that moves them.
 
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -17,7 +17,7 @@ pub(super) struct Arrangement<T> {
     pub slots: GridLayout,
     pub drag: Option<Drag<T>>,
 
-    /// How far picked up tiles are lifted, from 0 to 1.
+    /// The lift of the dragged tiles, from 0 to 1.
     pub lift: f32,
 
     /// The tiles drawn above the others: dragged, or still on their way back down.
@@ -25,7 +25,7 @@ pub(super) struct Arrangement<T> {
 
     glides: HashMap<T, Glide>,
 
-    /// How much of the way in new tiles still have to go, from 1 to 0.
+    /// The remaining entrance of new tiles, from 1 to 0.
     arriving: HashMap<T, f32>,
 }
 
@@ -38,17 +38,17 @@ pub(super) struct Drag<T> {
     /// Which of them is under the pointer.
     rank: usize,
 
-    /// Where in that tile the pointer is.
+    /// The position of the pointer in that tile.
     grab: Vec2,
 
-    /// Where that tile is.
+    /// The position of that tile.
     position: Vec2,
 
     start_order: Vec<T>,
 }
 
 impl<T: Copy + PartialEq> Drag<T> {
-    /// Where `key` was before the drag.
+    /// The index of `key` before the drag.
     pub(super) fn start_index(&self, key: T) -> Option<usize> {
         self.start_order.iter().position(|other| *other == key)
     }
@@ -125,7 +125,7 @@ impl<T: Copy + Eq + Hash> Arrangement<T> {
         }
     }
 
-    /// Where the tile at `index` is in the list right now.
+    /// The current position of the tile at `index`.
     pub(super) fn position(&self, index: usize) -> Vec2 {
         let key = self.order[index];
         let glide = self.glides.get(&key).map_or(Vec2::ZERO, Glide::offset);
@@ -133,7 +133,8 @@ impl<T: Copy + Eq + Hash> Arrangement<T> {
         self.home(index) + glide
     }
 
-    /// Where the tile at `index` belongs: its slot, or its place in the block being dragged.
+    /// The resting position of the tile at `index`: its slot, or its place in the block being
+    /// dragged.
     fn home(&self, index: usize) -> Vec2 {
         let held = self.drag.as_ref().and_then(|drag| {
             let rank = drag.keys.iter().position(|&key| key == self.order[index])?;
@@ -170,7 +171,7 @@ impl<T: Copy + Eq + Hash> Arrangement<T> {
         self.raised.contains(&key)
     }
 
-    /// How visible a tile that joined the list is by now.
+    /// The opacity of a tile that joined the list.
     pub(super) fn arrival(&self, key: T) -> f32 {
         1.0 - self.arriving.get(&key).copied().unwrap_or(0.0)
     }

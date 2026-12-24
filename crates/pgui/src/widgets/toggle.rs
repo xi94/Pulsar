@@ -33,7 +33,7 @@ impl Widget for Toggle<'_> {
         const INSET: f32 = 4.0;
         const KNOB: f32 = SIZE.y - INSET * 2.0;
 
-        /// How much the knob grows under the pointer, and how much longer it gets while held.
+        /// The growth of the knob under the pointer, and its stretch while held.
         const SWELL: f32 = 1.0;
         const STRETCH: f32 = 3.0;
 
@@ -127,7 +127,8 @@ impl Widget for Checkbox<'_> {
         const MARK: Vec2 = Vec2::new(9.0, 8.0);
         const MARK_THICKNESS: f32 = 2.0;
 
-        /// Clearing takes less time than checking, or the colour that leaves late makes it look slower.
+        /// Clearing takes less time than checking, or the colour that leaves late makes it look
+        /// slower.
         const CLEAR_SECONDS: f32 = 0.1;
 
         const HOVER_ACCENT: f32 = 0.6;
@@ -147,8 +148,8 @@ impl Widget for Checkbox<'_> {
 
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);
 
-        // The pen goes back the way it came when the box is cleared. The colour comes early and leaves
-        // late, so the mark is easy to see both ways.
+        // The pen goes back the way it came when the box is cleared. The colour comes early and
+        // leaves late, so the mark is easy to see both ways.
         let seconds = if *self.on {
             STANDARD_SECONDS
         } else {
@@ -204,6 +205,7 @@ impl Ui<'_> {
         self.add(Toggle::new(on))
     }
 
+    /// A check box with a label, which can be clicked as well.
     pub fn checkbox(&mut self, on: &mut bool, label: impl Into<String>) -> Response {
         self.add(Checkbox::new(on, label))
     }

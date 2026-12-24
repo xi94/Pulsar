@@ -6,7 +6,7 @@
 
 use crate::color::to_alpha;
 use crate::geometry::lerp;
-use crate::style::{GlassSurface, Theme};
+use crate::style::GlassSurface;
 use crate::ui::Painter;
 use crate::{Color, CornerRadii, Gradient, Rect, Vec2};
 
@@ -22,7 +22,7 @@ pub const LIFT: f32 = 0.04;
 /// The fill of a chosen row or pressed control.
 pub const LIFT_STRONG: f32 = 0.08;
 
-/// How strongly a set filter or chosen control is tinted with the accent.
+/// The strength of the accent tint on a set filter or chosen control.
 pub const ACCENT_TINT: f32 = 0.14;
 
 /// The roundness popups keep, whatever the user's corner preference is.
@@ -31,13 +31,10 @@ pub const POPUP_ROUNDNESS: f32 = 0.4;
 /// The fill of a hovered row in a popup.
 pub const POPUP_ROW_LIFT: f32 = 26.0 / 255.0;
 
-/// The text colour at `share` opacity: lifts, hairlines and dividers that read on any theme.
-pub fn lift(theme: &Theme, share: f32) -> Color {
-    theme.tint(share)
-}
-
-/// A quiet toolbar control: a soft shadow, a pane of glass that fills with the control colour as
-/// it lights up, and a hairline edge.
+/// Draws the surface of a quiet toolbar control.
+///
+/// It is a pane of glass with a soft shadow and a hairline edge, which fills with the control
+/// colour as `lit` goes from 0 to 1.
 pub fn quiet_surface(painter: &mut Painter<'_>, rect: Rect, radius: f32, lit: f32) {
     let theme = *painter.theme();
     let radii = painter.radii(radius);
@@ -48,7 +45,7 @@ pub fn quiet_surface(painter: &mut Painter<'_>, rect: Rect, radius: f32, lit: f3
     painter.outline_with_radii(rect, radii, 1.0, theme.tint(HAIR_STRONG));
 }
 
-/// How a [`field_surface`] looks.
+/// The look of a [`field_surface`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FieldLook {
     /// A solid field with a firm edge, for forms.
@@ -62,13 +59,13 @@ pub enum FieldLook {
     Toolbar,
 }
 
-/// How a field reacts at the moment.
+/// The current interaction state of a field.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct FieldState {
-    /// How lit the field is by the pointer, 0 to 1.
+    /// The strength of the hover highlight, 0 to 1.
     pub hover: f32,
 
-    /// How focused it is, 0 to 1.
+    /// The strength of the focus highlight, 0 to 1.
     pub focus: f32,
 
     /// Whether its value was refused. The ring turns to the error colour and stays on.

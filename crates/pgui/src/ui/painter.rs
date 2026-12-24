@@ -22,6 +22,7 @@ const WINDOW_GLYPH_STROKE: f32 = 1.5;
 
 /// Which way a chevron or arrow points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[expect(missing_docs, reason = "there is nothing to add to the names")]
 pub enum Pointing {
     Up,
     Down,
@@ -61,14 +62,17 @@ impl<'a> Painter<'a> {
         self.ctx
     }
 
+    /// The colours to draw with.
     pub fn theme(&self) -> &Theme {
         self.ctx.theme()
     }
 
+    /// The current style: sizes, fonts, glass and motion.
     pub fn style(&self) -> &Style {
         self.ctx.style()
     }
 
+    /// The accent colour.
     pub fn accent(&self) -> Color {
         self.ctx.style().accent
     }
@@ -124,7 +128,7 @@ impl<'a> Painter<'a> {
         self.list().rounded(radius)
     }
 
-    // ---- Shapes -----------------------------------------------------------------------------------
+    // ---- Shapes ---------------------------------------------------------------------------------
 
     /// A filled rectangle with rounded corners.
     pub fn rect(&mut self, rect: Rect, radius: f32, color: Color) {
@@ -215,6 +219,7 @@ impl<'a> Painter<'a> {
         list.add_rect(Rect::new(x, top, 1.0, (bottom - top).max(0.0)), color);
     }
 
+    /// A filled triangle.
     pub fn triangle(&mut self, a: Vec2, b: Vec2, c: Vec2, color: Color) {
         let color = self.fade(color);
         self.list().add_triangle(a, b, c, color);
@@ -261,8 +266,8 @@ impl<'a> Painter<'a> {
         self.list().add_color_picker_square(rect, radii, hue, alpha);
     }
 
-    /// The middle of the window's background with another pattern on it, at half its size to show more
-    /// of the pattern.
+    /// The middle of the window's background with another pattern on it, at half its size to show
+    /// more of the pattern.
     pub fn pattern_swatch(&mut self, rect: Rect, radius: f32, pattern: BackgroundStyle) {
         const SCALE: f32 = 0.5;
 
@@ -272,8 +277,8 @@ impl<'a> Painter<'a> {
             .add_pattern_swatch(rect, radii, color, pattern, SCALE);
     }
 
-    /// The upper left part of the window's own background at another `scale`, such as 0.5 for half its
-    /// size, with or without its pattern.
+    /// The upper left part of the window's own background at another `scale`, such as 0.5 for half
+    /// its size, with or without its pattern.
     pub fn window_miniature(&mut self, rect: Rect, radius: f32, scale: f32, has_pattern: bool) {
         let pattern_shown = if has_pattern { 1.0 } else { 0.0 };
         let color = self.fade(self.theme().window);
@@ -282,9 +287,9 @@ impl<'a> Painter<'a> {
             .add_backdrop_miniature(rect, radii, color, scale, pattern_shown);
     }
 
-    /// Covers the pattern of the window's background with the same background without one, as far as
-    /// the opacities in `cover` say. `start` and `scale` are those of the background: zero and 1 for
-    /// the window itself.
+    /// Covers the pattern of the window's background with the same background without one, as far
+    /// as the opacities in `cover` say. `start` and `scale` are those of the background: zero and 1
+    /// for the window itself.
     pub(crate) fn cover_pattern(
         &mut self,
         rect: Rect,
@@ -298,7 +303,7 @@ impl<'a> Painter<'a> {
             .add_plain_backdrop(rect, radii, cover, start, scale);
     }
 
-    // ---- Depth ------------------------------------------------------------------------------------
+    // ---- Depth ----------------------------------------------------------------------------------
 
     /// A soft shadow under a rounded rectangle, reaching `blur` pixels beyond it.
     pub fn shadow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color) {
@@ -353,7 +358,8 @@ impl<'a> Painter<'a> {
         );
     }
 
-    /// A glow around `rect` that leaves its inside untouched, for focus rings on translucent controls.
+    /// A glow around `rect` that leaves its inside untouched, for focus rings on translucent
+    /// controls.
     pub fn glow(&mut self, rect: Rect, radius: f32, blur: f32, color: Color, amount: f32) {
         if amount <= 0.0 {
             return;
@@ -386,7 +392,7 @@ impl<'a> Painter<'a> {
         }
     }
 
-    // ---- Glass ------------------------------------------------------------------------------------
+    // ---- Glass ----------------------------------------------------------------------------------
 
     /// A frosted-glass surface: what is behind it, blurred, under a tint of the popup colour. Falls
     /// back to a solid surface when glass is off or unsupported.
@@ -444,6 +450,8 @@ impl<'a> Painter<'a> {
         self.rect_with_radii(rect, CornerRadii::SQUARE, scrim.faded_by(amount * share));
     }
 
+    /// Blurs what is behind a glass surface, if glass is turned on. The [tint](Self::glass_tint)
+    /// comes on top.
     pub fn glass_blur(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
         let glass = self.style().glass;
         if glass.blurs() {
@@ -457,6 +465,7 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// Tints a glass surface. It is solid while glass is turned off.
     pub fn glass_tint(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
         let glass = self.style().glass;
         let alpha = if glass.enabled {
@@ -469,8 +478,9 @@ impl<'a> Painter<'a> {
         self.rect_with_radii(rect, radii, color);
     }
 
-    // ---- Text -------------------------------------------------------------------------------------
+    // ---- Text -----------------------------------------------------------------------------------
 
+    /// The width of a line of text.
     pub fn text_width(&self, style: TextStyle, text: &str) -> f32 {
         self.ctx.text_width(style, text)
     }
@@ -482,6 +492,19 @@ impl<'a> Painter<'a> {
         })
     }
 
+    /// The size of `text` wrapped to `max_width`, up to `max_lines` lines.
+    pub fn wrapped_text_size(
+        &self,
+        style: TextStyle,
+        text: &str,
+        max_width: f32,
+        max_lines: usize,
+    ) -> Vec2 {
+        self.ctx
+            .wrapped_text_size(style, text, max_width, max_lines)
+    }
+
+    /// The height of a line of text.
     pub fn line_height(&self, style: TextStyle) -> f32 {
         self.ctx.line_height(style)
     }
@@ -495,8 +518,41 @@ impl<'a> Painter<'a> {
         rect
     }
 
-    /// Draws one line of text aligned inside `rect` (vertically centred on its line), cut short with
-    /// an ellipsis if it does not fit.
+    /// Draws one line of text whose letters each have their own colour. `color_of` gets the number
+    /// of letters before the one to draw.
+    pub(crate) fn text_by_letter(
+        &mut self,
+        position: Vec2,
+        style: TextStyle,
+        text: &str,
+        color_of: impl Fn(usize) -> Color,
+    ) {
+        let opacity = self.opacity;
+        let height = self.ctx.line_height(style);
+        let parts = self.parts();
+        let Some(fonts) = parts.fonts else {
+            return;
+        };
+
+        let font = style.font(fonts);
+        let line = Rect::new(position.x, position.y, 0.0, height);
+        let baseline = Vec2::new(line.x, font.centered_baseline(line));
+
+        // The letters come in order, so counting goes on from the last one.
+        let mut offsets = text.char_indices().map(|(offset, _)| offset).enumerate();
+        let color_at = |offset| {
+            let letter = offsets
+                .find(|(_, start)| *start == offset)
+                .map_or(0, |(letter, _)| letter);
+
+            color_of(letter).faded_by(opacity)
+        };
+
+        crate::text::draw_colored(parts.list, font, baseline, text, 0.0, color_at);
+    }
+
+    /// Draws one line of text aligned inside `rect` (vertically centred on its line), cut short
+    /// with an ellipsis if it does not fit.
     pub fn text_in(
         &mut self,
         rect: Rect,
@@ -554,8 +610,8 @@ impl<'a> Painter<'a> {
         );
     }
 
-    /// Draws text on the baseline that a line of `line_style` has in `rect`, so text in several styles
-    /// can stand on one line.
+    /// Draws text on the baseline that a line of `line_style` has in `rect`, so text in several
+    /// styles can stand on one line.
     pub(crate) fn text_on_line_of(
         &mut self,
         line_style: TextStyle,
@@ -604,7 +660,7 @@ impl<'a> Painter<'a> {
         crate::text::draw_wrapped(parts.list, font, baseline, width, text, color, max_lines)
     }
 
-    /// A sample of another font, centred vertically in `rect`.
+    /// A sample of another font, centred vertically in `rect` and cut off at its right edge.
     pub(crate) fn font_sample(&mut self, rect: Rect, sample: &FontSample, color: Color) {
         let color = self.fade(color);
         let parts = self.parts();
@@ -613,13 +669,18 @@ impl<'a> Painter<'a> {
         };
 
         let baseline = Vec2::new(rect.x, sample.centered_baseline(rect));
-        crate::text::draw_sample(parts.list, fonts, baseline, sample, color);
+        crate::text::draw_sample(parts.list, fonts, baseline, sample, rect.w, color);
     }
 
-    // ---- Icons and images -------------------------------------------------------------------------
+    // ---- Icons and images -----------------------------------------------------------------------
 
     /// A built-in icon, scaled to fit `rect` and tinted `color`.
     pub fn icon(&mut self, rect: Rect, icon: Icon, color: Color) {
+        self.rotated_icon(rect, icon, 0.0, color);
+    }
+
+    /// A built-in icon turned by `turns` full turns clockwise.
+    pub fn rotated_icon(&mut self, rect: Rect, icon: Icon, turns: f32, color: Color) {
         let color = self.fade(color);
         let parts = self.parts();
         let Some(fonts) = parts.fonts else {
@@ -642,18 +703,11 @@ impl<'a> Painter<'a> {
             size,
         );
 
-        list.add_glyph_quad(square, texture, glyph.uv, color);
-    }
-
-    /// A built-in icon turned by `turns` full turns clockwise.
-    pub fn rotated_icon(&mut self, rect: Rect, icon: Icon, turns: f32, color: Color) {
-        let color = self.fade(color);
-        let Some(texture) = self.ctx.icon_texture(icon) else {
-            return;
-        };
-
-        self.list()
-            .add_rotated_image(rect, turns * TAU, texture.id, color);
+        if turns == 0.0 {
+            list.add_glyph_quad(square, texture, glyph.uv, color);
+        } else {
+            list.add_rotated_image(square, turns * TAU, texture, color, glyph.uv);
+        }
     }
 
     /// An image, tinted (white draws it as is), with rounded corners.
@@ -663,18 +717,18 @@ impl<'a> Painter<'a> {
         self.list().add_image(rect, texture, tint, radii, uv);
     }
 
-    /// Something dark in the shape of an image that softens around its edges, to go behind art with
-    /// glowing parts. Light only shows against something darker, so on a light theme such art looks
-    /// washed out without it. Dark themes need nothing and get nothing.
+    /// A soft, dark silhouette of an image, to go behind art with glowing parts. Light only shows
+    /// against something darker, so on a light theme such art looks washed out without it. Dark
+    /// themes need nothing and get nothing.
     pub fn glow_backing(&mut self, rect: Rect, texture: TextureId, opacity: f32, uv: UvRect) {
-        /// How dark it is right behind the art.
+        /// The opacity right behind the art.
         const CORE: f32 = 0.6;
 
-        /// How dark each of the copies is that soften the edges.
+        /// The opacity of each copy that softens the edges.
         const SOFT: f32 = 0.05;
         const COPIES: usize = 12;
 
-        /// How far the soft edge reaches, as a share of the image's size.
+        /// The reach of the soft edge, as a share of the image's size.
         const REACH: f32 = 0.022;
 
         if !self.theme().is_light() {
@@ -716,7 +770,7 @@ impl<'a> Painter<'a> {
             .add_shaded_image(rect, texture, radii, uv, gradient);
     }
 
-    // ---- Vector glyphs ----------------------------------------------------------------------------
+    // ---- Vector glyphs --------------------------------------------------------------------------
 
     /// The arrow of a pressed Caps Lock key.
     pub fn caps_lock(&mut self, rect: Rect, color: Color) {
@@ -843,8 +897,8 @@ impl<'a> Painter<'a> {
     }
 
     /// The part of a check mark that a pen has drawn after `progress` of the way, from 0 to 1. The
-    /// pen starts at the top right, goes down to the corner and ends at the left. The mark has round
-    /// ends and fills `rect` once it is complete.
+    /// pen starts at the top right, goes down to the corner and ends at the left. The mark has
+    /// round ends and fills `rect` once it is complete.
     pub fn check_stroke(&mut self, rect: Rect, progress: f32, thickness: f32, color: Color) {
         /// The start, the corner and the end, as shares of the rectangle.
         const START: Vec2 = Vec2::new(1.0, 0.12);
@@ -1016,7 +1070,7 @@ impl<'a> Painter<'a> {
     }
 }
 
-/// How thick the lines of a small vector glyph are.
+/// The stroke width of a small vector glyph.
 fn glyph_stroke(size: f32) -> f32 {
     const SHARE: f32 = 0.09;
     const MIN: f32 = 1.25;

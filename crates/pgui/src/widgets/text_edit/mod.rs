@@ -7,20 +7,22 @@
 
 mod caret;
 mod sample;
+mod typed;
 
 use std::time::{Duration, Instant};
 
 use caret::CaretMotion;
+use typed::TypedLetters;
+use zeroize::Zeroizing;
 
 pub use sample::CaretSample;
 
-use crate::input::{InputEvent, Key};
-use crate::overlays::MenuItem;
+use crate::input::{InputEvent, Key, Modifiers};
+use crate::overlays::{MenuItem, tooltip};
 use crate::style::visuals::{FieldLook, FieldState};
 use crate::style::{CaretShape, Icon, TextStyle, visuals};
-use crate::text::editor::{Press, TextEdit as EditCommand, TextEditor};
+use crate::text::editor::{Clipboard, Press, TextEdit as EditCommand, TextEditor};
 use crate::ui::{Align2, Id, Layer, Layout, Painter, Response, Sense, Ui, Widget};
-use crate::widgets::field_group::mark_active_part;
 use crate::{Color, Rect, Vec2};
 
 const PADDING: f32 = 8.0;
@@ -57,6 +59,7 @@ pub struct TextEdit<'a> {
     failed: bool,
     search: bool,
     leaves_on_keys: bool,
+    is_secret: bool,
     masked: bool,
     catches_typing: bool,
     is_wanted: bool,
@@ -75,11 +78,11 @@ struct Prefix {
     min_width: f32,
     gap: f32,
 
-    /// How far it turns to the accent colour while the field has focus.
+    /// The blend into the accent colour while the field has focus.
     accent: f32,
 }
 
-/// What happened to a text field beyond the usual [`Response`].
+/// The result of showing a [`TextEdit`], with more than the usual [`Response`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextEditResponse<R = ()> {
     /// The field's response. `changed` is set when the text was edited.
@@ -89,7 +92,7 @@ pub struct TextEditResponse<R = ()> {
     /// as a dialog that saves on Enter.
     pub submitted: bool,
 
-    /// What the controls inside the field returned.
+    /// The value returned by the controls inside the field.
     pub inner: R,
 }
 
@@ -102,6 +105,7 @@ fn has_typed(ui: &Ui<'_>) -> bool {
 }
 
 impl<'a> TextEdit<'a> {
+    /// A field that edits `text`.
     pub fn new(text: &'a mut String) -> Self {
         Self {
             text,
@@ -116,6 +120,7 @@ impl<'a> TextEdit<'a> {
             failed: false,
             search: false,
             leaves_on_keys: false,
+            is_secret: false,
             masked: false,
             catches_typing: false,
             is_wanted: false,
@@ -151,6 +156,7 @@ impl<'a> TextEdit<'a> {
         self
     }
 
+    /// Sets the text style ([`TextStyle::Body`] by default).
     pub fn text_style(mut self, style: TextStyle) -> Self {
         self.text_style = style;
         self
@@ -174,8 +180,9 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Leaves out the field's own background and outline, for fields that sit on a surface
-    /// that already frames them, like the top of a search panel.
+    /// Leaves out the field's own background and outline.
+    ///
+    /// This suits fields on a surface that already frames them, like the top of a search panel.
     pub fn frameless(mut self) -> Self {
         self.look = None;
         self
@@ -201,9 +208,13 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Hides the text behind dots while `masked` is true. A masked field also refuses to copy
-    /// or cut, and keeps no undo history.
+    /// Makes this a field for a password, hidden behind dots while `masked` is true. A masked field
+    /// also refuses to copy or cut, and keeps no undo history.
+    ///
+    /// Typing leaves no copies of the password in memory. Bind the field to a string that is wiped
+    /// when it is dropped, and nothing is left of it afterwards.
     pub fn password(mut self, masked: bool) -> Self {
+        self.is_secret = true;
         self.masked = masked;
         self
     }
@@ -273,6 +284,27 @@ impl<'a> TextEdit<'a> {
         ui.make_id(("text_edit", salt))
     }
 
+    /// The width that shows the hint in full, to see how narrow the field can be. Controls inside
+    /// the field come on top of it.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        let hint = ui.ctx().text_width(self.text_style, &self.hint);
+        (self.width_around_text(ui) + hint).ceil()
+    }
+
+    /// The width that shows all of `text` with the caret behind it.
+    pub fn width_for(&self, ui: &Ui<'_>, text: &str) -> f32 {
+        let text = ui.ctx().text_width(self.text_style, text);
+        (self.width_around_text(ui) + text + CARET_WIDTH).ceil()
+    }
+
+    /// The width that everything beside the text takes.
+    fn width_around_text(&self, ui: &Ui<'_>) -> f32 {
+        const ANY_WIDTH: f32 = 1000.0;
+
+        let field = Rect::new(0.0, 0.0, ANY_WIDTH, 0.0);
+        field.w - self.areas(ui, field).text.w
+    }
+
     /// Shows the field and reports edits and submission.
     pub fn show(self, ui: &mut Ui<'_>) -> TextEditResponse {
         self.show_with(ui, 0.0, |_| {})
@@ -323,9 +355,6 @@ impl<'a> TextEdit<'a> {
 
         self.paint(ui, &mut state, &response, &areas);
         ui.ctx_mut().memory_mut().insert(id, state);
-        if self.look.is_none() && response.has_focus {
-            mark_active_part(ui, response.rect);
-        }
 
         // The controls inside come last, so they take the pointer before the field does.
         if self.search && self.show_clear_button(ui, id, areas.clear) {
@@ -377,7 +406,7 @@ impl<'a> TextEdit<'a> {
         areas
     }
 
-    fn take_state(&self, ui: &mut Ui<'_>, id: Id) -> EditState {
+    fn take_state(&mut self, ui: &mut Ui<'_>, id: Id) -> EditState {
         let mut state = ui
             .ctx_mut()
             .memory_mut()
@@ -385,7 +414,6 @@ impl<'a> TextEdit<'a> {
             .unwrap_or_default();
 
         state.editor.masked = self.masked;
-        state.editor.keeps_pasted_spaces = self.masked;
 
         if let Some(accepts) = self.accepts {
             state.editor.accepts = accepts;
@@ -395,6 +423,10 @@ impl<'a> TextEdit<'a> {
             state.editor.set_max_length(length);
         }
 
+        if self.is_secret {
+            state.editor.hold_secret_of(self.text);
+        }
+
         if state.editor.value() != self.text.as_str() {
             state.editor.set_value(self.text);
         }
@@ -402,8 +434,8 @@ impl<'a> TextEdit<'a> {
         state
     }
 
-    /// Places the caret, extends the selection by dragging, and selects words and all of the text by
-    /// multi-clicks.
+    /// Places the caret, extends the selection by dragging, and selects words and all of the text
+    /// by multi-clicks.
     fn handle_pointer(
         &self,
         ui: &mut Ui<'_>,
@@ -477,11 +509,9 @@ impl<'a> TextEdit<'a> {
         for event in ui.input_mut().take_text_events() {
             let edited = match event {
                 InputEvent::KeyDown { key, modifiers } => {
-                    state
-                        .editor
-                        .press_key(key, modifiers, ui.ctx_mut().clipboard())
+                    state.press_key(key, modifiers, ui.ctx_mut().clipboard())
                 }
-                InputEvent::Character(character) => state.editor.type_char(character),
+                InputEvent::Character(character) => state.type_char(character),
                 _ => false,
             };
 
@@ -614,6 +644,8 @@ impl<'a> TextEdit<'a> {
             );
         }
 
+        state.typed.advance(ui.ctx());
+
         let line = TextLine::new(ui, state, self.text_style, areas.text);
         let caret = Self::advance_caret(ui, state, response, &line);
         let accent = ui.style().accent;
@@ -644,15 +676,16 @@ impl<'a> TextEdit<'a> {
         }
 
         painter.clipped(areas.text, |painter| {
-            line.paint(painter, self.text_style, theme.text);
+            line.paint(painter, self.text_style, theme.text, &state.typed);
 
-            // A block caret shows the character under it in a contrasting colour, as a terminal does.
+            // A block caret shows the character under it in a contrasting colour, as a terminal
+            // does.
             if let Some(caret) = &caret
                 && painter.style().caret.shape == CaretShape::Block
             {
                 let ink = theme.contrasting_text(caret.color);
                 painter.clipped(caret.rect, |painter| {
-                    line.paint(painter, self.text_style, ink);
+                    line.paint(painter, self.text_style, ink, &state.typed);
                 });
             }
         });
@@ -692,7 +725,7 @@ impl<'a> TextEdit<'a> {
             }
         });
 
-        motion.advance(ui.ctx(), target, line.highlight.h);
+        motion.advance(ui.ctx(), target);
         if is_real {
             motion.remember(ui.ctx_mut(), origin, layer);
         }
@@ -720,10 +753,11 @@ impl Widget for TextEdit<'_> {
     }
 }
 
-/// What a field remembers between frames.
+/// The state of a field between frames.
 #[derive(Debug, Clone)]
 struct EditState {
     editor: TextEditor,
+    typed: TypedLetters,
     scroll_x: f32,
     caret: Option<CaretMotion>,
     blink_start: Instant,
@@ -733,6 +767,7 @@ impl Default for EditState {
     fn default() -> Self {
         Self {
             editor: TextEditor::default(),
+            typed: TypedLetters::default(),
             scroll_x: 0.0,
             caret: None,
             blink_start: Instant::now(),
@@ -741,18 +776,41 @@ impl Default for EditState {
 }
 
 impl EditState {
-    /// The text as it is drawn: dots while masked.
-    fn shown_text(&self) -> String {
+    /// Types one character, which fades in. Returns whether the field took it.
+    fn type_char(&mut self, character: char) -> bool {
+        let is_taken = self.editor.type_char(character);
+
+        if is_taken {
+            let before_caret = &self.editor.value()[..self.editor.cursor()];
+            self.typed.push(before_caret.chars().count());
+        }
+
+        is_taken
+    }
+
+    /// Handles a key press. Returns whether the editor used the key.
+    fn press_key(&mut self, key: Key, modifiers: Modifiers, clipboard: &mut dyn Clipboard) -> bool {
+        let is_used = self.editor.press_key(key, modifiers, clipboard);
+        if is_used {
+            self.typed.clear();
+        }
+
+        is_used
+    }
+
+    /// The text as it is drawn: dots while masked. It is wiped after use, like the password that it
+    /// may be.
+    fn shown_text(&self) -> Zeroizing<String> {
         let value = self.editor.value();
 
-        if self.editor.masked {
+        Zeroizing::new(if self.editor.masked {
             MASK.to_string().repeat(value.chars().count())
         } else {
             value.to_owned()
-        }
+        })
     }
 
-    /// Where a byte index of the value is in the drawn text.
+    /// Converts a byte index of the value to one of the drawn text.
     fn shown_index(&self, value_index: usize) -> usize {
         if self.editor.masked {
             let characters = self.editor.value()[..value_index].chars().count();
@@ -762,7 +820,7 @@ impl EditState {
         }
     }
 
-    /// Where a byte index of the drawn text is in the value.
+    /// Converts a byte index of the drawn text to one of the value.
     fn value_index(&self, shown_index: usize) -> usize {
         if !self.editor.masked {
             return shown_index;
@@ -790,7 +848,7 @@ impl EditState {
     }
 }
 
-/// Where the parts of a field are.
+/// The areas of a field's parts.
 #[derive(Debug, Clone, Copy, Default)]
 struct FieldAreas {
     prefix: Rect,
@@ -804,9 +862,9 @@ struct FieldAreas {
 /// The measured text of a field, scrolled so the caret is in view.
 #[derive(Debug)]
 struct TextLine {
-    shown: String,
+    shown: Zeroizing<String>,
 
-    /// Where the text starts. It is left of the field's text area once it is scrolled.
+    /// The start of the text. It is left of the field's text area once it is scrolled.
     origin: Vec2,
 
     /// The band behind the text that the caret and the selection fill.
@@ -863,8 +921,16 @@ impl TextLine {
         }
     }
 
-    fn paint(&self, painter: &mut Painter<'_>, style: TextStyle, color: Color) {
-        painter.text(self.origin, style, &self.shown, color);
+    fn paint(
+        &self,
+        painter: &mut Painter<'_>,
+        style: TextStyle,
+        color: Color,
+        typed: &TypedLetters,
+    ) {
+        painter.text_by_letter(self.origin, style, &self.shown, |letter| {
+            color.faded_by(typed.opacity(letter))
+        });
     }
 }
 
@@ -925,7 +991,7 @@ impl Widget for RevealButton<'_> {
 
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);
 
-        let (icon, tooltip) = if *self.masked {
+        let (icon, name) = if *self.masked {
             (Icon::EyeOff, "Show password")
         } else {
             (Icon::Eye, "Hide password")
@@ -935,7 +1001,7 @@ impl Widget for RevealButton<'_> {
         let ink = theme.text_dim.mix(theme.text, hover);
         let glyph = response.rect.centered(self.icon_size, self.icon_size);
         ui.painter().icon(glyph, icon, ink);
-        crate::overlays::tooltip(ui, &response, tooltip);
+        tooltip(ui, &response, name);
 
         if response.clicked() {
             *self.masked = !*self.masked;
@@ -955,7 +1021,6 @@ impl Ui<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::Modifiers;
     use crate::ui::{Context, RawInput};
 
     fn type_character(ctx: &mut Context, text: &mut String, character: char) {
@@ -984,6 +1049,22 @@ mod tests {
     }
 
     #[test]
+    fn the_natural_width_has_room_for_the_whole_hint() {
+        const HINT: &str = "Search accounts";
+
+        let mut ctx = Context::new();
+        ctx.run(RawInput::default(), |ui| {
+            let mut text = String::new();
+            let field = TextEdit::new(&mut text).search().hint(HINT);
+            let area = Rect::new(0.0, 0.0, field.natural_width(ui), 30.0);
+            let room = field.areas(ui, area).text.w;
+
+            assert!(room >= ui.ctx().text_width(TextStyle::Body, HINT));
+            assert!(room < ui.ctx().text_width(TextStyle::Body, HINT) + 1.0);
+        });
+    }
+
+    #[test]
     fn a_space_does_not_start_a_search() {
         let mut ctx = Context::new();
         let mut text = String::new();
@@ -992,6 +1073,72 @@ mod tests {
 
         assert_eq!(text, "");
         assert_eq!(ctx.focused(), None);
+    }
+
+    /// Shows a password field that has the keyboard while `event` happens. Returns its id.
+    fn show_password(
+        ctx: &mut Context,
+        password: &mut String,
+        masked: bool,
+        event: Option<InputEvent>,
+    ) -> Id {
+        let raw = RawInput {
+            events: event.into_iter().collect(),
+            ..RawInput::default()
+        };
+
+        let mut id = Id::ROOT;
+        ctx.run(raw, |ui| {
+            let field = TextEdit::new(password).max_length(256).password(masked);
+            id = field.holds_focus().show(ui).response.id;
+        });
+
+        id
+    }
+
+    #[test]
+    fn a_password_leaves_no_copies_behind_while_it_is_typed() {
+        const LENGTH: usize = 200;
+
+        let mut ctx = Context::new();
+        let mut password = String::new();
+
+        let id = show_password(&mut ctx, &mut password, true, None);
+        let places = |ctx: &mut Context, password: &str| {
+            let state = ctx.memory_mut().data_mut::<EditState>(id);
+            [password.as_ptr(), state.editor.value().as_ptr()]
+        };
+
+        let before = places(&mut ctx, &password);
+        for _ in 0..LENGTH {
+            let typed = InputEvent::Character('x');
+            show_password(&mut ctx, &mut password, true, Some(typed));
+        }
+
+        assert_eq!(password.len(), LENGTH);
+        assert_eq!(places(&mut ctx, &password), before);
+    }
+
+    #[test]
+    fn a_pasted_password_keeps_its_spaces_whether_it_is_shown_or_not() {
+        for masked in [true, false] {
+            let mut ctx = Context::new();
+            let mut password = String::new();
+
+            show_password(&mut ctx, &mut password, masked, None);
+            ctx.clipboard().set_text(" with spaces ");
+
+            let paste = InputEvent::KeyDown {
+                key: Key::Letter('v'),
+                modifiers: Modifiers {
+                    shortcut: true,
+                    ..Modifiers::default()
+                },
+            };
+
+            show_password(&mut ctx, &mut password, masked, Some(paste));
+            assert_eq!(password, " with spaces ");
+        }
     }
 
     /// Two fields below each other and a sample, as on a settings page.
@@ -1046,7 +1193,7 @@ mod tests {
             self.frame(vec![InputEvent::PointerUp { position }]);
         }
 
-        /// How far the caret of a field still is from where it belongs.
+        /// The distance between a field's caret and its target.
         fn distance_left(&self, field: usize) -> f32 {
             let (id, _) = self.fields[field];
             let state = self.ctx.memory().get::<EditState>(id);
@@ -1068,6 +1215,25 @@ mod tests {
         page.click(second);
 
         assert!(page.distance_left(1) > 1.0);
+    }
+
+    #[test]
+    fn a_caret_sets_off_gently_while_typing() {
+        let mut page = Page::new();
+        let (_, area) = page.fields[0];
+
+        page.click(area.center());
+        page.release(area.center());
+        page.frame(vec![InputEvent::Character('m')]);
+
+        let width = page.ctx.text_width(TextStyle::Body, "m");
+        let first_step = width - page.distance_left(0);
+        page.frame(vec![]);
+        let second_step = width - first_step - page.distance_left(0);
+
+        assert!(first_step > 0.0);
+        assert!(first_step < width * 0.5);
+        assert!(second_step > first_step * 0.5, "it should not stall");
     }
 
     #[test]

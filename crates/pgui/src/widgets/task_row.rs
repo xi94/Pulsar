@@ -11,17 +11,23 @@ const HEIGHT: f32 = 34.0;
 const MARK: f32 = 16.0;
 const LABEL_GAP: f32 = 12.0;
 
-/// How far a task is.
+/// The status of a task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TaskStatus {
     /// It has not started yet.
     #[default]
     Waiting,
+
+    /// It is going on right now.
     Running,
+
+    /// It worked.
     Done,
 
     /// It stopped, and the user has to take it from there.
     NeedsAttention,
+
+    /// It did not work.
     Failed,
 }
 
@@ -35,18 +41,20 @@ impl TaskStatus {
         }
     }
 
-    fn label_color(self, ui: &Ui<'_>) -> Color {
+    fn label_color(self, painter: &Painter<'_>) -> Color {
         match self {
-            Self::Waiting => ui.theme().text_faint,
-            Self::Running | Self::Done | Self::NeedsAttention | Self::Failed => ui.theme().text,
+            Self::Waiting => painter.theme().text_faint,
+            Self::Running | Self::Done | Self::NeedsAttention | Self::Failed => {
+                painter.theme().text
+            }
         }
     }
 }
 
 /// A task with a mark for how far it is, across the available width.
 ///
-/// Put several under each other for work that goes on in steps. The mark of the running one turns, and
-/// a check mark draws itself once it is done.
+/// Put several under each other for work that goes on in steps. The mark of the running one turns,
+/// and a check mark draws itself once it is done.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -67,6 +75,7 @@ pub struct TaskRow {
 }
 
 impl TaskRow {
+    /// A task called `label`.
     pub fn new(label: impl Into<String>, status: TaskStatus) -> Self {
         Self {
             label: label.into(),
@@ -95,6 +104,54 @@ impl TaskRow {
         self.align = align;
         self
     }
+
+    fn paint(&self, painter: &mut Painter<'_>, row: Rect, motion: Motion) {
+        const DETAIL_STYLE: TextStyle = TextStyle::Caption;
+
+        let is_running = self.status == TaskStatus::Running;
+        let label_style = if is_running {
+            TextStyle::SecondaryStrong
+        } else {
+            TextStyle::Secondary
+        };
+
+        let label_color = self.status.label_color(painter);
+        let detail_color = if is_running {
+            painter.accent()
+        } else {
+            painter.theme().text_faint
+        };
+
+        let mut rest = row;
+        painter.text_in(
+            rest,
+            Align2::RIGHT_CENTER,
+            DETAIL_STYLE,
+            &self.detail,
+            detail_color,
+        );
+
+        if !self.detail.is_empty() {
+            rest.split_right(painter.text_width(DETAIL_STYLE, &self.detail) + LABEL_GAP);
+        }
+
+        let needed = MARK + LABEL_GAP + painter.text_width(label_style, &self.label);
+        let start = self.align.place(rest.x, rest.w, needed.min(rest.w));
+        rest.split_left(start - rest.x);
+
+        let mark = rest.split_left(MARK).centered(MARK, MARK);
+        let mark = painter.snapped(mark);
+        paint_mark(painter, mark, self.status, motion);
+
+        rest.split_left(LABEL_GAP);
+        painter.text_in(
+            rest,
+            Align2::LEFT_CENTER,
+            label_style,
+            &self.label,
+            label_color,
+        );
+    }
 }
 
 impl Widget for TaskRow {
@@ -109,85 +166,24 @@ impl Widget for TaskRow {
             check: ui.ctx_mut().animate_over(id, is_done, STANDARD_SECONDS),
         };
 
-        let label_color = self.status.label_color(ui);
-
-        paint_row(
-            &mut ui.painter(),
-            response.rect,
-            self.status,
-            motion,
-            &self.label,
-            label_color,
-            &self.detail,
-            self.align,
-        );
+        self.paint(&mut ui.painter(), response.rect, motion);
 
         if self.status == TaskStatus::Running {
-            ui.ctx().request_repaint();
+            ui.repaint_while_visible(response.rect);
         }
 
         response
     }
 }
 
-/// Where the moving parts of a mark are.
+/// The state of a mark's moving parts.
 #[derive(Debug, Clone, Copy)]
 struct Motion {
     /// Turns the ring of a running task.
     seconds: f32,
 
-    /// How much of the check mark is drawn, from 0 to 1.
+    /// The drawn share of the check mark, from 0 to 1.
     check: f32,
-}
-
-fn paint_row(
-    painter: &mut Painter<'_>,
-    row: Rect,
-    status: TaskStatus,
-    motion: Motion,
-    label: &str,
-    label_color: Color,
-    detail: &str,
-    align: Align,
-) {
-    const DETAIL_STYLE: TextStyle = TextStyle::Caption;
-
-    let is_running = status == TaskStatus::Running;
-    let label_style = if is_running {
-        TextStyle::SecondaryStrong
-    } else {
-        TextStyle::Secondary
-    };
-
-    let detail_color = if is_running {
-        painter.accent()
-    } else {
-        painter.theme().text_faint
-    };
-
-    let mut rest = row;
-    painter.text_in(
-        rest,
-        Align2::RIGHT_CENTER,
-        DETAIL_STYLE,
-        detail,
-        detail_color,
-    );
-
-    if !detail.is_empty() {
-        rest.split_right(painter.text_width(DETAIL_STYLE, detail) + LABEL_GAP);
-    }
-
-    let needed = MARK + LABEL_GAP + painter.text_width(label_style, label);
-    let start = align.place(rest.x, rest.w, needed.min(rest.w));
-    rest.split_left(start - rest.x);
-
-    let mark = rest.split_left(MARK).centered(MARK, MARK);
-    let mark = painter.snapped(mark);
-    paint_mark(painter, mark, status, motion);
-
-    rest.split_left(LABEL_GAP);
-    painter.text_in(rest, Align2::LEFT_CENTER, label_style, label, label_color);
 }
 
 /// Draws the mark of a task into the square `area`.

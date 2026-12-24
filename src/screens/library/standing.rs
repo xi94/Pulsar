@@ -1,4 +1,4 @@
-//! How an account's profile picture, rank and win rate look, on cards and in the table alike.
+//! The profile picture, rank and win rate of an account, on cards and in the table alike.
 
 use pgui::prelude::*;
 
@@ -25,14 +25,14 @@ const POINTS_BAR_GAP: f32 = 8.0;
 const POINTS_BAR: Vec2 = Vec2::new(48.0, 2.0);
 const POINTS_BAR_MIN_WIDTH: f32 = 30.0;
 
-/// What a rank block has room for.
+/// The dimensions of a rank block.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct RankSize {
     pub(super) emblem: f32,
 }
 
 impl RankSize {
-    /// Where the text starts, from the left end of the block.
+    /// The start of the text, from the left end of the block.
     pub(super) fn text_start(self) -> f32 {
         EMBLEM_BOX + self.text_gap()
     }
@@ -152,12 +152,12 @@ fn with_level(view: &LibraryView<'_>, account: &Account, avatar: Avatar) -> Avat
     }
 }
 
-/// How wide the wings are, as a share of the picture between them.
+/// The width of the wings, as a share of the picture between them.
 pub(super) const WINGS_WIDTH: f32 = 2.449;
 
 /// The profile picture in its rank's wings with the level, for a card.
 pub(super) fn winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32) -> Avatar {
-    /// How far down the wings the middle of the picture is.
+    /// The position of the picture's centre within the wings.
     const WINGS_CENTER: f32 = 0.6813;
 
     let wings = framed_tier(view, account)
@@ -185,7 +185,7 @@ pub(crate) fn small_winged_avatar(view: &LibraryView<'_>, account: &Account) -> 
     winged_avatar(view, account, SIZE).with_ornament_room()
 }
 
-/// How far a tier's wings reach above and below the middle of the profile picture, as multiples of
+/// The reach of a tier's wings above and below the centre of the profile picture, as multiples of
 /// its size. The pictures are all the same size, but higher tiers fill more of theirs.
 pub(super) fn wings_reach(tier: Tier) -> (f32, f32) {
     match tier {
@@ -271,9 +271,9 @@ pub(super) fn show_rank(
             show_rank_text(ui, game, &rank);
         }
         Standing::LookingUp => show_placeholder(ui, size),
-        _ => {
+        Standing::Unranked | Standing::NoRiotId | Standing::NoRegion | Standing::NotFound => {
             show_emblem(ui, emblem(view, Tier::Unranked, 0), size, UNRANKED_OPACITY);
-            show_unranked_text(ui, view.level_of(account, game));
+            show_unranked_text(ui, level_text(view, account, game));
         }
     }
 }
@@ -306,18 +306,13 @@ pub(crate) fn show_compact_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account
             rank.detail(game),
         ),
         Standing::Unranked => {
-            let level = view.level_of(account, game);
-            let detail = if level > 0 {
-                format!("Level {level}")
-            } else {
-                String::new()
-            };
-
+            let emblem = emblem(view, Tier::Unranked, 0);
+            let label = Label::new(Tier::Unranked.name()).dim();
             (
-                emblem(view, Tier::Unranked, 0),
+                emblem,
                 UNRANKED_OPACITY,
-                Label::new(Tier::Unranked.name()).dim(),
-                detail,
+                label,
+                level_text(view, account, game),
             )
         }
         Standing::LookingUp => {
@@ -399,16 +394,9 @@ pub(super) fn show_rank_words(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: 
             rank.detail(game),
         )
     } else {
-        let level = view.level_of(account, game);
-        let detail = if level > 0 {
-            format!("Level {level}")
-        } else {
-            String::new()
-        };
-
         (
             tier_label(Tier::Unranked.name(), ui.theme().text_faint),
-            detail,
+            level_text(view, account, game),
         )
     };
 
@@ -476,15 +464,23 @@ fn show_rank_text(ui: &mut Ui<'_>, game: RankedGame, rank: &QueueRank) {
     });
 }
 
-fn show_unranked_text(ui: &mut Ui<'_>, level: u32) {
+/// The level of an account, which stands in for a rank. Empty when it is not known or not to be
+/// shown.
+fn level_text(view: &LibraryView<'_>, account: &Account, game: RankedGame) -> String {
+    match view.level_of(account, game) {
+        0 => String::new(),
+        level => format!("Level {level}"),
+    }
+}
+
+fn show_unranked_text(ui: &mut Ui<'_>, level: String) {
     let faint = ui.theme().text_faint;
 
     show_two_lines(ui, |ui| {
         ui.add(tier_label(Tier::Unranked.name(), faint));
 
-        if level > 0 {
-            let label = Label::new(format!("Level {level}")).style(TextStyle::Secondary);
-            ui.add(label.dim());
+        if !level.is_empty() {
+            ui.add(Label::new(level).style(TextStyle::Secondary).dim());
         }
     });
 }

@@ -5,25 +5,25 @@
 
 use std::time::{Duration, Instant};
 
-/// How long the client has to look signed in before that is believed.
+/// The time the client has to look signed in before it counts as such.
 const SIGNED_IN_CONFIRMATION: Duration = Duration::from_secs(3);
 
-/// How long the client may show no reaction to a sign-in.
+/// The time the client may show no reaction to a sign-in.
 const UNANSWERED_SIGN_IN: Duration = Duration::from_secs(10);
 
 const SIGN_IN_TIMEOUT: Duration = Duration::from_mins(1);
 
-/// How long a button has to stay the same before it counts.
+/// The time a button has to stay the same before it counts.
 const BUTTON_SETTLE: Duration = Duration::from_millis(1500);
 
-/// How long Play may stay ready after it was pressed before the press counts as lost.
+/// The time Play may stay ready after a press before the press counts as lost.
 const PRESS_CONFIRMATION: Duration = Duration::from_secs(5);
 
 const PLAY_TIMEOUT: Duration = Duration::from_secs(30);
 
 const MAX_PLAY_PRESSES: u32 = 2;
 
-/// What the Riot Client shows at one moment.
+/// A snapshot of what the Riot Client shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ClientView {
     pub(crate) window_shown: bool,
@@ -36,7 +36,7 @@ pub(crate) struct ClientView {
     pub(crate) update_shown: bool,
 }
 
-/// How the wait for the sign-in form ended.
+/// The result of waiting for the sign-in form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FormWait {
     FormShown,
@@ -65,7 +65,7 @@ impl FormWatch {
     }
 }
 
-/// What became of a sign-in.
+/// The outcome of a sign-in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SignInAnswer {
     SignedIn,
@@ -138,7 +138,7 @@ impl SignInWatch {
     }
 }
 
-/// What to do about the Play button.
+/// The next action for the Play button.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PlayStep {
     Wait,
@@ -301,7 +301,7 @@ mod tests {
         }
     }
 
-    // ---- Waiting for the form -----------------------------------------------------------------
+    // ---- Waiting for the form -------------------------------------------------------------------
 
     #[test]
     fn the_form_ends_the_wait_for_it() {
@@ -340,7 +340,7 @@ mod tests {
         assert_eq!(watch.observe(&game_page(true), start.at(3.0)), None);
     }
 
-    // ---- Waiting for the answer ---------------------------------------------------------------
+    // ---- Waiting for the answer -----------------------------------------------------------------
 
     #[test]
     fn a_new_error_refuses_the_sign_in_in_riots_words() {
@@ -463,7 +463,7 @@ mod tests {
         );
     }
 
-    // ---- Pressing Play ------------------------------------------------------------------------
+    // ---- Pressing Play --------------------------------------------------------------------------
 
     #[test]
     fn play_is_pressed_once_it_has_stayed_ready() {

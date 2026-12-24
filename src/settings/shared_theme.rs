@@ -28,6 +28,8 @@ impl CustomTheme {
     /// The most characters that the name of a theme can have.
     pub(crate) const MAX_NAME: usize = 32;
 
+    pub(crate) const FILE_EXTENSION: &str = "json";
+
     /// The theme as text for [`from_shared_text`](Self::from_shared_text).
     pub(crate) fn to_shared_text(&self) -> serde_json::Result<String> {
         let shared = SharedTheme {
@@ -38,8 +40,8 @@ impl CustomTheme {
         serde_json::to_string_pretty(&shared)
     }
 
-    /// Reads a theme that somebody shared. Anyone may have written the text, so whatever this version
-    /// has no use for is left out.
+    /// Reads a theme that somebody shared. Anyone may have written the text, so whatever this
+    /// version has no use for is left out.
     ///
     /// # Errors
     ///
@@ -58,7 +60,7 @@ impl CustomTheme {
             bail!("the theme is from a newer version of Pulsar");
         }
 
-        let CustomTheme {
+        let Self {
             name, dark, light, ..
         } = shared.theme;
 
@@ -70,7 +72,7 @@ impl CustomTheme {
         })
     }
 
-    /// What its file is called, without the extension. Every system accepts the name.
+    /// The name of its file, without the extension. Every system accepts the name.
     pub(crate) fn file_stem(&self) -> String {
         const EXTRA: [char; 3] = [' ', '-', '_'];
 
@@ -86,8 +88,6 @@ impl CustomTheme {
             name.to_owned()
         }
     }
-
-    pub(crate) const FILE_EXTENSION: &str = "json";
 }
 
 /// Whether Windows keeps this name for a device, whatever its extension.

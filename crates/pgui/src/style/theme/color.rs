@@ -1,19 +1,20 @@
 //! The colours of a theme that people can choose.
 
-use super::{Theme, hovered};
+use super::{Theme, blend, hovered};
 use crate::{Color, choices};
 
 choices! {
-    /// A colour of a [`Theme`] that makes sense to choose on its own. The shades that belong to it, such
-    /// as the one of a button under the pointer, follow it.
+    /// A colour of a [`Theme`] that makes sense to choose on its own. The shades that belong to it,
+    /// such as the one of a button under the pointer, follow it.
     ///
     /// ```
     /// use pgui::prelude::*;
     ///
     /// // A theme like Nord, on black.
-    /// let night = Theme::from(ThemeKind::Nord).with_color(ThemeColor::Window, Color::rgb(0, 0, 0));
+    /// let black = Color::rgb(0, 0, 0);
+    /// let night = Theme::from(ThemeKind::Nord).with_color(ThemeColor::Window, black);
     ///
-    /// assert_eq!(ThemeColor::Window.of(&night), Color::rgb(0, 0, 0));
+    /// assert_eq!(ThemeColor::Window.of(&night), black);
     /// assert_eq!(night.text, ThemeKind::Nord.theme().text);
     /// ```
     pub enum ThemeColor {
@@ -33,7 +34,7 @@ choices! {
         /// The outlines of controls, and the lines between things.
         Line = "lines", "Lines";
 
-        /// What is chosen, focused or most important.
+        /// Marks what is chosen, focused or most important.
         Accent = "accent", "Accent";
 
         Text = "text", "Main text";
@@ -76,7 +77,7 @@ impl Theme {
     /// The theme with another colour in one place, and with the shades that belong to it.
     #[must_use]
     pub fn with_color(mut self, place: ThemeColor, color: Color) -> Self {
-        /// How far the lines between rows fade into the panel they are on.
+        /// The blend of the lines between rows into their panel.
         const SEPARATOR_FADE: f32 = 0.4;
 
         match place {
@@ -115,8 +116,9 @@ impl Theme {
         self
     }
 
-    /// The theme on another background and with another colour for most text. Panels, buttons, lines
-    /// and quieter text stand out from the new background as much as they did from the old one.
+    /// The theme on another background and with another colour for most text. Panels, buttons,
+    /// lines and quieter text stand out from the new background as much as they did from the old
+    /// one.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -143,7 +145,7 @@ impl Theme {
 
         let moved = |place: ThemeColor| {
             let share = share_between(place.of(&self), self.window, self.text);
-            between(window, text, share)
+            blend(window, text, share)
         };
 
         let mut theme = self;
@@ -163,8 +165,8 @@ impl Theme {
     }
 }
 
-/// How far `color` is on the way from `from` to `to`. Below 0 it lies before `from`, like the white
-/// panels of a light theme.
+/// The position of `color` on the way from `from` to `to`. Below 0 it lies before `from`, like the
+/// white panels of a light theme.
 fn share_between(color: Color, from: Color, to: Color) -> f32 {
     const MIN_DISTANCE: f32 = 1.0;
 
@@ -177,20 +179,6 @@ fn share_between(color: Color, from: Color, to: Color) -> f32 {
     }
 
     (brightness(color) - brightness(from)) / distance
-}
-
-/// The colour at `share` of the way from `from` to `to`, which may lie outside of the two.
-fn between(from: Color, to: Color, share: f32) -> Color {
-    let channel = |from: u8, to: u8| {
-        let (from, to) = (f32::from(from), f32::from(to));
-        (from + (to - from) * share).round() as u8
-    };
-
-    Color::rgb(
-        channel(from.r, to.r),
-        channel(from.g, to.g),
-        channel(from.b, to.b),
-    )
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use crate::accounts::games::{Game, RankedGame};
 use crate::accounts::library::Library;
 use crate::accounts::stats::{AccountStats, ValorantStats};
 
-/// How long an answer holds, in seconds.
+/// The lifetime of an answer, in seconds.
 const MAX_AGE: i64 = 30 * 60;
 
 /// A question about one player. Accounts that share a Riot ID share it.
@@ -19,11 +19,11 @@ pub(crate) struct Lookup {
     /// The code of the player's region. Valorant does without one.
     pub(crate) region: String,
 
-    /// What to ask for. An answer for Teamfight Tactics has the League ranks as well.
+    /// The game to ask for. An answer for Teamfight Tactics has the League ranks as well.
     pub(crate) game: RankedGame,
 }
 
-/// What a lookup found out.
+/// The finding of a lookup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Finding {
     Player(Box<AccountStats>),
@@ -33,7 +33,7 @@ pub(crate) enum Finding {
 }
 
 impl Library {
-    /// What to look up for the accounts whose ranks are missing or older than half an hour.
+    /// The lookups for all accounts whose ranks are missing or older than half an hour.
     pub(crate) fn stale_lookups(&self, now: i64) -> Vec<Lookup> {
         let mut seen = HashSet::new();
 
@@ -47,7 +47,7 @@ impl Library {
             .collect()
     }
 
-    /// What to look up to bring every account on the page of `game` up to date.
+    /// The lookups that bring every account on the page of `game` up to date.
     pub(crate) fn lookups_in(&self, game: Game) -> Vec<Lookup> {
         let mut seen = HashSet::new();
 

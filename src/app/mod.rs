@@ -41,7 +41,7 @@ use self::updates::Updates;
 use self::vault::Vault;
 use self::window::Screens;
 
-/// What the app starts with.
+/// The state the app starts with.
 pub(crate) struct Launch {
     pub(crate) adds_demo_accounts: bool,
 
@@ -50,7 +50,7 @@ pub(crate) struct Launch {
     pub(crate) storage: Storage,
     pub(crate) settings: Settings,
 
-    /// Why `settings` are only the defaults, if the saved ones did not load.
+    /// The error that kept the saved settings from loading, if `settings` are only the defaults.
     pub(crate) settings_error: Option<storage::Error>,
     pub(crate) log: DiagnosticLog,
 }
@@ -154,7 +154,7 @@ impl Pulsar {
         pulsar
     }
 
-    // ---- Commands -----------------------------------------------------------------------------
+    // ---- Commands -------------------------------------------------------------------------------
 
     fn run_commands(&mut self, ctx: &mut Context, app: &mut AppContext<'_>) {
         for command in self.commands.take() {
@@ -269,7 +269,7 @@ impl Pulsar {
         }
     }
 
-    // ---- The window ---------------------------------------------------------------------------
+    // ---- The window -----------------------------------------------------------------------------
 
     fn follow_window(&mut self, app: &AppContext<'_>) {
         let window = app.window();
@@ -293,8 +293,8 @@ impl Pulsar {
         }
     }
 
-    /// Leaves only the icon in the tray, if the user wants that and there is an icon to come back
-    /// from, and minimizes the window otherwise.
+    /// Hides the window if the user wants that and there is a tray icon to bring it back, and
+    /// minimizes it otherwise.
     fn leave_screen(&self, app: &mut AppContext<'_>) {
         if self.stays_in_tray(app) {
             app.hide_window();
@@ -383,8 +383,8 @@ impl App for Pulsar {
     }
 }
 
-/// What the screens get to see of the accounts. It takes the parts of the app one by one, so the
-/// screens themselves can still be changed.
+/// The screens' view of the accounts. It takes the parts of the app one by one, so the screens
+/// themselves can still be changed.
 fn library_view<'a>(
     vault: &'a Vault,
     settings: &'a Settings,

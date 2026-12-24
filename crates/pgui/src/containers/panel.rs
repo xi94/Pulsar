@@ -71,6 +71,7 @@ impl SidePanel {
         self
     }
 
+    /// Cuts the panel off its side of `ui` and shows it with the contents that `add` adds.
     pub fn show<R>(self, ui: &mut Ui<'_>, add: impl FnOnce(&mut Ui<'_>) -> R) -> InnerResponse<R> {
         let rect = ui.cut(self.side, self.size);
         self.frame.layout(self.layout).show_at(ui, rect, add)

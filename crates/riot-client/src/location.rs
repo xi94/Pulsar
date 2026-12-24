@@ -1,16 +1,16 @@
-//! Where the Riot Client is installed.
+//! The location of the Riot Client.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Where the Riot Client is on most computers.
+/// The usual location of the Riot Client.
 pub const DEFAULT_FOLDER: &str = if cfg!(target_os = "macos") {
     "/Users/Shared/Riot Games"
 } else {
     r"C:\Riot Games\Riot Client"
 };
 
-/// What people look for when they are asked for the Riot Client.
+/// The file name of the Riot Client, for asking the user to find it.
 pub const EXECUTABLE_NAME: &str = if cfg!(target_os = "macos") {
     "Riot Client.app"
 } else {
@@ -24,7 +24,7 @@ pub const EXECUTABLE_EXTENSION: &str = if cfg!(target_os = "macos") {
     "exe"
 };
 
-/// Where the executable can be, seen from a folder at or above the installation.
+/// The possible paths of the executable, relative to a folder at or above the installation.
 const PLACES: &[&str] = if cfg!(target_os = "macos") {
     &[
         "Contents/MacOS/RiotClientServices",

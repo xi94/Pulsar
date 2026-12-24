@@ -21,7 +21,7 @@ pub struct AppContext<'a> {
     pub(super) requests: &'a mut Requests,
 }
 
-/// What the application asked the runtime for. It happens once the application is done.
+/// Requests from the application to the runtime, which carries them out after the frame.
 #[derive(Debug, Default)]
 pub(super) struct Requests {
     pub(super) exit: bool,
@@ -145,8 +145,8 @@ impl AppContext<'_> {
         self.renderer.description()
     }
 
-    /// Lets another copy start, although this one still runs. Call it before starting a program that
-    /// takes the place of this one, such as a new version.
+    /// Lets another copy start, although this one still runs. Call it before starting a program
+    /// that takes the place of this one, such as a new version.
     pub fn release_instance(&mut self) {
         *self.instance = None;
     }

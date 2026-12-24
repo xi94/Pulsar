@@ -2,6 +2,8 @@
 
 mod contents;
 
+use std::iter;
+
 use pgui::prelude::*;
 
 pub(super) use self::contents::{Contents, FormEvent, FormLayout};
@@ -25,7 +27,6 @@ pub(super) enum Field {
     Note,
 }
 
-/// How the fields look.
 #[derive(Debug, Clone, Copy)]
 struct FieldStyle {
     height: f32,
@@ -44,7 +45,7 @@ pub(super) struct AccountForm {
     asks_for_riot_id: bool,
     game: Game,
 
-    /// What the form started with, to tell whether anything changed.
+    /// The contents at the start, to tell whether anything changed.
     original: AccountDraft,
 
     is_password_masked: bool,
@@ -98,8 +99,8 @@ impl AccountForm {
         self.draft != self.original
     }
 
-    /// What to save. If something is missing, that is marked instead, and the keyboard goes into the
-    /// first such field.
+    /// Returns the account to save. If something is missing, that is marked instead, and the
+    /// keyboard goes into the first such field.
     pub(super) fn try_save(&mut self) -> Option<SavedAccount> {
         let has_changes = self.has_changes();
 
@@ -152,34 +153,45 @@ impl AccountForm {
         self.is_typing_password && ui.input().is_caps_lock_on
     }
 
-    /// Shows the list of regions as a field. The list opens under the whole `row` of fields.
-    fn show_region(&mut self, ui: &mut Ui<'_>, width: f32, row: Rect, style: FieldStyle) {
-        let mut region = REGIONS
+    /// The code of the chosen region, or nothing if there is none.
+    fn region(&self) -> &'static str {
+        REGIONS
             .iter()
             .map(|region| region.code)
             .find(|&code| code == self.draft.region)
-            .unwrap_or("");
+            .unwrap_or("")
+    }
 
+    /// The list of regions as a field. The picked one goes into `region`.
+    fn region_field<'a>(
+        &self,
+        region: &'a mut &'static str,
+        style: FieldStyle,
+    ) -> Dropdown<'a, &'static str> {
         let options = REGIONS.iter().map(|region| (region.code, region.label));
 
-        let dropdown = Dropdown::new(
-            "region",
-            &mut region,
-            [("", "None")].into_iter().chain(options),
-        )
-        .as_field("Region")
-        .value_text(self.draft.region.as_str())
-        .failed(self.shows(Problem::NoRegion))
-        .width(width)
-        .height(style.height)
-        .list_under(row);
+        Dropdown::new("region", region, iter::once(("", "None")).chain(options))
+            .as_field("Region")
+            .value_text(self.draft.region.as_str())
+            .failed(self.shows(Problem::NoRegion))
+            .height(style.height)
+    }
 
-        if ui.add(dropdown).changed() {
+    /// Shows the list of regions, which opens under the whole `row` of fields.
+    fn show_region(&mut self, ui: &mut Ui<'_>, width: f32, row: Rect, style: FieldStyle) {
+        let mut region = self.region();
+        let field = self
+            .region_field(&mut region, style)
+            .width(width)
+            .list_under(row);
+
+        if ui.add(field).changed() {
             region.clone_into(&mut self.draft.region);
         }
     }
 
-    /// Shows a tile for each game, to choose where the account is listed. At least one stays chosen.
+    /// Shows a tile for each game, to choose where the account is listed. At least one stays
+    /// chosen.
     fn show_games(&mut self, ui: &mut Ui<'_>, settings: &Settings, art: &Art, style: FieldStyle) {
         const TILE_GAP: f32 = 6.0;
 
@@ -204,8 +216,11 @@ impl AccountForm {
             .map(|&game| tile_of(&self.draft, game).natural_width(ui))
             .fold(0.0, f32::max);
 
-        let fitting = ((ui.available_width() + TILE_GAP) / (widest + TILE_GAP)) as usize;
-        let columns = fitting.clamp(1, games.len());
+        let grid = Grid::new("games", widest, 0.0)
+            .gap(TILE_GAP)
+            .balanced(games.len());
+
+        let columns = grid.layout_for(ui.available_width()).columns;
 
         for (index, row) in games.chunks(columns).enumerate() {
             if index > 0 {

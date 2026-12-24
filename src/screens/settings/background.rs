@@ -11,8 +11,6 @@ use crate::settings::{
     Weather,
 };
 
-const MAX_COLUMNS: usize = 5;
-
 impl Options<'_, '_> {
     pub(super) fn show_background(&mut self, page: &mut OptionsUi<'_>) {
         self.show_pattern(page);
@@ -204,6 +202,7 @@ impl Options<'_, '_> {
     }
 
     fn show_banners(&mut self, page: &mut OptionsUi<'_>) {
+        const MIN_WIDTH: f32 = 100.0;
         const HEIGHT: f32 = 86.0;
         const EDIT: &str = "Edit";
 
@@ -221,9 +220,32 @@ impl Options<'_, '_> {
             self.defaults.show_banners,
         );
 
-        let grid = Grid::new("banners", 100.0, HEIGHT)
+        let library = &self.view.library;
+        let tile_of = |game: Game| {
+            let view = LibraryView { game, ..*library };
+
+            let tile = PictureTile::new(game.title(), view.banner())
+                .focus(view.banner_focus())
+                .icon(view.art.get(&Picture::GameIcon(game)))
+                .action(EDIT);
+
+            if !view.settings.shows_banner(game) {
+                tile.badge("HIDDEN")
+            } else if view.has_custom_banner() {
+                tile.badge("CUSTOM")
+            } else {
+                tile
+            }
+        };
+
+        let tile_width = Game::ALL
+            .iter()
+            .map(|&game| tile_of(game).natural_width(page.ui()))
+            .fold(MIN_WIDTH, f32::max);
+
+        let grid = Grid::new("banners", tile_width, HEIGHT)
             .gap(10.0)
-            .max_columns(MAX_COLUMNS);
+            .balanced(Game::ALL.len());
 
         let height = grid.layout_for(page.width()).height(Game::ALL.len());
 
@@ -238,28 +260,15 @@ impl Options<'_, '_> {
             .block(height)
             .shown(self.settings.show_banners);
 
-        let library = &self.view.library;
         let editor = &mut *self.banner_editor;
 
         page.row(row, |space| {
             space.block(|ui| {
                 grid.show(ui, Game::ALL.len(), |ui, index| {
                     let game = Game::ALL[index];
-                    let view = LibraryView { game, ..*library };
-
-                    let mut tile = PictureTile::new(game.title(), view.banner())
-                        .focus(view.banner_focus())
-                        .icon(view.art.get(&Picture::GameIcon(game)))
-                        .action(EDIT);
-
-                    if !view.settings.shows_banner(game) {
-                        tile = tile.badge("HIDDEN");
-                    } else if view.has_custom_banner() {
-                        tile = tile.badge("CUSTOM");
-                    }
-
                     let size = Vec2::new(ui.available_width(), HEIGHT);
-                    if tile.show(ui, size).is_some() {
+
+                    if tile_of(game).show(ui, size).is_some() {
                         editor.open(game);
                     }
                 });

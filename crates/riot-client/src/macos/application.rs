@@ -18,7 +18,7 @@ use super::EXECUTABLE_IN_BUNDLE;
 
 const BUNDLE_ID: &str = "com.riotgames.RiotGames.RiotClient";
 
-/// How long macOS may take to start a program.
+/// The time macOS gets to start a program.
 const LAUNCH_PATIENCE: Duration = Duration::from_secs(15);
 
 /// Asks macOS where the client is, which knows every application that it has seen.

@@ -22,7 +22,7 @@ pub(super) struct Playhead {
 enum Playback {
     Playing,
 
-    /// Nobody draws it. The next one who does has it go on.
+    /// Nothing is drawing it. It goes on once something does.
     Waiting,
 
     /// Animations are switched off.

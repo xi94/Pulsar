@@ -1,5 +1,7 @@
 //! Asking the user where the Riot Client is.
 
+use std::path::{Path, PathBuf};
+
 use pgui::prelude::*;
 use pgui::{FilePicker, OpenFilePicker, PickedFile};
 
@@ -72,9 +74,9 @@ impl Pulsar {
         }
     }
 
-    /// Where to start looking: beside the client that is known, or where it usually is.
-    fn client_folder(&self) -> std::path::PathBuf {
-        let known = std::path::Path::new(&self.settings.riot_client_path);
+    /// The folder to start looking in: beside the client that is known, or where it usually is.
+    fn client_folder(&self) -> PathBuf {
+        let known = Path::new(&self.settings.riot_client_path);
 
         known
             .parent()

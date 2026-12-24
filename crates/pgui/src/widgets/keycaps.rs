@@ -36,7 +36,7 @@ impl Keycaps {
         self
     }
 
-    /// How much room the keys take.
+    /// The size of the keys.
     pub fn size(&self, ctx: &Context) -> Vec2 {
         keycaps_size(ctx, self.style, &self.shortcut)
     }
@@ -82,7 +82,7 @@ impl ArrowKeys {
         self
     }
 
-    /// How much room the keys take.
+    /// The size of the keys.
     pub fn size(self, ctx: &Context) -> Vec2 {
         let side = key_height(ctx, self.style);
         Vec2::new(side * 2.0 + GAP, side)
@@ -138,6 +138,7 @@ pub struct KeyHint {
 }
 
 impl KeyHint {
+    /// Says what `shortcut` does.
     pub fn new(shortcut: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
             keys: Some(shortcut.into()),
@@ -200,7 +201,7 @@ fn key_ink(ctx: &Context) -> Color {
     theme.text_faint.mix(theme.text_dim, 0.5)
 }
 
-/// How much room the keys of `shortcut` take.
+/// The size of the keys of `shortcut`.
 pub(crate) fn keycaps_size(ctx: &Context, style: TextStyle, shortcut: &str) -> Vec2 {
     let mut width = 0.0;
     for (index, key) in keys(shortcut).enumerate() {

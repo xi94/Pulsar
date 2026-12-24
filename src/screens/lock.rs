@@ -1,15 +1,17 @@
-//! The lock screen: choosing the master password, typing it, starting over without it, and what to do
-//! when the vault cannot be opened at all.
+//! The lock screen: choosing the master password, typing it, starting over without it, and what to
+//! do when the vault cannot be opened at all.
 
 use pgui::prelude::*;
 use zeroize::{Zeroize as _, Zeroizing};
 
 /// Longer passwords than this are cut off, so a pasted document cannot stall the key derivation.
-const PASSWORD_MAX: usize = 256;
+pub(super) const PASSWORD_MAX: usize = 256;
 
-/// Where the middle of the form sits. Slightly above the middle looks centred.
+/// The vertical centre of the form. Slightly above the middle looks centred.
 const OPTICAL_CENTER: f32 = 0.46;
 
+/// The space beside the longest lines.
+const MARGIN: f32 = 24.0;
 const LOGO: f32 = 72.0;
 
 const FORM_WIDTH: f32 = 320.0;
@@ -23,7 +25,7 @@ const LEAVING_SCALE: f32 = 1.06;
 
 const VIEW_GONE: f32 = 0.02;
 
-/// What a password typed on the lock screen is for.
+/// The purpose of a password typed on the lock screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Purpose {
     /// Opening the vault.
@@ -36,14 +38,14 @@ pub(crate) enum Purpose {
     Rescue(SettingsProblem),
 }
 
-/// Why the settings did not load.
+/// The reason the settings did not load.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsProblem {
     Missing,
     Unreadable,
 }
 
-/// What the user asked for.
+/// The user's request.
 #[derive(Debug)]
 pub(crate) enum LockRequest {
     Unlock(Zeroizing<String>),
@@ -59,7 +61,7 @@ pub(crate) enum LockRequest {
     OpenDataFolder,
 }
 
-/// Why the last attempt did not work.
+/// The reason the last attempt failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LockProblem {
     WrongPassword,
@@ -83,7 +85,7 @@ impl LockProblem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum View {
-    /// What the screen is there for.
+    /// The main purpose of the screen.
     Main,
 
     /// Deleting the vault after forgetting its password.
@@ -123,7 +125,7 @@ pub(crate) struct LockScreen {
     /// Whether the next frame starts with the cover where it ends up.
     skips_animation: bool,
 
-    /// How often it has come back. Each time starts with its own opening.
+    /// The number of times it has come back. Each time starts with its own opening.
     returns: u32,
 }
 
@@ -134,8 +136,8 @@ impl LockScreen {
             is_active: true,
             view: View::Main,
             next_view: View::Main,
-            password: empty_password(),
-            confirmation: empty_password(),
+            password: Zeroizing::default(),
+            confirmation: Zeroizing::default(),
             is_masked: true,
             problem: None,
             shakes: false,
@@ -186,7 +188,7 @@ impl LockScreen {
         self.is_active
     }
 
-    /// How much of the window is covered, from 0 to 1.
+    /// The covered share of the window, from 0 to 1.
     pub(crate) fn cover(&self) -> f32 {
         self.cover
     }
@@ -249,7 +251,7 @@ impl LockScreen {
                     .with_cross_align(Align::Center)
                     .with_spacing(0.0);
 
-                ui.block_centered_at(OPTICAL_CENTER, ("lock", self.view), 0.0, layout, |ui| {
+                ui.block_centered_at(OPTICAL_CENTER, ("lock", self.view), MARGIN, layout, |ui| {
                     self.show_view(ui, intro.logo(logo, LOGO), intro.rest(), is_busy)
                 })
             })
@@ -315,13 +317,19 @@ impl LockScreen {
         ui.multiply_opacity(rest_shown);
         ui.add_space(LOGO_GAP);
 
-        ui.display(title);
+        ui.add(
+            Label::new(title)
+                .style(TextStyle::Display)
+                .wrap()
+                .align(Align::Center),
+        );
+
         if !subtitle.is_empty() {
             ui.add_space(SUBTITLE_GAP);
         }
 
         for line in subtitle {
-            ui.add(Label::new(*line).dim());
+            ui.add(Label::new(*line).dim().wrap().align(Align::Center));
         }
 
         ui.add_space(FORM_GAP);
@@ -351,7 +359,7 @@ impl LockScreen {
     fn show_passwords(&mut self, ui: &mut Ui<'_>, is_busy: bool) -> Option<LockRequest> {
         let shakes = std::mem::take(&mut self.shakes);
         let is_submitted = ui
-            .centered_column(FORM_WIDTH, |ui| {
+            .centered_column(form_width(ui), |ui| {
                 ui.shaking("passwords", shakes, |ui| {
                     ui.set_spacing(FIELD_GAP);
 
@@ -379,7 +387,7 @@ impl LockScreen {
         let mut request = None;
         let shakes = std::mem::take(&mut self.shakes);
 
-        ui.centered_column(FORM_WIDTH, |ui| {
+        ui.centered_column(form_width(ui), |ui| {
             ui.shaking("rescue", shakes, |ui| {
                 ui.columns(2, FIELD_GAP, |column, ui| {
                     if column == 0 {
@@ -547,12 +555,12 @@ impl LockScreen {
         Some(LockRequest::SetPassword(self.password.clone()))
     }
 
-    /// Asks once more before something big, with `answer` as the button that goes on with it. Returns
-    /// whether it was clicked.
+    /// Asks once more before something big, with `answer` as the button that goes on with it.
+    /// Returns whether it was clicked.
     fn show_question<W: Widget + Clone>(&mut self, ui: &mut Ui<'_>, answer: &W) -> bool {
         let mut is_confirmed = false;
 
-        ui.centered_column(FORM_WIDTH, |ui| {
+        ui.centered_column(form_width(ui), |ui| {
             ui.columns(2, FIELD_GAP, |column, ui| {
                 if column == 0 {
                     let cancel = Button::neutral("Cancel").fill_width().height(FIELD_HEIGHT);
@@ -586,6 +594,11 @@ impl LockScreen {
     }
 }
 
+/// The width of the form, which holds the same words in larger text.
+fn form_width(ui: &Ui<'_>) -> f32 {
+    FORM_WIDTH * ui.ctx().text_scale()
+}
+
 /// Shows a quiet link under the form. Returns whether it was clicked.
 fn show_link(ui: &mut Ui<'_>, text: &'static str) -> bool {
     const GAP: f32 = 14.0;
@@ -597,11 +610,6 @@ fn show_link(ui: &mut Ui<'_>, text: &'static str) -> bool {
 
     ui.add_space(GAP);
     ui.add(link).clicked()
-}
-
-/// An empty password with room for the longest one. Growing would leave copies in memory.
-fn empty_password() -> Zeroizing<String> {
-    Zeroizing::new(String::with_capacity(PASSWORD_MAX))
 }
 
 #[cfg(test)]

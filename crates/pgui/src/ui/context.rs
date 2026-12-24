@@ -1,4 +1,4 @@
-//! What is kept between frames, and how a frame runs.
+//! The state kept between frames, and the frame loop.
 
 use std::rc::Rc;
 use std::thread::JoinHandle;
@@ -6,12 +6,12 @@ use std::time::{Duration, Instant};
 
 use crate::animation::{Animator, MAX_ENTRANCE_STEP, RESUME_FRAME, STANDARD_RATE};
 use crate::graphics::draw_list::TruncatedText;
-use crate::graphics::{DrawList, Gradient, Texture};
+use crate::graphics::{DrawList, Gradient};
 use crate::input::{CursorKind, InputEvent, InputState};
 use crate::style::theme::ThemeState;
-use crate::style::{Icon, Style, TextStyle, Theme};
+use crate::style::{Style, TextStyle, Theme};
 use crate::text::editor::{Clipboard, MemoryClipboard};
-use crate::text::{Fonts, InstalledFonts};
+use crate::text::{FontSizes, Fonts, InstalledFonts};
 use crate::ui::interaction::{HitEntry, Interaction};
 use crate::ui::{HitSlot, Id, Layer, Memory, Response, Sense, Ui};
 use crate::{Color, Rect, Vec2};
@@ -25,7 +25,7 @@ const NO_WAKE_UP: Duration = Duration::from_secs(3600);
 /// Vertex and index capacity each layer starts with.
 const LAYER_CAPACITY: (usize, usize) = (4096, 8192);
 
-/// What the platform reports at the start of a frame.
+/// The platform's input for one frame.
 #[derive(Debug, Clone)]
 pub struct RawInput {
     /// Input events since the previous frame, in order.
@@ -34,11 +34,13 @@ pub struct RawInput {
     /// The window's client area in logical pixels.
     pub screen_size: Vec2,
 
+    /// The number of physical pixels per logical pixel.
     pub pixel_scale: f32,
 
     /// When the frame started.
     pub time: Instant,
 
+    /// Whether Caps Lock is on.
     pub is_caps_lock_on: bool,
 
     /// The window's state.
@@ -95,6 +97,7 @@ pub(crate) enum FlyoutSide {
 /// A request from the UI to the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ViewportCommand {
+    /// Minimize the window.
     Minimize,
 
     /// Maximize the window, or restore it when it is maximized.
@@ -107,7 +110,7 @@ pub enum ViewportCommand {
     SetTitle(String),
 }
 
-/// What a frame asks of the platform, besides drawing.
+/// The requests of a frame to the platform, besides drawing.
 #[derive(Debug, Clone, Default)]
 pub struct FrameOutput {
     /// Window requests, in the order the UI made them.
@@ -116,11 +119,12 @@ pub struct FrameOutput {
     /// The pointer cursor to show.
     pub cursor: CursorKind,
 
-    /// How long the platform may sleep before the next frame. Zero means draw again right away.
+    /// The time the platform may sleep before the next frame. Zero means draw again right away.
     pub repaint_after: Duration,
 
-    /// Something is not in its place yet, because its size was only known once it was laid out. The
-    /// picture should stay off the screen, and the next frame, which is due right away, has it right.
+    /// Whether something is not in its place yet, because its size was only known once it was laid
+    /// out. The picture should stay off the screen, and the next frame, which is due right away,
+    /// has it right.
     pub is_provisional: bool,
 }
 
@@ -158,7 +162,7 @@ impl FontScan {
     }
 }
 
-/// Everything pgui keeps between frames.
+/// The state that pgui keeps between frames.
 ///
 /// There is one context per window, and [`run`](crate::run) takes care of it. Each frame it takes
 /// the input that arrived, runs the application's UI function against a fresh root [`Ui`], and
@@ -188,7 +192,6 @@ pub struct Context {
     animator: Animator,
     fonts: Option<Rc<Fonts>>,
     font_scan: FontScan,
-    icons: [Option<Texture>; Icon::COUNT],
     clipboard: Box<dyn Clipboard>,
     layers: [DrawList; Layer::ALL.len()],
     merged: DrawList,
@@ -196,7 +199,8 @@ pub struct Context {
     pixel_scale: f32,
     window: WindowState,
 
-    /// Where the window opened if it is a flyout. What is behind it shows where nothing is drawn.
+    /// The side the window opened on, if it is a flyout. What is behind it shows where nothing is
+    /// drawn.
     flyout: Option<FlyoutSide>,
 
     output: FrameOutput,
@@ -241,7 +245,6 @@ impl Context {
             animator: Animator::default(),
             fonts: None,
             font_scan: FontScan::NotStarted,
-            icons: [None; Icon::COUNT],
             clipboard: Box::new(MemoryClipboard::default()),
             layers: std::array::from_fn(|_| layer()),
             merged: DrawList::with_capacity(LAYER_CAPACITY.0 * 2, LAYER_CAPACITY.1 * 2),
@@ -271,7 +274,7 @@ impl Context {
         ctx
     }
 
-    /// Takes over the style, theme and icons of `main`, where they are different.
+    /// Takes over the style and theme of `main`, where they are different.
     pub(crate) fn follow_look_of(&mut self, main: &Self) {
         if self.style != main.style {
             self.style = main.style.clone();
@@ -280,16 +283,14 @@ impl Context {
         if self.chosen_theme() != main.chosen_theme() {
             self.fade_to_theme(*main.chosen_theme());
         }
-
-        self.icons = main.icons;
     }
 
-    /// Where the window opened, if it is a flyout.
+    /// The side the window opened on, if it is a flyout.
     pub(crate) fn flyout_side(&self) -> Option<FlyoutSide> {
         self.flyout
     }
 
-    // ---- The frame --------------------------------------------------------------------------------
+    // ---- The frame ------------------------------------------------------------------------------
 
     /// Does work between frames that may ask for the next one, such as clearing something after a
     /// while. Returns how long the platform may sleep before it has to be done again.
@@ -406,7 +407,7 @@ impl Context {
         output
     }
 
-    /// Everything the last frame drew, bottom layer first.
+    /// The draw list of the last frame, bottom layer first.
     pub fn draw_list(&self) -> &DrawList {
         &self.merged
     }
@@ -416,6 +417,7 @@ impl Context {
         self.screen
     }
 
+    /// The number of physical pixels per logical pixel.
     pub fn pixel_scale(&self) -> f32 {
         self.pixel_scale
     }
@@ -430,7 +432,7 @@ impl Context {
         self.window
     }
 
-    // ---- Platform hooks ---------------------------------------------------------------------------
+    // ---- Platform hooks -------------------------------------------------------------------------
 
     /// Whether a press at `point` lands on a window drag area (a custom title bar) rather than a
     /// widget. The runtime asks while the button is going down, because moving a window must begin
@@ -449,7 +451,8 @@ impl Context {
         self.output.cursor = cursor;
     }
 
-    /// Installs the fonts. The runtime does this at start-up and whenever the scale or sizes change.
+    /// Installs the fonts. The runtime does this at start-up and whenever the scale or sizes
+    /// change.
     pub fn set_fonts(&mut self, fonts: Rc<Fonts>) {
         self.fonts = Some(fonts);
     }
@@ -464,7 +467,7 @@ impl Context {
     /// The first call starts looking on another thread, and the UI is drawn again once the list is
     /// there. [`FontPicker`](crate::widgets::FontPicker) shows it.
     pub fn installed_fonts(&mut self) -> Option<Rc<InstalledFonts>> {
-        /// How often to look whether the list is ready.
+        /// The interval for checking whether the list is ready.
         const CHECK_AGAIN_AFTER: Duration = Duration::from_millis(30);
 
         let fonts = self.font_scan.poll();
@@ -480,26 +483,17 @@ impl Context {
         self.font_scan.wait()
     }
 
-    /// Installs the texture for a built-in icon. The runtime uploads every [`Icon`] at start-up.
-    pub fn set_icon_texture(&mut self, icon: Icon, texture: Option<Texture>) {
-        self.icons[icon.index()] = texture;
-    }
-
-    /// The texture for a built-in icon, once uploaded.
-    pub fn icon_texture(&self, icon: Icon) -> Option<Texture> {
-        self.icons[icon.index()]
-    }
-
     /// Replaces the clipboard, normally with the system one.
     pub fn set_clipboard(&mut self, clipboard: Box<dyn Clipboard>) {
         self.clipboard = clipboard;
     }
 
+    /// The system's clipboard.
     pub fn clipboard(&mut self) -> &mut dyn Clipboard {
         self.clipboard.as_mut()
     }
 
-    // ---- Look -------------------------------------------------------------------------------------
+    // ---- Look -----------------------------------------------------------------------------------
 
     /// The current theme colours (mid-fade while switching).
     pub fn theme(&self) -> &Theme {
@@ -530,6 +524,7 @@ impl Context {
         (theme, accent)
     }
 
+    /// The current style: sizes, fonts, glass and motion.
     pub fn style(&self) -> &Style {
         &self.style
     }
@@ -548,7 +543,7 @@ impl Context {
         }
     }
 
-    // ---- State ------------------------------------------------------------------------------------
+    // ---- State ----------------------------------------------------------------------------------
 
     /// Widget state kept between frames.
     pub fn memory(&self) -> &Memory {
@@ -716,8 +711,8 @@ impl Context {
         self.interaction.has_dialog = true;
     }
 
-    /// Leaves the Tab key to widgets in the next frame, instead of moving the focus with it. Call it
-    /// in every frame that wants the key.
+    /// Leaves the Tab key to widgets in the next frame, instead of moving the focus with it. Call
+    /// it in every frame that wants the key.
     pub fn keep_tab(&mut self) {
         self.interaction.keeps_tab = true;
     }
@@ -732,7 +727,7 @@ impl Context {
         self.interaction.active
     }
 
-    // ---- Text -------------------------------------------------------------------------------------
+    // ---- Text -----------------------------------------------------------------------------------
 
     /// The width of `text` in `style`, or an estimate before fonts are installed.
     pub fn text_width(&self, style: TextStyle, text: &str) -> f32 {
@@ -748,6 +743,20 @@ impl Context {
             Some(fonts) => style.font(fonts).line_height(),
             None => (self.estimated_size(style) * 1.3).round(),
         }
+    }
+
+    /// How many times larger than usual the text is, for boxes that hold a certain amount of it. It
+    /// is 1 for smaller text as well.
+    pub fn text_scale(&self) -> f32 {
+        let usual = FontSizes::default().body;
+        (self.style.font_sizes.body / usual).max(1.0)
+    }
+
+    /// The width of the longest word of `text`, below which it cannot be wrapped neatly.
+    pub(crate) fn widest_word(&self, style: TextStyle, text: &str) -> f32 {
+        text.split_whitespace()
+            .map(|word| self.text_width(style, word))
+            .fold(0.0, f32::max)
     }
 
     /// `text` broken into lines no wider than `max_width`, or all of it before fonts are installed.
@@ -803,7 +812,7 @@ impl Context {
         }
     }
 
-    // ---- Internals for Ui and Painter -------------------------------------------------------------
+    // ---- Internals for Ui and Painter -----------------------------------------------------------
 
     pub(crate) fn layer_list(&mut self, layer: Layer) -> &mut DrawList {
         &mut self.layers[layer.index()]

@@ -2,12 +2,13 @@
 
 use std::time::{Duration, Instant};
 
-use super::{EditState, TextEdit};
+use super::{END_OF_TEXT_CELL, EditState, PADDING, TextEdit};
 use crate::Vec2;
+use crate::style::TextStyle;
 use crate::style::visuals::FieldLook;
 use crate::ui::{Response, Sense, Ui, Widget};
 
-/// Where the sample is in its round.
+/// The current step of the sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Typing,
@@ -17,7 +18,7 @@ enum Step {
 }
 
 impl Step {
-    /// How long the step lasts.
+    /// The duration of the step.
     fn duration(self) -> Duration {
         Duration::from_millis(match self {
             Self::Typing => 80,
@@ -54,8 +55,15 @@ pub struct CaretSample<'a> {
 }
 
 impl<'a> CaretSample<'a> {
+    /// A field of `size` in which `text` is typed.
     pub fn new(text: &'a str, size: Vec2) -> Self {
         Self { text, size }
+    }
+
+    /// The width that shows the whole text with the cursor behind it.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        let width_of = |text| ui.ctx().text_width(TextStyle::Body, text);
+        (width_of(self.text) + width_of(END_OF_TEXT_CELL) + PADDING * 2.0).ceil()
     }
 
     fn start(self, now: Instant) -> SampleState {
@@ -71,27 +79,25 @@ impl<'a> CaretSample<'a> {
 
     /// Does what comes after the current step.
     fn advance(self, state: &mut SampleState, now: Instant) {
-        let editor = &mut state.edit.editor;
-
         state.step = match state.step {
             Step::Typing => {
-                let typed = editor.value().len();
+                let typed = state.edit.editor.value().len();
                 if let Some(next) = self.text.get(typed..).and_then(|rest| rest.chars().next()) {
-                    editor.type_char(next);
+                    state.edit.type_char(next);
                 }
 
-                if editor.value().len() >= self.text.len() {
+                if state.edit.editor.value().len() >= self.text.len() {
                     Step::Resting
                 } else {
                     Step::Typing
                 }
             }
             Step::Resting => {
-                editor.select_all();
+                state.edit.editor.select_all();
                 Step::Selected
             }
             Step::Selected => {
-                editor.set_value("");
+                state.edit.editor.set_value("");
                 Step::Cleared
             }
             Step::Cleared => Step::Typing,

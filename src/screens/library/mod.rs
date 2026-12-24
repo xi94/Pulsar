@@ -10,12 +10,6 @@ mod wide_card;
 
 use std::collections::HashSet;
 
-use crate::accounts::games::{Game, GameSet, RankedGame};
-use crate::accounts::library::Library;
-use crate::accounts::view::{self, AccountView, regions_in, tiers_in};
-use crate::accounts::{Account, AccountId};
-use crate::settings::{AccountSort, Arrangement, BannerPosition, RankBorder, Settings};
-use crate::style;
 use pgui::containers::TileListResponse;
 use pgui::prelude::*;
 
@@ -25,9 +19,15 @@ pub(crate) use self::standing::{
     avatar, compact_rank_width, plain_avatar, show_compact_rank, show_small_rank,
     small_winged_avatar, tier_ringed_avatar,
 };
+use crate::accounts::games::{Game, GameSet, RankedGame};
+use crate::accounts::library::Library;
+use crate::accounts::view::{self, AccountView, regions_in, tiers_in};
+use crate::accounts::{Account, AccountId};
 use crate::art::{Art, Picture};
 use crate::command::{Command, Commands, ProfileSite};
 use crate::screens::account_form::Field;
+use crate::settings::{AccountSort, Arrangement, BannerPosition, RankBorder, Settings};
+use crate::style;
 
 const PADDING_X: f32 = 36.0;
 const BOTTOM: f32 = 28.0;
@@ -36,7 +36,7 @@ const TITLE_MIN_HEIGHT: f32 = 32.0;
 const TOOLBAR_GAP: f32 = 18.0;
 const BODY_GAP: f32 = 18.0;
 
-/// What the page shows.
+/// The contents of the page.
 #[derive(Clone, Copy)]
 pub(crate) struct LibraryView<'a> {
     pub(crate) library: &'a Library,
@@ -119,7 +119,7 @@ impl LibraryView<'_> {
     }
 }
 
-/// What can be done with an account from its card, its row or its menu.
+/// An action on an account from its card, its row or its menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AccountAction {
     LogIn,
@@ -133,7 +133,7 @@ pub(crate) enum AccountAction {
 }
 
 impl AccountAction {
-    /// What the app has to do for it. Nothing for actions that the page takes care of itself.
+    /// The command that carries it out. Nothing for actions that the page takes care of itself.
     pub(crate) fn command(self, account: AccountId, game: Game) -> Option<Command> {
         match self {
             Self::Edit | Self::AddRiotId | Self::DeletePicked => None,
@@ -158,7 +158,7 @@ pub(crate) struct LibraryScreen {
     picked: HashSet<AccountId>,
     form: FormDialog,
 
-    /// What the list shows. Another game or arrangement starts it over.
+    /// The contents of the list. Another game or arrangement starts it over.
     shown: Option<(Game, Arrangement)>,
 
     /// Counts how often the list started over.
@@ -175,15 +175,15 @@ pub(crate) struct LibraryScreen {
     is_dragging: bool,
 }
 
-/// What came of showing the accounts, as cards or in a table.
+/// The result of showing the accounts, as cards or in a table.
 struct ShownAccounts {
     list: TileListResponse<AccountId>,
 
-    /// What the user wants to do with which account.
+    /// The action the user chose, with its account.
     action: Option<(AccountId, AccountAction)>,
 }
 
-/// How far below the top of the page the toolbar starts.
+/// The distance from the top of the page to the toolbar.
 pub(crate) fn toolbar_top(ui: &Ui<'_>) -> f32 {
     TITLE_TOP + title_height(ui) + TOOLBAR_GAP
 }
@@ -192,6 +192,12 @@ fn title_height(ui: &Ui<'_>) -> f32 {
     ui.ctx()
         .line_height(TextStyle::Display)
         .max(TITLE_MIN_HEIGHT)
+}
+
+fn page_title(game: Game) -> Label {
+    Label::new(game.title())
+        .style(TextStyle::Display)
+        .or_smaller(TextStyle::TitleStrong)
 }
 
 /// The icon of `view`'s game, for games without profile pictures.
@@ -351,7 +357,7 @@ impl LibraryScreen {
         }
     }
 
-    // ---- The top of the page ------------------------------------------------------------------
+    // ---- The top of the page --------------------------------------------------------------------
 
     fn show_head(&mut self, ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands) {
         let mut above_toolbar = ui.max_rect();
@@ -374,7 +380,7 @@ impl LibraryScreen {
 
             let height = title_height(ui);
             ui.row(height, |ui| {
-                ui.fading_in(view.game, |ui| ui.display(view.game.title()));
+                ui.fading_in(view.game, |ui| ui.add(page_title(view.game)));
             });
 
             ui.add_space(TOOLBAR_GAP);
@@ -453,7 +459,7 @@ impl LibraryScreen {
 
         frame.show(ui, |ui| {
             ui.row(height, |ui| {
-                ui.display(view.game.title());
+                ui.add(page_title(view.game));
 
                 let layout = Layout::right_to_left().with_spacing(BUTTON_GAP);
                 ui.with_layout(layout, |ui| {
@@ -484,7 +490,7 @@ impl LibraryScreen {
         }
     }
 
-    // ---- The accounts -------------------------------------------------------------------------
+    // ---- The accounts ---------------------------------------------------------------------------
 
     fn show_accounts(&mut self, ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands) {
         let rows = self.accounts.rows(view.library, view.game);

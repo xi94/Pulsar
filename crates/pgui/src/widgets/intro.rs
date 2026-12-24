@@ -9,7 +9,7 @@ use crate::graphics::{Texture, UvRect};
 use crate::ui::{Response, Sense, Ui, Widget};
 use crate::{Color, Rect, Vec2};
 
-/// How long the whole opening takes, in seconds.
+/// The duration of the whole opening, in seconds.
 const LENGTH: f32 = 0.61;
 
 /// When each part of it plays, in seconds from the start.
@@ -49,12 +49,12 @@ impl Intro {
         }
     }
 
-    /// How visible everything but the logo is, from 0 to 1.
+    /// The opacity of everything but the logo, from 0 to 1.
     pub fn rest(self) -> f32 {
         ease_out_cubic(self.part(REST_ARRIVES))
     }
 
-    /// How far one part of the opening is, from 0 to 1.
+    /// The progress of one part of the opening, from 0 to 1.
     fn part(self, part: Range<f32>) -> f32 {
         ((self.seconds - part.start) / (part.end - part.start)).clamp(0.0, 1.0)
     }
@@ -71,7 +71,7 @@ pub struct IntroLogo {
 
 impl Widget for IntroLogo {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        /// How much larger the logo is while it is alone.
+        /// The scale of the logo while it is alone.
         const ALONE_SCALE: f32 = 1.6;
         const START_SCALE: f32 = 0.9;
 

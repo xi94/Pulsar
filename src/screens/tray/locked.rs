@@ -4,9 +4,7 @@ use pgui::prelude::*;
 use zeroize::Zeroizing;
 
 use super::TrayRequest;
-
-/// Longer passwords than this are cut off, so a pasted document cannot stall the key derivation.
-const PASSWORD_MAX: usize = 256;
+use crate::screens::lock::PASSWORD_MAX;
 
 /// The page, with what was typed on it.
 #[derive(Debug, Default)]
@@ -48,7 +46,7 @@ impl LockedPage {
                 "Open Pulsar to set up your vault."
             };
 
-            ui.add(Label::new(caption).style(TextStyle::Secondary).dim());
+            ui.add(Label::new(caption).style(TextStyle::Secondary).dim().wrap());
 
             if let Some(is_checking) = is_checking {
                 ui.add_space(HEADING_GAP);
@@ -121,7 +119,7 @@ impl LockedPage {
             Label::new("Enter to unlock").faint()
         };
 
-        ui.add(hint.style(TextStyle::Secondary));
+        ui.add(hint.style(TextStyle::Secondary).wrap());
 
         let is_submitted = (field.submitted || field.inner) && has_text && !is_checking;
         is_submitted.then(|| std::mem::take(&mut self.password))

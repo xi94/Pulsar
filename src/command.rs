@@ -1,4 +1,4 @@
-//! What the screens ask the app to do.
+//! Commands from the screens to the app.
 //!
 //! A screen never changes accounts, files or the clipboard itself. It pushes a [`Command`], and
 //! the app carries it out once the frame is built. That keeps every side effect in one place, and
@@ -46,7 +46,8 @@ pub(crate) enum Command {
     SetArrangement(Arrangement),
     RefreshRanks(Game),
 
-    /// Shows a part of the game's banner, from 0 for its top to 1 for its bottom, or its usual part.
+    /// Shows a part of the game's banner, from 0 for its top to 1 for its bottom, or its usual
+    /// part.
     MoveBanner(Game, Option<BannerPosition>),
     ChooseBanner(Game),
     RemoveBanner(Game),
@@ -91,7 +92,7 @@ pub(crate) enum Command {
     Quit,
 }
 
-/// What an account form was filled in with.
+/// The contents of a submitted account form.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct SavedAccount {
     /// The account that was edited, or nothing for a new one.
@@ -103,14 +104,14 @@ pub(crate) struct SavedAccount {
     pub(crate) details: AccountDetails,
 }
 
-/// Where a shared theme comes from or goes to.
+/// The source or destination of a shared theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SharePlace {
     File,
     Clipboard,
 }
 
-/// Where an account form was filled in.
+/// The place where an account form was filled in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FormPlace {
     Window,

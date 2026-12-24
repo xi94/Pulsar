@@ -12,7 +12,7 @@ const ICON: f32 = 16.0;
 const ICON_GAP: f32 = 8.0;
 const RADIUS: f32 = 8.0;
 
-/// How far below their place the contents start.
+/// The initial offset of the contents below their place.
 const DROP: f32 = 4.0;
 
 /// The opacity a leaving pill counts as gone at.
@@ -48,6 +48,7 @@ pub struct StatusPill {
 }
 
 impl StatusPill {
+    /// A pill that says `text`.
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
@@ -60,6 +61,7 @@ impl StatusPill {
         }
     }
 
+    /// Sets the icon before the text.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = icon;
         self

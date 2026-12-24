@@ -5,22 +5,24 @@ use crate::style::{TextStyle, Theme};
 use crate::ui::{Align2, Painter, Response, Sense, Ui, Widget};
 use crate::{Color, Rect, Vec2};
 
-/// Where an ornament lies around an [`Avatar`].
+/// An ornament around an [`Avatar`] and its placement.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AvatarOrnament {
+    /// The picture to lay around the avatar.
     pub picture: Texture,
 
-    /// How wide the ornament is, as a multiple of the avatar's size.
+    /// The width of the ornament, as a multiple of the avatar's size.
     pub width: f32,
 
-    /// How far down the ornament the middle of the avatar is, as a share of the ornament's height.
+    /// The position of the avatar's centre within the ornament, as a share of the ornament's
+    /// height.
     pub center: f32,
 
-    /// How far the ornament reaches above the middle of the avatar, as a multiple of the avatar's
-    /// size. Empty space along the edge of the picture does not count.
+    /// The reach of the ornament above the avatar's centre, as a multiple of the avatar's size.
+    /// Empty space along the edge of the picture does not count.
     pub above: f32,
 
-    /// How far the ornament reaches below the middle of the avatar.
+    /// The reach of the ornament below the avatar's centre.
     pub below: f32,
 }
 
@@ -103,8 +105,9 @@ impl Avatar {
         self
     }
 
-    /// Puts a quiet ring around the picture and shows its badge as a pill, for an avatar that is
-    /// shown large and on its own.
+    /// Puts a quiet ring around the picture and shows its badge as a pill.
+    ///
+    /// This suits an avatar that is shown large and on its own.
     pub fn framed(mut self) -> Self {
         self.is_framed = true;
         self
@@ -183,8 +186,8 @@ impl Widget for Avatar {
     }
 }
 
-/// Where the line around the picture runs and its colour. A light line would cut a jagged edge into
-/// the picture on a light theme, and shine through the inner rim of an ornament.
+/// The path of the line around the picture, and its colour. A light line would cut a jagged edge
+/// into the picture on a light theme, and shine through the inner rim of an ornament.
 fn edge_line(theme: &Theme, face: Rect, has_ornament: bool) -> (Rect, Color) {
     const STRENGTH_ON_LIGHT: f32 = 0.35;
 
@@ -200,7 +203,7 @@ fn edge_line(theme: &Theme, face: Rect, has_ornament: bool) -> (Rect, Color) {
     }
 }
 
-/// What the avatar and the visible part of its ornament take up together.
+/// The space taken by the avatar and the visible part of its ornament.
 fn ornament_room(face: Rect, ornament: AvatarOrnament) -> Rect {
     let middle = face.center().y;
     let top = middle - ornament.above.max(0.5) * face.h;
@@ -241,12 +244,11 @@ fn paint_frame(painter: &mut Painter<'_>, face: Rect) {
     painter.outline(ring, radius, WIDTH, theme.border);
 }
 
-/// How a badge looks.
 #[derive(Debug, Clone, Copy)]
 struct BadgeLook {
     padding: f32,
 
-    /// How far it reaches below the picture.
+    /// The overhang below the picture.
     drop: f32,
     radius: f32,
 

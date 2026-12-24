@@ -12,17 +12,18 @@ use crate::platform::{
 use crate::render::Renderer;
 use crate::text::Fonts;
 use crate::ui::{Context, FlyoutSide, Ui};
-use crate::{Error, Rect, Result, Vec2};
+use crate::{Error, Result, Vec2};
 
 /// Notices come back in front of other windows that stay on top this often.
 const RAISE_INTERVAL: Duration = Duration::from_millis(500);
 
-/// How often a menu that did not get the focus looks for clicks elsewhere.
+/// The interval at which a menu without the focus looks for clicks elsewhere.
 const WATCH_INTERVAL: Duration = Duration::from_millis(50);
 
-/// A small window without a frame that opens outside of the application's own, such as the menu of
-/// a tray icon or a notice in the corner of the screen. It works while the application's window is
-/// hidden.
+/// A small window without a frame that opens outside of the application's own.
+///
+/// Typical uses are the menu of a tray icon and a notice in the corner of the screen. It works
+/// while the application's window is hidden.
 ///
 /// Open one with [`AppContext::open_flyout`](crate::AppContext::open_flyout). From then on
 /// [`App::flyout_ui`](crate::App::flyout_ui) shows what is in it, normally inside of a
@@ -77,8 +78,8 @@ impl Flyout {
     /// A menu above or below something on the screen, such as the icon in the tray. It takes the
     /// keyboard focus and closes when it loses it.
     ///
-    /// `size` is the most that it can take up. Clicks beside what it shows go through to whatever is
-    /// there.
+    /// `size` is the most that it can take up, and grows with large text. Clicks beside what it
+    /// shows go through to whatever is there.
     pub fn menu(name: &'static str, beside: ScreenRect, size: Vec2) -> Self {
         Self {
             name,
@@ -87,8 +88,9 @@ impl Flyout {
         }
     }
 
-    /// A notice of up to `size` in the bottom right corner of the main display. It stays in front of
-    /// everything and never takes the focus from what the user is doing.
+    /// A notice of up to `size`, or more with large text, in the bottom right corner of the main
+    /// display. It stays in front of everything and never takes the focus from what the user is
+    /// doing.
     pub fn notice(name: &'static str, size: Vec2) -> Self {
         Self {
             name,
@@ -100,6 +102,14 @@ impl Flyout {
     /// The name that [`App::flyout_ui`](crate::App::flyout_ui) gets.
     pub fn name(&self) -> &'static str {
         self.name
+    }
+
+    /// The same flyout for text that is `scale` times larger than usual.
+    fn for_text(self, scale: f32) -> Self {
+        Self {
+            size: Vec2::new((self.size.x * scale).round(), (self.size.y * scale).round()),
+            ..self
+        }
     }
 
     fn is_menu(&self) -> bool {
@@ -144,6 +154,7 @@ impl FlyoutWindow {
         main: &View,
         renderer: &mut Renderer,
     ) -> Result<Self> {
+        let flyout = flyout.for_text(main.ctx.text_scale());
         let (screen, placement) = flyout.placement(cx).ok_or(Error::NoDisplay)?;
 
         let margin = screen.to_physical(Flyout::SHADOW_MARGIN);
@@ -302,8 +313,21 @@ impl FlyoutWindow {
 
 /// The part of the window that the contents may use. Their shadow falls on the rest.
 fn inside<'a>(ui: &'a mut Ui<'_>) -> Ui<'a> {
-    let area: Rect = ui.max_rect().inset(Flyout::SHADOW_MARGIN);
+    let area = ui.max_rect().inset(Flyout::SHADOW_MARGIN);
     let layout = ui.layout();
 
     ui.child(area, layout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn larger_text_makes_it_larger() {
+        let notice = Flyout::notice("test", Vec2::new(300.0, 181.0));
+
+        assert_eq!(notice.for_text(1.0), notice);
+        assert_eq!(notice.for_text(1.5).size, Vec2::new(450.0, 272.0));
+    }
 }

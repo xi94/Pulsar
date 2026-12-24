@@ -23,6 +23,7 @@ pub struct Skeleton {
 }
 
 impl Skeleton {
+    /// A placeholder that takes up `size`.
     pub fn new(size: Vec2) -> Self {
         Self { size }
     }
@@ -62,8 +63,36 @@ impl Widget for Skeleton {
             painter.gradient(sheen, Gradient::horizontal(peak, edge));
         });
 
-        ui.ctx().request_repaint();
+        ui.repaint_while_visible(block);
 
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Context, RawInput};
+
+    #[test]
+    fn it_only_keeps_drawing_while_it_is_in_view() {
+        const SIZE: Vec2 = Vec2::new(40.0, 10.0);
+        const SETTLED: usize = 5;
+
+        for (space_above, is_in_view) in [(0.0, true), (5000.0, false)] {
+            let mut ctx = Context::new();
+            let mut show = || {
+                ctx.run(RawInput::default(), |ui| {
+                    ui.add_space(space_above);
+                    ui.add(Skeleton::new(SIZE));
+                })
+            };
+
+            for _ in 0..SETTLED {
+                show();
+            }
+
+            assert_eq!(show().repaint_after.is_zero(), is_in_view);
+        }
     }
 }

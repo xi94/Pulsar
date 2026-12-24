@@ -2,6 +2,7 @@
 
 use pgui::prelude::*;
 
+use super::account_name::name_parts;
 use super::library::{LibraryView, compact_rank_width, plain_avatar, show_compact_rank};
 use crate::accounts::games::Game;
 use crate::accounts::{Account, AccountId};
@@ -22,7 +23,7 @@ pub(crate) struct AccountSearch {
     account: Option<AccountId>,
 }
 
-/// What can be done with an account that was found.
+/// An action on an account that was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Action {
     Edit,
@@ -247,9 +248,8 @@ fn show_result(
     let styles = [TextStyle::Body, TextStyle::Secondary];
     ui.text_block(width, &styles, LINE_GAP, |ui| {
         let (name, tag) = account.display_name();
-        let tag = tag.map(|tag| Label::new(format!("#{tag}")).faint());
         let name = Label::new(name).color(color);
-        ui.add(TextLine::new([name].into_iter().chain(tag)));
+        ui.add(TextLine::new(name_parts(name, tag, TextStyle::Body)));
 
         let details = Label::new(details(account, view.game)).style(TextStyle::Secondary);
         ui.add(details.dim());
@@ -294,7 +294,7 @@ fn show_account_title(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account
     const FACE: f32 = 22.0;
     const FACE_GAP: f32 = 6.0;
 
-    /// How much of the room the name may take when a username comes after it.
+    /// The share of the width for the name when a username comes after it.
     const NAME_SHARE: f32 = 0.6;
 
     ui.set_spacing(FACE_GAP);

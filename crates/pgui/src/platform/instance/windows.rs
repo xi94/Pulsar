@@ -57,7 +57,7 @@ impl Lock {
     }
 }
 
-/// Something of the system's that is closed when it is no longer needed.
+/// A system handle that is closed on drop.
 struct Handle(HANDLE);
 
 impl Drop for Handle {
@@ -67,7 +67,7 @@ impl Drop for Handle {
     }
 }
 
-// ---- The other copy ----------------------------------------------------------------------------
+// ---- The other copy -----------------------------------------------------------------------------
 
 /// The window of another copy, together with its process.
 fn window_of_other(identity: &AppIdentity) -> Option<(HWND, u32)> {
@@ -150,16 +150,16 @@ fn message_number(name: &str) -> u32 {
     unsafe { RegisterWindowMessageW(&HSTRING::from(name)) }
 }
 
-// ---- Listening ---------------------------------------------------------------------------------
+// ---- Listening ----------------------------------------------------------------------------------
 
-/// What other programs and Windows want of the application. They tell its window.
+/// Requests from other programs and from Windows, which arrive as messages to a hidden window.
 #[derive(Debug)]
 pub(crate) struct Signals {
     window: HWND,
     state: Box<State>,
 }
 
-/// What the window's procedure works with.
+/// The state of the window procedure.
 #[derive(Debug)]
 struct State {
     /// The numbers of the messages. 0 stands for none, and no other program can send that one.

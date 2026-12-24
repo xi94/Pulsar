@@ -1,5 +1,7 @@
 //! The search, the filters and the buttons above the accounts.
 
+use std::iter;
+
 use pgui::prelude::*;
 
 use super::{LibraryView, standing};
@@ -14,7 +16,16 @@ pub(super) const HEIGHT: f32 = 32.0;
 const CONTROL_GAP: f32 = 6.0;
 const BUTTON_GAP: f32 = 8.0;
 
-/// What people did in the toolbar this frame.
+/// The search takes this share of the toolbar, within limits.
+const SEARCH_SHARE: f32 = 0.32;
+const SEARCH_MIN: f32 = 160.0;
+const SEARCH_MAX: f32 = 300.0;
+const SEARCH_LENGTH: usize = 64;
+
+/// The room the buttons that change the arrangement need.
+const SWITCH_WIDTH: f32 = 96.0;
+
+/// The user's action in the toolbar this frame.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ToolbarResponse {
     /// The search, a filter or the order changed.
@@ -38,14 +49,15 @@ pub(super) fn show(
     let layout = Layout::right_to_left().with_spacing(BUTTON_GAP);
     let line = ui.available_rect().with_size(ui.available_width(), HEIGHT);
 
-    let mut right = ui.child(line, layout);
-    let add = Button::new("Add account")
-        .icon(Icon::Add)
-        .text_style(TextStyle::BodyStrong)
-        .radius(right.style().radii.control)
-        .height(HEIGHT);
+    let least_search_width = search_field(&mut accounts.query)
+        .natural_width(ui)
+        .max(SEARCH_MIN);
 
-    let add_clicked = right.add(add).clicked();
+    let refresh_width = (HEIGHT + BUTTON_GAP) * ranked;
+    let beside_add = least_search_width + CONTROL_GAP + SWITCH_WIDTH + BUTTON_GAP + refresh_width;
+
+    let mut right = ui.child(line, layout);
+    let add_clicked = show_add(&mut right, line.w - beside_add);
     right.partly_shown(ranked, |ui| show_refresh(ui, view, commands));
     let left = right.available_rect();
     drop(right);
@@ -57,6 +69,7 @@ pub(super) fn show(
         view,
         ranked,
         ideal_search_width,
+        least_search_width,
     }
     .show(&mut controls, catches_typing, commands);
 
@@ -66,11 +79,42 @@ pub(super) fn show(
     }
 }
 
-/// The search takes this share of the toolbar, within limits.
-const SEARCH_SHARE: f32 = 0.32;
-const SEARCH_MIN: f32 = 160.0;
-const SEARCH_MAX: f32 = 300.0;
-const SEARCH_LENGTH: usize = 64;
+/// Shows the button that adds an account, as just its icon when `room` is too narrow for the text.
+/// Returns whether it was clicked.
+fn show_add(ui: &mut Ui<'_>, room: f32) -> bool {
+    const TEXT: &str = "Add account";
+    const ICON: f32 = 14.0;
+
+    let radius = ui.style().radii.control;
+    let button = Button::new(TEXT)
+        .icon(Icon::Add)
+        .text_style(TextStyle::BodyStrong)
+        .radius(radius)
+        .height(HEIGHT);
+
+    if button.natural_width(ui) <= room {
+        return ui.add(button).clicked();
+    }
+
+    let icon = IconButton::new(Icon::Add)
+        .kind(ButtonKind::Quiet)
+        .size(HEIGHT)
+        .icon_size(ICON)
+        .radius(radius)
+        .tooltip(TEXT);
+
+    ui.add(icon).clicked()
+}
+
+/// The search for accounts.
+fn search_field(query: &mut String) -> TextEdit<'_> {
+    TextEdit::new(query)
+        .search()
+        .look(visuals::FieldLook::Toolbar)
+        .hint("Search accounts")
+        .max_length(SEARCH_LENGTH)
+        .height(HEIGHT)
+}
 
 /// The button that looks all ranks up again.
 fn show_refresh(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands) {
@@ -108,18 +152,20 @@ fn show_refresh(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands
     }
 }
 
-/// What is on the left side of the toolbar.
+/// The controls on the left side of the toolbar.
 struct Controls<'a, 'v> {
     accounts: &'a mut AccountView,
     view: &'a LibraryView<'v>,
 
-    /// How much of the rank filter shows, from 0 to 1.
+    /// The visibility of the rank filter, from 0 to 1.
     ranked: f32,
+
     ideal_search_width: f32,
+    least_search_width: f32,
 }
 
 impl Controls<'_, '_> {
-    /// Returns whether the search, a filter or the order changed.
+    /// Shows them all. Returns whether the search, a filter or the order changed.
     fn show(mut self, ui: &mut Ui<'_>, catches_typing: bool, commands: &mut Commands) -> bool {
         let regions = regions_in(self.view.library, self.view.game);
 
@@ -176,8 +222,6 @@ impl Controls<'_, '_> {
         (region, regions): (&mut Option<&'r str>, &'r [String]),
         sort: &mut AccountSort,
     ) -> bool {
-        const SWITCH_WIDTH: f32 = 96.0;
-
         let tiers = tiers_in(self.view.library, self.view.game);
         let rank_filter = rank_filter(self.view, tier, &tiers);
         let region_filter = region_filter(region, regions);
@@ -187,20 +231,16 @@ impl Controls<'_, '_> {
         let region_width = region_filter.natural_width(ui) + CONTROL_GAP;
         let sort_width = sort_menu.natural_width(ui) + CONTROL_GAP;
 
-        let search_width = ui.width_beside(
-            self.ideal_search_width.clamp(SEARCH_MIN, SEARCH_MAX),
-            SEARCH_MIN,
+        let least = self.least_search_width;
+        let width = ui.width_beside(
+            self.ideal_search_width.min(SEARCH_MAX).max(least),
+            least,
             rank_width + region_width + sort_width + SWITCH_WIDTH,
         );
 
-        let search = TextEdit::new(&mut self.accounts.query)
-            .search()
-            .look(visuals::FieldLook::Toolbar)
-            .hint("Search accounts")
-            .max_length(SEARCH_LENGTH)
+        let search = search_field(&mut self.accounts.query)
             .catches_typing(catches_typing)
-            .width(search_width)
-            .height(HEIGHT)
+            .width(width)
             .show(ui);
 
         // The switch stays whatever happens, and a filter that does not fit next to it goes.
@@ -236,19 +276,15 @@ fn rank_filter<'a>(
     let options = tiers.iter().map(|&tier| (Some(tier), tier.name()));
     let value = tier.map_or("All", Tier::name);
 
-    Dropdown::new(
-        "rank",
-        tier,
-        [(None, "All ranks")].into_iter().chain(options),
-    )
-    .name("Rank")
-    .value_text(value)
-    .highlight_unless(None)
-    .list_width(LIST_WIDTH)
-    .height(HEIGHT)
-    .pictures(Vec2::new(EMBLEM, EMBLEM), |tier| {
-        tier.and_then(|tier| standing::emblem(view, tier, SHOWN_DIVISION))
-    })
+    Dropdown::new("rank", tier, iter::once((None, "All ranks")).chain(options))
+        .name("Rank")
+        .value_text(value)
+        .highlight_unless(None)
+        .list_width(LIST_WIDTH)
+        .height(HEIGHT)
+        .pictures(Vec2::new(EMBLEM, EMBLEM), |tier| {
+            tier.and_then(|tier| standing::emblem(view, tier, SHOWN_DIVISION))
+        })
 }
 
 fn region_filter<'a, 'r>(
@@ -264,7 +300,7 @@ fn region_filter<'a, 'r>(
     Dropdown::new(
         "region",
         region,
-        [(None, "All regions")].into_iter().chain(options),
+        iter::once((None, "All regions")).chain(options),
     )
     .name("Region")
     .value_text(value)

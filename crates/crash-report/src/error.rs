@@ -3,10 +3,10 @@
 use std::io;
 use std::path::PathBuf;
 
-/// What every fallible function in this crate returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why a report could not be written.
+/// An error from installing the reporter or writing a report.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -25,9 +25,10 @@ pub enum Error {
     /// The report's file could not be made.
     #[error("could not write to {}", path.display())]
     File {
+        /// The report that was being written.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 

@@ -21,7 +21,7 @@ struct Shelf {
     next_x: u32,
 }
 
-/// Where a glyph landed in the atlas.
+/// The place of a glyph in the atlas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AtlasSlot {
     pub(crate) x: u32,
@@ -30,14 +30,18 @@ pub(crate) struct AtlasSlot {
 
 /// A CPU copy of the glyph texture, uploaded to the GPU in dirty rectangles.
 ///
-/// Glyphs are rasterised on demand while a frame is being drawn, which cannot reach the GPU. They land
-/// in the CPU copy and are uploaded by [`GlyphAtlas::sync`] before the frame is rendered. When the atlas
-/// runs out of room it remembers that, and the next sync replaces it with one twice the size. Every
-/// font then re-rasterises its glyphs into the new atlas, which [`GlyphAtlas::generation`] signals.
+/// Glyphs are rasterised on demand while a frame is being drawn, which cannot reach the GPU. They
+/// land in the CPU copy and are uploaded by [`GlyphAtlas::sync`] before the frame is rendered. When
+/// the atlas runs out of room it remembers that, and the next sync replaces it with one twice the
+/// size. Every font then re-rasterises its glyphs into the new atlas, which
+/// [`GlyphAtlas::generation`] signals.
 #[derive(Debug)]
 pub(crate) struct GlyphAtlas {
     size: u32,
-    pixels: Vec<u8>,
+
+    /// The coverage of every texel. The colour comes from the text that is drawn.
+    coverage: Vec<u8>,
+
     shelves: Vec<Shelf>,
     dirty: Option<TexelRect>,
     texture: Option<Texture>,
@@ -53,7 +57,7 @@ impl GlyphAtlas {
     fn with_size(size: u32, generation: u64) -> Self {
         Self {
             size,
-            pixels: vec![0; size as usize * size as usize * 4],
+            coverage: vec![0; size as usize * size as usize],
             shelves: Vec::new(),
             dirty: None,
             texture: None,
@@ -62,7 +66,7 @@ impl GlyphAtlas {
         }
     }
 
-    /// Where something of `width` × `height` texels in `slot` lies in the texture.
+    /// The texture coordinates of `width` × `height` texels in `slot`.
     pub(crate) fn uv_of(&self, slot: AtlasSlot, width: u32, height: u32) -> UvRect {
         let size = self.size as f32;
 
@@ -137,7 +141,7 @@ impl GlyphAtlas {
         })
     }
 
-    /// Writes a coverage mask as white texels whose alpha is the coverage.
+    /// Copies a coverage mask into `slot`.
     pub(crate) fn write(&mut self, slot: AtlasSlot, width: u32, height: u32, coverage: &[u8]) {
         debug_assert_eq!(
             coverage.len(),
@@ -145,14 +149,9 @@ impl GlyphAtlas {
             "coverage must match the glyph size"
         );
 
-        for row in 0..height {
-            let source = &coverage[(row * width) as usize..((row + 1) * width) as usize];
-            let start = (((slot.y + row) * self.size + slot.x) * 4) as usize;
-            let target = &mut self.pixels[start..start + width as usize * 4];
-
-            for (texel, &alpha) in target.as_chunks_mut::<4>().0.iter_mut().zip(source) {
-                texel.copy_from_slice(&[255, 255, 255, alpha]);
-            }
+        // An outline without any area has nothing to copy.
+        if coverage.is_empty() {
+            return;
         }
 
         let region = TexelRect {
@@ -162,10 +161,41 @@ impl GlyphAtlas {
             height,
         };
 
+        for (row, source) in coverage.chunks_exact(width as usize).enumerate() {
+            let start = self.texel(region.x, region.y + row as u32);
+            self.coverage[start..start + source.len()].copy_from_slice(source);
+        }
+
         self.dirty = Some(self.dirty.map_or(region, |dirty| dirty.union(region)));
     }
 
-    /// Creates or grows the GPU texture as needed and uploads everything written since the last sync.
+    /// The index of the texel at `x` and `y` in the CPU copy.
+    fn texel(&self, x: u32, y: u32) -> usize {
+        y as usize * self.size as usize + x as usize
+    }
+
+    fn all(&self) -> TexelRect {
+        TexelRect {
+            x: 0,
+            y: 0,
+            width: self.size,
+            height: self.size,
+        }
+    }
+
+    /// The texels in `region` the way the GPU wants them: white, with the coverage as their alpha.
+    fn white_texels(&self, region: TexelRect) -> Vec<u8> {
+        (region.y..region.y + region.height)
+            .flat_map(|y| {
+                let start = self.texel(region.x, y);
+                &self.coverage[start..start + region.width as usize]
+            })
+            .flat_map(|&alpha| [255, 255, 255, alpha])
+            .collect()
+    }
+
+    /// Creates or grows the GPU texture as needed and uploads everything written since the last
+    /// sync.
     ///
     /// # Errors
     ///
@@ -183,33 +213,23 @@ impl GlyphAtlas {
             tracing::warn!("the glyph atlas is full at its largest size, so it starts over");
 
             self.shelves.clear();
-            self.pixels.fill(0);
+            self.coverage.fill(0);
             self.overflowed = false;
             self.generation += 1;
-            self.dirty = Some(TexelRect {
-                x: 0,
-                y: 0,
-                width: self.size,
-                height: self.size,
-            });
+            self.dirty = Some(self.all());
         }
 
         let Some(texture) = self.texture else {
-            // No smaller copies here, since the atlas is written to again and drawn at its own size.
-            let image = ImageData::new(self.size, self.size, self.pixels.clone());
+            // No smaller copies here, since the atlas is written to again and drawn at its own
+            // size.
+            let image = ImageData::new(self.size, self.size, self.white_texels(self.all()));
             self.texture = Some(host.create_texture(&image)?);
             self.dirty = None;
             return Ok(());
         };
 
         if let Some(region) = self.dirty.take() {
-            let mut rows = Vec::with_capacity(region.width as usize * region.height as usize * 4);
-            for row in region.y..region.y + region.height {
-                let start = ((row * self.size + region.x) * 4) as usize;
-                rows.extend_from_slice(&self.pixels[start..start + region.width as usize * 4]);
-            }
-
-            host.update_texture(texture.id, region, &rows);
+            host.update_texture(texture.id, region, &self.white_texels(region));
         }
 
         Ok(())
@@ -270,7 +290,16 @@ mod tests {
             })
         );
 
-        let first = ((slot.y * 16 + slot.x) * 4) as usize;
-        assert_eq!(&atlas.pixels[first..first + 4], &[255, 255, 255, 10]);
+        let written = TexelRect {
+            x: slot.x,
+            y: slot.y,
+            width: 1,
+            height: 2,
+        };
+
+        assert_eq!(
+            atlas.white_texels(written),
+            [255, 255, 255, 10, 255, 255, 255, 30]
+        );
     }
 }

@@ -1,4 +1,4 @@
-//! What the update window says at every stage of an update, and the buttons it offers.
+//! The texts and buttons of the update window for every stage.
 
 use std::io::ErrorKind;
 
@@ -9,7 +9,7 @@ use super::ReleaseNotes;
 use crate::VERSION;
 use crate::command::Command;
 
-/// What the status and the window are about.
+/// The subject of the status and the window.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Subject<'a> {
     ReleaseNotes(&'a ReleaseNotes),
@@ -18,7 +18,7 @@ pub(super) enum Subject<'a> {
     Stage(&'a Stage),
 }
 
-/// Everything in the window.
+/// The contents of the window.
 #[derive(Debug, Default)]
 pub(super) struct Content<'a> {
     pub(super) title: String,
@@ -38,7 +38,7 @@ pub(super) enum Message {
     Failure(String),
 }
 
-/// How far the update is, with a text for each end of the bar.
+/// The progress of the update, with a text for each end of the bar.
 #[derive(Debug, Default)]
 pub(super) struct Download {
     pub(super) fraction: f32,
@@ -52,7 +52,7 @@ pub(super) enum Action {
     Run(Command),
 }
 
-/// What the window says about `subject`, and what the user can do about it.
+/// The texts for `subject`, and the actions it offers.
 pub(super) fn describe<'a>(subject: Subject<'a>, updater: &'a Updater) -> Content<'a> {
     match subject {
         Subject::ReleaseNotes(notes) => release_notes(notes),
@@ -81,7 +81,7 @@ fn describe_stage<'a>(stage: &Stage, updater: &Updater) -> Content<'a> {
     }
 }
 
-// ---- The buttons ------------------------------------------------------------------------------
+// ---- The buttons --------------------------------------------------------------------------------
 
 fn close(label: &str) -> (Button, Action) {
     (Button::neutral(label), Action::Close)
@@ -92,7 +92,7 @@ fn run(label: &str, command: Command) -> (Button, Action) {
     (Button::primary(label), Action::Run(command))
 }
 
-// ---- What each of them says -------------------------------------------------------------------
+// ---- What each of them says ---------------------------------------------------------------------
 
 fn release_notes(notes: &ReleaseNotes) -> Content<'_> {
     Content {
@@ -174,8 +174,8 @@ fn manual_upgrade(version: &str) -> Content<'static> {
     }
 }
 
-/// Whether an update can still be stopped. Once files are being replaced, stopping halfway would leave
-/// a broken program behind.
+/// Whether an update can still be stopped. Once files are being replaced, stopping halfway would
+/// leave a broken program behind.
 fn can_cancel(stage: &Stage) -> bool {
     !matches!(stage, Stage::Installing | Stage::Installed { .. })
 }
@@ -204,9 +204,9 @@ fn under_way(progress: &Progress, stage: &Stage, version: &str) -> Content<'stat
     }
 }
 
-// ---- Texts ------------------------------------------------------------------------------------
+// ---- Texts --------------------------------------------------------------------------------------
 
-/// What went wrong, as a sentence for the user.
+/// A description of the error for the user.
 fn explain(error: &Error) -> String {
     let reason = match error {
         Error::SignatureRejected(_) => {

@@ -18,8 +18,8 @@ use crate::graphics::draw_list::{DrawCommand, DrawList, ShaderKind};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
 use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
 use crate::render::plan::{
-    BlurPass, BlurPlan, BlurShader, EffectUniform, FrameSize, Step, ViewportUniform, blur_plan,
-    scissor_for, steps,
+    Blur, BlurPass, BlurShader, EffectUniform, FrameSize, Scissor, Step, ViewportUniform,
+    blur_plan, scissor_for, steps,
 };
 use crate::render::renderer::{Frame, FrameStatus, GraphicsApi, RendererSettings};
 use crate::weather::{Particle, WeatherKind};
@@ -69,7 +69,8 @@ impl DynamicBuffer {
         }
     }
 
-    /// Uploads `bytes`, first replacing the buffer with a larger one if needed. Returns whether it was replaced.
+    /// Uploads `bytes`, first replacing the buffer with a larger one if needed. Returns whether it
+    /// was replaced.
     fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8]) -> bool {
         let needed = bytes.len() as u64;
         debug_assert!(
@@ -97,7 +98,7 @@ impl DynamicBuffer {
     }
 }
 
-/// Why the device was lost, once it was. The driver tells from any thread.
+/// The reason the device was lost, once it was. The driver reports it from any thread.
 type LossReason = Arc<Mutex<Option<String>>>;
 
 /// A window and the images its frames are drawn through.
@@ -127,7 +128,7 @@ pub(crate) struct WgpuBackend {
     sampler: wgpu::Sampler,
     textures: TextureSlots<TextureEntry>,
 
-    /// What shaders that don't read a texture are given.
+    /// A stand-in for shaders that do not read a texture.
     no_texture: wgpu::BindGroup,
 
     vertices: DynamicBuffer,
@@ -320,14 +321,14 @@ impl WgpuBackend {
 
         let no_effect = self.arena.push(&EffectUniform::default());
 
-        for step in steps(frame.draw_list.commands(), size) {
+        for step in steps(frame.draw_list, size) {
             let prepared = match step {
                 Step::Draw(&command) => PreparedStep::Draw {
                     command,
                     effect: EffectUniform::of(&command, size, frame.backdrop)
                         .map_or(no_effect, |effect| self.arena.push(&effect)),
                 },
-                Step::Blur(plan) => self.prepare_blur(plan, size),
+                Step::Blur(blur) => self.prepare_blur(blur, size),
                 Step::Weather => PreparedStep::Weather,
             };
 
@@ -335,10 +336,10 @@ impl WgpuBackend {
         }
     }
 
-    fn prepare_blur(&mut self, plan: BlurPlan, size: FrameSize) -> PreparedStep {
+    fn prepare_blur(&mut self, blur: Blur, size: FrameSize) -> PreparedStep {
         let first_pass = self.blur_passes.len();
 
-        for pass in plan.passes(size) {
+        for pass in blur.passes(size) {
             let uniform = self.arena.push(&EffectUniform::blur_pass(pass));
             self.blur_passes.push((pass, uniform));
         }
@@ -420,7 +421,7 @@ impl WgpuBackend {
                 let source = &surface.targets.image(pass.source).bind_group;
                 let target = &surface.targets.image(pass.target).view;
 
-                self.encode_fullscreen(encoder, pipeline, target, source, *uniform);
+                self.encode_fullscreen(encoder, pipeline, target, source, *uniform, pass.scissor);
             }
         }
     }
@@ -528,6 +529,7 @@ impl WgpuBackend {
         target: &wgpu::TextureView,
         source: &wgpu::BindGroup,
         effect: u32,
+        scissor: Scissor,
     ) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("pgui fullscreen"),
@@ -547,6 +549,7 @@ impl WgpuBackend {
         pass.set_bind_group(0, &self.frame_bind_group, &[0]);
         pass.set_bind_group(1, source, &[]);
         pass.set_bind_group(2, &self.effect_bind_group, &[effect]);
+        pass.set_scissor_rect(scissor.x, scissor.y, scissor.width, scissor.height);
         pass.draw(0..3, 0..1);
     }
 }
@@ -657,8 +660,8 @@ impl Backend for WgpuBackend {
             .iter()
             .any(|step| matches!(step, PreparedStep::Blur { .. }));
 
-        // Glass samples what is already drawn, which a window's own texture cannot provide, so frames
-        // with glass resolve into an offscreen texture and copy it to the window at the end.
+        // Glass samples what is already drawn, which a window's own texture cannot provide, so
+        // frames with glass resolve into an offscreen texture and copy it to the window at the end.
         let target = if uses_glass {
             &surface.targets.frame.view
         } else {
@@ -674,6 +677,7 @@ impl Backend for WgpuBackend {
                 &surface_view,
                 &surface.targets.frame.bind_group,
                 0,
+                scissor_for(size, None),
             );
         }
 
@@ -708,8 +712,8 @@ impl Backend for WgpuBackend {
     }
 }
 
-/// How to have the compositor show what is behind a window. Frames hold premultiplied colours, which
-/// is also what Metal takes under the name of the second choice.
+/// The alpha mode that lets the compositor show what is behind a window. Frames hold premultiplied
+/// colours, which is also what Metal takes under the name of the second choice.
 fn transparent_mode(offered: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMode {
     [
         wgpu::CompositeAlphaMode::PreMultiplied,

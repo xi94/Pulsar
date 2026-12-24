@@ -30,7 +30,7 @@ const SHOW_ITEM: u32 = 0;
 const QUIT_ITEM: u32 = 1;
 const FIRST_ACCOUNT_ITEM: u32 = 2;
 
-/// Everything about the tray that outlives a frame.
+/// The state of the tray between frames.
 #[derive(Debug, Default)]
 pub(super) struct TrayState {
     pub(super) menu: TrayMenu,
@@ -67,8 +67,8 @@ impl Pulsar {
         TrayIcon::new(ICON, tooltip).dimmed(is_locked)
     }
 
-    /// Opens the notice for a login that goes on while nobody can see the window. It then stays with
-    /// that login, even if the window comes back.
+    /// Opens the notice for a login that goes on while nobody can see the window. It then stays
+    /// with that login, even if the window comes back.
     fn open_notice_when_hidden(&mut self, app: &mut AppContext<'_>) {
         if self.tray.notice.is_some() || self.vault.key.is_none() || !app.window().is_hidden() {
             return;
@@ -182,7 +182,7 @@ impl Pulsar {
         app.close_flyout(NOTICE);
     }
 
-    // ---- The system's own menu --------------------------------------------------------------------
+    // ---- The system's own menu ------------------------------------------------------------------
 
     /// The menu under the icon on macOS, and the accounts in it.
     fn system_menu(&self) -> (Vec<TrayMenuItem>, Vec<Target>) {

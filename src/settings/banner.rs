@@ -1,4 +1,4 @@
-//! How the banner of each game looks, and which part of it shows.
+//! The look of each game's banner, and the part of it that shows.
 
 use pgui::{Choice as _, choices};
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ choices! {
     }
 }
 
-/// How the banner of a game fills the window. Every number is a share from 0 to 1.
+/// The layout of a game's banner in the window. Every number is a share from 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct BannerLook {
@@ -27,10 +27,10 @@ pub(crate) struct BannerLook {
 
     pub(crate) strength: f32,
 
-    /// How much of the window's height it covers.
+    /// The share of the window's height it covers.
     pub(crate) height: f32,
 
-    /// How much of the banner the fade from each edge takes.
+    /// The share of the banner that the fade from each edge takes.
     pub(crate) fade_top: f32,
     pub(crate) fade_bottom: f32,
     pub(crate) fade_left: f32,

@@ -1,7 +1,7 @@
 //! Short messages: the notice with a small glyph and the message of an empty page.
 
 use crate::style::TextStyle;
-use crate::ui::{Align, Align2, Layout, Response, Sense, Ui, Widget};
+use crate::ui::{Align, Align2, Context, Layout, Response, Sense, Ui, Widget};
 use crate::widgets::Label;
 use crate::{Color, Vec2};
 
@@ -18,7 +18,11 @@ pub enum NoticeKind {
     Success,
 }
 
-/// One line of text after a small glyph, for problems next to the field they are about.
+/// The size of the glyph, as a share of the line's height.
+const GLYPH_SHARE: f32 = 0.9;
+const GLYPH_GAP: f32 = 6.0;
+
+/// A short text after a small glyph, for problems next to the field they are about.
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Notice {
@@ -26,6 +30,7 @@ pub struct Notice {
     text: String,
     style: TextStyle,
     color: Option<Color>,
+    wrap: bool,
 }
 
 impl Notice {
@@ -36,6 +41,7 @@ impl Notice {
             text: text.into(),
             style: TextStyle::Secondary,
             color: None,
+            wrap: false,
         }
     }
 
@@ -55,29 +61,65 @@ impl Notice {
         }
     }
 
+    /// Sets the text style ([`TextStyle::Secondary`] by default).
     pub fn style(mut self, style: TextStyle) -> Self {
         self.style = style;
         self
     }
 
+    /// Sets another colour than the kind's own.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self
+    }
+
+    /// Wraps the text to the available width instead of cutting it short.
+    pub fn wrap(mut self) -> Self {
+        self.wrap = true;
+        self
+    }
+
+    /// The width of the notice on one line.
+    pub(super) fn natural_width(&self, ctx: &Context) -> f32 {
+        self.text_start(ctx) + ctx.text_width(self.style, &self.text)
+    }
+
+    /// The height of the notice at `width`.
+    pub(super) fn height_in(&self, ctx: &Context, width: f32) -> f32 {
+        ctx.line_height(self.style) * self.lines_in(ctx, width).len() as f32
+    }
+
+    /// The width of the glyph, which is as high as it is wide.
+    fn glyph(&self, ctx: &Context) -> f32 {
+        (ctx.line_height(self.style) * GLYPH_SHARE).round()
+    }
+
+    /// The distance from the notice's left edge to its text.
+    fn text_start(&self, ctx: &Context) -> f32 {
+        self.glyph(ctx) + GLYPH_GAP
+    }
+
+    /// The lines of the text when the notice is `width` wide.
+    fn lines_in(&self, ctx: &Context, width: f32) -> Vec<String> {
+        if self.wrap && self.natural_width(ctx) > width {
+            ctx.wrapped_lines(self.style, &self.text, width - self.text_start(ctx))
+        } else {
+            vec![self.text.clone()]
+        }
     }
 }
 
 impl Widget for Notice {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        const GLYPH_SHARE: f32 = 0.9;
-        const GLYPH_GAP: f32 = 6.0;
         const ALERT_INSET: f32 = 0.06;
 
         let line = ui.ctx().line_height(self.style);
-        let glyph = (line * GLYPH_SHARE).round();
-        let text_width = ui.ctx().text_width(self.style, &self.text);
-        let width = (glyph + GLYPH_GAP + text_width).min(ui.available_width());
+        let glyph = self.glyph(ui.ctx());
+        let width = self.natural_width(ui.ctx()).min(ui.available_width());
+        let lines = self.lines_in(ui.ctx(), width);
 
-        let response = ui.allocate(Vec2::new(width, line), Sense::DISPLAY);
+        let size = Vec2::new(width, line * lines.len() as f32);
+        let response = ui.allocate(size, Sense::DISPLAY);
 
         let theme = *ui.theme();
         let color = self.color.unwrap_or(match self.kind {
@@ -87,7 +129,8 @@ impl Widget for Notice {
         });
 
         let mut text_area = response.rect;
-        let glyph_area = text_area.split_left(glyph).centered(glyph, glyph);
+        let glyph_strip = text_area.split_left(glyph).split_top(line);
+        let glyph_area = glyph_strip.centered(glyph, glyph);
         text_area.split_left(GLYPH_GAP);
 
         let mut painter = ui.painter();
@@ -97,13 +140,10 @@ impl Widget for Notice {
             NoticeKind::Success => painter.check(glyph_area, color),
         }
 
-        painter.text_in(
-            text_area,
-            Align2::LEFT_CENTER,
-            self.style,
-            &self.text,
-            color,
-        );
+        for text in &lines {
+            let row = text_area.split_top(line);
+            painter.text_in(row, Align2::LEFT_CENTER, self.style, text, color);
+        }
 
         response
     }

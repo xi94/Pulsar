@@ -34,7 +34,7 @@ use crate::{CrashReports, Error, Result};
 
 pub(super) use message::show_if_asked as show_message_if_asked;
 
-/// How long the crashed thread waits for its report. If something is badly broken it never comes.
+/// The time a crashed thread waits for its report. If something is badly broken it never comes.
 const PATIENCE: Duration = Duration::from_secs(20);
 
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -54,7 +54,7 @@ static CRASH: CrashSlot = CrashSlot::new();
 /// The place in the code where a panic came from.
 static PANIC_PLACE: Mutex<Option<String>> = Mutex::new(None);
 
-/// What the crashed thread leaves for the reporter. A crashed thread can neither lock nor
+/// The details that a crashed thread hands to the reporter. A crashed thread can neither lock nor
 /// allocate, so these are plain atomics.
 struct CrashSlot {
     is_taken: AtomicBool,
@@ -121,7 +121,7 @@ fn ends_program() -> bool {
     cfg!(panic = "abort") || thread::current().name() == Some("main")
 }
 
-// ---- The crashed thread --------------------------------------------------------------------------
+// ---- The crashed thread -------------------------------------------------------------------------
 
 unsafe extern "system" fn on_exception(exception: *const EXCEPTION_POINTERS) -> i32 {
     if hand_over(exception) {
@@ -175,7 +175,7 @@ fn hand_over(exception: *const EXCEPTION_POINTERS) -> bool {
     true
 }
 
-// ---- The reporter --------------------------------------------------------------------------------
+// ---- The reporter -------------------------------------------------------------------------------
 
 /// A crash that waits for its report.
 #[derive(Debug, Clone, Copy)]

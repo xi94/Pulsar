@@ -8,14 +8,14 @@ use crate::art::{Art, Picture};
 use crate::command::{Command, Commands};
 use crate::setup;
 
-/// How wide the rail is.
+/// The width of the rail.
 pub(crate) const WIDTH: f32 = 60.0;
 
 const MENU_TOP: f32 = 5.0;
 const TILE: f32 = 40.0;
 const BOTTOM_PADDING: f32 = 12.0;
 
-/// What the rail shows.
+/// The contents of the rail.
 pub(crate) struct RailView<'a> {
     pub(crate) games: &'a [Game],
     pub(crate) selected: Game,
@@ -24,14 +24,14 @@ pub(crate) struct RailView<'a> {
     /// The room the window's own buttons need above the rail.
     pub(crate) top_margin: f32,
 
-    /// How far down the first game is, so that it lines up with the page.
+    /// The top of the first game, which lines up with the page.
     pub(crate) games_top: f32,
 
-    /// How much of the library and of the settings is on screen, from 0 to 1.
+    /// The visibility of the library and of the settings, from 0 to 1.
     pub(crate) library_shown: f32,
     pub(crate) settings_shown: f32,
 
-    /// What there is to say about updates, or nothing.
+    /// A summary of the update state, or empty.
     pub(crate) update_summary: &'a str,
 }
 

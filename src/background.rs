@@ -12,7 +12,7 @@ pub(crate) struct Background<T> {
     result: Receiver<T>,
 }
 
-/// How far a piece of [`Background`] work is.
+/// The state of a piece of [`Background`] work.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Progress<T> {
     Running,

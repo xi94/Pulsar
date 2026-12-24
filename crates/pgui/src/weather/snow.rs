@@ -15,14 +15,14 @@ struct LayerLook {
     fall_speed: [f32; 2],
     sway: [f32; 2],
 
-    /// How far a gust carries a flake along.
+    /// The distance a gust carries a flake.
     drift: f32,
 
-    /// How quickly a flake sways, in radians per second.
+    /// The rate at which a flake sways, in radians per second.
     frequency: [f32; 2],
     opacity: [f32; 2],
 
-    /// How much of a flake is solid. Only the ones in focus have an edge at all.
+    /// The solid share of a flake. Only the ones in focus have an edge at all.
     solid: f32,
 }
 
@@ -99,7 +99,7 @@ impl Falling for Flake {
 }
 
 impl Flake {
-    /// How fast the flake moves, in pixels per second.
+    /// The speed of the flake, in pixels per second.
     fn velocity(&self, look: &LayerLook, wind: &Wind, speed: f32, lean: f32) -> Vec2 {
         const FLUTTER: f32 = 0.18;
         const FLUTTER_RATIO: f32 = 1.7;
@@ -168,7 +168,7 @@ impl Snowfall {
         const ON_DARK: Color = Color::rgb(238, 244, 255);
         const ON_LIGHT: Color = Color::rgb(140, 156, 184);
 
-        /// How long the eye sees a flake at once, in seconds. It makes fast ones a little longer.
+        /// The exposure of a flake, in seconds. It makes fast ones a little longer.
         const EXPOSURE: f32 = 0.022;
 
         let color = if is_bright(background) {

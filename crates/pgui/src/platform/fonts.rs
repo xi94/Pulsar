@@ -1,8 +1,8 @@
 //! The operating system's interface fonts.
 //!
 //! The toolkit draws text with the same typeface as the rest of the system. This module finds that
-//! face, its bold weight, and fallback faces that cover scripts and symbols the interface face lacks.
-//! Fallbacks are returned as paths and only read when a character needs them.
+//! face, its bold weight, and fallback faces that cover scripts and symbols the interface face
+//! lacks. Fallbacks are returned as paths and only read when a character needs them.
 
 use std::fmt;
 use std::path::{Path, PathBuf};

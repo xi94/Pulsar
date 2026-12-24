@@ -23,6 +23,7 @@ impl IconImage {
         }
     }
 
+    /// Sets another colour.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
         self

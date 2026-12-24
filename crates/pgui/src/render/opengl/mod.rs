@@ -27,13 +27,13 @@ use crate::graphics::texture::{ImageData, TexelRect, TextureId};
 use crate::platform::NativeHandle;
 use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
 use crate::render::plan::{
-    BlurImage, BlurPlan, BlurShader, EffectUniform, FrameSize, Step, ViewportUniform, blur_plan,
-    scissor_for, steps,
+    Blur, BlurImage, BlurShader, EffectUniform, FrameSize, Scissor, Step, ViewportUniform,
+    blur_plan, scissor_for, steps,
 };
 use crate::render::renderer::{Frame, FrameStatus};
 use crate::weather::{Particle, WeatherKind};
 
-/// Where the uniform blocks of every program read their values.
+/// The binding points of the uniform blocks.
 const VIEWPORT_BINDING: u32 = 0;
 const EFFECT_BINDING: u32 = 1;
 
@@ -91,8 +91,8 @@ impl OpenGl {
         let window = WindowSurface::of(window_handle(&main.window)?)?;
         let context = GlContext::new(&window)?;
 
-        // SAFETY: The context is current on this thread, stays that way, and every object that is used
-        // was created in it.
+        // SAFETY: The context is current on this thread, stays that way, and every object that is
+        // used was created in it.
         unsafe {
             let gl = glow::Context::from_loader_function_cstr(|name| context.function(name));
 
@@ -175,17 +175,17 @@ impl OpenGl {
         }
 
         self.draw_commands(targets, frame, size);
-        self.resolve_to(None, targets, size);
+        self.resolve_to(None, targets, scissor_for(size, None), size);
     }
 
     fn draw_commands(&self, targets: &Targets, frame: &Frame<'_>, size: FrameSize) {
         self.bind_frame(targets, size);
 
-        for step in steps(frame.draw_list.commands(), size) {
+        for step in steps(frame.draw_list, size) {
             match step {
                 Step::Draw(command) => self.draw_command(targets, command, frame, size),
-                Step::Blur(plan) => {
-                    self.blur(targets, plan, size);
+                Step::Blur(blur) => {
+                    self.blur(targets, blur, size);
                     self.bind_frame(targets, size);
                 }
                 Step::Weather => {
@@ -249,21 +249,15 @@ impl OpenGl {
             self.write_uniform(self.effect, &effect);
         }
 
-        let first_index = command.index_offset as usize * size_of::<u32>();
-        let bottom = size.physical_height - scissor.y - scissor.height;
+        self.scissor_to(scissor, size.physical_height);
 
-        // SAFETY: The context is current, everything that is bound belongs to it, and the indices were
-        // uploaded with the draw list this command is from.
+        let first_index = command.index_offset as usize * size_of::<u32>();
+
+        // SAFETY: The context is current, everything that is bound belongs to it, and the indices
+        // were uploaded with the draw list this command is from.
         unsafe {
             self.gl.use_program(Some(self.programs.of(command.shader)));
             self.gl.bind_texture(glow::TEXTURE_2D, image);
-            self.gl.scissor(
-                scissor.x as i32,
-                bottom as i32,
-                scissor.width as i32,
-                scissor.height as i32,
-            );
-
             self.gl.draw_elements(
                 glow::TRIANGLES,
                 command.index_count as i32,
@@ -280,39 +274,49 @@ impl OpenGl {
             return;
         }
 
+        self.scissor_to(scissor_for(size, None), size.physical_height);
+
         // SAFETY: The context is current, and the particles that are drawn were just uploaded.
         unsafe {
             self.gl.use_program(Some(self.programs.weather(kind)));
             self.gl.bind_vertex_array(Some(self.particles.array));
-            self.gl.scissor(
-                0,
-                0,
-                size.physical_width as i32,
-                size.physical_height as i32,
-            );
-
             self.gl
                 .draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, CORNERS, count);
         }
     }
 
-    /// Blurs everything drawn so far. The next piece of glass reads the result.
-    fn blur(&self, targets: &Targets, plan: BlurPlan, size: FrameSize) {
+    /// Limits drawing to a part of an image that is `height` pixels high.
+    fn scissor_to(&self, scissor: Scissor, height: u32) {
+        let bottom = height - scissor.y - scissor.height;
+
+        // SAFETY: The context is current.
+        unsafe {
+            self.gl.scissor(
+                scissor.x as i32,
+                bottom as i32,
+                scissor.width as i32,
+                scissor.height as i32,
+            );
+        }
+    }
+
+    /// Blurs what is drawn so far. The next piece of glass reads the result.
+    fn blur(&self, targets: &Targets, blur: Blur, size: FrameSize) {
         /// One triangle covers the whole image.
         const CORNERS: i32 = 3;
 
-        // SAFETY: The context is current, and copying has to reach all of the frame.
-        unsafe { self.gl.disable(glow::SCISSOR_TEST) };
         let frame = targets.image(BlurImage::Frame);
-        self.resolve_to(Some(frame.framebuffer), targets, size);
+        let behind_glass = blur.frame_scissor(size);
+        self.resolve_to(Some(frame.framebuffer), targets, behind_glass, size);
 
         // SAFETY: The context is current.
         unsafe {
             self.gl.disable(glow::BLEND);
+            self.gl.enable(glow::SCISSOR_TEST);
             self.gl.bind_vertex_array(Some(self.no_vertices));
         }
 
-        for pass in plan.passes(size) {
+        for pass in blur.passes(size) {
             let source = targets.image(pass.source);
             let target = targets.image(pass.target);
 
@@ -322,6 +326,7 @@ impl OpenGl {
             };
 
             self.write_uniform(self.effect, &EffectUniform::blur_pass(pass));
+            self.scissor_to(pass.scissor, target.height as u32);
 
             // SAFETY: The context is current, and the source is not the image that is drawn into.
             unsafe {
@@ -336,9 +341,18 @@ impl OpenGl {
         }
     }
 
-    /// Averages the samples of every pixel into `target`, or into the window without one.
-    fn resolve_to(&self, target: Option<glow::Framebuffer>, targets: &Targets, size: FrameSize) {
-        let (width, height) = (size.physical_width as i32, size.physical_height as i32);
+    /// Averages the samples of the pixels in `area` into `target`, or into the window without one.
+    fn resolve_to(
+        &self,
+        target: Option<glow::Framebuffer>,
+        targets: &Targets,
+        area: Scissor,
+        size: FrameSize,
+    ) {
+        let left = area.x as i32;
+        let right = left + area.width as i32;
+        let top = (size.physical_height - area.y) as i32;
+        let bottom = top - area.height as i32;
 
         // SAFETY: The context is current, and both images are as large as the frame.
         unsafe {
@@ -348,14 +362,14 @@ impl OpenGl {
 
             self.gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, target);
             self.gl.blit_framebuffer(
-                0,
-                0,
-                width,
-                height,
-                0,
-                0,
-                width,
-                height,
+                left,
+                bottom,
+                right,
+                top,
+                left,
+                bottom,
+                right,
+                top,
                 glow::COLOR_BUFFER_BIT,
                 glow::NEAREST,
             );
@@ -515,7 +529,8 @@ impl Shapes {
     fn new(gl: &glow::Context) -> Result<Self, GraphicsError> {
         const STRIDE: i32 = size_of::<Vertex>() as i32;
 
-        // SAFETY: The context is current, and the attributes describe the vertex as it is in memory.
+        // SAFETY: The context is current, and the attributes describe the vertex as it is in
+        // memory.
         unsafe {
             let array = gl.create_vertex_array()?;
             gl.bind_vertex_array(Some(array));
@@ -558,7 +573,8 @@ impl Particles {
         const STRIDE: i32 = size_of::<Particle>() as i32;
         const ATTRIBUTES: u32 = 5;
 
-        // SAFETY: The context is current, and the attributes describe the particle as it is in memory.
+        // SAFETY: The context is current, and the attributes describe the particle as it is in
+        // memory.
         unsafe {
             let array = gl.create_vertex_array()?;
             gl.bind_vertex_array(Some(array));

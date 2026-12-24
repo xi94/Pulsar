@@ -188,15 +188,22 @@ fn backdrop_hash(p: vec2f) -> f32 {
     return f32(h) / 4294967296.0;
 }
 
-fn backdrop_value_noise(p: vec2f) -> f32 {
+// Smooth noise from 0 to 1, followed by how steeply it rises to the right and downwards.
+fn backdrop_noise(p: vec2f) -> vec3f {
     let i = floor(p);
     let f = p - i;
     let s = f * f * (3.0 - 2.0 * f);
+    let rise = 6.0 * f * (1.0 - f);
+
     let a = backdrop_hash(i);
     let b = backdrop_hash(i + vec2f(1.0, 0.0));
     let c = backdrop_hash(i + vec2f(0.0, 1.0));
     let d = backdrop_hash(i + vec2f(1.0, 1.0));
-    return a + (b - a) * s.x + (c - a) * s.y + (a - b - c + d) * s.x * s.y;
+    let twist = a - b - c + d;
+
+    return vec3f(a + (b - a) * s.x + (c - a) * s.y + twist * s.x * s.y,
+                  (b - a + twist * s.y) * rise.x,
+                  (c - a + twist * s.x) * rise.y);
 }
 
 // Positive modulo and floor division for pixel coordinates that may be negative.
@@ -222,8 +229,6 @@ fn backdrop_line(distance: f32, width: f32) -> f32 {
     return saturate(width * 0.5 + 0.5 - abs(distance));
 }
 
-// Every pattern is evaluated and the wanted one selected, so the derivatives the topography lines
-// need are always taken in uniform control flow.
 // Two thin wires twisted around each other, which meet where a barb sits. `along` is the distance
 // from the barb along the wire, and `across` the distance to its side. The space between two barbs is a
 // whole number of half turns, so that the wires meet up again.
@@ -302,129 +307,159 @@ fn backdrop_herringbone(q: vec2f, scale: f32, line_width: f32) -> f32 {
     return backdrop_line(edge * width, line_width);
 }
 
-// `shrink` is how large a pixel of the pattern is on the screen.
-fn backdrop_pattern(pixel: vec2f, origin: vec2f, scale: f32, shrink: f32, style: i32) -> f32 {
-    let stroke = max(i32(round(scale)), 1);
-    let p = vec2i(floor(pixel)) - vec2i(origin);
+fn backdrop_dots(p: vec2i, scale: f32, stroke: i32) -> f32 {
+    let spacing = backdrop_spacing(24.0, scale);
+    return select(0.0, 1.0, backdrop_wrap(p.x, spacing) < stroke && backdrop_wrap(p.y, spacing) < stroke);
+}
 
-    let dot_spacing = backdrop_spacing(24.0, scale);
-    let dots = select(0.0, 1.0, backdrop_wrap(p.x, dot_spacing) < stroke && backdrop_wrap(p.y, dot_spacing) < stroke);
+fn backdrop_grid(p: vec2i, scale: f32) -> f32 {
+    let spacing = backdrop_spacing(40.0, scale);
+    return select(0.0, 1.0, backdrop_wrap(p.x, spacing) == 0 || backdrop_wrap(p.y, spacing) == 0);
+}
 
-    let grid_spacing = backdrop_spacing(40.0, scale);
-    let grid = select(0.0, 1.0, backdrop_wrap(p.x, grid_spacing) == 0 || backdrop_wrap(p.y, grid_spacing) == 0);
+fn backdrop_lines(p: vec2i, scale: f32, stroke: i32) -> f32 {
+    return select(0.0, 1.0, backdrop_wrap(p.x + p.y, backdrop_spacing(10.0, scale)) < stroke);
+}
 
-    let lines = select(0.0, 1.0, backdrop_wrap(p.x + p.y, backdrop_spacing(10.0, scale)) < stroke);
+// Round dots, with every other row moved by half a step.
+fn backdrop_polka(p: vec2i, scale: f32) -> f32 {
+    let spacing = backdrop_spacing(28.0, scale);
+    let row = backdrop_floor_div(p.y, spacing);
+    let offset = select(0, spacing >> 1u, backdrop_wrap(row, 2) == 1);
+    let column = backdrop_floor_div(p.x - offset, spacing);
+    let center = vec2f(f32(column * spacing + offset), f32(row * spacing)) + f32(spacing) * 0.5;
 
-    let polka_spacing = backdrop_spacing(28.0, scale);
-    let polka_row = backdrop_floor_div(p.y, polka_spacing);
-    let polka_offset = select(0, polka_spacing >> 1u, backdrop_wrap(polka_row, 2) == 1);
-    let polka_column = backdrop_floor_div(p.x - polka_offset, polka_spacing);
-    let polka_center = vec2f(f32(polka_column * polka_spacing + polka_offset), f32(polka_row * polka_spacing)) + f32(polka_spacing) * 0.5;
-    let polka = saturate(2.0 * scale + 0.5 - length(vec2f(p) - polka_center));
+    return saturate(2.0 * scale + 0.5 - length(vec2f(p) - center));
+}
 
-    let terrain = vec2f(p) / (170.0 * scale);
-    let height = (backdrop_value_noise(terrain) * 0.65 + backdrop_value_noise(terrain * 2.1 + vec2f(5.2, 1.3)) * 0.35) * 8.0;
-    let contour = min(fract(height), 1.0 - fract(height)) / max(length(vec2f(dpdx(height), dpdy(height))) * shrink, 0.00001);
-    let topography = saturate(1.0 - contour / 0.9);
+// The contour lines of a map. How steep the ground is decides how wide a line gets, so that all of
+// them look equally thin.
+fn backdrop_topography(p: vec2i, scale: f32) -> f32 {
+    let size = 170.0 * scale;
+    let place = vec2f(p) / size;
 
-    let star_spacing = backdrop_spacing(14.0, scale);
-    let star_cell = vec2i(backdrop_floor_div(p.x, star_spacing), backdrop_floor_div(p.y, star_spacing));
+    let hills = backdrop_noise(place) * 0.65;
+    let bumps = backdrop_noise(place * 2.1 + vec2f(5.2, 1.3)) * 0.35;
+    let height = (hills.x + bumps.x) * 8.0;
+    let slope = (hills.yz + bumps.yz * 2.1) * 8.0 / size;
+
+    let contour = min(fract(height), 1.0 - fract(height)) / max(length(slope), 0.00001);
+    return saturate(1.0 - contour / 0.9);
+}
+
+// Stars in loose clusters, a few of them larger and soft, with fainter dust in between.
+fn backdrop_starfield(p: vec2i, scale: f32) -> f32 {
+    let spacing = backdrop_spacing(14.0, scale);
+    let star_cell = vec2i(backdrop_floor_div(p.x, spacing), backdrop_floor_div(p.y, spacing));
     let cell = vec2f(star_cell);
-    let star_jitter = vec2f(backdrop_hash(cell + vec2f(9.0, 0.0)), backdrop_hash(cell + vec2f(0.0, 9.0)));
-    let star = star_cell * star_spacing + 1 + vec2i(star_jitter * f32(max(star_spacing - 3, 1)));
-    let star_seed = backdrop_hash(cell + vec2f(5.0, 3.0));
-    let star_distance = length(vec2f(p - star));
-    let star_sigma = max(0.5 * scale, 0.35);
-    let star_glow = exp(-star_distance * star_distance / (2.0 * star_sigma * star_sigma));
-    let star_shape = select(select(0.0, 1.0, star_distance < 0.5), star_glow, star_seed > 0.9);
-    let star_cluster = backdrop_value_noise(cell / 7.0 + vec2f(3.1, 7.7));
-    let has_star = backdrop_hash(cell) < 0.07 + 0.12 * star_cluster * star_cluster;
-    let stars = select(0.0, star_shape * (0.3 + 0.7 * star_seed * star_seed), has_star);
+    let jitter = vec2f(backdrop_hash(cell + vec2f(9.0, 0.0)), backdrop_hash(cell + vec2f(0.0, 9.0)));
+    let star = star_cell * spacing + 1 + vec2i(jitter * f32(max(spacing - 3, 1)));
+
+    let seed = backdrop_hash(cell + vec2f(5.0, 3.0));
+    let away = length(vec2f(p - star));
+    let sigma = max(0.5 * scale, 0.35);
+    let shape = select(select(0.0, 1.0, away < 0.5), exp(-away * away / (2.0 * sigma * sigma)), seed > 0.9);
+
+    let cluster = backdrop_noise(cell / 7.0 + vec2f(3.1, 7.7)).x;
+    let has_star = backdrop_hash(cell) < 0.07 + 0.12 * cluster * cluster;
+    let stars = select(0.0, shape * (0.3 + 0.7 * seed * seed), has_star);
 
     let dust_spacing = backdrop_spacing(9.0, scale);
     let dust_cell = vec2i(backdrop_floor_div(p.x, dust_spacing), backdrop_floor_div(p.y, dust_spacing));
-    let dust_key = vec2f(dust_cell) + vec2f(101.0, 57.0);
-    let dust = dust_cell * dust_spacing
-        + vec2i(vec2f(backdrop_hash(dust_key + vec2f(9.0, 0.0)), backdrop_hash(dust_key + vec2f(0.0, 9.0))) * f32(dust_spacing));
-    let dust_level = select(0.0, 0.12 + 0.12 * backdrop_hash(dust_key + vec2f(5.0, 3.0)), all(p == dust) && backdrop_hash(dust_key) < 0.2);
-    let starfield = max(stars, dust_level);
+    let key = vec2f(dust_cell) + vec2f(101.0, 57.0);
+    let dust_jitter = vec2f(backdrop_hash(key + vec2f(9.0, 0.0)), backdrop_hash(key + vec2f(0.0, 9.0)));
+    let speck = dust_cell * dust_spacing + vec2i(dust_jitter * f32(dust_spacing));
+    let has_dust = all(p == speck) && backdrop_hash(key) < 0.2;
+    let dust = select(0.0, 0.12 + 0.12 * backdrop_hash(key + vec2f(5.0, 3.0)), has_dust);
 
-    let scanlines = select(0.0, 1.0, backdrop_wrap(p.y, backdrop_spacing(3.0, scale)) < stroke);
+    return max(stars, dust);
+}
 
-    let hatch_spacing = backdrop_spacing(14.0, scale);
-    let crosshatch = select(0.0, 1.0, backdrop_wrap(p.x + p.y, hatch_spacing) < stroke || backdrop_wrap(p.x - p.y, hatch_spacing) < stroke);
+fn backdrop_scanlines(p: vec2i, scale: f32, stroke: i32) -> f32 {
+    return select(0.0, 1.0, backdrop_wrap(p.y, backdrop_spacing(3.0, scale)) < stroke);
+}
 
-    let line_width = max(scale, 1.0);
-    let q = vec2f(p);
+fn backdrop_crosshatch(p: vec2i, scale: f32, stroke: i32) -> f32 {
+    let spacing = backdrop_spacing(14.0, scale);
+    return select(0.0, 1.0, backdrop_wrap(p.x + p.y, spacing) < stroke || backdrop_wrap(p.x - p.y, spacing) < stroke);
+}
 
-    let wave_turn = 6.2831853 / (56.0 * scale);
-    let wave_height = 5.0 * scale;
-    let wave_spacing = 20.0 * scale;
-    let wave_slope = wave_height * wave_turn * cos(q.x * wave_turn);
-    let wave_offset = backdrop_repeat(vec2f(0.0, q.y + wave_height * sin(q.x * wave_turn)), vec2f(1.0, wave_spacing)).y;
-    let waves = backdrop_line((wave_offset - wave_spacing * 0.5) / sqrt(1.0 + wave_slope * wave_slope), line_width);
+fn backdrop_waves(q: vec2f, scale: f32, line_width: f32) -> f32 {
+    let turn = 6.2831853 / (56.0 * scale);
+    let height = 5.0 * scale;
+    let spacing = 20.0 * scale;
+    let slope = height * turn * cos(q.x * turn);
+    let offset = backdrop_repeat(vec2f(0.0, q.y + height * sin(q.x * turn)), vec2f(1.0, spacing)).y;
 
-    let triangle_height = 34.0 * scale;
-    let triangle_axes = vec3f(q.y, q.y * 0.5 + q.x * 0.8660254, q.y * 0.5 - q.x * 0.8660254) / triangle_height;
-    let triangle_edges = abs(fract(triangle_axes + 0.5) - 0.5) * triangle_height;
-    let triangles = backdrop_line(min(triangle_edges.x, min(triangle_edges.y, triangle_edges.z)), line_width);
+    return backdrop_line((offset - spacing * 0.5) / sqrt(1.0 + slope * slope), line_width);
+}
 
-    // Rows of circles, each of which covers the lower half of the row above it. The lowest circle that
-    // reaches a pixel is the one to be seen there.
-    let scale_radius = 26.0 * scale;
-    let scale_row = floor(q.y / (scale_radius * 0.5));
-    var scale_distance = scale_radius;
+fn backdrop_triangles(q: vec2f, scale: f32, line_width: f32) -> f32 {
+    let height = 34.0 * scale;
+    let axes = vec3f(q.y, q.y * 0.5 + q.x * 0.8660254, q.y * 0.5 - q.x * 0.8660254) / height;
+    let edges = abs(fract(axes + 0.5) - 0.5) * height;
+
+    return backdrop_line(min(edges.x, min(edges.y, edges.z)), line_width);
+}
+
+// Rows of circles, each of which covers the lower half of the row above it. The lowest circle that
+// reaches a pixel is the one to be seen there.
+fn backdrop_scales(q: vec2f, scale: f32, line_width: f32) -> f32 {
+    let radius = 26.0 * scale;
+    let first_row = floor(q.y / (radius * 0.5));
+    var distance = radius;
     for (var index = 0; index < 4; index++) {
-        let above = f32(index);
-        let row = scale_row + 2.0 - above;
-        let shift = backdrop_repeat(vec2f(row, 0.0), vec2f(2.0, 1.0)).x * scale_radius;
-        let across = backdrop_repeat(vec2f(q.x - shift, 0.0), vec2f(2.0 * scale_radius, 1.0)).x - scale_radius;
-        let reach = length(vec2f(across, q.y - row * scale_radius * 0.5));
+        let row = first_row + 2.0 - f32(index);
+        let shift = backdrop_repeat(vec2f(row, 0.0), vec2f(2.0, 1.0)).x * radius;
+        let across = backdrop_repeat(vec2f(q.x - shift, 0.0), vec2f(2.0 * radius, 1.0)).x - radius;
+        let reach = length(vec2f(across, q.y - row * radius * 0.5));
 
-        if (reach < scale_radius) {
-            scale_distance = reach;
+        if (reach < radius) {
+            distance = reach;
             break;
         }
     }
 
-    let scale_edge = backdrop_line(scale_radius - line_width * 0.5 - scale_distance, line_width);
-    let scale_arcs = max(backdrop_line(scale_radius * 0.7 - scale_distance, line_width),
-                           backdrop_line(scale_radius * 0.4 - scale_distance, line_width));
-    let scales = max(scale_edge, scale_arcs * 0.7);
+    let edge = backdrop_line(radius - line_width * 0.5 - distance, line_width);
+    let arcs = max(backdrop_line(radius * 0.7 - distance, line_width),
+                   backdrop_line(radius * 0.4 - distance, line_width));
 
-    let brick_height = backdrop_spacing(18.0, scale);
-    let brick_width = backdrop_spacing(44.0, scale);
-    let brick_shift = select(0, brick_width >> 1u, backdrop_wrap(backdrop_floor_div(p.y, brick_height), 2) == 1);
-    let is_joint = backdrop_wrap(p.y, brick_height) < stroke || backdrop_wrap(p.x - brick_shift, brick_width) < stroke;
-    let bricks = select(0.0, 1.0, is_joint);
+    return max(edge, arcs * 0.7);
+}
 
-    var pattern = 0.0;
-    pattern = select(pattern, dots, style == 1);
-    pattern = select(pattern, grid, style == 2);
-    pattern = select(pattern, lines, style == 3);
-    pattern = select(pattern, polka, style == 4);
-    pattern = select(pattern, topography, style == 5);
-    pattern = select(pattern, starfield, style == 6);
-    pattern = select(pattern, scanlines, style == 7);
-    pattern = select(pattern, crosshatch, style == 8);
-    pattern = select(pattern, waves, style == 10);
-    pattern = select(pattern, triangles, style == 12);
-    pattern = select(pattern, scales, style == 14);
-    pattern = select(pattern, bricks, style == 15);
+fn backdrop_bricks(p: vec2i, scale: f32, stroke: i32) -> f32 {
+    let height = backdrop_spacing(18.0, scale);
+    let width = backdrop_spacing(44.0, scale);
+    let shift = select(0, width >> 1u, backdrop_wrap(backdrop_floor_div(p.y, height), 2) == 1);
 
-    if (style == 9) {
-        pattern = backdrop_barbed_wire(q, scale);
+    return select(0.0, 1.0, backdrop_wrap(p.y, height) < stroke || backdrop_wrap(p.x - shift, width) < stroke);
+}
+
+// How much of the pattern `style` there is at a pixel, from 0 to 1.
+fn backdrop_pattern(pixel: vec2f, origin: vec2f, scale: f32, style: i32) -> f32 {
+    let stroke = max(i32(round(scale)), 1);
+    let line_width = max(scale, 1.0);
+    let p = vec2i(floor(pixel)) - vec2i(origin);
+    let q = vec2f(p);
+
+    switch (style) {
+        case 1: { return backdrop_dots(p, scale, stroke); }
+        case 2: { return backdrop_grid(p, scale); }
+        case 3: { return backdrop_lines(p, scale, stroke); }
+        case 4: { return backdrop_polka(p, scale); }
+        case 5: { return backdrop_topography(p, scale); }
+        case 6: { return backdrop_starfield(p, scale); }
+        case 7: { return backdrop_scanlines(p, scale, stroke); }
+        case 8: { return backdrop_crosshatch(p, scale, stroke); }
+        case 9: { return backdrop_barbed_wire(q, scale); }
+        case 10: { return backdrop_waves(q, scale, line_width); }
+        case 11: { return backdrop_checker(q, scale); }
+        case 12: { return backdrop_triangles(q, scale, line_width); }
+        case 13: { return backdrop_herringbone(q, scale, line_width); }
+        case 14: { return backdrop_scales(q, scale, line_width); }
+        case 15: { return backdrop_bricks(p, scale, stroke); }
+        default: { return 0.0; }
     }
-
-    if (style == 11) {
-        pattern = backdrop_checker(q, scale);
-    }
-
-    if (style == 13) {
-        pattern = backdrop_herringbone(q, scale, line_width);
-    }
-
-    return pattern;
 }
 
 fn pattern_strength(style: i32) -> f32 {
@@ -461,11 +496,11 @@ fn fs_backdrop(input: VertexOutput) -> @location(0) vec4f {
     let scale = max(effect.b.x, 0.5);
     var pattern = 0.0;
     if (shrink >= 1.0) {
-        pattern = backdrop_pattern(pixel, center, scale, 1.0, style);
+        pattern = backdrop_pattern(pixel, center, scale, style);
     } else {
         for (var index = 0; index < 16; index++) {
             let sample_offset = (vec2f(f32(index & 3), f32(index >> 2u)) - 1.5) * 0.25 / shrink;
-            pattern += backdrop_pattern(pixel + sample_offset, center, scale, shrink, style) / 16.0;
+            pattern += backdrop_pattern(pixel + sample_offset, center, scale, style) / 16.0;
         }
 
         // Dots and stars get smaller in both directions, and lines only in one. A checkerboard

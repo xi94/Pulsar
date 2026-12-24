@@ -2,8 +2,8 @@
 //!
 //! An immediate-mode UI is rebuilt every frame, so a widget cannot be recognised by its address. It
 //! is recognised by its [`Id`] instead: a hash of where it sits (its parent's id) and what it is
-//! (its label, or a salt the application picks). The same widget gets the same id frame after frame,
-//! which is what lets pgui keep its hover fade, focus, caret and scroll position.
+//! (its label, or a salt the application picks). The same widget gets the same id frame after
+//! frame, which is what lets pgui keep its hover fade, focus, caret and scroll position.
 
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};

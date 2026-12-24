@@ -49,13 +49,13 @@ pub struct FilePicker {
     purpose: Purpose,
 }
 
-/// What the user chooses in the dialog.
+/// The kind of choice a dialog asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Purpose {
     OpenFile,
     OpenFolder,
 
-    /// Where to save something, with a name to start from.
+    /// A place to save a file, with a suggested name.
     SaveFile(String),
 }
 
@@ -65,12 +65,13 @@ pub struct OpenFilePicker {
     answer: Receiver<Option<PathBuf>>,
 }
 
-/// What came of an [`OpenFilePicker`].
+/// The state of an [`OpenFilePicker`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PickedFile {
     /// The dialog is still open.
     Waiting,
 
+    /// The user chose this file or folder.
     Chosen(PathBuf),
 
     /// The dialog was closed without a choice, or the system could not show it.
@@ -78,6 +79,7 @@ pub enum PickedFile {
 }
 
 impl FilePicker {
+    /// A dialog that asks for a file, with `title` in its title bar.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -93,8 +95,8 @@ impl FilePicker {
         self
     }
 
-    /// Asks where to save a file instead, and suggests a name for it. The system asks before the user
-    /// picks a file that exists.
+    /// Asks where to save a file instead, and suggests a name for it. The system asks before the
+    /// user picks a file that exists.
     ///
     /// ```no_run
     /// use pgui::prelude::*;

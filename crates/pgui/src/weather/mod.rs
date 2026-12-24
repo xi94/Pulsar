@@ -1,7 +1,8 @@
 //! Snow and rain behind the interface.
 //!
-//! The particles move on the CPU and are drawn with one instanced call. They are kept apart from the
-//! widgets, so a window where only the weather moves does not have to build its interface again.
+//! The particles move on the CPU and are drawn with one instanced call. They are kept apart from
+//! the widgets, so a window where only the weather moves does not have to build its interface
+//! again.
 
 mod rain;
 mod sky;
@@ -31,31 +32,37 @@ use self::snow::Snowfall;
 /// It stands still while [`Motion`](crate::Motion) is turned off.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Weather {
+    /// The kind of weather.
     pub kind: WeatherKind,
 
-    /// How fast it falls. 1 is a calm day.
+    /// The falling speed. 1 is a calm day.
     pub speed: f32,
 
-    /// How far it leans from straight down, in degrees. Positive leans to the right.
+    /// The angle from straight down, in degrees. Positive leans to the right.
     pub angle: f32,
 
-    /// How much of it falls. 1 is the usual amount.
+    /// The amount of weather. 1 is the usual amount.
     pub amount: f32,
 
-    /// How large the flakes or drops are. 1 is the usual size.
+    /// The size of the flakes or drops. 1 is the usual size.
     pub size: f32,
 
-    /// How much the wind changes, from 0 for not at all to 1.
+    /// The strength of the gusts, from 0 for not at all to 1.
     pub gusts: f32,
 }
 
+/// A kind of weather.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WeatherKind {
+    /// Flakes that sway on their way down.
     Snow,
+
+    /// Thin, fast streaks.
     Rain,
 }
 
 impl Weather {
+    /// An ordinary day of this weather.
     pub const fn new(kind: WeatherKind) -> Self {
         Self {
             kind,
@@ -67,30 +74,35 @@ impl Weather {
         }
     }
 
+    /// Sets how fast it falls. 1 is a calm day.
     #[must_use]
     pub const fn speed(mut self, speed: f32) -> Self {
         self.speed = speed;
         self
     }
 
+    /// Sets how far it leans from straight down, in degrees. Positive leans to the right.
     #[must_use]
     pub const fn angle(mut self, degrees: f32) -> Self {
         self.angle = degrees;
         self
     }
 
+    /// Sets how much of it falls. 1 is the usual amount.
     #[must_use]
     pub const fn amount(mut self, amount: f32) -> Self {
         self.amount = amount;
         self
     }
 
+    /// Sets how large the flakes or drops are. 1 is the usual size.
     #[must_use]
     pub const fn size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
 
+    /// Sets how much the wind changes, from 0 for not at all to 1.
     #[must_use]
     pub const fn gusts(mut self, strength: f32) -> Self {
         self.gusts = strength;
@@ -115,8 +127,8 @@ pub(crate) struct Particle {
 
     pub half_width: f32,
 
-    /// For flakes: how much is solid before they fade out, from 0 to 1, and an angle that makes each one
-    /// uneven in its own way. Streaks do not use it.
+    /// The solid share of a flake, from 0 to 1, and an angle that makes each one uneven in its own
+    /// way. Streaks do not use it.
     pub shape: [f32; 2],
 
     /// Packed like the colour of a vertex.
@@ -194,7 +206,7 @@ impl WeatherField {
         }
     }
 
-    /// What to draw, or nothing in clear weather.
+    /// The particles to draw, or `None` in clear weather.
     pub(crate) fn particles(&self) -> Option<(WeatherKind, &[Particle])> {
         let sky = self.sky.as_ref()?;
         Some((sky.kind(), &self.particles))

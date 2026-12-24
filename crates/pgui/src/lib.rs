@@ -53,7 +53,8 @@
 //! - [`Response`] reports clicks, hover, drags, focus and changes.
 //! - [`widgets`], [`containers`] and [`overlays`] are the building blocks.
 //! - [`Theme`] holds the colours and [`Style`] every other design token.
-//! - [`choices!`] defines a set of choices, such as [`ThemeKind`], for lists to show and files to keep.
+//! - [`choices!`] defines a set of choices, such as [`ThemeKind`], for lists to show and files to
+//!   keep.
 //! - [`Painter`] and [`visuals`] draw custom widgets that match the built-in ones.
 
 mod animation;

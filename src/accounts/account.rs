@@ -61,10 +61,10 @@ pub(crate) struct Account {
     /// The account's name within this run of the app.
     pub(crate) id: AccountId,
 
-    /// What the Riot Client's form asks for.
+    /// The name to sign in with, which nobody else sees in the games.
     pub(crate) username: String,
 
-    /// What the Riot Client's form asks for.
+    /// The password to sign in with.
     pub(crate) password: Secret,
 
     /// The user's own words about the account.
@@ -85,11 +85,11 @@ pub(crate) struct Account {
     /// The place in "Your order", in every game that shows the account.
     pub(crate) order: u32,
 
-    /// What was last looked up about it.
+    /// The result of the last lookup.
     pub(crate) stats: AccountStats,
 }
 
-/// What a rank block has to show for an account.
+/// The state of an account's rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Standing {
     /// There is no Riot ID to look up.
@@ -151,7 +151,7 @@ impl Account {
         self.last_played.into_iter().max().unwrap_or(0)
     }
 
-    /// What a rank block has to show in `game`.
+    /// The state of the account's rank in `game`.
     pub(crate) fn standing(&self, game: RankedGame) -> Standing {
         if self.riot_id.is_empty() {
             Standing::NoRiotId

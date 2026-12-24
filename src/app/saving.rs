@@ -12,7 +12,7 @@ use crate::storage::{self, Storage};
 /// Changes are saved once they have settled for this long, so dragging a slider writes one file.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-/// How long to wait before trying again after saving failed.
+/// The delay before another attempt after saving failed.
 const SAVE_RETRY: Duration = Duration::from_secs(10);
 
 /// Brings the files up to date with what changed, and remembers what the user knows about it.
@@ -114,19 +114,23 @@ impl Pulsar {
 
         match due.checked_duration_since(Instant::now()) {
             Some(wait) if !wait.is_zero() => ctx.request_repaint_after(wait),
-            _ => self.save_everything(ctx),
+            _ => {
+                self.save_everything(ctx);
+            }
         }
     }
 
     /// Saves the accounts and the settings. Tells the user once when that stops working and keeps
-    /// trying.
-    pub(super) fn save_everything(&mut self, ctx: &mut Context) {
+    /// trying. Returns whether everything that may be saved is saved.
+    pub(super) fn save_everything(&mut self, ctx: &mut Context) -> bool {
         let is_saved = self.saving.save(&self.vault, &self.settings);
 
         let was_told = std::mem::replace(&mut self.saving.has_told_failure, !is_saved);
         if !is_saved && !was_told {
             ctx.toast(Toast::new("Your changes could not be saved."));
         }
+
+        is_saved
     }
 
     pub(super) fn save_before_ending(&mut self) {

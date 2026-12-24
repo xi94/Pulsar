@@ -22,7 +22,7 @@ const FIELD_GAP: f32 = 14.0;
 /// Fast enough that the thumb sits right under the pointer while it is dragged.
 const FOLLOW_RATE: f32 = 1000.0;
 
-/// How a slider writes its value, and how it reads one that was typed.
+/// The format in which a slider shows and reads its value.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -35,20 +35,24 @@ pub enum ValueFormat {
     /// A share, with 1 as "100%".
     Percent,
 
+    /// The value with this many decimals.
     Decimals(usize),
 
     /// The value with this many decimals and a times sign, as "1.5×".
     Multiplier(usize),
 
+    /// An angle, as "45°".
     Degrees,
 }
 
 impl ValueFormat {
+    /// The value as people read it, with its unit.
     pub fn write(self, value: f32) -> String {
         self.number(value) + self.unit()
     }
 
-    /// The value that `text` stands for, with or without its unit. A comma works as well as a point.
+    /// The value that `text` stands for, with or without its unit. A comma works as well as a
+    /// point.
     pub fn read(self, text: &str) -> Option<f32> {
         read_number(text).map(|number| self.value_of(number))
     }
@@ -158,7 +162,7 @@ impl<'a> Slider<'a> {
         (self.range.end() - self.range.start()).max(f32::EPSILON)
     }
 
-    /// How far along the range the value is, 0 to 1.
+    /// The position of the value in the range, 0 to 1.
     fn share(&self) -> f32 {
         ((*self.value - self.range.start()) / self.span()).clamp(0.0, 1.0)
     }

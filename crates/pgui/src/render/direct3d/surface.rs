@@ -31,7 +31,7 @@ pub(super) struct Surface {
     pub(super) targets: Targets,
     swap_chain: IDXGISwapChain1,
 
-    /// What puts the images of a transparent window on screen. Other windows show them directly.
+    /// The composition that shows a transparent window. Other windows do without.
     composition: Option<Composition>,
 }
 
@@ -87,7 +87,7 @@ impl Surface {
         })
     }
 
-    /// What the window is cleared to. Only a transparent one lets something through.
+    /// The colour the window is cleared to. Only a transparent one lets something through.
     pub(super) fn clear_color(&self, color: Color) -> [f32; 4] {
         let alpha = if self.composition.is_some() {
             color.a

@@ -43,7 +43,7 @@ const TIME_UNITS: [TimeUnit; 6] = [
     },
 ];
 
-/// Where `query` first appears in `text` ignoring case, as a byte offset into `text`.
+/// The first position of `query` in `text`, ignoring case, as a byte offset into `text`.
 pub(crate) fn find_ignoring_case(text: &str, query: &str) -> Option<usize> {
     let wanted: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
 
@@ -61,7 +61,8 @@ pub(crate) fn contains_ignoring_case(text: &str, query: &str) -> bool {
     find_ignoring_case(text, query).is_some()
 }
 
-/// How long before `now` something happened, such as "2 hours ago". Both are Unix seconds.
+/// Describes how long before `now` something happened, such as "2 hours ago". Both are Unix
+/// seconds.
 pub(crate) fn relative_time(then: i64, now: i64) -> String {
     let elapsed = now.saturating_sub(then).max(0);
 

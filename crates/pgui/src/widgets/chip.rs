@@ -24,11 +24,12 @@ pub struct Chip {
 }
 
 impl Chip {
+    /// A chip that says `text`.
     pub fn new(text: impl Into<String>) -> Self {
         Self { text: text.into() }
     }
 
-    /// How much room the chip takes, for lining up a column of them.
+    /// The size of the chip, for lining up a column of them.
     pub fn size(&self, ctx: &Context) -> Vec2 {
         let text = Vec2::new(
             ctx.text_width(TextStyle::Secondary, &self.text),

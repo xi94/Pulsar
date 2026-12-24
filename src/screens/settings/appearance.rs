@@ -16,7 +16,7 @@ impl Options<'_, '_> {
         self.show_effects(page);
     }
 
-    // ---- Theme --------------------------------------------------------------------------------
+    // ---- Theme ----------------------------------------------------------------------------------
 
     fn show_theme(&mut self, page: &mut OptionsUi<'_>) {
         page.group("Theme");
@@ -129,7 +129,7 @@ impl Options<'_, '_> {
         }
     }
 
-    // ---- Text and cursor ----------------------------------------------------------------------
+    // ---- Text and cursor ------------------------------------------------------------------------
 
     fn show_text(&mut self, page: &mut OptionsUi<'_>) {
         let (settings, defaults) = (&mut *self.settings, &self.defaults);
@@ -209,7 +209,7 @@ impl Options<'_, '_> {
         );
     }
 
-    // ---- Glass and motion ---------------------------------------------------------------------
+    // ---- Glass and motion -----------------------------------------------------------------------
 
     fn show_effects(&mut self, page: &mut OptionsUi<'_>) {
         const DEMO_HEIGHT: f32 = 92.0;
@@ -283,7 +283,7 @@ impl Options<'_, '_> {
     }
 }
 
-/// What the list of themes offers.
+/// An entry in the list of themes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum ThemeChoice {
     BuiltIn(ThemeFamily),
@@ -325,7 +325,9 @@ fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: 
     const TEXT: &str = "Hamsters Love Fika";
 
     let choice = Segmented::new("shape", shape, CaretShape::labelled()).natural_width(page.ui());
-    let is_side_by_side = choice + GAP + SAMPLE.x <= page.width();
+    let sample = CaretSample::new(TEXT, SAMPLE).natural_width(page.ui());
+    let sample = Vec2::new(sample.max(SAMPLE.x), SAMPLE.y);
+    let is_side_by_side = choice + GAP + sample.x <= page.width();
     let height = if is_side_by_side {
         SAMPLE.y
     } else {
@@ -347,8 +349,8 @@ fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: 
             ui.with_layout(layout.with_spacing(GAP), |ui| {
                 ui.add(Segmented::new("shape", shape, CaretShape::labelled()));
 
-                let width = ui.available_width().min(SAMPLE.x);
-                ui.add(CaretSample::new(TEXT, Vec2::new(width, SAMPLE.y)));
+                let width = ui.available_width().min(sample.x);
+                ui.add(CaretSample::new(TEXT, Vec2::new(width, sample.y)));
             });
         });
     });

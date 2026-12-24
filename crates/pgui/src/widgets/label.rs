@@ -3,10 +3,11 @@
 use std::borrow::Cow;
 
 use crate::style::TextStyle;
-use crate::ui::{Align, Align2, Context, Response, Ui, Widget};
+use crate::text::{measure_tracked, wrap_evenly, wrap_within};
+use crate::ui::{Align, Align2, Context, Response, Sense, Ui, Widget};
 use crate::{Color, Rect, Vec2};
 
-/// How far below the text its shadow is, and how strong.
+/// The offset and the strength of the text shadow.
 const SHADOW_DROP: f32 = 1.0;
 const SHADOW_SHARE: f32 = 0.6;
 
@@ -23,8 +24,13 @@ pub enum TextTone {
     /// Faintest, for hints and metadata.
     Faint,
 
+    /// The accent colour.
     Accent,
+
+    /// For what went wrong.
     Error,
+
+    /// For what went well.
     Success,
 }
 
@@ -49,6 +55,7 @@ impl TextTone {
 pub struct Label {
     text: String,
     style: TextStyle,
+    smaller: Option<TextStyle>,
     tone: TextTone,
     color: Option<Color>,
     wrap: bool,
@@ -67,6 +74,7 @@ impl Label {
         Self {
             text: text.into(),
             style: TextStyle::Body,
+            smaller: None,
             tone: TextTone::Normal,
             color: None,
             wrap: false,
@@ -80,11 +88,13 @@ impl Label {
         }
     }
 
+    /// Sets the text style ([`TextStyle::Body`] by default).
     pub fn style(mut self, style: TextStyle) -> Self {
         self.style = style;
         self
     }
 
+    /// Sets which theme colour the text has.
     pub fn tone(mut self, tone: TextTone) -> Self {
         self.tone = tone;
         self
@@ -103,6 +113,12 @@ impl Label {
     /// An explicit colour, overriding the tone.
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Uses `style` instead when there is too little room for the text in its own.
+    pub fn or_smaller(mut self, style: TextStyle) -> Self {
+        self.smaller = Some(style);
         self
     }
 
@@ -166,15 +182,40 @@ impl Label {
         self.tracking
     }
 
-    /// How wide the text is on one line.
-    pub(super) fn natural_width(&self, ctx: &Context) -> f32 {
+    /// The width of the text on one line.
+    pub fn natural_width(&self, ctx: &Context) -> f32 {
         let text = self.shown_text();
 
         match ctx.fonts() {
             Some(fonts) if self.tracking > 0.0 => {
-                crate::text::measure_tracked(self.style.font(fonts), &text, self.tracking)
+                measure_tracked(self.style.font(fonts), &text, self.tracking)
             }
             _ => ctx.text_width(self.style, &text),
+        }
+    }
+
+    /// The height of the text at `width`.
+    pub(super) fn height_in(&self, ctx: &Context, width: f32) -> f32 {
+        let line = ctx.line_height(self.style);
+
+        if self.wrap && self.natural_width(ctx) > width {
+            line * self.lines_in(ctx, &self.shown_text(), width).len() as f32
+        } else {
+            line
+        }
+    }
+
+    /// `text` broken into the lines it has at `width`.
+    fn lines_in<'t>(&self, ctx: &Context, text: &'t str, width: f32) -> Vec<&'t str> {
+        let Some(fonts) = ctx.fonts() else {
+            return vec![text];
+        };
+
+        let font = self.style.font(fonts);
+        if self.align == Align::Center {
+            wrap_evenly(font, text, width, self.max_lines)
+        } else {
+            wrap_within(font, text, width, self.max_lines)
         }
     }
 
@@ -188,12 +229,18 @@ impl Label {
 }
 
 impl Widget for Label {
-    fn ui(self, ui: &mut Ui<'_>) -> Response {
+    fn ui(mut self, ui: &mut Ui<'_>) -> Response {
         let color = self.resolved_color(ui);
         let room = self
             .width
             .unwrap_or(f32::INFINITY)
             .min(ui.available_width());
+
+        if let Some(smaller) = self.smaller
+            && self.natural_width(ui.ctx()) > room
+        {
+            self.style = smaller;
+        }
 
         let text = if self.cut_start {
             without_start(ui, self.style, &self.text, room).into()
@@ -210,20 +257,9 @@ impl Widget for Label {
         };
 
         if self.wrap && natural > room {
-            let lines = match ui.ctx().fonts() {
-                Some(fonts) => {
-                    let font = self.style.font(fonts);
-                    if self.align == Align::Center {
-                        crate::text::wrap_evenly(font, &text, room, self.max_lines)
-                    } else {
-                        crate::text::wrap_within(font, &text, room, self.max_lines)
-                    }
-                }
-                None => vec![&*text],
-            };
-
+            let lines = self.lines_in(ui.ctx(), &text, room);
             let size = Vec2::new(room, line * lines.len() as f32);
-            let response = ui.allocate(size, crate::Sense::DISPLAY);
+            let response = ui.allocate(size, Sense::DISPLAY);
 
             let mut painter = ui.painter();
             let mut row = Rect::new(response.rect.x, response.rect.y, room, line);
@@ -242,7 +278,7 @@ impl Widget for Label {
             natural.min(room)
         };
 
-        let response = ui.allocate(Vec2::new(width, line), crate::Sense::DISPLAY);
+        let response = ui.allocate(Vec2::new(width, line), Sense::DISPLAY);
 
         let mut painter = ui.painter();
         if self.has_shadow {
@@ -316,5 +352,33 @@ impl Ui<'_> {
                 .faint()
                 .small_caps(1.1),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::RawInput;
+
+    #[test]
+    fn a_title_without_room_uses_its_smaller_style() {
+        let mut ctx = Context::new();
+        let title = || {
+            Label::new("League of Legends")
+                .style(TextStyle::Display)
+                .or_smaller(TextStyle::TitleStrong)
+        };
+
+        let full = ctx.text_width(TextStyle::Display, "League of Legends");
+        let smaller = ctx.text_width(TextStyle::TitleStrong, "League of Legends");
+
+        ctx.run(RawInput::default(), |ui| {
+            assert_eq!(ui.add(title().width(full)).rect.w, full);
+            assert_eq!(ui.row(40.0, |ui| ui.add(title())).inner.rect.w, full);
+
+            let tight = ui.add(title().width(full - 1.0)).rect;
+            assert_eq!(tight.h, ui.ctx().line_height(TextStyle::TitleStrong));
+            assert!(smaller <= tight.w);
+        });
     }
 }

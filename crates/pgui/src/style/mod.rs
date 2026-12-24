@@ -16,7 +16,7 @@ use crate::text::{Font, FontSizes, Fonts};
 use crate::weather::Weather;
 use crate::{Color, choices};
 
-/// Everything besides colours that shapes how widgets look and move.
+/// The look and motion of widgets, besides their colours.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     /// The highlight colour: primary buttons, focus rings, selection markers and progress.
@@ -47,7 +47,7 @@ pub struct Style {
     /// Text sizes. The runtime rebuilds the fonts when these change.
     pub font_sizes: FontSizes,
 
-    /// How the text caret looks and moves.
+    /// The look and the motion of the text caret.
     pub caret: CaretStyle,
 }
 
@@ -80,6 +80,7 @@ pub struct Spacing {
     /// Horizontal padding inside buttons and dropdowns.
     pub button_padding: f32,
 
+    /// The size of the icon in a button.
     pub button_icon: f32,
 
     /// The gap between a button's icon and its label.
@@ -94,7 +95,7 @@ pub struct Spacing {
     /// The width of a scrollbar when hovered.
     pub scrollbar_width: f32,
 
-    /// How far toasts stay from the bottom of the window.
+    /// The distance of toasts from the bottom of the window.
     pub toast_margin: f32,
 }
 
@@ -171,16 +172,17 @@ impl Default for Motion {
 /// The pattern, light and grain the renderer paints behind the window's contents.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Backdrop {
+    /// The pattern.
     pub pattern: BackgroundStyle,
 
-    /// How strongly the pattern shows, 0 to 1.
+    /// The strength of the pattern, 0 to 1.
     pub intensity: f32,
 
-    /// How large the pattern is, 1 being the size it was drawn for.
+    /// The scale of the pattern, 1 being its designed size.
     pub size: f32,
 
-    /// How much of the pattern the window shows right now, 0 to 1, for pages that go without it.
-    /// Previews of the background always show all of it.
+    /// The current visibility of the pattern, 0 to 1, for pages that go without it. Previews of the
+    /// background always show all of it.
     pub shown: f32,
 
     /// A soft glow from the top of the window, 0 (off) to 1.
@@ -207,16 +209,16 @@ impl Default for Backdrop {
     }
 }
 
-/// How frosted glass looks, by the user's preferences.
+/// The look of frosted glass, by the user's preferences.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glass {
     /// Draws every surface solid while it is off.
     pub enabled: bool,
 
-    /// How opaque surfaces are, from 0 (clear) to 1 (solid).
+    /// The opacity of surfaces, from 0 (clear) to 1 (solid).
     pub tint: f32,
 
-    /// How strongly surfaces blur what is behind them, from 0 to 1.
+    /// The strength of the blur behind surfaces, from 0 to 1.
     pub blur: f32,
 }
 
@@ -240,22 +242,25 @@ impl Glass {
         self.enabled && self.blur > FAINTEST_BLUR
     }
 
-    /// How much to scale each surface's own blur, which is designed for a setting of one half.
+    /// The scale for each surface's own blur, which is designed for a setting of one half.
     pub(crate) fn blur_scale(&self) -> f32 {
         const DESIGNED_FOR: f32 = 0.5;
         self.blur.max(0.0) / DESIGNED_FOR
     }
 }
 
-/// Kinds of glass surface. Each blurs and tints by its own amount. The glass settings move them all
-/// together. Small surfaces over text stay light, cards let the most of the background through,
-/// menus cover controls that must not shine through, sheets are nearly opaque so long lists stay
-/// readable, and the window behind a modal blurs most.
+/// A kind of glass surface.
+///
+/// Each blurs and tints by its own amount, and the glass settings move them all together. Small
+/// surfaces over text stay light, and cards let the most of the background through. Menus cover
+/// controls that must not shine through, sheets are nearly opaque so long lists stay readable, and
+/// the window behind a modal blurs most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GlassSurface {
     /// Small controls: fields, quiet buttons, dropdowns.
     Soft,
 
+    /// Cards.
     Card,
 
     /// Menus and dropdown lists.
@@ -358,15 +363,16 @@ choices! {
     }
 }
 
-/// How the text caret looks and moves.
+/// The look and the motion of the text caret.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CaretStyle {
+    /// The shape of the caret.
     pub shape: CaretShape,
 
     /// Whether it blinks while idle.
     pub blink: bool,
 
-    /// How long the fading trail behind a moving caret is, 0 (none) to 1.
+    /// The length of the fading trail behind a moving caret, 0 (none) to 1.
     pub trail: f32,
 
     /// Its colour. `None` follows the accent.

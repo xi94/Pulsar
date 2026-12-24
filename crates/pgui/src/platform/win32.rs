@@ -1,4 +1,4 @@
-//! What the parts that talk to Windows directly have in common.
+//! Helpers shared by the modules that call Windows directly.
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::HWND;

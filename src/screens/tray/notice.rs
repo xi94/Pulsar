@@ -25,7 +25,7 @@ const PICTURE: f32 = 40.0;
 const RING_ROOM: f32 = 3.0;
 const TEXT_GAP: f32 = 12.0;
 
-/// Where the texts start.
+/// The left edge of the texts.
 const TEXT_INSET: f32 = PADDING + PICTURE + RING_ROOM * 2.0 + TEXT_GAP;
 
 /// The notice about one login after the other.
@@ -34,10 +34,10 @@ pub(crate) struct LoginNotice {
     /// The login it is about. It stays until the notice has faded out.
     login: Option<LoginView>,
 
-    /// How far the bar is filled, from 0 to 1.
+    /// The fill of the bar, from 0 to 1.
     filled: f32,
 
-    /// How long the notice stays after the end of the login.
+    /// The time the notice stays after the end of the login.
     time_left: Duration,
     last_seen: Option<Instant>,
     is_leaving: bool,
@@ -192,8 +192,8 @@ impl LoginNotice {
     }
 }
 
-/// How far a login is, from 0 to 1. Nobody knows how long a step takes, so the one that is going on
-/// gets ever slower toward its end.
+/// The progress of a login, from 0 to 1. Nobody knows how long a step takes, so the one that is
+/// going on gets ever slower toward its end.
 fn progress_of(steps: &[TimedStep]) -> f32 {
     const REACH: f32 = 0.85;
     const SECONDS: f32 = 2.5;

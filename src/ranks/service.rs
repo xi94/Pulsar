@@ -16,10 +16,10 @@ use crate::storage::ProfilePictures;
 
 const MAX_WORKERS: usize = 4;
 
-/// How long every lookup waits after OP.GG said it is busy.
+/// The delay for every lookup after OP.GG said it is busy.
 const COOLDOWN: Duration = Duration::from_mins(1);
 
-/// What became of a lookup.
+/// The outcome of a lookup.
 #[derive(Debug)]
 pub(crate) struct Answer {
     pub(crate) lookup: Lookup,
@@ -37,7 +37,7 @@ pub(crate) struct RankService {
 /// Finds out about one player.
 type Ask = dyn Fn(&Lookup) -> Result<Finding> + Send + Sync;
 
-/// What the app and the threads share.
+/// The state shared by the app and the threads.
 struct Shared {
     state: Mutex<State>,
 

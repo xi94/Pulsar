@@ -32,7 +32,7 @@ mod direct3d {
 
     const VERTEX_SHADERS: [&str; 3] = ["vs_main", "vs_particle", "vs_fullscreen"];
 
-    const PIXEL_SHADERS: [&str; 10] = [
+    const PIXEL_SHADERS: [&str; 11] = [
         "ps_solid",
         "ps_textured",
         "ps_color_picker",
@@ -41,6 +41,7 @@ mod direct3d {
         "ps_backdrop_blur",
         "ps_snow",
         "ps_rain",
+        "ps_resolve",
         "ps_downsample",
         "ps_blur",
     ];
@@ -98,7 +99,8 @@ mod direct3d {
     }
 
     fn bytes_of(blob: &ID3DBlob) -> Vec<u8> {
-        // SAFETY: The pointer and the size describe the blob's own memory, which lives as long as it.
+        // SAFETY: The pointer and the size describe the blob's own memory, which lives as long as
+        // it.
         unsafe { std::slice::from_raw_parts(blob.GetBufferPointer().cast(), blob.GetBufferSize()) }
             .to_vec()
     }

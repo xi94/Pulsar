@@ -15,7 +15,7 @@ use self::window::{WindowEvent, show_window};
 use crate::art::Art;
 use crate::command::{Command, Commands};
 
-/// What is new in the version that was just installed.
+/// The release notes of the version that was just installed.
 #[derive(Debug, Clone)]
 pub(crate) struct ReleaseNotes {
     pub(crate) version: String,
@@ -47,10 +47,10 @@ pub(crate) struct UpdateStatus {
     /// Whether the new version is in place, but did not start by itself.
     needs_restart: bool,
 
-    /// How far the bar of an update is while one is under way.
+    /// The pace of the progress bar while an update is under way.
     pace: Option<UpdatePace>,
 
-    /// What the window showed when its update was cancelled. It fades out with that.
+    /// The stage at which the update was cancelled. It fades out with that.
     cancelled_at: Option<Stage>,
 }
 
@@ -115,8 +115,8 @@ impl UpdateStatus {
         self.needs_restart = true;
     }
 
-    /// Keeps up with an update that is under way. This has to go on while the window is out of sight
-    /// as well, since the new version waits for it.
+    /// Keeps up with an update that is under way. This has to go on while the window is out of
+    /// sight as well, since the new version waits for it.
     pub(crate) fn follow(&mut self, ctx: &Context, stage: &Stage) {
         let now = Instant::now();
         self.pace = UpdatePace::follow(self.pace, stage, now);

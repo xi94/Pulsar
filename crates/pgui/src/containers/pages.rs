@@ -11,8 +11,9 @@ const SLIDE_DISTANCE: f32 = 28.0;
 /// One of several pages, over the whole space left. When another page is shown than before, the old
 /// one slides out and the new one in.
 ///
-/// The `depth` says how far into the assistant a page is. Going deeper slides to the left, and going
-/// back to the right. Use [`Ui::rising_in`] on a page to have its parts appear one after the other.
+/// The `depth` says how far into the assistant a page is. Going deeper slides to the left, and
+/// going back to the right. Use [`Ui::rising_in`] on a page to have its parts appear one after the
+/// other.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -53,7 +54,7 @@ pub struct Pages<T> {
     depth: u32,
 }
 
-/// What is remembered about the page on screen.
+/// The state of the page on screen.
 #[derive(Debug, Clone, Copy)]
 struct Visit<T> {
     page: T,
@@ -66,11 +67,12 @@ struct Visit<T> {
     previous: Option<T>,
     goes_deeper: bool,
 
-    /// How far the page has slid in, from 0 to 1.
+    /// The progress of the slide, from 0 to 1.
     progress: f32,
 }
 
 impl<T: Copy + PartialEq + Hash + 'static> Pages<T> {
+    /// Shows `page`, which lies `depth` steps away from the first page.
     pub fn new(id_salt: impl Hash, page: T, depth: u32) -> Self {
         Self {
             id_salt: Id::new(id_salt),

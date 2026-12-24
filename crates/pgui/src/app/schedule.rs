@@ -38,7 +38,7 @@ impl NextFrame {
         }
     }
 
-    /// How long it is until the frame is due, or nothing if none is planned.
+    /// The time until the frame is due, or `None` if none is planned.
     pub(super) fn wait(self) -> Option<Duration> {
         match self {
             Self::Now => Some(Duration::ZERO),

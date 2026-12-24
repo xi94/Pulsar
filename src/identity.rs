@@ -1,7 +1,7 @@
 //! The names Pulsar goes by on the user's computer.
 //!
-//! A debug build has names of its own, so that it can be tried out beside the released Pulsar without
-//! touching the accounts or anything else that belongs to it.
+//! A debug build has names of its own, so that it can be tried out beside the released Pulsar
+//! without touching the accounts or anything else that belongs to it.
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
@@ -13,10 +13,10 @@ use crate::folders;
 /// Whether this is a build for users.
 pub(crate) const IS_RELEASED: bool = !cfg!(debug_assertions);
 
-/// What the window, the data folder and the entry in the list of installed programs are called.
+/// The name of the window, the data folder and the entry in the list of installed programs.
 pub(crate) const NAME: &str = if IS_RELEASED { "Pulsar" } else { "Pulsar Dev" };
 
-/// Where Pulsar is published.
+/// The address of Pulsar's repository.
 pub(crate) const WEBSITE: &str = "https://github.com/xi94/Pulsar";
 
 /// The identity of the application. Every version since the first one uses these names, so they all
@@ -42,7 +42,8 @@ pub(crate) fn of_app() -> AppIdentity {
     }
 }
 
-/// The identity of the window that installs and removes Pulsar. It can be open beside Pulsar itself.
+/// The identity of the window that installs and removes Pulsar. It can be open beside Pulsar
+/// itself.
 #[cfg(windows)]
 pub(crate) fn of_setup() -> AppIdentity {
     let app = of_app();

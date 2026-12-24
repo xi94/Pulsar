@@ -1,4 +1,4 @@
-//! How a [`Ui`](crate::Ui) places what is added to it.
+//! The placement of widgets in a [`Ui`](crate::Ui).
 //!
 //! Layout is single-pass, like egui's: each widget asks for a size, the layout gives it a rectangle
 //! at the cursor and moves the cursor on. A [`Layout`] is a main-axis direction, an alignment on
@@ -21,7 +21,7 @@ pub enum Align {
 }
 
 impl Align {
-    /// Where a span of `size` starts inside `start..start + room` with this alignment.
+    /// The start of a span of `size` inside `start..start + room` with this alignment.
     pub fn place(self, start: f32, room: f32, size: f32) -> f32 {
         match self {
             Self::Start => start,
@@ -42,6 +42,7 @@ pub struct Align2 {
 }
 
 impl Align2 {
+    /// The top-left corner.
     pub const LEFT_TOP: Self = Self {
         x: Align::Start,
         y: Align::Start,
@@ -65,6 +66,7 @@ impl Align2 {
         y: Align::Center,
     };
 
+    /// The top-right corner.
     pub const RIGHT_TOP: Self = Self {
         x: Align::End,
         y: Align::Start,
@@ -82,11 +84,13 @@ impl Align2 {
         y: Align::End,
     };
 
+    /// The bottom-left corner.
     pub const LEFT_BOTTOM: Self = Self {
         x: Align::Start,
         y: Align::End,
     };
 
+    /// The bottom-right corner.
     pub const RIGHT_BOTTOM: Self = Self {
         x: Align::End,
         y: Align::End,
@@ -103,6 +107,8 @@ impl Align2 {
     }
 }
 
+/// A side of a window or a region.
+#[expect(missing_docs, reason = "there is nothing to add to the names")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {
     Left,
@@ -121,7 +127,10 @@ pub enum Direction {
     /// Items stack upwards from the bottom.
     BottomUp,
 
+    /// Items go to the right.
     LeftToRight,
+
+    /// Items go to the left, starting at the right end.
     RightToLeft,
 }
 
@@ -132,7 +141,7 @@ impl Direction {
     }
 }
 
-/// How items are placed: direction, cross-axis alignment and spacing.
+/// The placement of items: direction, cross-axis alignment and spacing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Layout {
     /// The main axis.
@@ -253,7 +262,7 @@ impl Layout {
         }
     }
 
-    /// Where the cursor starts inside `region`.
+    /// The starting position of the cursor inside `region`.
     pub(crate) fn start(&self, region: Rect) -> Vec2 {
         match self.direction {
             Direction::TopDown | Direction::LeftToRight => region.origin(),

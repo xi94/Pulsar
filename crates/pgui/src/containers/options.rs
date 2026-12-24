@@ -12,7 +12,7 @@ use crate::widgets::{
     Button, ColorPicker, Dropdown, FontPicker, Gallery, Label, Link, Segmented, Slider, Stepper,
     Toggle, UndoButton, ValueFormat,
 };
-use crate::{Color, CornerRadii, Rect, Vec2};
+use crate::{Color, Rect, Vec2};
 
 const MAX_WIDTH: f32 = 612.0;
 const SIDE_MARGIN: f32 = 44.0;
@@ -22,7 +22,6 @@ const BOTTOM: f32 = 90.0;
 const BAR_MARGIN: f32 = 4.0;
 
 const TITLE_GAP: f32 = 6.0;
-const MAX_LINES: usize = 3;
 
 const GROUP_TOP: f32 = 28.0;
 const HEADING_BOTTOM: f32 = 8.0;
@@ -52,10 +51,8 @@ const FLASH_SECONDS: f32 = 1.2;
 
 const TOGGLE: Vec2 = Vec2::new(36.0, 20.0);
 const SWATCH: Vec2 = Vec2::new(24.0, 24.0);
-const STEPPER: Vec2 = Vec2::new(104.0, 30.0);
 const BUTTON_HEIGHT: f32 = 30.0;
 const CHOICE_HEIGHT: f32 = 32.0;
-const CHOICE_SHARE: f32 = 0.6;
 const SLIDER_WIDTH: f32 = 250.0;
 const SLIDER_SHARE: f32 = 0.48;
 const PICKER_WIDTH: f32 = 184.0;
@@ -98,19 +95,19 @@ pub struct OptionsPage {
     query: String,
 }
 
-/// What a page remembers between frames.
+/// The state of a page between frames.
 #[derive(Debug, Clone, Default)]
 struct PageState {
-    /// What the page showed last. Something else starts at the top again.
+    /// The contents of the last frame. New contents start at the top again.
     contents: Option<Id>,
 
-    /// How many rows were on the page.
+    /// The number of rows on the page.
     rows: usize,
 
     /// A row to scroll to once it is on the page.
     wanted: Option<Id>,
 
-    /// Where to scroll to, now that the page knows how tall it is.
+    /// The position to scroll to, now that the height of the page is known.
     jump: Option<f32>,
 
     /// A row that is lit up, with how much of that is left.
@@ -248,6 +245,7 @@ pub struct OptionRow {
 }
 
 impl OptionRow {
+    /// A row called `title`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -292,7 +290,8 @@ impl OptionRow {
         self
     }
 
-    /// Offers to reset the option while the pointer is over the row, if there is something to reset.
+    /// Offers to reset the option while the pointer is over the row, if there is something to
+    /// reset.
     pub fn resettable(mut self, can_reset: bool) -> Self {
         self.can_reset = Some(can_reset);
         self
@@ -354,7 +353,65 @@ impl OptionSpace<'_, '_> {
     }
 }
 
-/// Where the parts of a row are, all of them at the height the row has when it is fully shown.
+/// The texts of a row, broken into lines that fit beside or above its control.
+#[derive(Debug)]
+struct RowTexts {
+    title: Vec<String>,
+    description: Vec<String>,
+
+    /// Whether the control is below the texts, for lack of width.
+    is_stacked: bool,
+    size: Vec2,
+}
+
+impl RowTexts {
+    /// The height of a row's texts and everything next to them.
+    fn line_height(&self, row: &OptionRow) -> f32 {
+        let reset = if row.can_reset.is_some() {
+            RESET_SIZE
+        } else {
+            0.0
+        };
+
+        let height = self.size.y.max(row.logo_size()).max(reset);
+
+        if self.is_stacked {
+            height
+        } else {
+            height.max(row.control.y)
+        }
+    }
+
+    /// The height of a row's texts and its control.
+    fn head_height(&self, row: &OptionRow) -> f32 {
+        let line = self.line_height(row);
+
+        if self.is_stacked {
+            line + STACK_GAP + row.control.y
+        } else {
+            line
+        }
+    }
+
+    /// The height of the whole row.
+    fn row_height(&self, row: &OptionRow) -> f32 {
+        let least = if row.is_detail {
+            MIN_DETAIL_HEIGHT
+        } else {
+            MIN_ROW_HEIGHT
+        };
+
+        let block = if row.block > 0.0 {
+            BLOCK_GAP + row.block
+        } else {
+            0.0
+        };
+
+        (self.head_height(row) + block + ROW_PADDING * 2.0).max(least)
+    }
+}
+
+/// The areas of a row's parts, all of them at the height the row has when it is fully shown.
 #[derive(Debug, Clone, Copy)]
 struct RowAreas {
     head: Rect,
@@ -370,7 +427,7 @@ struct GroupCard {
     background: DrawSlot,
     area: Rect,
 
-    /// Where rows that are not set in begin, except for the first.
+    /// The tops of the rows that are not set in, except for the first.
     lines: Vec<f32>,
 
     /// The rows that are set in.
@@ -407,12 +464,12 @@ impl<'u> OptionsUi<'u> {
         !self.search.is_empty()
     }
 
-    /// How many rows the search found.
+    /// The number of rows that the search found.
     pub fn found(&self) -> usize {
         self.state.rows
     }
 
-    /// How much width a row has for its contents.
+    /// The width available to the contents of a row.
     pub fn width(&self) -> f32 {
         (self.column.w - CARD_PADDING * 2.0).max(0.0)
     }
@@ -424,9 +481,10 @@ impl<'u> OptionsUi<'u> {
 
     /// The page's heading, with a few words about it.
     pub fn title(&mut self, title: impl Into<String>, blurb: impl Into<String>) {
-        self.ui.add(Label::new(title).style(TextStyle::Display));
+        self.ui
+            .add(Label::new(title).style(TextStyle::Display).wrap());
         self.ui.add_space(TITLE_GAP);
-        self.ui.add(Label::new(blurb).dim().max_lines(MAX_LINES));
+        self.ui.add(Label::new(blurb).dim().wrap());
     }
 
     /// Starts a section. Its name heads the rows that a search finds in it.
@@ -525,7 +583,7 @@ impl<'u> OptionsUi<'u> {
         let natural =
             Segmented::new("choice", &mut picked, options.clone()).natural_width(&self.ui);
 
-        let width = natural.min((self.width() * CHOICE_SHARE).floor());
+        let width = natural.min(self.width() - row.indent());
         let row = row.control(Vec2::new(width, CHOICE_HEIGHT));
 
         self.setting(row, value, &default, |space, value| {
@@ -542,7 +600,10 @@ impl<'u> OptionsUi<'u> {
         range: RangeInclusive<i32>,
         unit: &str,
     ) {
-        self.setting(row.control(STEPPER), value, &default, |space, value| {
+        let stepper = Stepper::new("value", value, range.clone()).unit(unit);
+        let size = Vec2::new(stepper.natural_width(&self.ui), Stepper::HEIGHT);
+
+        self.setting(row.control(size), value, &default, |space, value| {
             space.control(|ui| ui.add(Stepper::new("value", value, range).unit(unit)));
         });
     }
@@ -555,7 +616,14 @@ impl<'u> OptionsUi<'u> {
         default: T,
         options: impl IntoIterator<Item = (T, impl Into<String>)>,
     ) {
-        let size = self.picker_size();
+        let options: Vec<_> = options
+            .into_iter()
+            .map(|(value, label)| (value, label.into()))
+            .collect();
+
+        let mut picked = *value;
+        let natural = Dropdown::new("pick", &mut picked, options.clone()).widest_width(&self.ui);
+        let size = self.picker_size(natural);
 
         self.setting(row.control(size), value, &default, |space, value| {
             let dropdown = Dropdown::new("pick", value, options)
@@ -566,8 +634,8 @@ impl<'u> OptionsUi<'u> {
         });
     }
 
-    /// One of several that are told apart by how they look. `gallery` is given the value to pick, and
-    /// says what the choices look like.
+    /// One of several that are told apart by how they look. `gallery` is given the value to pick,
+    /// and says what the choices look like.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -587,9 +655,11 @@ impl<'u> OptionsUi<'u> {
         row: OptionRow,
         value: &mut T,
         default: T,
-        gallery: impl for<'v> FnOnce(&'v mut T) -> Gallery<'v, 'a, T>,
+        gallery: impl for<'v> Fn(&'v mut T) -> Gallery<'v, 'a, T>,
     ) {
-        let size = self.picker_size();
+        let mut picked = *value;
+        let natural = gallery(&mut picked).natural_width(&self.ui);
+        let size = self.picker_size(natural);
 
         self.setting(row.control(size), value, &default, |space, value| {
             space.control(|ui| ui.add(gallery(value).button_size(size)));
@@ -598,27 +668,32 @@ impl<'u> OptionsUi<'u> {
 
     /// One of the fonts on this computer.
     pub fn font(&mut self, row: OptionRow, font: &mut String, default: &String) {
-        let size = self.picker_size();
+        let natural = FontPicker::new("font", font).natural_width(&mut self.ui);
+        let size = self.picker_size(natural);
 
         self.setting(row.control(size), font, default, |space, font| {
             space.control(|ui| ui.add(FontPicker::new("font", font).button_size(size)));
         });
     }
 
-    /// The size that all buttons with a popup share, so they line up.
-    fn picker_size(&self) -> Vec2 {
-        let width = (self.width() * PICKER_SHARE).min(PICKER_WIDTH).floor();
+    /// The size of a button with a popup. They all line up, except for one that needs `natural`
+    /// pixels to show its value and has to be wider for it.
+    fn picker_size(&self, natural: f32) -> Vec2 {
+        let usual = (self.width() * PICKER_SHARE).min(PICKER_WIDTH);
+        let width = usual.max(natural).min(self.width()).floor();
+
         Vec2::new(width, CHOICE_HEIGHT)
     }
 
-    /// Any colour. Returns whether it is to go back to its default, which may follow something else.
+    /// Any colour. Returns whether it is to go back to its default, which may follow something
+    /// else.
     pub fn color(&mut self, row: OptionRow, color: &mut Color, is_default: bool) -> bool {
         self.row(row.control(SWATCH).resettable(!is_default), |space| {
             space.control(|ui| ui.add(ColorPicker::new("color", color)));
         })
     }
 
-    /// Something to do rather than to set. Returns whether the button was clicked.
+    /// An action rather than a setting. Returns whether the button was clicked.
     pub fn button(&mut self, row: OptionRow, label: &str, icon: Icon) -> bool {
         let button = Button::tool(icon, label).height(BUTTON_HEIGHT);
         let size = Vec2::new(button.natural_width(&self.ui), BUTTON_HEIGHT);
@@ -661,8 +736,8 @@ impl<'u> OptionsUi<'u> {
 
     // ---- Rows -----------------------------------------------------------------------------------
 
-    /// Shows a row and calls `add` for its controls while it is in view. Returns whether it is to be
-    /// reset.
+    /// Shows a row and calls `add` for its controls while it is in view. Returns whether it is to
+    /// be reset.
     pub fn row(&mut self, mut row: OptionRow, add: impl FnOnce(&mut OptionSpace<'_, '_>)) -> bool {
         if !row.is_detail {
             self.parent.clone_from(&row.title);
@@ -702,8 +777,8 @@ impl<'u> OptionsUi<'u> {
             row.description.clone_from(&self.parent);
         }
 
-        let lines = self.description_lines(&row);
-        let height = self.height_of(&row, self.text_height(&row, lines.len()));
+        let texts = self.texts_of(&row);
+        let height = texts.row_height(&row);
         let area = self
             .ui
             .allocate_space(Vec2::new(self.column.w, height * revealed));
@@ -722,7 +797,7 @@ impl<'u> OptionsUi<'u> {
             return false;
         }
 
-        let areas = self.areas_of(&row, area, height, self.text_height(&row, lines.len()));
+        let areas = self.areas_of(&row, &texts, area, height);
         let flash = self.flash_of(id);
         let search = &self.search;
 
@@ -730,7 +805,7 @@ impl<'u> OptionsUi<'u> {
         inside.multiply_opacity(revealed * revealed);
         paint_flash(&mut inside, area, flash);
         inside.set_clip_rect(area);
-        paint_texts(&mut inside, &row, &areas, &lines, search);
+        paint_texts(&mut inside, &row, &areas, &texts, search);
 
         inside
             .push_id(id, |ui| {
@@ -819,18 +894,45 @@ impl<'u> OptionsUi<'u> {
         }
     }
 
-    /// How much width the texts of a row have.
-    fn text_width(&self, row: &OptionRow) -> f32 {
-        let beside = self.width_beside_control(row);
+    /// Fits the texts of a row into the width next to its control, or above it if that is too
+    /// little.
+    fn texts_of(&self, row: &OptionRow) -> RowTexts {
+        let ctx = self.ui.ctx();
+        let title_style = row.title_style();
 
-        if self.is_stacked(row) {
+        let mut least = ctx.widest_word(title_style, &row.title);
+        if !row.description.is_empty() {
+            least = least.max(MIN_DESCRIPTION);
+        }
+
+        let beside = self.width_beside_control(row);
+        let is_stacked = row.control.x > 0.0 && beside < least;
+        let width = if is_stacked {
             beside + row.control.x + ROW_GAP
         } else {
-            beside.max(1.0)
+            beside
+        };
+
+        let width = width.max(1.0);
+        let title = ctx.wrapped_lines(title_style, &row.title, width);
+        let mut height = ctx.line_height(title_style) * title.len() as f32;
+
+        let mut description = Vec::new();
+        if !row.description.is_empty() {
+            description = ctx.wrapped_lines(TextStyle::Secondary, &row.description, width);
+            height += DESCRIPTION_GAP;
+            height += ctx.line_height(TextStyle::Secondary) * description.len() as f32;
+        }
+
+        RowTexts {
+            title,
+            description,
+            is_stacked,
+            size: Vec2::new(width, height),
         }
     }
 
-    /// How much width is left for the texts of a row next to its control. It can be less than none.
+    /// The width left for the texts of a row next to its control. It can be less than none.
     fn width_beside_control(&self, row: &OptionRow) -> f32 {
         let mut taken = row.indent();
 
@@ -845,97 +947,21 @@ impl<'u> OptionsUi<'u> {
         self.width() - taken
     }
 
-    /// Whether the control of a row is below its texts, for lack of width.
-    fn is_stacked(&self, row: &OptionRow) -> bool {
-        row.control.x > 0.0
-            && !row.description.is_empty()
-            && self.width_beside_control(row) < MIN_DESCRIPTION
-    }
-
-    fn description_lines(&self, row: &OptionRow) -> Vec<String> {
-        if row.description.is_empty() {
-            return Vec::new();
-        }
-
-        let width = self.text_width(row);
-        let mut lines = self
-            .ui
-            .ctx()
-            .wrapped_lines(TextStyle::Secondary, &row.description, width);
-
-        lines.truncate(MAX_LINES);
-        lines
-    }
-
-    fn text_height(&self, row: &OptionRow, lines: usize) -> f32 {
-        let title = self.ui.ctx().line_height(row.title_style());
-        if lines == 0 {
-            return title;
-        }
-
-        let line = self.ui.ctx().line_height(TextStyle::Secondary);
-        title + DESCRIPTION_GAP + line * lines as f32
-    }
-
-    /// How tall the texts of a row are together with everything next to them.
-    fn text_line_height(&self, row: &OptionRow, text_height: f32) -> f32 {
-        let reset = if row.can_reset.is_some() {
-            RESET_SIZE
-        } else {
-            0.0
-        };
-
-        let height = text_height.max(row.logo_size()).max(reset);
-
-        if self.is_stacked(row) {
-            height
-        } else {
-            height.max(row.control.y)
-        }
-    }
-
-    /// How tall the texts and the control of a row are.
-    fn head_height(&self, row: &OptionRow, text_height: f32) -> f32 {
-        let line = self.text_line_height(row, text_height);
-
-        if self.is_stacked(row) {
-            line + STACK_GAP + row.control.y
-        } else {
-            line
-        }
-    }
-
-    fn height_of(&self, row: &OptionRow, text_height: f32) -> f32 {
-        let least = if row.is_detail {
-            MIN_DETAIL_HEIGHT
-        } else {
-            MIN_ROW_HEIGHT
-        };
-
-        let block = if row.block > 0.0 {
-            BLOCK_GAP + row.block
-        } else {
-            0.0
-        };
-
-        (self.head_height(row, text_height) + block + ROW_PADDING * 2.0).max(least)
-    }
-
-    fn areas_of(&self, row: &OptionRow, area: Rect, height: f32, text_height: f32) -> RowAreas {
+    fn areas_of(&self, row: &OptionRow, texts: &RowTexts, area: Rect, height: f32) -> RowAreas {
         let ctx = self.ui.ctx();
         let area = area.inset_xy(CARD_PADDING, 0.0);
-        let is_stacked = self.is_stacked(row);
+        let is_stacked = texts.is_stacked;
 
         // Above something else the texts stay at the top. Otherwise they are in the middle.
         let head = if row.block > 0.0 || is_stacked {
-            let height = self.head_height(row, text_height);
+            let height = texts.head_height(row);
             Rect::new(area.x, area.y + ROW_PADDING, area.w, height)
         } else {
             area.with_size(area.w, height)
         };
 
         let line = if is_stacked {
-            head.with_size(head.w, self.text_line_height(row, text_height))
+            head.with_size(head.w, texts.line_height(row))
         } else {
             head
         };
@@ -944,9 +970,9 @@ impl<'u> OptionsUi<'u> {
 
         let texts = Rect::new(
             head.x + row.indent(),
-            ctx.snap(middle - text_height * 0.5),
-            self.text_width(row),
-            text_height,
+            ctx.snap(middle - texts.size.y * 0.5),
+            texts.size.x,
+            texts.size.y,
         );
 
         let (control_x, control_y) = if is_stacked {
@@ -984,7 +1010,7 @@ impl<'u> OptionsUi<'u> {
         }
     }
 
-    /// How lit up a row is after a jump to it, from 0 to 1.
+    /// The strength of the highlight on a row after a jump to it, from 0 to 1.
     fn flash_of(&self, id: Id) -> f32 {
         /// The light holds at first and fades over this last share of its time.
         const FADE: f32 = 0.65;
@@ -996,8 +1022,10 @@ impl<'u> OptionsUi<'u> {
     }
 }
 
-/// The card of a group: a line from edge to edge before each option, and a darker strip behind the
-/// ones that refine the option above them.
+/// Draws the card of a group.
+///
+/// It has a line from edge to edge before each option, and a darker strip behind the ones that
+/// refine the option above them.
 fn paint_card(painter: &mut Painter<'_>, area: Rect, lines: &[f32], details: &[Rect]) {
     let theme = *painter.theme();
     let radius = painter.style().radii.panel;
@@ -1008,19 +1036,7 @@ fn paint_card(painter: &mut Painter<'_>, area: Rect, lines: &[f32], details: &[R
 
     // The strips follow the corners of the card where they touch them.
     for &detail in details {
-        let mut detail_radii = CornerRadii::SQUARE;
-
-        if detail.y <= area.y {
-            detail_radii.top_left = radii.top_left;
-            detail_radii.top_right = radii.top_right;
-        }
-
-        if detail.bottom() >= area.bottom() {
-            detail_radii.bottom_right = radii.bottom_right;
-            detail_radii.bottom_left = radii.bottom_left;
-        }
-
-        painter.rect_with_radii(detail, detail_radii, theme.field);
+        painter.rect_with_radii(detail, radii.for_part(detail, area), theme.field);
     }
 
     for &line in lines {
@@ -1044,7 +1060,7 @@ fn paint_texts(
     ui: &mut Ui<'_>,
     row: &OptionRow,
     areas: &RowAreas,
-    lines: &[String],
+    texts: &RowTexts,
     search: &WordSearch,
 ) {
     let theme = *ui.theme();
@@ -1069,11 +1085,14 @@ fn paint_texts(
     let line_height = ui.ctx().line_height(TextStyle::Secondary);
 
     let mut rest = areas.texts;
-    let title = rest.split_top(title_height);
-    paint_marked(ui, title, title_style, &row.title, ink, search);
+    for line in &texts.title {
+        let area = rest.split_top(title_height);
+        paint_marked(ui, area, title_style, line, ink, search);
+    }
+
     rest.split_top(DESCRIPTION_GAP);
 
-    for line in lines {
+    for line in &texts.description {
         let area = rest.split_top(line_height);
         paint_marked(
             ui,
@@ -1133,10 +1152,12 @@ fn paint_marked(
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
     use std::time::Instant;
 
     use super::*;
     use crate::input::{InputEvent, Modifiers};
+    use crate::text::test_fonts;
     use crate::{Context, RawInput};
 
     /// A page with one long and one short section, shown frame by frame.
@@ -1305,6 +1326,60 @@ mod tests {
 
         assert!(narrow.y > wide.y);
         assert!(narrow.x < wide.x);
+    }
+
+    #[test]
+    fn a_control_moves_below_a_title_without_room() {
+        let control_beside = |title: &str| {
+            let mut ctx = Context::new();
+            ctx.style_mut().font_sizes.body = 24.0;
+            let mut control = Rect::ZERO;
+
+            let input = RawInput {
+                screen_size: Vec2::new(420.0, 600.0),
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                OptionsPage::new("page", "section").show(ui, |page| {
+                    let row = OptionRow::new(title).control(Vec2::new(200.0, CHOICE_HEIGHT));
+                    page.row(row, |space| control = space.control);
+                });
+            });
+
+            control
+        };
+
+        let beside = control_beside("Wind");
+        let below = control_beside("Transparency");
+
+        assert!(below.y > beside.y);
+        assert!(below.x < beside.x);
+    }
+
+    #[test]
+    fn a_long_title_takes_more_lines_instead_of_being_cut_off() {
+        let height_of = |title: &str| {
+            let mut ctx = Context::new();
+            ctx.set_fonts(Rc::new(test_fonts()));
+            let mut row = Rect::ZERO;
+
+            let input = RawInput {
+                screen_size: Vec2::new(420.0, 600.0),
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                OptionsPage::new("page", "section").show(ui, |page| {
+                    page.row(OptionRow::new(title).block(20.0), |space| row = space.block);
+                });
+            });
+
+            row.y
+        };
+
+        let long = "Hide the list of accounts from screenshots, recordings and shared screens";
+        assert!(height_of(long) > height_of("Hide the list"));
     }
 
     #[test]

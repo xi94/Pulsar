@@ -9,29 +9,29 @@ use crate::login::{Credentials, LeftToUser, Options, Outcome};
 use crate::timeline::Step;
 use crate::watch::{FormWait, FormWatch, PlayStep, PlayWatch, SignInAnswer, SignInWatch};
 
-/// How often to look at the client.
+/// The interval between looks at the client.
 const LOOK_INTERVAL: Duration = Duration::from_millis(100);
 
-/// How long an open client has to show its form before it is restarted instead.
+/// The time an open client gets to show its form before it is restarted instead.
 const OPEN_FORM_GRACE: Duration = Duration::from_millis(1500);
 
-/// How long an open client takes to choose the game it was told to.
+/// The time an open client needs to choose the game it was told to.
 const TAKEN_OVER_SETTLE: Duration = Duration::from_secs(1);
 
-/// How long a client stays hidden without its form. It may be updating, which the user should see.
+/// The time a client stays hidden without its form. It may be updating, which the user should see.
 const HIDDEN_FORM_PATIENCE: Duration = Duration::from_mins(1);
 
 const BUSY_RETRY_PAUSE: Duration = Duration::from_secs(3);
 const MAX_BUSY_RETRIES: u32 = 2;
 const MAX_UNANSWERED_RETRIES: u32 = 2;
 
-/// How long a game may take to start after Play was pressed.
+/// The time a game gets to start after Play was pressed.
 const GAME_START_PATIENCE: Duration = Duration::from_mins(1);
 
-/// How long a hidden client is left alone after the game has started.
+/// The time a hidden client is left alone after the game has started.
 const GAME_START_SETTLE: Duration = Duration::from_millis(1500);
 
-/// Where the time comes from, so that tests don't have to wait.
+/// A source of time that tests can replace.
 pub(crate) trait Clock {
     fn now(&self) -> Instant;
     fn sleep(&self, duration: Duration);
@@ -51,7 +51,7 @@ impl Clock for SystemClock {
     }
 }
 
-/// What a login tells while it is going on.
+/// News about a login in progress.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum News {
     Began(Step),
@@ -60,7 +60,7 @@ pub(crate) enum News {
     FoundClient(PathBuf),
 }
 
-/// Why a login ended early.
+/// The reason a login ended early.
 enum Stop {
     Cancelled,
     Failed(Error),
@@ -117,7 +117,7 @@ impl<Client: RiotClient, Time: Clock> Attempt<'_, Client, Time> {
         }
     }
 
-    // ---- Starting the client ------------------------------------------------------------------
+    // ---- Starting the client --------------------------------------------------------------------
 
     fn prepare_client(&mut self) -> Flow {
         if let Some(product) = self.client.running_game() {
@@ -217,7 +217,7 @@ impl<Client: RiotClient, Time: Clock> Attempt<'_, Client, Time> {
         }
     }
 
-    // ---- Signing in ---------------------------------------------------------------------------
+    // ---- Signing in -----------------------------------------------------------------------------
 
     /// Waits without a limit, since a client that updates itself first can take very long.
     fn wait_for_form(&mut self) -> Flow {
@@ -310,7 +310,7 @@ impl<Client: RiotClient, Time: Clock> Attempt<'_, Client, Time> {
         }
     }
 
-    // ---- Starting the game --------------------------------------------------------------------
+    // ---- Starting the game ----------------------------------------------------------------------
 
     fn start_game(&mut self) -> Flow<Option<LeftToUser>> {
         self.begin(Step::StartGame, "Starting the game");
@@ -368,7 +368,7 @@ impl<Client: RiotClient, Time: Clock> Attempt<'_, Client, Time> {
         }
     }
 
-    // ---- Helpers ------------------------------------------------------------------------------
+    // ---- Helpers --------------------------------------------------------------------------------
 
     fn begin(&mut self, step: Step, progress: &str) {
         tracing::info!(?step, "login goes on");

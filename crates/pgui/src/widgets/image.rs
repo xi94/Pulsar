@@ -19,7 +19,7 @@ pub struct Image {
     has_failed: bool,
 }
 
-/// How a picture fills a box of another shape.
+/// The fit of a picture in a box of another shape.
 #[derive(Debug, Clone, Copy)]
 enum Fit {
     Stretch,
@@ -73,8 +73,9 @@ impl Image {
         self
     }
 
-    /// Keeps the light parts of art with glowing edges visible on a light theme, by putting something
-    /// dark in the shape of the art behind it.
+    /// Keeps the light parts of art with glowing edges visible on a light theme.
+    ///
+    /// It puts something dark in the shape of the art behind it.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -165,6 +166,7 @@ fn paint_failure(painter: &mut Painter<'_>, picture: Rect, shown: f32) {
 }
 
 impl Ui<'_> {
+    /// A picture, stretched to `size`.
     pub fn image(&mut self, texture: Texture, size: Vec2) -> Response {
         self.add(Image::new(texture, size))
     }

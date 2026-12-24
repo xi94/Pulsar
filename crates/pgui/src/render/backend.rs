@@ -1,4 +1,5 @@
-//! What the renderer needs from a graphics API, and what every implementation shares.
+//! The interface between the renderer and a graphics API, with the parts that every implementation
+//! shares.
 
 use crate::error::{GraphicsError, Result};
 use crate::graphics::TextureId;

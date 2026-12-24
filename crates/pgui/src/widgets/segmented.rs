@@ -2,7 +2,8 @@
 
 use std::hash::Hash;
 
-use crate::geometry::lerp;
+use crate::geometry::{fair_shares, lerp};
+use crate::overlays::tooltip;
 use crate::style::visuals::{FieldLook, FieldState, HAIR_STRONG, LIFT_STRONG};
 use crate::style::{Icon, TextStyle, visuals};
 use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
@@ -12,8 +13,8 @@ const INSET: f32 = 3.0;
 const GAP: f32 = 2.0;
 const PADDING: f32 = 12.0;
 
-/// A row of labels with a marker that slides under the chosen one. None of them is marked while the value
-/// is not one of the options.
+/// A row of labels with a marker that slides under the chosen one. None of them is marked while the
+/// value is not one of the options.
 #[derive(Debug)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Segmented<'a, T> {
@@ -43,16 +44,21 @@ impl<'a, T: PartialEq + Copy + Hash> Segmented<'a, T> {
         }
     }
 
-    /// Stretches the control across the available width, with equal segments.
+    /// Stretches the control across the available width. The segments are equal as long as every
+    /// label fits.
     pub fn fill_width(mut self) -> Self {
         self.fill_width = true;
         self
     }
 
-    /// How wide the control is when every label has the room it needs.
+    /// The width that shows every label in full.
     pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
-        let gaps = GAP * self.options.len().saturating_sub(1) as f32;
-        self.segment_widths(ui).iter().sum::<f32>() + gaps + INSET * 2.0
+        self.segment_widths(ui).iter().sum::<f32>() + self.gaps() + INSET * 2.0
+    }
+
+    /// The space between the segments, all together.
+    fn gaps(&self) -> f32 {
+        GAP * self.options.len().saturating_sub(1) as f32
     }
 
     fn segment_widths(&self, ui: &Ui<'_>) -> Vec<f32> {
@@ -80,24 +86,26 @@ impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
 
         let id = ui.make_id(("segmented", self.id_salt));
         let count = self.options.len();
-        let gaps = GAP * count.saturating_sub(1) as f32;
+        let gaps = self.gaps();
 
         let natural_widths = self.segment_widths(ui);
-        let natural = self.natural_width(ui);
+        let natural = natural_widths.iter().sum::<f32>() + gaps + INSET * 2.0;
 
-        // Labels that do not fit share the room equally.
         let available = ui.available_width();
         let shares_room = self.fill_width || natural.floor() > available;
-        let width = if shares_room { available } else { natural };
-        let shared = (width - INSET * 2.0 - gaps) / count.max(1) as f32;
+        let (width, widths) = if shares_room {
+            let room = available - INSET * 2.0 - gaps;
+            (available, fair_shares(&natural_widths, room))
+        } else {
+            (natural, natural_widths)
+        };
 
         let area = ui.allocate_space(Vec2::new(width, HEIGHT));
         let mut response = ui.interact(area, id, Sense::HOVER);
 
         let mut segments = Vec::with_capacity(count);
         let mut x = area.x + INSET;
-        for natural_width in natural_widths {
-            let width = if shares_room { shared } else { natural_width };
+        for width in widths {
             segments.push(Rect::new(x, area.y + INSET, width, HEIGHT - INSET * 2.0));
             x += width + GAP;
         }
@@ -220,7 +228,7 @@ impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
         visuals::quiet_surface(&mut ui.painter(), rest, radius, 0.0);
 
         let was_selected = *self.selected;
-        for (value, icon, tooltip) in &self.options {
+        for (value, icon, name) in &self.options {
             let part = rest.split_left(side);
             let part_id = id.with(value);
             let touch = ui.interact(part, part_id, Sense::CLICK);
@@ -241,7 +249,7 @@ impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
                 theme.text_dim.mix(theme.text, lit),
             );
 
-            crate::overlays::tooltip(ui, &touch, tooltip);
+            tooltip(ui, &touch, name);
 
             if touch.clicked() && *value != was_selected {
                 *self.selected = *value;

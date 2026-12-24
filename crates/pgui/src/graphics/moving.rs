@@ -10,8 +10,8 @@ use crate::error::Result;
 use crate::graphics::image::halved;
 use crate::graphics::texture::ImageData;
 
-/// How much memory the pictures of one animation may take. A longer or larger one gets smaller
-/// pictures instead of losing its end.
+/// The memory limit for the pictures of one animation. A longer or larger one gets smaller pictures
+/// instead of losing its end.
 const MAX_BYTES: usize = 128 * 1024 * 1024;
 
 /// A picture that moves, such as an animated GIF. It starts over at its end.
@@ -109,8 +109,8 @@ impl MovingImage {
     }
 }
 
-/// How long a picture stays. Browsers show pictures that ask for next to no time for this long, and
-/// many files rely on that.
+/// The time a picture stays on screen. Browsers show pictures that ask for next to no time for this
+/// long, and many files rely on that.
 fn frame_time(delay: Delay) -> Duration {
     const SHORTEST: Duration = Duration::from_millis(20);
     const USUAL: Duration = Duration::from_millis(100);

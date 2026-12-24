@@ -1,4 +1,4 @@
-//! What a release says about itself, and whether a downloaded build can be trusted.
+//! Release manifests, and checks that a downloaded build can be trusted.
 
 use base64ct::{Base64, Encoding as _};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -16,6 +16,7 @@ pub struct Version {
 }
 
 impl Version {
+    /// The version `major.minor.patch`.
     pub const fn new(major: u32, minor: u32, patch: u32) -> Self {
         Self {
             major,
@@ -46,13 +47,13 @@ impl std::fmt::Display for Version {
     }
 }
 
-/// What a release says about itself.
+/// The description of a release.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
     /// The release's version.
     pub version: String,
 
-    /// Where the build is.
+    /// The address of the build.
     pub url: String,
 
     /// The SHA-256 of the build, in hex.
@@ -65,7 +66,7 @@ pub struct Manifest {
     #[serde(default = "no_minimum")]
     pub min_upgrade_version: String,
 
-    /// What is new.
+    /// The release notes.
     #[serde(default)]
     pub notes: String,
 }
@@ -102,7 +103,7 @@ impl Manifest {
         serde_json::to_string_pretty(self).expect("text can be written as JSON")
     }
 
-    /// What to offer someone who runs `current`.
+    /// The offer for someone who runs `current`.
     ///
     /// # Errors
     ///

@@ -1,12 +1,12 @@
-//! What can go wrong with the files.
+//! Errors of reading and writing Pulsar's files.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// What everything that reads or writes the files returns.
+/// The result of reading or writing Pulsar's files.
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why a file could not be read, written, encrypted or decrypted.
+/// An error from reading, writing, encrypting or decrypting a file.
 ///
 /// Each message describes only its own step, and the cause stays available through
 /// [`source`](std::error::Error::source). Whoever handles the error decides whether to show or
@@ -17,13 +17,13 @@ pub(crate) enum Error {
     /// A file or folder could not be used.
     #[error("could not {action} {}", path.display())]
     File {
-        /// What was being done, such as "read".
+        /// The action that failed, such as "read".
         action: &'static str,
 
         /// The file or folder.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 
@@ -33,7 +33,7 @@ pub(crate) enum Error {
         /// The file.
         path: PathBuf,
 
-        /// Where it stopped making sense.
+        /// The position of the first error.
         source: serde_json::Error,
     },
 

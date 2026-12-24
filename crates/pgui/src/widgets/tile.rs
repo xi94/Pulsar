@@ -3,7 +3,7 @@
 use crate::geometry::lerp;
 use crate::graphics::{BackgroundStyle, Texture, UvRect};
 use crate::style::TextStyle;
-use crate::style::visuals::{HAIR, HAIR_STRONG};
+use crate::style::visuals::{self, ACCENT_TINT, FieldLook, FieldState, HAIR_STRONG, LIFT};
 use crate::ui::{Align2, Layout, Response, Sense, Ui, Widget};
 use crate::{Color, Vec2};
 
@@ -92,7 +92,7 @@ impl<'f> SelectableTile<'f> {
         self
     }
 
-    /// How much taller than its picture the tile is.
+    /// The height of the tile below its picture.
     pub fn caption_height(&self, ui: &Ui<'_>) -> f32 {
         let has_note = !self.note.is_empty();
         let name = NAME_GAP + ui.ctx().line_height(TextStyle::Secondary);
@@ -193,6 +193,7 @@ pub struct ToggleTile {
 }
 
 impl ToggleTile {
+    /// A tile called `name`. Its picture is faded while it is off.
     pub fn new(name: impl Into<String>, picture: Option<Texture>, is_on: bool) -> Self {
         Self {
             name: name.into(),
@@ -210,10 +211,23 @@ impl ToggleTile {
         self
     }
 
+    /// Shows another picture while the tile is off, in the colour of text. A
+    /// [greyscale](crate::ImageData::greyscale) copy of the picture works well.
+    pub fn off_picture(mut self, picture: Option<Texture>) -> Self {
+        self.off_picture = picture;
+        self
+    }
+
+    /// Keeps the tile as it is, without dimming it, such as the last one that has to stay on.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
     /// The width that shows the whole name.
-    pub fn natural_width(&self, ui: &mut Ui<'_>) -> f32 {
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
         let look = self.look();
-        let name = ui.ctx_mut().text_width(look.text, &self.name);
+        let name = ui.ctx().text_width(look.text, &self.name);
 
         if self.is_low {
             look.padding.x * 2.0 + look.picture + look.gap + name
@@ -241,22 +255,8 @@ impl ToggleTile {
             }
         }
     }
-
-    /// Shows another picture while the tile is off, in the colour of text. A
-    /// [greyscale](crate::ImageData::greyscale) copy of the picture works well.
-    pub fn off_picture(mut self, picture: Option<Texture>) -> Self {
-        self.off_picture = picture;
-        self
-    }
-
-    /// Keeps the tile as it is, without dimming it, such as the last one that has to stay on.
-    pub fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
 }
 
-/// The measures of a toggle tile.
 #[derive(Debug, Clone, Copy)]
 struct ToggleTileLook {
     text: TextStyle,
@@ -271,9 +271,6 @@ struct ToggleTileLook {
 
 impl Widget for ToggleTile {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        const FILL: f32 = 0.1;
-        const EDGE: f32 = 0.5;
-        const HAIR_HOVERED: f32 = 0.2;
         const OFF_OPACITY: f32 = 0.75;
         const OFF_OPACITY_HOVERED: f32 = 0.9;
 
@@ -303,25 +300,12 @@ impl Widget for ToggleTile {
 
         let is_lit = self.enabled && response.hovered;
         let hover = ui.ctx_mut().animate_bool(id, is_lit);
+        let on = ui.ctx_mut().animate_bool(id.with("on"), self.is_on);
+
         let theme = *ui.theme();
         let accent = ui.style().accent;
-        let radius = ui.style().radii.control;
-
-        let (fill, edge, ink, opacity) = if self.is_on {
-            (
-                accent.faded_by(FILL),
-                accent.faded_by(EDGE),
-                theme.text,
-                1.0,
-            )
-        } else {
-            (
-                Color::TRANSPARENT,
-                theme.tint(lerp(HAIR, HAIR_HOVERED, hover)),
-                theme.text_dim.mix(theme.text, hover),
-                lerp(OFF_OPACITY, OFF_OPACITY_HOVERED, hover),
-            )
-        };
+        let radius = ui.style().radii.field;
+        let ink = theme.text_dim.mix(theme.text, on.max(hover));
 
         let tile = response.rect;
         let room = tile.w - look.padding.x * 2.0;
@@ -343,19 +327,36 @@ impl Widget for ToggleTile {
         let picture_area = picture_strip.centered(look.picture, look.picture);
 
         let mut painter = ui.painter();
-        painter.rect(tile, radius, fill);
-        painter.outline(tile, radius, 1.0, edge);
-        painter.text_in(content, Align2::CENTER, look.text, &self.name, ink);
-
-        let (picture, tint) = match self.off_picture {
-            Some(picture) if !self.is_on => (Some(picture), theme.text),
-            _ => (self.picture, Color::WHITE),
+        let state = FieldState {
+            hover,
+            focus: on,
+            failed: false,
         };
 
-        if let Some(picture) = picture {
-            let picture_area = painter.snapped(picture_area);
-            let tint = tint.faded_by(opacity);
-            painter.image(picture_area, picture.id, tint, radius, UvRect::FULL);
+        // It lights up the way a text field does when it takes the focus.
+        visuals::field_surface(&mut painter, tile, radius, FieldLook::Quiet, state);
+        painter.rect(tile, radius, accent.faded_by(ACCENT_TINT * on));
+        painter.rect(tile, radius, theme.tint(LIFT * hover));
+        painter.text_in(content, Align2::CENTER, look.text, &self.name, ink);
+
+        let picture_area = painter.snapped(picture_area);
+        let mut paint_picture = |picture: Option<Texture>, tint: Color| {
+            if let Some(picture) = picture
+                && tint.a > 0
+            {
+                painter.image(picture_area, picture.id, tint, radius, UvRect::FULL);
+            }
+        };
+
+        // The two pictures fade into each other.
+        let off_opacity = lerp(OFF_OPACITY, OFF_OPACITY_HOVERED, hover);
+        if self.off_picture.is_some() {
+            let off_tint = theme.text.faded_by(off_opacity * (1.0 - on));
+            paint_picture(self.off_picture, off_tint);
+            paint_picture(self.picture, Color::WHITE.faded_by(on));
+        } else {
+            let opacity = lerp(off_opacity, 1.0, on);
+            paint_picture(self.picture, Color::WHITE.faded_by(opacity));
         }
 
         response
@@ -372,11 +373,15 @@ pub struct ColorSwatch {
 }
 
 impl ColorSwatch {
+    /// The usual width and height.
+    pub const SIZE: f32 = 24.0;
+
+    /// A swatch of `color` that is not chosen.
     pub fn new(color: Color) -> Self {
         Self {
             color,
             selected: false,
-            size: 24.0,
+            size: Self::SIZE,
         }
     }
 
@@ -435,6 +440,8 @@ impl Widget for ColorSwatch {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use crate::prelude::*;
     use crate::{InputEvent, RawInput};
 
@@ -472,5 +479,38 @@ mod tests {
         let released = run(vec![InputEvent::PointerUp { position: MIDDLE }]);
 
         assert!(pressed || released);
+    }
+
+    #[test]
+    fn a_toggle_tile_fades_on_and_off() {
+        const FRAME: Duration = Duration::from_millis(16);
+
+        let mut ctx = Context::new();
+        let mut now = Instant::now();
+
+        // How far the tile is lit in the first frame of each state.
+        let mut lit = |is_on| {
+            now += FRAME;
+            let input = RawInput {
+                time: now,
+                ..RawInput::default()
+            };
+
+            let mut tile = None;
+            ctx.run(input, |ui| {
+                tile = Some(ui.add(ToggleTile::new("Chess", None, is_on)).id);
+            });
+
+            tile.and_then(|id| ctx.animated_value(id.with("on")))
+                .expect("the tile should remember how far it is lit")
+        };
+
+        assert_eq!(lit(false), 0.0);
+
+        let switched_on = lit(true);
+        assert!(switched_on > 0.0 && switched_on < 1.0);
+
+        let switched_off = lit(false);
+        assert!(switched_off > 0.0 && switched_off < switched_on);
     }
 }

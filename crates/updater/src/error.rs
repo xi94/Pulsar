@@ -1,12 +1,14 @@
+//! The error type of the library.
+
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::release::Version;
 
-/// What every fallible function in this crate returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why there is no update.
+/// An error from checking for or installing an update.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -55,13 +57,13 @@ pub enum Error {
     /// The program could not be replaced.
     #[error("could not {action} {}", path.display())]
     File {
-        /// What was being done, such as "write".
+        /// The action that failed, such as "write".
         action: &'static str,
 
         /// The file.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 

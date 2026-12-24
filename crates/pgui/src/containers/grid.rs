@@ -12,8 +12,13 @@ use crate::{Rect, Vec2};
 /// The geometry a grid settled on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GridLayout {
+    /// The number of items in a row.
     pub columns: usize,
+
+    /// The width of each item.
     pub item_width: f32,
+
+    /// The height of each item.
     pub item_height: f32,
 
     /// The space between columns.
@@ -46,6 +51,7 @@ impl GridLayout {
         row.max(0.0) as usize * self.columns + column.clamp(0.0, last_column) as usize
     }
 
+    /// The height of the grid with `count` items.
     pub fn height(&self, count: usize) -> f32 {
         let rows = count.div_ceil(self.columns.max(1));
         if rows == 0 {
@@ -66,6 +72,9 @@ pub struct Grid {
     gap: f32,
     row_gap: Option<f32>,
     max_columns: usize,
+
+    /// The number of items to spread over the rows evenly.
+    balanced: Option<usize>,
 }
 
 impl Grid {
@@ -78,9 +87,11 @@ impl Grid {
             gap: 12.0,
             row_gap: None,
             max_columns: usize::MAX,
+            balanced: None,
         }
     }
 
+    /// Sets the space between items, 12 by default.
     pub fn gap(mut self, gap: f32) -> Self {
         self.gap = gap;
         self
@@ -92,17 +103,30 @@ impl Grid {
         self
     }
 
+    /// Sets how many columns there are at most, however much room there is.
     pub fn max_columns(mut self, columns: usize) -> Self {
         self.max_columns = columns.max(1);
         self
     }
 
+    /// Spreads `count` items evenly, so that none is left alone in the last row. Five of them that
+    /// do not fit next to each other are shown as three and two.
+    pub fn balanced(mut self, count: usize) -> Self {
+        self.balanced = Some(count);
+        self
+    }
+
+    /// Computes the layout of a grid that is `width` wide.
     pub fn layout_for(&self, width: f32) -> GridLayout {
         let fits = ((width + self.gap) / (self.min_item_width + self.gap))
             .floor()
             .max(1.0) as usize;
 
-        let columns = fits.min(self.max_columns);
+        let mut columns = fits.min(self.max_columns);
+        if let Some(count) = self.balanced.filter(|&count| count > 0) {
+            let rows = count.div_ceil(columns);
+            columns = count.div_ceil(rows);
+        }
 
         // Whole pixels, so the edges of every column are equally crisp.
         let gaps = self.gap * (columns as f32 - 1.0);
@@ -161,6 +185,16 @@ mod tests {
         );
 
         assert_eq!(layout.height(5), 572.0);
+    }
+
+    #[test]
+    fn balanced_items_leave_none_alone() {
+        let grid = Grid::new("banners", 100.0, 80.0).gap(10.0).balanced(5);
+
+        assert_eq!(grid.layout_for(540.0).columns, 5);
+        assert_eq!(grid.layout_for(530.0).columns, 3);
+        assert_eq!(grid.layout_for(210.0).columns, 2);
+        assert_eq!(grid.layout_for(100.0).columns, 1);
     }
 
     #[test]

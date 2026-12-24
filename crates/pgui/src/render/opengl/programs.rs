@@ -82,7 +82,8 @@ fn link(
     let vertex = format!("{VERSION}{vertex}");
     let fragment = format!("{VERSION}#define PS_MAIN {entry_point}\n{FRAGMENT}");
 
-    // SAFETY: The context is current. Shaders that are deleted stay for as long as a program has them.
+    // SAFETY: The context is current. Shaders that are deleted stay for as long as a program has
+    // them.
     unsafe {
         let program = gl.create_program()?;
 

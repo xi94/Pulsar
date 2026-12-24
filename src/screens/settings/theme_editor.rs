@@ -9,7 +9,6 @@ use crate::settings::{CustomTheme, Palette, Settings};
 
 const PADDING: f32 = 20.0;
 const COLUMN_GAP: f32 = 24.0;
-const COLORS_WIDTH: f32 = 310.0;
 const FIELD_HEIGHT: f32 = 34.0;
 
 /// The colours that all others go with.
@@ -53,7 +52,7 @@ struct Draft {
 
     theme: CustomTheme,
 
-    /// What it was when the window opened, to tell whether anything changed.
+    /// The theme when the window opened, to tell whether anything changed.
     original: CustomTheme,
 
     /// Which of its two modes is being worked on.
@@ -65,7 +64,7 @@ struct Draft {
     preview: ThemePreview,
 }
 
-/// What a button in the window does.
+/// The action of a button in the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditorAction {
     Save,
@@ -89,8 +88,8 @@ impl ThemeEditor {
         }
     }
 
-    /// Shows a theme that somebody shared. It takes the place of the colours in an open window, where
-    /// it can still be discarded, and is a new theme otherwise.
+    /// Shows a theme that somebody shared. It takes the place of the colours in an open window,
+    /// where it can still be discarded, and is a new theme otherwise.
     pub(super) fn import(&mut self, theme: CustomTheme, settings: &Settings) {
         if self.is_open
             && let Some(draft) = &mut self.draft
@@ -220,6 +219,7 @@ impl Draft {
         commands: &mut Commands,
     ) -> Option<EditorAction> {
         const FOOTER: f32 = 64.0;
+        const MIN_PREVIEW: f32 = 200.0;
         const GAP: f32 = 14.0;
 
         let body = Margin {
@@ -232,12 +232,9 @@ impl Draft {
         self.show_head(ui, commands);
 
         ui.dialog_body(FOOTER, body, |ui| {
-            let preview_width = ui.available_width() - COLUMN_GAP - COLORS_WIDTH;
-            let columns = Layout::left_to_right()
-                .with_cross_align(Align::Start)
-                .with_spacing(COLUMN_GAP);
+            let colors = self.colors_width(ui);
 
-            ui.with_layout(columns, |ui| {
+            ui.beside_column(MIN_PREVIEW, colors, COLUMN_GAP, |ui, preview_width| {
                 ui.vertical(|ui| {
                     ui.set_spacing(GAP);
                     self.show_scene_and_mode(ui, preview_width);
@@ -259,8 +256,8 @@ impl Draft {
     }
 
     fn show_head(&self, ui: &mut Ui<'_>, commands: &mut Commands) {
-        const HEIGHT: f32 = 40.0;
-        const LINE_GAP: f32 = 2.0;
+        const MIN_HEIGHT: f32 = 40.0;
+        const TEXT_SHARE: f32 = 0.5;
         const GAP: f32 = 8.0;
 
         let margin = Margin {
@@ -276,16 +273,14 @@ impl Draft {
             "New theme"
         };
 
+        let text = TitleBlock::new(title, self.hint());
+
         Frame::none().margin(margin).show(ui, |ui| {
-            ui.row(HEIGHT, |ui| {
-                let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
-                let text_width = ui.available_width() * 0.5;
+            let width = ui.available_width() * TEXT_SHARE;
+            let height = text.height(ui, width).max(MIN_HEIGHT);
 
-                ui.text_block(text_width, &styles, LINE_GAP, |ui| {
-                    ui.add(Label::new(title).style(TextStyle::TitleStrong));
-
-                    self.show_hint(ui);
-                });
+            ui.row(height, |ui| {
+                text.show(ui, width);
 
                 let buttons = Layout::right_to_left().with_spacing(GAP);
                 ui.with_layout(buttons, |ui| self.show_sharing(ui, commands));
@@ -293,15 +288,15 @@ impl Draft {
         });
     }
 
-    /// The line below the title. A warning takes the place of the hint, so that nothing moves while a
-    /// colour is being picked.
-    fn show_hint(&self, ui: &mut Ui<'_>) {
+    /// The line below the title. A warning takes the place of the hint, so that nothing moves while
+    /// a colour is being picked.
+    fn hint(&self) -> Remark {
         if is_readable(&self.theme.palette(self.is_light).theme()) {
             let hint = "Only the preview changes until you save.";
-            ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+            Label::new(hint).style(TextStyle::Secondary).dim().into()
         } else {
             let warning = "The text is hard to read on this background.";
-            ui.add(Notice::alert(warning).style(TextStyle::Secondary));
+            Notice::alert(warning).style(TextStyle::Secondary).into()
         }
     }
 
@@ -326,7 +321,7 @@ impl Draft {
         }
     }
 
-    /// What the preview shows, and in which of the theme's two modes.
+    /// Shows the switches for the previewed page and the theme's mode.
     fn show_scene_and_mode(&mut self, ui: &mut Ui<'_>, width: f32) {
         let modes = [(false, "Dark"), (true, "Light")];
         let across = Layout::left_to_right();
@@ -358,17 +353,26 @@ impl Draft {
         let before = self.theme.palette(self.is_light).base.family();
         let mut family = before;
 
-        let choice = Dropdown::new("base", &mut family, ThemeFamily::labelled())
-            .name("Based on")
-            .width(ui.available_width())
-            .height(FIELD_HEIGHT);
-
-        ui.add(choice);
+        ui.add(base_choice(&mut family).width(ui.available_width()));
 
         if family != before {
             self.theme.dark.base = family.theme(false);
             self.theme.light.base = family.theme(true);
         }
+    }
+
+    /// The width that the colours need for their longest names.
+    fn colors_width(&self, ui: &Ui<'_>) -> f32 {
+        const MIN_WIDTH: f32 = 310.0;
+
+        let mut family = self.theme.palette(self.is_light).base.family();
+        let base = base_choice(&mut family).widest_width(ui);
+
+        MAIN_PARTS
+            .iter()
+            .chain(GROUPS.iter().flat_map(|(_, parts)| *parts))
+            .map(|part| color_row_width(ui, part.label()))
+            .fold(base.max(MIN_WIDTH), f32::max)
     }
 
     fn show_colors(&mut self, ui: &mut Ui<'_>) {
@@ -402,7 +406,7 @@ impl Draft {
 
         for (title, parts) in GROUPS {
             ui.add_space(GROUP_GAP);
-            ui.add(Label::new(title).style(TextStyle::SecondaryStrong));
+            ui.add(Label::new(title).style(TextStyle::SecondaryStrong).wrap());
             ui.add_space(TITLE_GAP);
             show_parts(ui, palette, parts);
         }
@@ -450,7 +454,26 @@ impl Draft {
     }
 }
 
-// ---- The colours ------------------------------------------------------------------------------
+// ---- The colours --------------------------------------------------------------------------------
+
+/// The space between the parts of a colour's row.
+const COLOR_GAP: f32 = 10.0;
+
+fn base_choice(family: &mut ThemeFamily) -> Dropdown<'_, ThemeFamily> {
+    Dropdown::new("base", family, ThemeFamily::labelled())
+        .name("Based on")
+        .height(FIELD_HEIGHT)
+}
+
+/// The width that a colour called `label` needs for everything in its row.
+fn color_row_width(ui: &Ui<'_>, label: &str) -> f32 {
+    const WIDEST_CODE: &str = "#DDDDDD";
+
+    let label = ui.ctx().text_width(TextStyle::Secondary, label);
+    let code = ui.ctx().text_width(TextStyle::Caption, WIDEST_CODE);
+
+    (ColorPicker::SIZE + label + UndoButton::SIZE + code + COLOR_GAP * 3.0).ceil()
+}
 
 fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemeColor]) {
     let theme = palette.theme();
@@ -463,13 +486,12 @@ fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemeColor]) {
 /// One colour with its name and its code, and the way back once it was changed.
 fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: ThemeColor) {
     const HEIGHT: f32 = 30.0;
-    const GAP: f32 = 10.0;
 
     let shown = part.of(theme);
     let mut color = shown;
 
     ui.row(HEIGHT, |ui| {
-        ui.set_spacing(GAP);
+        ui.set_spacing(COLOR_GAP);
 
         // It opens away from the preview, which people watch while they pick.
         let picker = ColorPicker::new(part.id(), &mut color);
@@ -502,7 +524,7 @@ fn is_readable(theme: &Theme) -> bool {
         .all(|background| theme.text.contrast_with(background) >= LEAST_CONTRAST)
 }
 
-// ---- Sharing ----------------------------------------------------------------------------------
+// ---- Sharing ------------------------------------------------------------------------------------
 
 /// A button with a menu of places. Returns the one that was chosen.
 fn show_share_menu(

@@ -21,12 +21,12 @@ use crate::{APP_ICON, art, identity, style};
 const WINDOW_SIZE: Vec2 = Vec2::new(480.0, 380.0);
 const TITLE_BAR: f32 = 40.0;
 
-/// How fast the bar follows the work, and how long it stays full before the next page.
+/// The rate at which the bar follows the work, and the time it stays full before the next page.
 const PROGRESS_RATE: f32 = 10.0;
 const PROGRESS_FULL: f32 = 0.995;
 const FULL_HOLD: Duration = Duration::from_millis(250);
 
-/// Why the window was opened.
+/// The purpose of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Purpose {
     /// Pulsar was started for the first time, and asks if it should be installed.
@@ -38,7 +38,7 @@ pub(crate) enum Purpose {
     Uninstall,
 }
 
-/// What to do once the window is closed.
+/// The next action once the window is closed.
 #[derive(Debug, Default)]
 pub(crate) struct Ending {
     /// Whether the user wants to use Pulsar without installing it.
@@ -162,7 +162,7 @@ impl SetupWindow {
         }
     }
 
-    // ---- Work ------------------------------------------------------------------------------------
+    // ---- Work -----------------------------------------------------------------------------------
 
     fn start(&mut self, task: Task, app: &AppContext<'_>) {
         self.progress = 0.0;
@@ -215,7 +215,7 @@ impl SetupWindow {
         }
     }
 
-    // ---- Buttons ---------------------------------------------------------------------------------
+    // ---- Buttons --------------------------------------------------------------------------------
 
     fn run(&mut self, action: Action, ctx: &mut Context, app: &mut AppContext<'_>) {
         match action {

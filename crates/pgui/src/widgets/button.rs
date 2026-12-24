@@ -1,7 +1,9 @@
 //! Buttons.
 
+use std::hash::Hash;
 use std::time::Duration;
 
+use crate::style::theme::hovered;
 use crate::style::visuals::{ACCENT_TINT, HAIR, LIFT, LIFT_STRONG};
 use crate::style::{Icon, Radii, Spacing, TextStyle, visuals};
 use crate::ui::fuse::{CONFIRM_LABEL, Fuse};
@@ -15,7 +17,7 @@ const CHEVRON: Vec2 = Vec2::new(8.0, 4.0);
 const CHEVRON_STROKE: f32 = 1.5;
 const CHEVRON_SHARE: f32 = 0.7;
 
-/// How prominent a button is.
+/// The prominence of a button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ButtonKind {
     /// A quiet glass control, for toolbars.
@@ -104,7 +106,7 @@ struct ButtonMetrics {
     icon_gap: f32,
 }
 
-/// What a button shows before its label.
+/// The glyph before a button's label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Leading {
     /// A built-in icon.
@@ -155,6 +157,7 @@ impl Button {
         }
     }
 
+    /// The one main action on a screen, tinted with the accent.
     pub fn primary(label: impl Into<String>) -> Self {
         Self::new(label).kind(ButtonKind::Primary)
     }
@@ -239,8 +242,8 @@ impl Button {
         self
     }
 
-    /// Lets the padding reach out to the left, so that the icon or label lines up with what is above
-    /// and below the button.
+    /// Lets the padding reach out to the left, so that the icon or label lines up with what is
+    /// above and below the button.
     pub fn hanging(mut self) -> Self {
         self.hangs = true;
         self
@@ -259,7 +262,7 @@ impl Button {
     }
 
     /// Tells buttons with the same label apart.
-    pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
+    pub fn id_salt(mut self, salt: impl Hash) -> Self {
         self.id_salt = Some(Id::new(salt));
         self
     }
@@ -411,7 +414,7 @@ fn paint_leading(
     }
 }
 
-/// Everything that decides how a button's surface is drawn.
+/// The parameters of a button's surface.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SurfaceLook {
     pub kind: ButtonKind,
@@ -567,9 +570,7 @@ impl ConfirmButton {
         self.button = self.button.fill_width();
         self
     }
-}
 
-impl ConfirmButton {
     fn show_subtle(&self, ui: &mut Ui<'_>) -> Response {
         const TIME_TO_CONFIRM: Duration = Duration::from_secs(3);
         const STYLE: TextStyle = TextStyle::Body;
@@ -715,6 +716,7 @@ impl Link {
         }
     }
 
+    /// Sets the text style ([`TextStyle::Secondary`] by default).
     pub fn style(mut self, style: TextStyle) -> Self {
         self.style = style;
         self
@@ -739,9 +741,7 @@ impl Widget for Link {
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);
 
         let accent = ui.style().accent;
-        let (resting, lit) = self
-            .colors
-            .unwrap_or((accent, crate::style::theme::hovered(accent)));
+        let (resting, lit) = self.colors.unwrap_or((accent, hovered(accent)));
 
         ui.painter().text_in(
             response.rect,
@@ -761,6 +761,7 @@ impl Ui<'_> {
         self.add(Button::new(label))
     }
 
+    /// The button for the one main action on a screen.
     pub fn primary_button(&mut self, label: impl Into<String>) -> Response {
         self.add(Button::primary(label))
     }

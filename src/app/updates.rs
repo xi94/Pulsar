@@ -18,7 +18,8 @@ const RELEASE_KEY: [u8; 32] = [
     0x3E, 0x73, 0x86, 0xBA, 0x0F, 0xE6, 0x13, 0xC3, 0x7F, 0x70, 0x23, 0x76, 0x63, 0x73, 0xF5, 0xE3,
 ];
 
-/// Where a debug build looks for updates instead, to try them out without a real release.
+/// The variable that points a debug build to another manifest, to try out updates without a real
+/// release.
 const TEST_MANIFEST_VARIABLE: &str = "PULSAR_UPDATE_MANIFEST";
 
 /// The page of the newest release.
@@ -26,12 +27,12 @@ fn newest_release() -> String {
     format!("{WEBSITE}/releases/latest")
 }
 
-/// Where the newest release describes itself.
+/// The address of the newest release's manifest.
 fn manifest_url() -> String {
     format!("{}/download/update.json", newest_release())
 }
 
-/// Everything about updates that outlives a frame.
+/// The state of the updates between frames.
 #[derive(Debug)]
 pub(super) struct Updates {
     pub(super) updater: Updater,
@@ -202,7 +203,7 @@ impl Pulsar {
         }
     }
 
-    /// Starts the new version and closes this one.
+    /// Starts the new version and closes this one, or asks the user to when that does not work.
     fn restart_updated(&mut self, ctx: &mut Context, app: &mut AppContext<'_>) {
         let Stage::Installed { program } = self.updates.updater.stage() else {
             return;
@@ -218,7 +219,12 @@ impl Pulsar {
             self.settings.release_notes.clone_from(&manifest.notes);
         }
 
-        self.save_everything(ctx);
+        // What could not be saved would be gone with this version, so the user gets to decide.
+        if !self.save_everything(ctx) {
+            self.updates.status.ask_for_restart();
+            ctx.request_repaint();
+            return;
+        }
 
         // The new version would otherwise take this one for a copy that is already open.
         app.release_instance();

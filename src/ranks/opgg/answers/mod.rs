@@ -1,4 +1,4 @@
-//! What to ask OP.GG, and how to read its answers.
+//! Requests to OP.GG and the parsing of its answers.
 //!
 //! League comes from OP.GG's own API, while Teamfight Tactics and Valorant are only on its web
 //! pages, inside the data the page was built from.
@@ -12,7 +12,7 @@ use crate::accounts::stats::{AccountStats, QueueRank, RiotId, Tier, ValorantStat
 use crate::ranks::error::{Error, Result};
 use crate::text::contains_ignoring_case;
 
-/// Where League lookups are sent, as a POST.
+/// The address for League lookups, which are POST requests.
 pub(super) const ENDPOINT: &str = "https://mcp-api.op.gg/mcp";
 
 /// The content type of a League lookup.
@@ -28,7 +28,7 @@ const PROFILE_FIELDS: [&str; 3] = [
     "data.summoner.league_stats[].tier_info.{tier,division,lp}",
 ];
 
-/// How the profile starts in the data of a page, which is JSON inside a JavaScript string.
+/// The start of the profile in the data of a page, which is JSON inside a JavaScript string.
 const PAGE_PROFILE: &str = r#"\"profile\":{"#;
 
 /// The body of a League lookup.
@@ -80,9 +80,9 @@ struct ReplyPart {
 ///
 /// # Errors
 ///
-/// Fails with [`Error::PlayerNotFound`] when there is no such player, with
-/// [`Error::Busy`] when OP.GG would not answer, and with [`Error::Unreadable`]
-/// when the answer makes no sense.
+/// Fails with [`Error::PlayerNotFound`] when there is no such player, with [`Error::Busy`] when
+/// OP.GG would not answer, and with [`Error::NotJson`] or [`Error::Unreadable`] when the answer
+/// makes no sense.
 pub(super) fn read_profile(reply: &str) -> Result<AccountStats> {
     let refusal = |message: &str| {
         if contains_ignoring_case(message, "not found") {
@@ -92,7 +92,7 @@ pub(super) fn read_profile(reply: &str) -> Result<AccountStats> {
         }
     };
 
-    let reply: Reply = serde_json::from_str(reply).map_err(|_| Error::Unreadable)?;
+    let reply: Reply = serde_json::from_str(reply).map_err(Error::NotJson)?;
     if let Some(error) = reply.error {
         return Err(refusal(&error.message));
     }

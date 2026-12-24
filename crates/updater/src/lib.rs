@@ -48,13 +48,13 @@ pub use signing::SigningKey;
 use job::{Job, News};
 use release::Offer;
 
-/// Where updates come from, and what they are for.
+/// The source of the updates, and the program they are for.
 #[derive(Debug, Clone)]
 pub struct Source {
     /// The address of the file that describes the newest release.
     pub manifest_url: String,
 
-    /// What the program calls itself when it asks the server, such as `Notes/1.4.0`.
+    /// The user agent for requests to the server, such as `Notes/1.4.0`.
     pub user_agent: String,
 
     /// The public half of the key that releases are signed with.
@@ -67,13 +67,19 @@ pub struct Source {
     pub can_install: bool,
 }
 
-/// How far an update is.
+/// The stage of an update.
 #[derive(Debug)]
 pub enum Stage {
-    /// Nobody has looked for an update yet.
+    /// No check has been made yet.
     Idle,
+
+    /// The newest release is being looked up.
     Checking,
+
+    /// The running version is the newest one.
     UpToDate,
+
+    /// The newest release could not be found out.
     CheckFailed(Error),
 
     /// There is a newer version, ready to be downloaded.
@@ -81,17 +87,26 @@ pub enum Stage {
 
     /// There is a newer version, but the user has to install it.
     ManualUpgrade,
+
+    /// The new version is on its way.
     Downloading(Progress),
 
     /// The download is complete, and its signature is being checked.
     Verifying,
+
+    /// The new version is taking the place of the running one.
     Installing,
 
     /// The new version is in place, and `program` starts it.
     Installed {
+        /// The program to start.
         program: PathBuf,
     },
+
+    /// The update broke off. The running version is still in place.
     Failed(Error),
+
+    /// The user stopped the update.
     Cancelled,
 }
 
@@ -155,6 +170,7 @@ impl Updater {
         }
     }
 
+    /// The stage of the update.
     pub fn stage(&self) -> &Stage {
         &self.stage
     }
@@ -164,7 +180,7 @@ impl Updater {
         self.manifest.as_ref()
     }
 
-    /// How far the download is, or was when it ended.
+    /// The progress of the download, final once it has ended.
     pub fn download(&self) -> Progress {
         self.download
     }

@@ -1,15 +1,15 @@
-//! What the theme editor shows of a theme: pages of Pulsar in its colours.
+//! The preview in the theme editor: pages of Pulsar in the theme's colours.
 
 use pgui::choices;
 use pgui::prelude::*;
 
-use super::{NAV_GAP, NAV_MARGIN, NAV_WIDTH, Section};
+use super::{NAV_GAP, NAV_MARGIN, Section, nav_width, section_list};
 use crate::accounts::games::Game;
 use crate::command::Commands;
 use crate::screens::library::{LibraryScreen, LibraryView, SampleAccounts};
 use crate::screens::rail::{self, RailView};
 
-/// How far down the games of the rail start.
+/// The top of the games in the rail.
 const RAIL_GAMES_TOP: f32 = 64.0;
 
 choices! {
@@ -115,7 +115,7 @@ fn show_rail(ui: &mut Ui<'_>, view: &LibraryView<'_>, strip: Rect, scene: Previe
     );
 }
 
-// ---- The settings -----------------------------------------------------------------------------
+// ---- The settings -------------------------------------------------------------------------------
 
 fn show_settings(ui: &mut Ui<'_>, theme: &ShownTheme<'_>) {
     const TITLE_BOTTOM: f32 = 14.0;
@@ -124,7 +124,7 @@ fn show_settings(ui: &mut Ui<'_>, theme: &ShownTheme<'_>) {
     let nav = Frame::none().margin(NAV_MARGIN);
     let section = Section::Appearance;
 
-    SidePanel::left(NAV_WIDTH).frame(nav).show(ui, |ui| {
+    SidePanel::left(nav_width(ui)).frame(nav).show(ui, |ui| {
         ui.set_spacing(0.0);
         ui.display("Settings");
         ui.add_space(TITLE_BOTTOM);
@@ -137,14 +137,7 @@ fn show_settings(ui: &mut Ui<'_>, theme: &ShownTheme<'_>) {
             .show(ui);
 
         ui.add_space(NAV_GAP);
-
-        let mut chosen = section;
-        let mut list = NavList::new("sections", &mut chosen);
-        for section in Section::ALL {
-            list = list.item(section, section.icon(), section.name());
-        }
-
-        ui.add(list);
+        ui.add(section_list(&mut Some(section)));
     });
 
     OptionsPage::new("options", section).show(ui, |page| {
@@ -186,7 +179,7 @@ fn show_options(page: &mut OptionsUi<'_>, theme: &ShownTheme<'_>) {
     page.toggle(animations, &mut false, false);
 }
 
-// ---- The windows ------------------------------------------------------------------------------
+// ---- The windows --------------------------------------------------------------------------------
 
 /// A dialog, a menu and what happens to be said on the way, all at once.
 fn show_windows(ui: &mut Ui<'_>) {

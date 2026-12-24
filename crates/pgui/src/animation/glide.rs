@@ -1,7 +1,7 @@
 use super::{Animator, STANDARD_SECONDS, settle_curve};
 use crate::geometry::Vec2;
 
-/// How far something is from the place it belongs, on its way there.
+/// An offset from a resting place that shrinks over time.
 ///
 /// When a list changes its order, every tile first stays where it was by starting a glide from its
 /// old place. The offset then shrinks to nothing along [`settle_curve`].

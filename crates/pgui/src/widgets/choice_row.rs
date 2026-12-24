@@ -5,8 +5,9 @@ use crate::style::{Icon, TextStyle};
 use crate::ui::{Align2, Pointing, Response, Sense, Ui, Widget};
 use crate::{Rect, Vec2};
 
-/// One of a few big choices, such as the first page of an assistant: an icon, a title, a line about
-/// it and an arrow, across the available width.
+/// One of a few big choices, such as those on the first page of an assistant.
+///
+/// It shows an icon, a title, a line about it and an arrow, across the available width.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -27,6 +28,7 @@ pub struct ChoiceRow {
 }
 
 impl ChoiceRow {
+    /// A choice called `title`.
     pub fn new(icon: Icon, title: impl Into<String>) -> Self {
         Self {
             icon,
@@ -57,7 +59,7 @@ impl Widget for ChoiceRow {
         const CHEVRON_STROKE: f32 = 1.5;
         const CHEVRON_NUDGE: f32 = 2.0;
 
-        /// How much of the accent the edge takes on under the pointer.
+        /// The share of the accent in the edge under the pointer.
         const EDGE_ACCENT: f32 = 0.55;
 
         let id = ui.make_id(("choice", &self.title));

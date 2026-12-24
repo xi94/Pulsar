@@ -130,16 +130,23 @@ float backdrop_hash(float2 p)
     return h / 4294967296.0;
 }
 
-float backdrop_value_noise(float2 p)
+// Smooth noise from 0 to 1, followed by how steeply it rises to the right and downwards.
+float3 backdrop_noise(float2 p)
 {
     float2 i = floor(p);
     float2 f = p - i;
     float2 s = f * f * (3.0 - 2.0 * f);
+    float2 rise = 6.0 * f * (1.0 - f);
+
     float a = backdrop_hash(i);
     float b = backdrop_hash(i + float2(1.0, 0.0));
     float c = backdrop_hash(i + float2(0.0, 1.0));
     float d = backdrop_hash(i + float2(1.0, 1.0));
-    return a + (b - a) * s.x + (c - a) * s.y + (a - b - c + d) * s.x * s.y;
+    float twist = a - b - c + d;
+
+    return float3(a + (b - a) * s.x + (c - a) * s.y + twist * s.x * s.y,
+                  (b - a + twist * s.y) * rise.x,
+                  (c - a + twist * s.x) * rise.y);
 }
 
 static const int backdrop_bias_cells = 4096;
@@ -253,134 +260,171 @@ float backdrop_herringbone(float2 q, float scale, float line_width)
     return backdrop_line(edge * width, line_width);
 }
 
-// `shrink` is how large a pixel of the pattern is on the screen.
-float backdrop_pattern(float2 pixel, float2 origin, float scale, float shrink, int style)
+float backdrop_dots(int2 p, float scale, int stroke)
 {
-    int stroke = max((int)round(scale), 1);
-    int2 p = int2(floor(pixel)) - int2(origin);
+    int spacing = backdrop_spacing(24.0, scale);
+    return backdrop_wrap(p.x, spacing) < stroke && backdrop_wrap(p.y, spacing) < stroke ? 1.0 : 0.0;
+}
 
-    int dot_spacing = backdrop_spacing(24.0, scale);
-    float dots = backdrop_wrap(p.x, dot_spacing) < stroke && backdrop_wrap(p.y, dot_spacing) < stroke ? 1.0 : 0.0;
+float backdrop_grid(int2 p, float scale)
+{
+    int spacing = backdrop_spacing(40.0, scale);
+    return backdrop_wrap(p.x, spacing) == 0 || backdrop_wrap(p.y, spacing) == 0 ? 1.0 : 0.0;
+}
 
-    int grid_spacing = backdrop_spacing(40.0, scale);
-    float grid = backdrop_wrap(p.x, grid_spacing) == 0 || backdrop_wrap(p.y, grid_spacing) == 0 ? 1.0 : 0.0;
+float backdrop_lines(int2 p, float scale, int stroke)
+{
+    return backdrop_wrap(p.x + p.y, backdrop_spacing(10.0, scale)) < stroke ? 1.0 : 0.0;
+}
 
-    float lines = backdrop_wrap(p.x + p.y, backdrop_spacing(10.0, scale)) < stroke ? 1.0 : 0.0;
+// Round dots, with every other row moved by half a step.
+float backdrop_polka(int2 p, float scale)
+{
+    int spacing = backdrop_spacing(28.0, scale);
+    int row = backdrop_floor_div(p.y, spacing);
+    int offset = backdrop_wrap(row, 2) == 1 ? spacing >> 1 : 0;
+    int column = backdrop_floor_div(p.x - offset, spacing);
+    float2 center = float2(column * spacing + offset, row * spacing) + spacing * 0.5;
 
-    int polka_spacing = backdrop_spacing(28.0, scale);
-    int polka_row = backdrop_floor_div(p.y, polka_spacing);
-    int polka_offset = backdrop_wrap(polka_row, 2) == 1 ? polka_spacing >> 1 : 0;
-    int polka_column = backdrop_floor_div(p.x - polka_offset, polka_spacing);
-    float2 polka_center = float2(polka_column * polka_spacing + polka_offset, polka_row * polka_spacing) +
-                          polka_spacing * 0.5;
-    float polka = saturate(2.0 * scale + 0.5 - length(float2(p) - polka_center));
+    return saturate(2.0 * scale + 0.5 - length(float2(p) - center));
+}
 
-    float2 terrain = float2(p) / (170.0 * scale);
-    float height = (backdrop_value_noise(terrain) * 0.65 +
-                    backdrop_value_noise(terrain * 2.1 + float2(5.2, 1.3)) * 0.35) * 8.0;
-    float contour = min(frac(height), 1.0 - frac(height)) / max(length(float2(ddx(height), ddy(height))) * shrink, 0.00001);
-    float topography = saturate(1.0 - contour / 0.9);
+// The contour lines of a map. How steep the ground is decides how wide a line gets, so that all of
+// them look equally thin.
+float backdrop_topography(int2 p, float scale)
+{
+    float size = 170.0 * scale;
+    float2 place = float2(p) / size;
 
-    int star_spacing = backdrop_spacing(14.0, scale);
-    int2 star_cell = int2(backdrop_floor_div(p.x, star_spacing), backdrop_floor_div(p.y, star_spacing));
+    float3 hills = backdrop_noise(place) * 0.65;
+    float3 bumps = backdrop_noise(place * 2.1 + float2(5.2, 1.3)) * 0.35;
+    float height = (hills.x + bumps.x) * 8.0;
+    float2 slope = (hills.yz + bumps.yz * 2.1) * 8.0 / size;
+
+    float contour = min(frac(height), 1.0 - frac(height)) / max(length(slope), 0.00001);
+    return saturate(1.0 - contour / 0.9);
+}
+
+// Stars in loose clusters, a few of them larger and soft, with fainter dust in between.
+float backdrop_starfield(int2 p, float scale)
+{
+    int spacing = backdrop_spacing(14.0, scale);
+    int2 star_cell = int2(backdrop_floor_div(p.x, spacing), backdrop_floor_div(p.y, spacing));
     float2 cell = float2(star_cell);
-    float2 star_jitter = float2(backdrop_hash(cell + float2(9.0, 0.0)), backdrop_hash(cell + float2(0.0, 9.0)));
-    int2 star = star_cell * star_spacing + 1 + int2(star_jitter * max(star_spacing - 3, 1));
-    float star_seed = backdrop_hash(cell + float2(5.0, 3.0));
-    float star_distance = length(float2(p - star));
-    float star_sigma = max(0.5 * scale, 0.35);
-    float star_shape = star_seed > 0.9 ? exp(-star_distance * star_distance / (2.0 * star_sigma * star_sigma))
-                                       : (star_distance < 0.5 ? 1.0 : 0.0);
-    float star_cluster = backdrop_value_noise(cell / 7.0 + float2(3.1, 7.7));
-    bool has_star = backdrop_hash(cell) < 0.07 + 0.12 * star_cluster * star_cluster;
-    float stars = has_star ? star_shape * (0.3 + 0.7 * star_seed * star_seed) : 0.0;
+    float2 jitter = float2(backdrop_hash(cell + float2(9.0, 0.0)), backdrop_hash(cell + float2(0.0, 9.0)));
+    int2 star = star_cell * spacing + 1 + int2(jitter * max(spacing - 3, 1));
+
+    float seed = backdrop_hash(cell + float2(5.0, 3.0));
+    float away = length(float2(p - star));
+    float sigma = max(0.5 * scale, 0.35);
+    float shape = seed > 0.9 ? exp(-away * away / (2.0 * sigma * sigma)) : (away < 0.5 ? 1.0 : 0.0);
+
+    float cluster = backdrop_noise(cell / 7.0 + float2(3.1, 7.7)).x;
+    bool has_star = backdrop_hash(cell) < 0.07 + 0.12 * cluster * cluster;
+    float stars = has_star ? shape * (0.3 + 0.7 * seed * seed) : 0.0;
 
     int dust_spacing = backdrop_spacing(9.0, scale);
     int2 dust_cell = int2(backdrop_floor_div(p.x, dust_spacing), backdrop_floor_div(p.y, dust_spacing));
-    float2 dust_key = float2(dust_cell) + float2(101.0, 57.0);
-    int2 dust = dust_cell * dust_spacing +
-                int2(float2(backdrop_hash(dust_key + float2(9.0, 0.0)), backdrop_hash(dust_key + float2(0.0, 9.0))) *
-                     dust_spacing);
-    float dust_level = all(p == dust) && backdrop_hash(dust_key) < 0.2
-                           ? 0.12 + 0.12 * backdrop_hash(dust_key + float2(5.0, 3.0))
-                           : 0.0;
-    float starfield = max(stars, dust_level);
+    float2 key = float2(dust_cell) + float2(101.0, 57.0);
+    float2 dust_jitter = float2(backdrop_hash(key + float2(9.0, 0.0)), backdrop_hash(key + float2(0.0, 9.0)));
+    int2 speck = dust_cell * dust_spacing + int2(dust_jitter * dust_spacing);
+    bool has_dust = all(p == speck) && backdrop_hash(key) < 0.2;
+    float dust = has_dust ? 0.12 + 0.12 * backdrop_hash(key + float2(5.0, 3.0)) : 0.0;
 
-    float scanlines = backdrop_wrap(p.y, backdrop_spacing(3.0, scale)) < stroke ? 1.0 : 0.0;
+    return max(stars, dust);
+}
 
-    int hatch_spacing = backdrop_spacing(14.0, scale);
-    float crosshatch =
-        backdrop_wrap(p.x + p.y, hatch_spacing) < stroke || backdrop_wrap(p.x - p.y, hatch_spacing) < stroke ? 1.0
-                                                                                                             : 0.0;
+float backdrop_scanlines(int2 p, float scale, int stroke)
+{
+    return backdrop_wrap(p.y, backdrop_spacing(3.0, scale)) < stroke ? 1.0 : 0.0;
+}
 
-    float line_width = max(scale, 1.0);
-    float2 q = float2(p);
+float backdrop_crosshatch(int2 p, float scale, int stroke)
+{
+    int spacing = backdrop_spacing(14.0, scale);
+    return backdrop_wrap(p.x + p.y, spacing) < stroke || backdrop_wrap(p.x - p.y, spacing) < stroke ? 1.0 : 0.0;
+}
 
-    float wave_turn = 6.2831853 / (56.0 * scale);
-    float wave_height = 5.0 * scale;
-    float wave_spacing = 20.0 * scale;
-    float wave_slope = wave_height * wave_turn * cos(q.x * wave_turn);
-    float wave_offset = backdrop_repeat(float2(0.0, q.y + wave_height * sin(q.x * wave_turn)), float2(1.0, wave_spacing)).y;
-    float waves = backdrop_line((wave_offset - wave_spacing * 0.5) / sqrt(1.0 + wave_slope * wave_slope), line_width);
+float backdrop_waves(float2 q, float scale, float line_width)
+{
+    float turn = 6.2831853 / (56.0 * scale);
+    float height = 5.0 * scale;
+    float spacing = 20.0 * scale;
+    float slope = height * turn * cos(q.x * turn);
+    float offset = backdrop_repeat(float2(0.0, q.y + height * sin(q.x * turn)), float2(1.0, spacing)).y;
 
-    float triangle_height = 34.0 * scale;
-    float3 triangle_axes = float3(q.y, q.y * 0.5 + q.x * 0.8660254, q.y * 0.5 - q.x * 0.8660254) / triangle_height;
-    float3 triangle_edges = abs(frac(triangle_axes + 0.5) - 0.5) * triangle_height;
-    float triangles = backdrop_line(min(triangle_edges.x, min(triangle_edges.y, triangle_edges.z)), line_width);
+    return backdrop_line((offset - spacing * 0.5) / sqrt(1.0 + slope * slope), line_width);
+}
 
-    // Rows of circles, each of which covers the lower half of the row above it. The lowest circle that
-    // reaches a pixel is the one to be seen there.
-    float scale_radius = 26.0 * scale;
-    float scale_row = floor(q.y / (scale_radius * 0.5));
-    float scale_distance = scale_radius;
+float backdrop_triangles(float2 q, float scale, float line_width)
+{
+    float height = 34.0 * scale;
+    float3 axes = float3(q.y, q.y * 0.5 + q.x * 0.8660254, q.y * 0.5 - q.x * 0.8660254) / height;
+    float3 edges = abs(frac(axes + 0.5) - 0.5) * height;
+
+    return backdrop_line(min(edges.x, min(edges.y, edges.z)), line_width);
+}
+
+// Rows of circles, each of which covers the lower half of the row above it. The lowest circle that
+// reaches a pixel is the one to be seen there.
+float backdrop_scales(float2 q, float scale, float line_width)
+{
+    float radius = 26.0 * scale;
+    float first_row = floor(q.y / (radius * 0.5));
+    float distance = radius;
     [loop] for (int index = 0; index < 4; ++index) {
-        float above = float(index);
-        float row = scale_row + 2.0 - above;
-        float shift = backdrop_repeat(float2(row, 0.0), float2(2.0, 1.0)).x * scale_radius;
-        float across = backdrop_repeat(float2(q.x - shift, 0.0), float2(2.0 * scale_radius, 1.0)).x - scale_radius;
-        float reach = length(float2(across, q.y - row * scale_radius * 0.5));
+        float row = first_row + 2.0 - float(index);
+        float shift = backdrop_repeat(float2(row, 0.0), float2(2.0, 1.0)).x * radius;
+        float across = backdrop_repeat(float2(q.x - shift, 0.0), float2(2.0 * radius, 1.0)).x - radius;
+        float reach = length(float2(across, q.y - row * radius * 0.5));
 
-        if (reach < scale_radius) {
-            scale_distance = reach;
+        if (reach < radius) {
+            distance = reach;
             break;
         }
     }
 
-    float scale_edge = backdrop_line(scale_radius - line_width * 0.5 - scale_distance, line_width);
-    float scale_arcs = max(backdrop_line(scale_radius * 0.7 - scale_distance, line_width),
-                           backdrop_line(scale_radius * 0.4 - scale_distance, line_width));
-    float scales = max(scale_edge, scale_arcs * 0.7);
+    float edge = backdrop_line(radius - line_width * 0.5 - distance, line_width);
+    float arcs = max(backdrop_line(radius * 0.7 - distance, line_width),
+                     backdrop_line(radius * 0.4 - distance, line_width));
 
-    int brick_height = backdrop_spacing(18.0, scale);
-    int brick_width = backdrop_spacing(44.0, scale);
-    int brick_shift = backdrop_wrap(backdrop_floor_div(p.y, brick_height), 2) == 1 ? brick_width >> 1 : 0;
-    bool is_joint = backdrop_wrap(p.y, brick_height) < stroke || backdrop_wrap(p.x - brick_shift, brick_width) < stroke;
-    float bricks = is_joint ? 1.0 : 0.0;
+    return max(edge, arcs * 0.7);
+}
+
+float backdrop_bricks(int2 p, float scale, int stroke)
+{
+    int height = backdrop_spacing(18.0, scale);
+    int width = backdrop_spacing(44.0, scale);
+    int shift = backdrop_wrap(backdrop_floor_div(p.y, height), 2) == 1 ? width >> 1 : 0;
+
+    return backdrop_wrap(p.y, height) < stroke || backdrop_wrap(p.x - shift, width) < stroke ? 1.0 : 0.0;
+}
+
+// How much of the pattern `style` there is at a pixel, from 0 to 1.
+float backdrop_pattern(float2 pixel, float2 origin, float scale, int style)
+{
+    int stroke = max((int)round(scale), 1);
+    float line_width = max(scale, 1.0);
+    int2 p = int2(floor(pixel)) - int2(origin);
+    float2 q = float2(p);
 
     float pattern = 0.0;
-    pattern = style == 1 ? dots : pattern;
-    pattern = style == 2 ? grid : pattern;
-    pattern = style == 3 ? lines : pattern;
-    pattern = style == 4 ? polka : pattern;
-    pattern = style == 5 ? topography : pattern;
-    pattern = style == 6 ? starfield : pattern;
-    pattern = style == 7 ? scanlines : pattern;
-    pattern = style == 8 ? crosshatch : pattern;
-    pattern = style == 10 ? waves : pattern;
-    pattern = style == 12 ? triangles : pattern;
-    pattern = style == 14 ? scales : pattern;
-    pattern = style == 15 ? bricks : pattern;
-
-    if (style == 9) {
-        pattern = backdrop_barbed_wire(q, scale);
-    }
-
-    if (style == 11) {
-        pattern = backdrop_checker(q, scale);
-    }
-
-    if (style == 13) {
-        pattern = backdrop_herringbone(q, scale, line_width);
+    [forcecase] switch (style) {
+        case 1: pattern = backdrop_dots(p, scale, stroke); break;
+        case 2: pattern = backdrop_grid(p, scale); break;
+        case 3: pattern = backdrop_lines(p, scale, stroke); break;
+        case 4: pattern = backdrop_polka(p, scale); break;
+        case 5: pattern = backdrop_topography(p, scale); break;
+        case 6: pattern = backdrop_starfield(p, scale); break;
+        case 7: pattern = backdrop_scanlines(p, scale, stroke); break;
+        case 8: pattern = backdrop_crosshatch(p, scale, stroke); break;
+        case 9: pattern = backdrop_barbed_wire(q, scale); break;
+        case 10: pattern = backdrop_waves(q, scale, line_width); break;
+        case 11: pattern = backdrop_checker(q, scale); break;
+        case 12: pattern = backdrop_triangles(q, scale, line_width); break;
+        case 13: pattern = backdrop_herringbone(q, scale, line_width); break;
+        case 14: pattern = backdrop_scales(q, scale, line_width); break;
+        case 15: pattern = backdrop_bricks(p, scale, stroke); break;
     }
 
     return pattern;
@@ -407,11 +451,11 @@ float4 backdrop_color(PixelInput input)
     float scale = max(backdrop_pixel_scale, 0.5);
     float pattern = 0.0;
     if (backdrop_shrink >= 1.0) {
-        pattern = backdrop_pattern(pixel, center, scale, 1.0, style);
+        pattern = backdrop_pattern(pixel, center, scale, style);
     } else {
         [loop] for (int index = 0; index < 16; ++index) {
             float2 sample_offset = (float2(index & 3, index >> 2) - 1.5) * 0.25 / backdrop_shrink;
-            pattern += backdrop_pattern(pixel + sample_offset, center, scale, backdrop_shrink, style) / 16.0;
+            pattern += backdrop_pattern(pixel + sample_offset, center, scale, style) / 16.0;
         }
 
         // Dots and stars get smaller in both directions, and lines only in one. A checkerboard
@@ -543,6 +587,15 @@ FullscreenOutput vs_fullscreen(uint vertex : SV_VertexID)
     output.position = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
     output.uv = uv;
     return output;
+}
+
+Texture2DMS<float4, 4> samples : register(t0);
+
+// Averages the samples of every pixel, like the GPU does by itself for a whole image.
+float4 ps_resolve(FullscreenOutput input) : SV_TARGET
+{
+    int2 pixel = int2(input.position.xy);
+    return (samples.Load(pixel, 0) + samples.Load(pixel, 1) + samples.Load(pixel, 2) + samples.Load(pixel, 3)) * 0.25;
 }
 
 // Halves its source through five taps, a small tent rather than a box, so fine detail does not alias

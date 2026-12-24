@@ -17,7 +17,7 @@ pub(super) struct View {
     pub(super) surface: SurfaceId,
     pub(super) ctx: Context,
 
-    /// What the user did since the last frame.
+    /// The user's input since the last frame.
     pub(super) pending: Vec<InputEvent>,
 
     pub(super) next_frame: NextFrame,
@@ -48,7 +48,7 @@ impl View {
         self.window.request_redraw();
     }
 
-    /// What the next frame starts from.
+    /// Takes the input for the next frame.
     pub(super) fn take_input(&mut self, now: Instant) -> RawInput {
         let window = &self.window;
 
@@ -136,7 +136,7 @@ impl View {
     }
 }
 
-/// What the renderer needs to know to draw into `window`.
+/// The description of `window` that the renderer draws into.
 pub(super) fn surface_target(window: &Window, is_transparent: bool) -> SurfaceTarget {
     SurfaceTarget {
         window: window.handle(),

@@ -3,6 +3,8 @@
 //! The rules live here rather than on the screen, so every form that edits accounts agrees on
 //! what is complete.
 
+use std::fmt;
+
 use zeroize::Zeroizing;
 
 use crate::accounts::games::{Game, GameSet};
@@ -36,21 +38,18 @@ pub(crate) struct AccountDraft {
 
 /// The password being typed, wiped when the form closes.
 #[derive(Clone, Default, PartialEq, Eq)]
-pub(crate) struct DraftPassword(pub Zeroizing<String>);
+pub(crate) struct DraftPassword(pub(crate) Zeroizing<String>);
 
-impl std::fmt::Debug for DraftPassword {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Debug for DraftPassword {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("DraftPassword(..)")
     }
 }
 
-/// Something that keeps a form from being saved.
+/// A problem that keeps a form from being saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Problem {
-    /// The username is empty.
     NoUsername,
-
-    /// The password is empty.
     NoPassword,
 
     /// The Riot ID is incomplete or too long.
@@ -61,7 +60,7 @@ pub(crate) enum Problem {
 }
 
 impl Problem {
-    /// What to tell the user next to the field.
+    /// The message for the user, shown next to the field.
     pub(crate) const fn message(self) -> &'static str {
         match self {
             Self::NoUsername | Self::NoPassword => "Required",

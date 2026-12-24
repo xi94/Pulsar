@@ -1,9 +1,9 @@
-//! What can go wrong with keys and encrypted data.
+//! Errors of keys and encrypted data.
 
-/// What every fallible function in this crate returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why something could not be encrypted or decrypted. No message ever contains a password, a key or
+/// An error from encrypting or decrypting data. No message ever contains a password, a key or
 /// decrypted data.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]

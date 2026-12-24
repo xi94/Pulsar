@@ -1,4 +1,5 @@
-//! One copy at a time on macOS and Linux: a locked file, and a socket beside it that takes requests.
+//! One copy at a time on macOS and Linux: a locked file, and a socket beside it that takes
+//! requests.
 
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
@@ -14,7 +15,7 @@ use crate::platform::{Waker, Window};
 const SHOW: u8 = b's';
 const QUIT: u8 = b'q';
 
-/// How long a program that connected may take to say what it wants.
+/// The time a connected program gets to send its request.
 const READ_PATIENCE: Duration = Duration::from_secs(1);
 
 /// A locked file. The system lets go of it when the program ends, even after a crash.
@@ -52,7 +53,7 @@ fn path_of(identity: &AppIdentity, ending: &str) -> PathBuf {
     folder.join(format!("{}.{ending}", identity.lock))
 }
 
-// ---- The other copy ----------------------------------------------------------------------------
+// ---- The other copy -----------------------------------------------------------------------------
 
 pub(super) fn is_running(identity: &AppIdentity) -> bool {
     open_lock(identity).is_ok_and(|file| match file.try_lock() {
@@ -84,9 +85,9 @@ fn send(identity: &AppIdentity, request: u8) -> io::Result<()> {
     UnixStream::connect(path_of(identity, "sock"))?.write_all(&[request])
 }
 
-// ---- Listening ---------------------------------------------------------------------------------
+// ---- Listening ----------------------------------------------------------------------------------
 
-/// What other copies want of the application.
+/// Requests from other copies of the application.
 #[derive(Debug)]
 pub(crate) struct Signals {
     received: Receiver<Signal>,

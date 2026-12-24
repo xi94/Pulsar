@@ -21,7 +21,7 @@ use windows::core::PCWSTR;
 use super::Crash;
 use crate::{CrashReports, Error, Result};
 
-/// What goes into a report. It must never be the full memory, which can hold passwords.
+/// The contents of a report. It must never be the full memory, which can hold passwords.
 const CONTENTS: MINIDUMP_TYPE = MINIDUMP_TYPE(
     MiniDumpWithThreadInfo.0 | MiniDumpWithHandleData.0 | MiniDumpWithUnloadedModules.0,
 );
@@ -90,8 +90,8 @@ fn file_name(reports: &CrashReports, kind: &str) -> String {
     )
 }
 
-/// Where in the program an address is, such as `Notes.exe+0x1A2B`. That stays the same in every
-/// run, while the address itself does not.
+/// The location of an address in the program, such as `Notes.exe+0x1A2B`. That stays the same in
+/// every run, while the address itself does not.
 pub(super) fn place_of(address: *mut c_void) -> String {
     let flags =
         GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;

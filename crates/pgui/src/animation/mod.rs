@@ -1,8 +1,9 @@
-//! Frame-rate independent animation and the redraw scheduling that keeps an idle window at zero CPU.
+//! Frame-rate independent animation and the redraw scheduling that keeps an idle window at zero
+//! CPU.
 //!
-//! The toolkit only renders when something changes. Every easing function on [`Animator`] reports back
-//! whether it is still moving. While anything is moving the event loop renders the next frame straight
-//! away, and once everything has settled it sleeps until the next input event or timer.
+//! The toolkit only renders when something changes. Every easing function on [`Animator`] reports
+//! back whether it is still moving. While anything is moving the event loop renders the next frame
+//! straight away, and once everything has settled it sleeps until the next input event or timer.
 
 mod glide;
 
@@ -11,7 +12,7 @@ pub(crate) use glide::Glide;
 use std::cell::Cell;
 use std::time::Duration;
 
-/// How long every change takes that has a set length, such as a page that comes in.
+/// The duration of every change with a set length, such as a page that comes in.
 ///
 /// One pace makes the interface feel like one thing. Only what people are meant to watch may be
 /// slower, such as a banner that fades into the next one.
@@ -21,18 +22,18 @@ pub(crate) const STANDARD_SECONDS: f32 = 0.15;
 /// fade. After that time, 98 percent of the way is done.
 pub(crate) const STANDARD_RATE: f32 = 27.0;
 
-/// The longest step a timed entrance takes. A frame after an idle wait carries the whole wait, which
-/// would skip most of the movement.
+/// The longest step a timed entrance takes. A frame after an idle wait carries the whole wait,
+/// which would skip most of the movement.
 pub(crate) const MAX_ENTRANCE_STEP: f32 = 1.0 / 30.0;
 
-/// How close an eased amount (a value from 0 to 1) must be to its target before it snaps onto it.
+/// The distance from its target at which an eased amount (a value from 0 to 1) snaps onto it.
 pub(crate) const SETTLED_AMOUNT: f32 = 0.002;
 
-/// How close an eased position must be to its target, in logical pixels, before it snaps onto it.
+/// The distance from its target at which an eased position snaps onto it, in logical pixels.
 pub(crate) const SETTLED_PIXELS: f32 = 0.25;
 
-/// The frame time assumed for the first frame after a pause. With the whole pause as its frame time,
-/// an animation that starts there would skip most of its way.
+/// The frame time assumed for the first frame after a pause. With the whole pause as its frame
+/// time, an animation that starts there would skip most of its way.
 pub(crate) const RESUME_FRAME: Duration = Duration::from_micros(16_667);
 
 /// The longest step the spring integrator takes. Larger frame deltas are split into steps this long
@@ -41,9 +42,9 @@ const MAX_SPRING_STEP: f32 = 1.0 / 240.0;
 
 /// Drives every animation in a window and decides how long the event loop may sleep.
 ///
-/// The animator is shared by reference with everything that animates. Requests for another frame are
-/// recorded through interior mutability, so drawing code that only holds `&Animator` can still keep an
-/// animation running.
+/// The animator is shared by reference with everything that animates. Requests for another frame
+/// are recorded through interior mutability, so drawing code that only holds `&Animator` can still
+/// keep an animation running.
 #[derive(Debug)]
 pub struct Animator {
     enabled: Cell<bool>,
@@ -81,8 +82,9 @@ impl Animator {
 
     /// Moves `value` towards `target` exponentially at `rate` per second.
     ///
-    /// The value snaps onto the target once it is within `settle_distance`. See [`SETTLED_AMOUNT`] and
-    /// [`SETTLED_PIXELS`] for the usual choices. Requests another frame while it is still moving.
+    /// The value snaps onto the target once it is within `settle_distance`. See [`SETTLED_AMOUNT`]
+    /// and [`SETTLED_PIXELS`] for the usual choices. Requests another frame while it is still
+    /// moving.
     pub fn ease_toward_within(
         &self,
         value: f32,
@@ -113,8 +115,8 @@ impl Animator {
 
     /// Moves `value` towards `target` as a damped spring, updating `velocity` in place.
     ///
-    /// `stiffness` sets how hard the spring pulls and `damping_ratio` how quickly it stops bouncing:
-    /// 1.0 is critically damped, below 1.0 overshoots.
+    /// `stiffness` sets how hard the spring pulls and `damping_ratio` how quickly it stops
+    /// bouncing: 1.0 is critically damped, below 1.0 overshoots.
     pub fn spring_toward(
         &self,
         value: f32,
@@ -197,7 +199,8 @@ impl Animator {
         self.wake_after.set(Some(earliest));
     }
 
-    /// Whether anything has asked for an immediate frame since the last [`Animator::take_idle_wait`].
+    /// Whether anything has asked for an immediate frame since the last
+    /// [`Animator::take_idle_wait`].
     pub fn is_frame_requested(&self) -> bool {
         self.frame_requested.get()
     }
@@ -221,7 +224,8 @@ impl Animator {
     }
 }
 
-/// The easing curve the toolkit uses for movement: a fast start that settles gently onto its target.
+/// The easing curve the toolkit uses for movement: a fast start that settles gently onto its
+/// target.
 ///
 /// It is the cubic Bézier `(0.22, 0.9), (0.3, 1.0)`, solved for `progress` by bisection.
 pub(crate) fn settle_curve(progress: f32) -> f32 {

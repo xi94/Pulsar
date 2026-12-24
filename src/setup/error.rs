@@ -1,11 +1,11 @@
-//! What can go wrong while Pulsar is installed or removed.
+//! Errors of installing and removing Pulsar.
 
 use std::io;
 
-/// What every task of the setup returns.
+/// The result of a setup task.
 pub(super) type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why Pulsar could not be installed or removed. The messages are for the log, and
+/// An error from installing or removing Pulsar. The messages are for the log, and
 /// [`advice`](Error::advice) has the words for the user.
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Error {

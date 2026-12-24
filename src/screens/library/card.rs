@@ -21,6 +21,9 @@ const RANK: RankSize = RankSize { emblem: 50.0 };
 const LOGIN_GAP: f32 = 12.0;
 const LOGIN_HEIGHT: f32 = 32.0;
 
+/// The size of the button with the pencil, whichever way the accounts are shown.
+pub(super) const EDIT_SIZE: f32 = 26.0;
+
 /// The upper part of a card, where the profile picture is.
 #[derive(Debug, Clone, Copy)]
 struct Stage {
@@ -50,7 +53,7 @@ fn stage(view: &LibraryView<'_>) -> Stage {
     }
 }
 
-/// How narrow the cards can get before a rank no longer fits next to its win rate.
+/// The smallest width at which a rank fits next to its win rate.
 pub(super) fn min_width(ui: &Ui<'_>, view: &LibraryView<'_>) -> f32 {
     if view.ranked().is_none() {
         return MIN_WIDTH;
@@ -128,7 +131,6 @@ pub(super) fn show(
 
 /// The region in one corner and the edit button in the other.
 fn show_corners(ui: &mut Ui<'_>, account: &Account, hover: f32) -> Option<AccountAction> {
-    const LINE: f32 = 26.0;
     const TRACKING: f32 = 0.7;
     const MARGIN: Margin = Margin {
         left: 10.0,
@@ -138,7 +140,7 @@ fn show_corners(ui: &mut Ui<'_>, account: &Account, hover: f32) -> Option<Accoun
     };
 
     ui.overlay(MARGIN, Layout::top_down(), |ui| {
-        ui.row(LINE, |ui| {
+        ui.row(EDIT_SIZE, |ui| {
             let region = Label::new(account.region.as_str())
                 .style(TextStyle::CaptionStrong)
                 .small_caps(TRACKING);
@@ -154,11 +156,10 @@ fn show_corners(ui: &mut Ui<'_>, account: &Account, hover: f32) -> Option<Accoun
 
 /// The pencil that shows while the pointer is over the account.
 pub(super) fn show_edit_button(ui: &mut Ui<'_>, shown: f32) -> Option<AccountAction> {
-    const SIZE: f32 = 26.0;
     const ICON: f32 = 14.0;
 
     let button = IconButton::new(Icon::Edit)
-        .size(SIZE)
+        .size(EDIT_SIZE)
         .icon_size(ICON)
         .radius(ui.style().radii.control)
         .tint(ui.theme().text_faint)

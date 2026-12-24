@@ -60,9 +60,10 @@ pub struct Program {
     /// usable as a file name.
     pub name: String,
 
-    /// What the file is called once it is installed, such as `Notes.exe`.
+    /// The file name after installation, such as `Notes.exe`.
     pub file_name: String,
 
+    /// The version, as the list of installed apps shows it.
     pub version: String,
 
     /// Shown when the mouse rests on a shortcut.
@@ -76,11 +77,16 @@ pub struct Program {
     pub taskbar_id: String,
 }
 
-/// What the user can choose about an installed program.
+/// The user's choices for an installed program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Options {
+    /// Whether there is a shortcut on the desktop.
     pub desktop_shortcut: bool,
+
+    /// Whether there is a shortcut in the start menu.
     pub start_menu_shortcut: bool,
+
+    /// Whether the program starts when the user signs in to Windows.
     pub starts_with_system: bool,
 }
 
@@ -94,9 +100,10 @@ impl Default for Options {
     }
 }
 
-/// Where a program is installed.
+/// The location of an installed program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installation {
+    /// The folder that belongs to the program.
     pub folder: PathBuf,
 
     /// The installed file inside the folder.
@@ -146,6 +153,7 @@ pub struct Installer {
 }
 
 impl Installer {
+    /// Gets ready to install `program`. Nothing changes until one of the steps is called.
     pub fn new(program: Program) -> Self {
         let registry = Registry::new("Software", &program.name);
 
@@ -156,7 +164,7 @@ impl Installer {
         }
     }
 
-    // ---- Where it goes ---------------------------------------------------------------------------
+    // ---- Where it goes --------------------------------------------------------------------------
 
     /// The folder that Windows has for the programs of a single user, with one for this program in
     /// it.
@@ -182,7 +190,7 @@ impl Installer {
         }
     }
 
-    /// Where the program is installed, if it is.
+    /// The current installation, if there is one.
     pub fn find(&self) -> Option<Installation> {
         let folder = self.registry.installed_folder()?;
         let program = folder.join(&self.program.file_name);
@@ -192,7 +200,7 @@ impl Installer {
             .then_some(Installation { folder, program })
     }
 
-    // ---- Installing ------------------------------------------------------------------------------
+    // ---- Installing -----------------------------------------------------------------------------
 
     /// Copies the running program into `folder`, replacing the version that is there.
     ///
@@ -221,8 +229,8 @@ impl Installer {
         })
     }
 
-    /// What the user chose, read from what is there. Shortcuts that were deleted by hand count as
-    /// switched off.
+    /// The user's choices, read from the installation itself. Shortcuts that were deleted by hand
+    /// count as switched off.
     pub fn options(&self) -> Options {
         let exists = |shortcut: Result<PathBuf>| shortcut.is_ok_and(|path| path.is_file());
 
@@ -288,7 +296,7 @@ impl Installer {
         }
     }
 
-    // ---- Removing --------------------------------------------------------------------------------
+    // ---- Removing -------------------------------------------------------------------------------
 
     /// Deletes the program and what updates left beside it. The folder goes too if nothing else is
     /// in it.
@@ -324,7 +332,7 @@ impl Installer {
         desktop.and(start_menu).and(startup).and(registry)
     }
 
-    // ---- Starting with Windows -------------------------------------------------------------------
+    // ---- Starting with Windows ------------------------------------------------------------------
 
     /// Whether Windows starts the program when the user signs in.
     pub fn starts_with_system(&self) -> bool {
@@ -353,7 +361,7 @@ impl Installer {
             .map_err(Error::Registry)
     }
 
-    // ---- The first start -------------------------------------------------------------------------
+    // ---- The first start ------------------------------------------------------------------------
 
     /// Whether the user has decided already if the program should be installed.
     pub fn is_setup_complete(&self) -> bool {

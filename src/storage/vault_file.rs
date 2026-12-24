@@ -1,4 +1,4 @@
-//! What is inside the vault: every account as JSON, before it is encrypted.
+//! The contents of the vault: every account as JSON, before encryption.
 
 use std::collections::BTreeMap;
 

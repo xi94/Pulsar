@@ -1,9 +1,10 @@
 //! Square buttons that show only an icon.
 
+use crate::overlays::tooltip;
 use crate::style::Icon;
 use crate::style::theme::hovered;
 use crate::style::visuals::LIFT_STRONG;
-use crate::ui::{Response, Sense, Ui, Widget};
+use crate::ui::{Id, Response, Sense, Ui, Widget};
 use crate::widgets::button::{ButtonKind, SurfaceLook, paint_surface};
 use crate::widgets::progress::busy_turn;
 use crate::{Color, Vec2};
@@ -39,7 +40,7 @@ pub struct IconButton {
     fill: Option<Color>,
     turned: f32,
     keeps_focus: bool,
-    id_salt: Option<crate::Id>,
+    id_salt: Option<Id>,
 }
 
 impl IconButton {
@@ -139,7 +140,7 @@ impl IconButton {
     /// Tells buttons with the same icon apart. The icon may then change without the button
     /// counting as a new one.
     pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
-        self.id_salt = Some(crate::Id::new(salt));
+        self.id_salt = Some(Id::new(salt));
         self
     }
 }
@@ -207,16 +208,10 @@ impl Widget for IconButton {
             ink
         };
 
-        let turns = turns + self.turned;
-
-        if turns == 0.0 {
-            painter.icon(icon, self.icon, ink);
-        } else {
-            painter.rotated_icon(icon, self.icon, turns, ink);
-        }
+        painter.rotated_icon(icon, self.icon, turns + self.turned, ink);
 
         if let Some(text) = &self.tooltip {
-            crate::overlays::tooltip(ui, &response, text);
+            tooltip(ui, &response, text);
         }
 
         response
@@ -252,6 +247,10 @@ pub struct UndoButton {
 }
 
 impl UndoButton {
+    /// The width and height, which it takes up while it is hidden as well.
+    pub const SIZE: f32 = 26.0;
+
+    /// A button that is there while `shown` is true.
     pub fn new(shown: bool) -> Self {
         Self {
             shown,
@@ -259,6 +258,7 @@ impl UndoButton {
         }
     }
 
+    /// Sets the tooltip ("Reset to default" unless this says otherwise).
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.tooltip = text.into();
         self
@@ -267,7 +267,6 @@ impl UndoButton {
 
 impl Widget for UndoButton {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        const SIZE: f32 = 26.0;
         const ICON: f32 = 15.0;
         const RADIUS: f32 = 4.0;
         const SPIN_RATE: f32 = 9.0;
@@ -279,7 +278,8 @@ impl Widget for UndoButton {
             Sense::HOVER
         };
 
-        let response = ui.allocate_with_id(id, Vec2::new(SIZE, SIZE), sense);
+        let size = Vec2::new(Self::SIZE, Self::SIZE);
+        let response = ui.allocate_with_id(id, size, sense);
 
         let shown = ui.ctx_mut().animate_bool(id.with("shown"), self.shown);
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);
@@ -300,7 +300,7 @@ impl Widget for UndoButton {
         }
 
         if self.shown {
-            crate::overlays::tooltip(ui, &response, &self.tooltip);
+            tooltip(ui, &response, &self.tooltip);
         }
 
         response

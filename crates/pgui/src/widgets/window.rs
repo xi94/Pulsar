@@ -7,6 +7,7 @@ use crate::style::Icon;
 use crate::ui::{Layout, Painter, Response, Sense, Ui, ViewportCommand, Widget};
 use crate::{Color, Rect, Vec2};
 
+/// The size of each button in a title bar.
 pub const WINDOW_BUTTON: Vec2 = Vec2::new(44.0, 34.0);
 
 const ICON_SIZE: f32 = 16.0;
@@ -39,15 +40,6 @@ impl WindowControls {
     pub fn without_maximize(mut self) -> Self {
         self.hide_maximize = true;
         self
-    }
-
-    /// The width the buttons take, or zero where the platform draws its own.
-    pub fn width(ui: &Ui<'_>) -> f32 {
-        if ui.ctx().window().native_buttons {
-            0.0
-        } else {
-            WINDOW_BUTTON.x * 3.0
-        }
     }
 
     fn buttons(self) -> &'static [WindowButton] {

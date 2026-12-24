@@ -10,10 +10,10 @@ use std::{fmt, thread};
 
 pub(crate) use system::Signals;
 
-/// How long another copy may take to open its window before asking it to show it is given up.
+/// The time another copy gets to open its window before asking it to show it is given up.
 const SHOW_PATIENCE: Duration = Duration::from_secs(3);
 
-/// How often to look again while waiting for another copy.
+/// The polling interval while waiting for another copy.
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The names that an application is known by to the system and to other copies of itself.
@@ -33,16 +33,16 @@ pub struct AppIdentity {
     /// application needs the same one.
     pub taskbar_id: String,
 
-    /// What the running copy holds, so that others notice it.
+    /// The name of the lock that the running copy holds.
     pub lock: String,
 
     /// The class of the application's window on Windows, which is how other copies find it.
     pub window_class: String,
 
-    /// What another copy sends to have the window shown.
+    /// The name of the message that asks the running copy to show its window.
     pub show_message: String,
 
-    /// What an installer sends to have the application end.
+    /// The name of the message that asks the application to quit.
     pub quit_message: String,
 }
 
@@ -117,6 +117,7 @@ impl SingleInstance {
         }
     }
 
+    /// The names that copies find each other by.
     pub fn identity(&self) -> &AppIdentity {
         &self.identity
     }
@@ -180,7 +181,7 @@ fn wait_until(patience: Duration, mut is_done: impl FnMut() -> bool) -> bool {
     }
 }
 
-/// Something that another program or the system wants of the application.
+/// A request from another program or the system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Signal {
     /// The user started the application again.

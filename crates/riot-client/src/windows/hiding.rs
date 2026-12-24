@@ -50,19 +50,19 @@ const SHELL_PROGRAMS: [&str; 6] = [
 /// Tells the thread that there is a new order.
 const ORDER_WAITING: u32 = WM_APP + 1;
 
-/// How long the thread may take for an order. It usually takes a few milliseconds.
+/// The time the thread gets for an order. It usually takes a few milliseconds.
 const ORDER_PATIENCE: Duration = Duration::from_secs(5);
 
-/// How often to check whether the client was started again.
+/// The interval between checks whether the client was started again.
 const LAUNCH_CHECK_MS: u32 = 250;
 
-/// How long the client is left to settle before anything it does counts as the user's doing.
+/// The time the client is left to settle before anything it does counts as the user's doing.
 const USER_WATCH_DELAY: Duration = Duration::from_secs(1);
 
-/// How long the client may come to the front because of something that this program did.
+/// The time in which the client may come to the front because of something that this program did.
 const OWN_ACTION_GRACE: Duration = Duration::from_millis(750);
 
-/// What everyone in a login needs to know about the hiding.
+/// The state of the hiding, shared by all parts of a login.
 #[derive(Debug, Default)]
 pub(super) struct HidingState {
     is_active: AtomicBool,
@@ -96,7 +96,7 @@ impl HidingState {
     }
 }
 
-/// What the thread is told to do.
+/// An order to the hiding thread.
 #[derive(Clone, Copy)]
 enum Order {
     HideOpenWindows,
@@ -236,9 +236,9 @@ impl Drop for Turn {
     }
 }
 
-// ---- The thread -------------------------------------------------------------------------------
+// ---- The thread ---------------------------------------------------------------------------------
 
-/// What the thread gets to make its watcher from, which can't leave it afterwards.
+/// The parts for the thread's watcher, which has to be created on the thread that uses it.
 struct NewWatcher {
     state: Arc<HidingState>,
     live_view: Option<Arc<LiveView>>,
@@ -345,7 +345,7 @@ impl Watcher {
         }
     }
 
-    // ---- Hiding -------------------------------------------------------------------------------
+    // ---- Hiding ---------------------------------------------------------------------------------
 
     fn hide_open_windows(&self) {
         for window in window::of_client() {
@@ -403,7 +403,7 @@ impl Watcher {
         invisible::forget_for_crash();
     }
 
-    // ---- What Windows tells -------------------------------------------------------------------
+    // ---- What Windows tells ---------------------------------------------------------------------
 
     fn on_event(&self, event: u32, window: Window, object: i32, child: i32) {
         match event {
@@ -463,7 +463,7 @@ impl Watcher {
         }
     }
 
-    // ---- The user -----------------------------------------------------------------------------
+    // ---- The user -------------------------------------------------------------------------------
 
     fn watch_for_user(&self) {
         self.user_watch.replace(Some(UserWatch {

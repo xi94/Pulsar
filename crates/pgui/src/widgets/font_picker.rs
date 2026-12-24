@@ -7,28 +7,27 @@ use crate::style::visuals::HAIR;
 use crate::text::{InstalledFont, InstalledFonts, SampleState};
 use crate::ui::{Align2, Id, Layout, Response, Sense, Ui, Widget};
 use crate::widgets::TextEdit;
-use crate::widgets::picker_button::picker_button;
+use crate::widgets::picker_button::{PICKER_BUTTON, POPUP_MARGIN, picker_button, picker_width};
 use crate::{Color, Rect, Vec2};
 
-const BUTTON: Vec2 = Vec2::new(184.0, 32.0);
-
-const WIDTH: f32 = 320.0;
+const MIN_WIDTH: f32 = 320.0;
 const SEARCH_HEIGHT: f32 = 38.0;
 const VISIBLE_ROWS: usize = 8;
 const LIST_PADDING: f32 = 6.0;
 const ROW_HEIGHT: f32 = 36.0;
 
-/// Room the popup leaves between itself and the window's edge.
-const WINDOW_MARGIN: f32 = 32.0;
-
 const ROW_PADDING: f32 = 12.0;
 const CHECK: f32 = 14.0;
 
-/// A button that shows a font and opens a popup with every font on this computer. Each is written in
-/// its own face, and a search is above them.
+/// The width of the list besides the names in it.
+const AROUND_NAMES: f32 = (LIST_PADDING + ROW_PADDING) * 2.0 + CHECK + ROW_PADDING;
+
+/// A button that shows a font and opens a popup with every font on this computer. Each is written
+/// in its own face, and a search is above them.
 ///
 /// It is bound to a font's [`file`](InstalledFont::file), which is what
-/// [`Style::font`](crate::Style::font) takes. A font that turns out to be unusable cannot be picked.
+/// [`Style::font`](crate::Style::font) takes. A font that turns out to be unusable cannot be
+/// picked.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -47,22 +46,34 @@ pub struct FontPicker<'a> {
     button_size: Vec2,
 }
 
-/// What was typed into the search of the open popup.
+/// The search text of the open popup.
 #[derive(Debug, Clone, Default)]
 struct Query(String);
 
 impl<'a> FontPicker<'a> {
+    /// A button that shows the name of `font` and opens a list to pick another.
     pub fn new(id_salt: impl std::hash::Hash, font: &'a mut String) -> Self {
         Self {
             id_salt: Id::new(id_salt),
             font,
-            button_size: BUTTON,
+            button_size: PICKER_BUTTON,
         }
     }
 
+    /// Sets the size of the button that opens the list.
     pub fn button_size(mut self, size: Vec2) -> Self {
         self.button_size = size;
         self
+    }
+
+    /// The width at which the button shows the whole name of the font, once the fonts are found.
+    pub fn natural_width(&self, ui: &mut Ui<'_>) -> f32 {
+        let fonts = ui.ctx_mut().installed_fonts();
+        let picked = fonts.as_deref().and_then(|fonts| self.picked_in(fonts));
+
+        // The picked font is usually the one that everything is written in.
+        let name = picked.map_or(0.0, |font| ui.ctx().text_width(TextStyle::Body, &font.name));
+        picker_width(name)
     }
 
     fn show_button(
@@ -75,11 +86,8 @@ impl<'a> FontPicker<'a> {
         let (response, content) = picker_button(ui, id, self.button_size, is_open);
         let ink = ui.theme().text;
 
-        let picked =
-            fonts.and_then(|fonts| fonts.as_slice().iter().find(|font| self.is_picked(font)));
-
         // The file's name stands in until the fonts are found.
-        let Some(picked) = picked else {
+        let Some(picked) = fonts.and_then(|fonts| self.picked_in(fonts)) else {
             let style = TextStyle::Secondary;
             ui.painter()
                 .text_in(content, Align2::LEFT_CENTER, style, self.font, ink);
@@ -87,7 +95,8 @@ impl<'a> FontPicker<'a> {
             return response;
         };
 
-        paint_font(ui, content, picked, ink);
+        let sample = sample_of(ui, picked);
+        paint_font(ui, content, picked, &sample, ink);
         response
     }
 
@@ -129,9 +138,9 @@ impl<'a> FontPicker<'a> {
 
         // The popup keeps its size while the search narrows the list down.
         let window = ui.ctx().screen_rect().h;
-        let room = window - SEARCH_HEIGHT - (WINDOW_MARGIN + LIST_PADDING) * 2.0;
+        let room = window - SEARCH_HEIGHT - (POPUP_MARGIN + LIST_PADDING) * 2.0;
         let height = (VISIBLE_ROWS as f32 * ROW_HEIGHT).min(room);
-        let list = ui.allocate_space(Vec2::new(WIDTH, height + LIST_PADDING * 2.0));
+        let list = ui.allocate_space(Vec2::new(list_width(ui), height + LIST_PADDING * 2.0));
         let list = list.inset(LIST_PADDING);
 
         let found = matching(fonts, &query.0);
@@ -214,7 +223,8 @@ impl<'a> FontPicker<'a> {
         let check = line.split_right(CHECK).centered(CHECK, CHECK);
         line.split_right(ROW_PADDING);
 
-        let is_usable = !matches!(sample_of(ui, font, line.w), SampleState::Unusable);
+        let sample = sample_of(ui, font);
+        let is_usable = !matches!(sample, SampleState::Unusable);
 
         let id = ui.make_id(&font.file);
         let sense = if is_usable {
@@ -246,8 +256,12 @@ impl<'a> FontPicker<'a> {
             painter.check(check, theme.text);
         }
 
-        paint_font(ui, line, font, ink);
+        paint_font(ui, line, font, &sample, ink);
         response.clicked()
+    }
+
+    fn picked_in<'f>(&self, fonts: &'f InstalledFonts) -> Option<&'f InstalledFont> {
+        fonts.as_slice().iter().find(|font| self.is_picked(font))
     }
 
     fn is_picked(&self, font: &InstalledFont) -> bool {
@@ -272,7 +286,7 @@ impl Widget for FontPicker<'_> {
         }
 
         let is_picked = Popup::below(popup, response.rect)
-            .min_width(WIDTH)
+            .min_width(list_width(ui))
             .padding(0.0)
             .show(ui, |ui| self.show_fonts(ui, id, has_just_opened, fonts))
             .unwrap_or_default();
@@ -286,10 +300,21 @@ impl Widget for FontPicker<'_> {
     }
 }
 
+/// The width of the list, which has room for the names of most fonts at any text size.
+fn list_width(ui: &Ui<'_>) -> f32 {
+    const LETTER: &str = "0";
+    const LETTERS: f32 = 32.0;
+
+    let names = ui.ctx().text_width(TextStyle::Body, LETTER) * LETTERS;
+    let widest = ui.ctx().screen_rect().w - POPUP_MARGIN * 2.0;
+
+    (names + AROUND_NAMES).min(widest).max(MIN_WIDTH).floor()
+}
+
 /// The name of a font in its own face, once that is drawn.
-fn sample_of(ui: &Ui<'_>, font: &InstalledFont, width: f32) -> SampleState {
+fn sample_of(ui: &Ui<'_>, font: &InstalledFont) -> SampleState {
     let sample = ui.ctx().fonts().map_or(SampleState::Pending, |fonts| {
-        fonts.sample(font.path(), &font.name, width)
+        fonts.sample(font.path(), &font.name)
     });
 
     if matches!(sample, SampleState::Pending) {
@@ -300,12 +325,11 @@ fn sample_of(ui: &Ui<'_>, font: &InstalledFont, width: f32) -> SampleState {
 }
 
 /// Writes the name of a font in its own face, or in the usual one until that is ready.
-fn paint_font(ui: &mut Ui<'_>, area: Rect, font: &InstalledFont, ink: Color) {
-    let sample = sample_of(ui, font, area.w);
+fn paint_font(ui: &mut Ui<'_>, area: Rect, font: &InstalledFont, sample: &SampleState, ink: Color) {
     let mut painter = ui.painter();
 
     if let SampleState::Ready(sample) = sample {
-        painter.font_sample(area, &sample, ink);
+        painter.font_sample(area, sample, ink);
     } else {
         painter.text_in(area, Align2::LEFT_CENTER, TextStyle::Body, &font.name, ink);
     }

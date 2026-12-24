@@ -1,5 +1,7 @@
 //! Which accounts a game's list shows, and in what order.
 
+use std::cmp::Reverse;
+
 use crate::accounts::games::{Game, RankedGame};
 use crate::accounts::library::Library;
 use crate::accounts::stats::Tier;
@@ -12,13 +14,9 @@ const NO_STANDING: i64 = -1;
 /// The search and filters of a game's list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct AccountView {
-    /// What was typed into the search field.
     pub(crate) query: String,
-
     pub(crate) tier: Option<Tier>,
     pub(crate) region: Option<String>,
-
-    /// The order.
     pub(crate) sort: AccountSort,
 }
 
@@ -56,8 +54,7 @@ impl AccountView {
         match self.sort {
             AccountSort::YourOrder => {}
             AccountSort::Name => rows.sort_by_key(|account| sort_name(account)),
-            sort => rows
-                .sort_by_key(|account| std::cmp::Reverse(sort_score(account, game, ranked, sort))),
+            sort => rows.sort_by_key(|account| Reverse(sort_score(account, game, ranked, sort))),
         }
 
         rows

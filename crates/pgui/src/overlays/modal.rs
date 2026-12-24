@@ -3,7 +3,7 @@
 use std::hash::Hash;
 
 use crate::containers::{Frame, Margin, ScrollArea};
-use crate::geometry::lerp;
+use crate::geometry::{fair_shares, lerp};
 use crate::input::{CursorKind, Key};
 use crate::style::GlassSurface;
 use crate::style::visuals;
@@ -19,15 +19,15 @@ const RISE: f32 = 8.0;
 const START_SCALE: f32 = 0.96;
 const AREA_MARGIN: f32 = 24.0;
 
-/// Where the dialog being shown keeps the space it may fill.
+/// The id under which the open dialog keeps the space it may fill.
 fn room_id() -> Id {
     Id::ROOT.with("pgui.dialog_room")
 }
 
-/// What a [`Modal`] reports while it is shown.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The result of showing a [`Modal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModalResponse<R> {
-    /// What the contents returned.
+    /// The value returned by the contents.
     pub inner: R,
 
     /// The user pressed Escape, or clicked beside it if that [closes](Modal::closes_beside) it, so
@@ -85,7 +85,7 @@ impl Modal {
         }
     }
 
-    /// Sets the sheet's width. A narrow window makes it smaller.
+    /// Sets the sheet's width. Large text makes it wider, and a narrow window makes it smaller.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
@@ -98,6 +98,7 @@ impl Modal {
         self
     }
 
+    /// Sets the space between the widgets in the dialog.
     pub fn spacing(mut self, spacing: f32) -> Self {
         self.spacing = spacing;
         self
@@ -192,11 +193,11 @@ impl Modal {
         })
     }
 
-    /// Where the sheet goes, centred by the height it had last frame.
+    /// The area of the sheet, centred by its height in the last frame.
     fn sheet_region(&self, ui: &mut Ui<'_>, area: Rect, shown: f32) -> Rect {
         let room = area.inset(AREA_MARGIN);
         ui.ctx_mut().memory_mut().insert(room_id(), room);
-        let width = self.width.min(room.w);
+        let width = (self.width * ui.ctx().text_scale()).round().min(room.w);
 
         // The first frame gets all the room there is, so that it measures the full height.
         let height = self.last_height(ui).unwrap_or(room.h);
@@ -306,7 +307,10 @@ impl Ui<'_> {
     ///
     /// fn delete_dialog(ui: &mut Ui<'_>, is_open: bool) {
     ///     Modal::new("delete").padding(0.0).show(ui, is_open, |ui| {
-    ///         Frame::none().margin(Margin::same(20.0)).show(ui, |ui| ui.label("Delete this file?"));
+    ///         Frame::none().margin(Margin::same(20.0)).show(ui, |ui| {
+    ///             ui.label("Delete this file?");
+    ///         });
+    ///
     ///         ui.dialog_footer(56.0, 20.0, |ui| {
     ///             ui.primary_button("Delete");
     ///             ui.button("Cancel");
@@ -324,11 +328,10 @@ impl Ui<'_> {
 
         let mut painter = self.painter();
         let radius = painter.style().radii.panel;
-        let corner = painter.radii(radius).bottom_left;
         let radii = CornerRadii {
-            bottom_left: corner,
-            bottom_right: corner,
-            ..CornerRadii::SQUARE
+            top_left: 0.0,
+            top_right: 0.0,
+            ..painter.radii(radius)
         };
 
         visuals::footer(&mut painter, band, radii);
@@ -337,9 +340,9 @@ impl Ui<'_> {
         add(&mut self.child(band.inset_xy(padding, 0.0), layout))
     }
 
-    /// A [footer](Ui::dialog_footer) whose buttons share its whole width, for a dialog that asks for
-    /// one clear answer. The main button belongs at the end. Returns the index of the one that was
-    /// clicked.
+    /// A [footer](Ui::dialog_footer) whose buttons share its whole width, for a dialog that asks
+    /// for one clear answer. The main button belongs at the end. Returns the index of the one that
+    /// was clicked.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -366,8 +369,9 @@ impl Ui<'_> {
         })
     }
 
-    /// Buttons that share the width that is left, all equally wide. Returns the index of the one that
-    /// was clicked. A dialog with something else in its footer shows them after it.
+    /// Buttons that share the width that is left. They are equally wide, unless a long label needs
+    /// more than that. Returns the index of the one that was clicked. A dialog with something else
+    /// in its footer shows them after it.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -385,19 +389,27 @@ impl Ui<'_> {
     pub fn button_row(&mut self, height: f32, buttons: Vec<Button>) -> Option<usize> {
         const GAP: f32 = 10.0;
 
-        let size = Vec2::new(self.available_width(), height);
+        let natural: Vec<f32> = buttons
+            .iter()
+            .map(|button| button.natural_width(self))
+            .collect();
+
+        let row = Vec2::new(self.available_width(), height);
+        let gaps = GAP * buttons.len().saturating_sub(1) as f32;
+        let widths = fair_shares(&natural, row.x - gaps);
+        let across = Layout::left_to_right().with_spacing(GAP);
         let mut clicked = None;
 
-        self.allocate_ui(size, Layout::top_down(), |ui| {
-            let mut buttons = buttons.into_iter();
+        self.allocate_ui(row, across, |ui| {
+            for (index, (button, width)) in buttons.into_iter().zip(widths).enumerate() {
+                let size = Vec2::new(width, height);
+                let button = button.fill_width().height(height);
 
-            ui.columns(buttons.len(), GAP, |index, ui| {
-                if let Some(button) = buttons.next()
-                    && ui.add(button.fill_width().height(height)).clicked()
-                {
+                let shown = ui.allocate_ui(size, Layout::top_down(), |ui| ui.add(button));
+                if shown.inner.clicked() {
                     clicked = Some(index);
                 }
-            });
+            }
         });
 
         clicked
@@ -478,6 +490,36 @@ mod tests {
     fn a_click_beside_a_dialog_closes_it_unless_it_should_stay() {
         assert!(click_beside(Modal::new("question")));
         assert!(!click_beside(Modal::new("question").closes_beside(false)));
+    }
+
+    #[test]
+    fn a_dialog_gets_wider_with_larger_text() {
+        const WIDTH: f32 = 300.0;
+
+        let width_at = |scale: f32| {
+            let mut ctx = Context::new();
+            ctx.style_mut().font_sizes.body *= scale;
+
+            let input = RawInput {
+                screen_size: WINDOW,
+                ..RawInput::default()
+            };
+
+            let mut width = 0.0;
+            ctx.run(input, |ui| {
+                Modal::new("question")
+                    .width(WIDTH)
+                    .padding(0.0)
+                    .show(ui, true, |ui| width = ui.available_width());
+            });
+
+            width
+        };
+
+        assert_eq!(width_at(0.5), WIDTH);
+        assert_eq!(width_at(1.0), WIDTH);
+        assert_eq!(width_at(2.0), WIDTH * 2.0);
+        assert_eq!(width_at(4.0), WINDOW.x - AREA_MARGIN * 2.0);
     }
 
     #[test]

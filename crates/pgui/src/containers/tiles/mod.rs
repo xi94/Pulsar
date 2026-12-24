@@ -14,8 +14,8 @@ use crate::color::to_alpha;
 use crate::containers::scroll_area::ScrollView;
 use crate::containers::{Grid, GridLayout, Margin, ScrollArea};
 use crate::input::{CursorKind, Key};
-use crate::style::visuals::{self, HAIR, HAIR_STRONG, LIFT};
-use crate::style::{GlassSurface, Theme};
+use crate::style::visuals::{HAIR, HAIR_STRONG, LIFT};
+use crate::style::{GlassSurface, Radii, Theme};
 use crate::ui::{Highlight, Id, Layout, Painter, Response, Sense, Ui};
 use crate::{Rect, Vec2};
 
@@ -39,7 +39,6 @@ const SELECTED_ALPHA: u8 = 38;
 const OUTLINE: f32 = 1.5;
 const EDGE_SHADE: f32 = 0.45;
 
-/// The shape of the tiles.
 #[derive(Debug, Clone, Copy)]
 enum Shape {
     Cards(Grid),
@@ -64,9 +63,9 @@ impl Shape {
         matches!(self, Self::Rows { .. })
     }
 
-    fn radius(self, ui: &Ui<'_>) -> f32 {
+    fn radius(self, radii: &Radii) -> f32 {
         match self {
-            Self::Cards(_) => ui.style().radii.card,
+            Self::Cards(_) => radii.card,
             Self::Rows { .. } => ROW_RADIUS,
         }
     }
@@ -119,7 +118,7 @@ pub struct TileList<'a, T> {
     flashed: Option<T>,
     outlined: Option<(T, f32)>,
 
-    /// How far the lines between rows stay from the left and the right end.
+    /// The insets of the lines between rows from the left and the right end.
     rules: Option<(f32, f32)>,
 
     highlight: Highlight<T>,
@@ -129,32 +128,36 @@ pub struct TileList<'a, T> {
 /// One tile, as its contents are shown.
 #[derive(Debug, Clone, Copy)]
 pub struct Tile<T> {
+    /// Which of the keys that the list was given this tile is for.
     pub key: T,
 
     /// The tile's place among the keys the list was given.
     pub index: usize,
 
-    /// What happened to the tile itself, for a context menu. Buttons inside have their own.
+    /// The interaction with the tile itself, for a context menu. Buttons inside have their own.
     pub response: Response,
 
-    /// How lit the tile is by the pointer, from 0 to 1. For controls that only show on hover.
+    /// The strength of the hover highlight, from 0 to 1. For controls that only show on hover.
     pub hover: f32,
 
-    /// How many tiles a command on this one is about: all that are picked if it is one of them.
+    /// The number of tiles that a command on this one applies to: the whole selection if it is part
+    /// of it.
     pub picked: usize,
 }
 
-/// What people did with a [`TileList`] this frame.
+/// The user's interaction with a [`TileList`] this frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TileListResponse<T> {
     /// The tile that was clicked. Letting go of one after dragging it is not a click.
     pub clicked: Option<T>,
 
+    /// The tile under the pointer.
     pub hovered: Option<T>,
 
     /// Every key in its new order, once dragged tiles were put down somewhere else.
     pub reordered: Option<Vec<T>>,
 
+    /// Whether tiles are being dragged into another order.
     pub is_dragging: bool,
 
     /// The visible area, and how far down in it the tiles reach.
@@ -162,10 +165,10 @@ pub struct TileListResponse<T> {
     pub(super) tiles_bottom: f32,
 }
 
-/// What a list remembers between frames.
+/// The state of a list between frames.
 #[derive(Debug)]
 struct ListState<T> {
-    /// What the list showed last.
+    /// The contents of the last frame.
     contents: Id,
 
     tiles: Arrangement<T>,
@@ -233,8 +236,9 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         self
     }
 
-    /// Says what the list shows, such as a category. When that changes, the list goes to the top and
-    /// no tile slides anywhere: the ones that stay keep still, the others fade in where they belong.
+    /// Says what the list shows, such as a category. When that changes, the list goes to the top
+    /// and no tile slides anywhere: the ones that stay keep still, the others fade in where they
+    /// belong.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -283,8 +287,8 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         self
     }
 
-    /// Lights this tile up instead of the one under the pointer, for a list that the arrow keys move
-    /// through as well.
+    /// Lights this tile up instead of the one under the pointer, for a list that the arrow keys
+    /// move through as well.
     pub fn highlight(mut self, key: Option<T>) -> Self {
         self.highlight = Highlight::Only(key);
         self
@@ -341,8 +345,8 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
             // The space below the rows takes presses too, so this comes before the clip.
             self.press_background(ui, &mut state, id, viewport, origin);
 
-            // Rows sit in a frame that shrinks and grows more slowly than they change. A row that is
-            // held may leave it.
+            // Rows sit in a frame that shrinks and grows more slowly than they change. A row that
+            // is held may leave it.
             if self.shape.is_rows() && state.tiles.drag.is_none() {
                 let shown = viewport.with_size(viewport.w, tiles_bottom - viewport.y);
                 ui.set_clip_rect(shown);
@@ -443,7 +447,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
             .collect();
 
         // Every blur comes before any card, so no card shows up blurred in the one next to it.
-        let radius = self.shape.radius(ui);
+        let radius = self.shape.radius(&ui.style().radii);
         if !self.shape.is_rows() {
             for tile in &resting {
                 let mut painter = ui.painter();
@@ -496,7 +500,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     ) {
         let lift = state.tiles.lift;
         let scale = 1.0 + LIFT_GROWTH * lift;
-        let radius = self.shape.radius(ui);
+        let radius = self.shape.radius(&ui.style().radii);
 
         for tile in raised {
             let lifted = tile.rect.scale_from_center(scale);
@@ -605,13 +609,13 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
 
                 painter.glass_tint(tile, radii, GlassSurface::Card);
                 painter.rect(tile, radius, lifted);
-                painter.outline(tile, radius, 1.0, visuals::lift(&theme, hair));
+                painter.outline(tile, radius, 1.0, theme.tint(hair));
             }
 
             Shape::Rows { .. } => {
                 painter.rect(tile, ROW_RADIUS, lifted);
                 painter.outline(tile, ROW_RADIUS, 1.0, theme.border.faded_by(lift));
-                painter.rect(tile, ROW_RADIUS, visuals::lift(&theme, LIFT * hover));
+                painter.rect(tile, ROW_RADIUS, theme.tint(LIFT * hover));
             }
         }
     }
@@ -623,10 +627,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         tile: &PlacedTile<T>,
     ) {
         let accent = painter.accent();
-        let radius = match self.shape {
-            Shape::Cards(_) => painter.style().radii.card,
-            Shape::Rows { .. } => ROW_RADIUS,
-        };
+        let radius = self.shape.radius(&painter.style().radii);
 
         let is_picked = self
             .selection
@@ -716,13 +717,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
 
     /// Picks what the box covers. It follows the pointer in every frame, since the list can scroll
     /// under it.
-    fn follow_box(
-        &mut self,
-        ui: &mut Ui<'_>,
-        state: &mut ListState<T>,
-        viewport: Rect,
-        origin: Vec2,
-    ) {
+    fn follow_box(&mut self, ui: &Ui<'_>, state: &mut ListState<T>, viewport: Rect, origin: Vec2) {
         let Some(selection) = self.selection.as_deref_mut() else {
             state.picker.drawn = None;
             return;
@@ -818,7 +813,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     }
 }
 
-/// What people did with the tiles this frame.
+/// The interaction with the tiles this frame.
 #[derive(Debug)]
 struct Touched<T> {
     clicked: Option<T>,
@@ -880,7 +875,7 @@ impl<T: Copy + Eq + Hash> ListState<T> {
         self.flash = self.flash.filter(|(_, amount)| *amount > 0.0);
     }
 
-    /// Where every tile is on screen, by the application's order.
+    /// The areas of all tiles on screen, in the application's order.
     fn place_tiles(&self, ui: &Ui<'_>, origin: Vec2) -> Vec<PlacedTile<T>> {
         let size = Vec2::new(self.tiles.slots.item_width, self.tiles.slots.item_height);
 
@@ -924,7 +919,7 @@ impl<T: Copy + Eq + Hash> ListState<T> {
             .unwrap_or(place)
     }
 
-    /// How fast the list scrolls while something is held near one of its ends.
+    /// The scroll speed while something is held near one end of the list.
     fn auto_scroll_speed(&self, ui: &Ui<'_>, viewport: Rect) -> f32 {
         let is_held = self.tiles.drag.is_some() || self.picker.shown_box().is_some();
         let Some(pointer) = ui.input().pointer.position.filter(|_| is_held) else {
@@ -961,7 +956,8 @@ fn follow_drag<T: Copy + Eq + Hash>(
     None
 }
 
-/// Where `point` is in the list. Rows only move up and down, so for them only the height counts.
+/// The position of `point` in the list. Rows only move up and down, so for them only the height
+/// counts.
 fn list_point(shape: Shape, point: Vec2, origin: Vec2) -> Vec2 {
     let point = point - origin;
 
@@ -972,7 +968,7 @@ fn list_point(shape: Shape, point: Vec2, origin: Vec2) -> Vec2 {
     }
 }
 
-/// How visible the tile at `place` is, `progress` of the way into the list's entrance.
+/// The opacity of the tile at `place` during the list's entrance.
 fn entrance_of(place: usize, progress: f32) -> f32 {
     const SPAN: f32 = 1.0 - STAGGER * STAGGERED_TILES as f32;
 

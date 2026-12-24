@@ -66,7 +66,7 @@ const STARTED_GAMES: [&str; 8] = [
 
 const WINDOW_POLL: Duration = Duration::from_millis(100);
 
-/// How long handing the client back waits until its password field is empty.
+/// The time that handing the client back waits for its password field to be empty.
 const CLEAR_PATIENCE: Duration = Duration::from_secs(2);
 
 /// Whether logins for `product` work on this system.
@@ -83,7 +83,7 @@ pub fn show_forgotten_client() {
     invisible::show_forgotten_windows();
 }
 
-/// What the threads of one login share.
+/// The state shared by the threads of one login.
 struct Shared {
     cancel: CancelToken,
     hiding: Arc<HidingState>,

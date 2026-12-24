@@ -1,9 +1,9 @@
 //! Fonts: TrueType faces rasterised on demand into a shared glyph atlas.
 //!
 //! A [`Font`] is one face at one size. Glyphs are rasterised the first time they are drawn, at the
-//! window's physical pixel size so text stays crisp at any display scaling, and cached until the atlas
-//! is replaced. Characters the face lacks are looked up in fallback faces, which are only parsed the
-//! first time they are needed so a large CJK font costs nothing until CJK text appears.
+//! window's physical pixel size so text stays crisp at any display scaling, and cached until the
+//! atlas is replaced. Characters the face lacks are looked up in fallback faces, which are only
+//! parsed the first time they are needed so a large CJK font costs nothing until CJK text appears.
 //!
 //! [`Fonts`] holds the fixed set of roles the widgets draw with. A size is the line height that the
 //! system's own font would have. Every other font gets letters of the same em size, so fonts at one
@@ -73,7 +73,7 @@ impl fmt::Debug for FontSources {
     }
 }
 
-/// Where a fallback face comes from.
+/// The source of a fallback face.
 ///
 /// Fallbacks are only read and parsed the first time a character needs them, so listing a large
 /// system font here costs nothing until text in its script appears.
@@ -167,8 +167,7 @@ impl FaceStack {
     }
 }
 
-/// How large a font's letters are compared to the lines it is meant for: the em size of a line that
-/// is one pixel high.
+/// The em size of a font for a line that is one pixel high.
 ///
 /// All fonts are drawn at the share of the system's font. Going by each font's own line height
 /// instead would make fonts with generous line spacing look small.
@@ -217,10 +216,10 @@ pub struct Glyph {
     /// The quad relative to the pen position on the baseline, in logical pixels. Empty for spaces.
     pub bounds: Rect,
 
-    /// Where the glyph is in the atlas.
+    /// The glyph's area in the atlas.
     pub uv: UvRect,
 
-    /// How far the pen moves after the glyph, in logical pixels.
+    /// The advance of the pen after the glyph, in logical pixels.
     pub advance: f32,
 }
 
@@ -509,7 +508,7 @@ impl FontSample {
     }
 }
 
-/// How far the sample of a font is.
+/// The loading state of a font's sample.
 #[derive(Debug, Clone)]
 pub(crate) enum SampleState {
     /// Not drawn yet. Asking again in a later frame gets it.
@@ -525,7 +524,7 @@ pub(crate) enum SampleState {
 struct Samples {
     drawn: HashMap<PathBuf, SampleState>,
 
-    /// How many fonts were read since the last sync.
+    /// The number of fonts read since the last sync.
     recently_read: usize,
 }
 
@@ -618,10 +617,10 @@ impl Fonts {
         IconGlyphs::get(&self.icons, &self.atlas, icon, pixels)
     }
 
-    /// `text` in the font at `path`, at the size of body text and cut off at `max_width`.
+    /// `text` in the font at `path`, at the size of body text.
     ///
     /// Only a few fonts are read per frame, so a long list of samples stays smooth.
-    pub(crate) fn sample(&self, path: &Path, text: &str, max_width: f32) -> SampleState {
+    pub(crate) fn sample(&self, path: &Path, text: &str) -> SampleState {
         const READS_PER_FRAME: usize = 3;
 
         let generation = self.atlas.borrow().generation();
@@ -639,7 +638,7 @@ impl Fonts {
 
         samples.recently_read += 1;
 
-        let state = match self.draw_sample(path, text, max_width) {
+        let state = match self.draw_sample(path, text) {
             Ok(sample) => SampleState::Ready(Rc::new(sample)),
             Err(error) => {
                 tracing::debug!(
@@ -660,7 +659,7 @@ impl Fonts {
         state
     }
 
-    fn draw_sample(&self, path: &Path, text: &str, max_width: f32) -> Result<FontSample> {
+    fn draw_sample(&self, path: &Path, text: &str) -> Result<FontSample> {
         let bytes = std::fs::read(path).map_err(|source| Error::ReadFont {
             path: path.to_owned(),
             source,
@@ -682,7 +681,6 @@ impl Fonts {
         );
 
         let glyphs = super::layout(&font, text, 0.0)
-            .take_while(|(_, glyph, start)| start + glyph.advance <= max_width)
             .filter(|(_, glyph, _)| !glyph.bounds.is_empty())
             .map(|(_, glyph, start)| (glyph.bounds.translate(Vec2::new(start, 0.0)), glyph.uv))
             .collect();
@@ -697,8 +695,8 @@ impl Fonts {
 
     /// Creates or grows the atlas texture and uploads newly rasterised glyphs.
     ///
-    /// Call once before drawing a frame, so a full atlas can grow before glyphs are needed, and once
-    /// after drawing, so the glyphs the frame rasterised reach the GPU before it renders.
+    /// Call once before drawing a frame, so a full atlas can grow before glyphs are needed, and
+    /// once after drawing, so the glyphs the frame rasterised reach the GPU before it renders.
     ///
     /// # Errors
     ///
@@ -708,12 +706,14 @@ impl Fonts {
         self.atlas.borrow_mut().sync(host)
     }
 
-    /// Whether some glyph was skipped because the atlas was full. The frame should be drawn again after a sync.
+    /// Whether some glyph was skipped because the atlas was full. The frame should be drawn again
+    /// after a sync.
     pub fn needs_redraw(&self) -> bool {
         self.atlas.borrow().has_overflowed()
     }
 
-    /// Drops the atlas texture handle after the GPU device was lost, so the next sync uploads it again.
+    /// Drops the atlas texture handle after the GPU device was lost, so the next sync uploads it
+    /// again.
     pub fn forget_textures(&self) {
         self.atlas.borrow_mut().forget_texture();
     }

@@ -5,12 +5,23 @@ use crate::ui::{Id, Response, Sense, Ui};
 use crate::widgets::list_arrow::{ListArrow, paint_list_arrow};
 use crate::{Rect, Vec2};
 
+/// The size of the button, unless the picker is given another.
+pub(super) const PICKER_BUTTON: Vec2 = Vec2::new(184.0, 32.0);
+
+/// The room the popup of a picker leaves between itself and the window's edge.
+pub(super) const POPUP_MARGIN: f32 = 32.0;
+
 const PADDING_LEFT: f32 = 11.0;
 const PADDING_RIGHT: f32 = 10.0;
 const ARROW: ListArrow = ListArrow {
     size: Vec2::new(8.0, 4.0),
     gap: 8.0,
 };
+
+/// The width of a button with something `content` wide in it.
+pub(super) fn picker_width(content: f32) -> f32 {
+    (PADDING_LEFT + content + ARROW.width() + PADDING_RIGHT).ceil()
+}
 
 /// Shows the button without a label. Returns its response and the space for what is picked.
 pub(super) fn picker_button(

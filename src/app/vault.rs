@@ -15,7 +15,7 @@ use crate::screens::lock::{LockProblem, Purpose, SettingsProblem};
 use crate::settings::Settings;
 use crate::storage;
 
-/// What the key thread made out of a password.
+/// The key that the background thread derived from a password.
 pub(super) enum NewKey {
     Unlocked(DataKey),
     Created(DataKey, KeyParams),
@@ -37,7 +37,7 @@ pub(super) struct Vault {
     pub(super) deriving: Option<Background<vault::Result<NewKey>>>,
 }
 
-/// What the lock screen is there for with settings that did load.
+/// The purpose of the lock screen with settings that did load.
 pub(super) fn purpose_for(settings: &Settings) -> Purpose {
     if settings.master_key.is_some() {
         Purpose::Unlock
@@ -46,7 +46,7 @@ pub(super) fn purpose_for(settings: &Settings) -> Purpose {
     }
 }
 
-/// What the lock screen says about settings that did not load.
+/// The lock screen's description of settings that did not load.
 pub(super) fn settings_problem(error: &storage::Error) -> SettingsProblem {
     match error {
         storage::Error::VaultWithoutKey => SettingsProblem::Missing,

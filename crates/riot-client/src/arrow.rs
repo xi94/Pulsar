@@ -3,7 +3,7 @@
 //! The arrow has no name, and its place differs between versions and languages of the client. What
 //! gives it away is that it is disabled until the form is filled in.
 
-/// Where something is on the screen, in pixels.
+/// An area of the screen, in pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Bounds {
     pub(crate) left: i32,
@@ -96,8 +96,10 @@ mod tests {
         }
     }
 
-    /// The buttons of the real form: the window's close button, five other ways to sign in below
-    /// the password box, the arrow, and the version.
+    /// The buttons of the real form.
+    ///
+    /// These are the window's close button, five other ways to sign in below the password box, the
+    /// arrow, and the version.
     fn form(is_arrow_enabled: bool) -> Vec<FormButton> {
         vec![
             button(1984, 288, 32, true, true),

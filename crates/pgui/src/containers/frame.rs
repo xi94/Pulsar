@@ -6,6 +6,10 @@ use crate::{Color, CornerRadii, Rect, Vec2};
 
 /// Space around the four sides of something.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[expect(
+    missing_docs,
+    reason = "each is the space on the side it is named after"
+)]
 pub struct Margin {
     pub left: f32,
     pub right: f32,
@@ -34,10 +38,12 @@ impl Margin {
         }
     }
 
+    /// The left and the right margin together.
     pub fn horizontal(self) -> f32 {
         self.left + self.right
     }
 
+    /// The top and the bottom margin together.
     pub fn vertical(self) -> f32 {
         self.top + self.bottom
     }
@@ -53,6 +59,7 @@ impl Margin {
     }
 }
 
+/// The fill of a [`Frame`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FrameFill {
     /// Nothing.
@@ -158,6 +165,7 @@ impl Frame {
         }
     }
 
+    /// Sets what the frame is filled with.
     pub fn fill(mut self, fill: FrameFill) -> Self {
         self.fill = fill;
         self
@@ -284,7 +292,7 @@ impl Frame {
                 painter.rect(rect, radius, color);
                 if edge > 0.0 {
                     let theme = *painter.theme();
-                    painter.outline(rect, radius, 1.0, visuals::lift(&theme, edge));
+                    painter.outline(rect, radius, 1.0, theme.tint(edge));
                 }
             }
             FrameFill::Card => visuals::card_surface(painter, rect, radius, hover),
@@ -292,7 +300,7 @@ impl Frame {
                 let theme = *painter.theme();
                 let radii = painter.radii(radius);
                 painter.glass(rect, radii, surface);
-                painter.outline_with_radii(rect, radii, 1.0, visuals::lift(&theme, visuals::HAIR));
+                painter.outline_with_radii(rect, radii, 1.0, theme.tint(visuals::HAIR));
             }
             FrameFill::Popup => visuals::popup_surface(painter, rect, radius, 1.0),
             FrameFill::Rail => {

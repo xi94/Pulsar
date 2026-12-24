@@ -44,8 +44,9 @@ pub trait Choice: Copy + PartialEq + 'static {
     }
 }
 
-/// Defines an enum that is a [`Choice`]. Each line has everything there is to say about one of them:
-/// its name in the code, the one to save and the one to show.
+/// Defines an enum that is a [`Choice`].
+///
+/// Each line describes one choice: its name in the code, the one to save and the one to show.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -69,7 +70,13 @@ macro_rules! choices {
     }) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-        $visibility enum $name { $($(#[$choice_meta])* $choice,)+ }
+        $visibility enum $name {
+            $(
+                $(#[$choice_meta])*
+                #[doc = concat!("Shown as \"", $label, "\".")]
+                $choice,
+            )+
+        }
 
         impl $crate::Choice for $name {
             const ALL: &'static [Self] = &[$(Self::$choice),+];

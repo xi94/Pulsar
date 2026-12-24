@@ -1,8 +1,8 @@
 //! Colour themes and the fade between them.
 //!
-//! A [`Theme`] is a flat set of named colours every widget draws with. [`ThemeKind`] lists the built-in
-//! ones, and [`ThemeColor`] the colours that people can change. [`ThemeState`] holds the active theme
-//! and fades smoothly from one theme to another.
+//! A [`Theme`] is a flat set of named colours every widget draws with. [`ThemeKind`] lists the
+//! built-in ones, and [`ThemeColor`] the colours that people can change. [`ThemeState`] holds the
+//! active theme and fades smoothly from one theme to another.
 
 mod built_in;
 mod color;
@@ -14,7 +14,7 @@ use crate::Color;
 use crate::animation::Animator;
 use crate::color::to_alpha;
 
-/// How quickly a theme change fades in. Higher is faster.
+/// The rate at which a theme change fades in. Higher is faster.
 const FADE_RATE: f32 = 13.5;
 
 /// Surfaces brighter than this count as light.
@@ -93,90 +93,31 @@ pub struct Theme {
 impl Theme {
     /// Every colour blended from `self` towards `to` by `amount` in `0..=1`.
     pub fn blend(&self, to: &Self, amount: f32) -> Self {
-        let mut colors = self.colors();
-        for (color, target) in colors.iter_mut().zip(to.colors()) {
-            *color = blend(*color, target, amount);
-        }
-
-        Self::from_colors(colors)
-    }
-
-    fn colors(&self) -> [Color; 22] {
-        [
-            self.window,
-            self.chrome,
-            self.chrome_seam,
-            self.surface,
-            self.popup,
-            self.field,
-            self.control,
-            self.control_hover,
-            self.border,
-            self.separator,
-            self.row_hover,
-            self.row_selected,
-            self.track,
-            self.text,
-            self.text_dim,
-            self.text_faint,
-            self.scroll_thumb,
-            self.scrim,
-            self.shadow,
-            self.success,
-            self.error,
-            self.default_accent,
-        ]
-    }
-
-    fn from_colors(colors: [Color; 22]) -> Self {
-        let [
-            window,
-            chrome,
-            chrome_seam,
-            surface,
-            popup,
-            field,
-            control,
-            control_hover,
-            border,
-            separator,
-            row_hover,
-            row_selected,
-            track,
-            text,
-            text_dim,
-            text_faint,
-            scroll_thumb,
-            scrim,
-            shadow,
-            success,
-            error,
-            default_accent,
-        ] = colors;
+        let mix = |color: fn(&Self) -> Color| blend(color(self), color(to), amount);
 
         Self {
-            window,
-            chrome,
-            chrome_seam,
-            surface,
-            popup,
-            field,
-            control,
-            control_hover,
-            border,
-            separator,
-            row_hover,
-            row_selected,
-            track,
-            text,
-            text_dim,
-            text_faint,
-            scroll_thumb,
-            scrim,
-            shadow,
-            success,
-            error,
-            default_accent,
+            window: mix(|theme| theme.window),
+            chrome: mix(|theme| theme.chrome),
+            chrome_seam: mix(|theme| theme.chrome_seam),
+            surface: mix(|theme| theme.surface),
+            popup: mix(|theme| theme.popup),
+            field: mix(|theme| theme.field),
+            control: mix(|theme| theme.control),
+            control_hover: mix(|theme| theme.control_hover),
+            border: mix(|theme| theme.border),
+            separator: mix(|theme| theme.separator),
+            row_hover: mix(|theme| theme.row_hover),
+            row_selected: mix(|theme| theme.row_selected),
+            track: mix(|theme| theme.track),
+            text: mix(|theme| theme.text),
+            text_dim: mix(|theme| theme.text_dim),
+            text_faint: mix(|theme| theme.text_faint),
+            scroll_thumb: mix(|theme| theme.scroll_thumb),
+            scrim: mix(|theme| theme.scrim),
+            shadow: mix(|theme| theme.shadow),
+            success: mix(|theme| theme.success),
+            error: mix(|theme| theme.error),
+            default_accent: mix(|theme| theme.default_accent),
         }
     }
 
@@ -231,7 +172,8 @@ impl Theme {
     }
 }
 
-/// A slightly brighter or darker `base` for hover feedback: light colours darken, dark ones lighten.
+/// A slightly brighter or darker `base` for hover feedback: light colours darken, dark ones
+/// lighten.
 pub fn hovered(base: Color) -> Color {
     const DARKEN: f32 = 0.06;
     const LIGHTEN: f32 = 0.08;
@@ -276,6 +218,7 @@ impl ThemeState {
         }
     }
 
+    /// The colours to draw with right now, which are between two themes during a fade.
     pub fn current(&self) -> &Theme {
         &self.current
     }

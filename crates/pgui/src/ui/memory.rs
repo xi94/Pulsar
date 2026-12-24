@@ -1,9 +1,9 @@
 //! State the framework keeps for widgets between frames.
 //!
-//! Widgets are values that live for one call, so anything that must outlive the frame (a hover fade,
-//! a caret, a scroll offset, whether a popup is open) is stored here under the widget's [`Id`] and
-//! its own type. A widget can keep several kinds of state that way without one replacing another.
-//! Entries that go unused for a while are dropped, so memory follows what is on screen.
+//! Widgets are values that live for one call, so anything that must outlive the frame (a hover
+//! fade, a caret, a scroll offset, whether a popup is open) is stored here under the widget's
+//! [`Id`] and its own type. A widget can keep several kinds of state that way without one replacing
+//! another. Entries that go unused for a while are dropped, so memory follows what is on screen.
 
 use std::any::{Any, TypeId};
 use std::cell::Cell;
@@ -14,11 +14,12 @@ use std::time::{Duration, Instant};
 use crate::ui::Id;
 use crate::ui::id::IdHasher;
 
-/// How many frames an entry survives without being used...
+/// The number of frames an entry survives without being used.
 const KEEP_FRAMES: u64 = 120;
 
-/// ...and how long, whichever is later. Idle windows draw few frames, so frames alone would keep
-/// state far too long or drop it while it is still needed.
+/// The time an entry survives without being used, if that is longer than [`KEEP_FRAMES`]. Idle
+/// windows draw few frames, so frames alone would keep state far too long or drop it while it is
+/// still needed.
 const KEEP_TIME: Duration = Duration::from_secs(10);
 
 /// When an entry was last used.
@@ -35,7 +36,7 @@ struct Entry {
     last_used: Cell<Usage>,
 }
 
-/// Where one kind of state of one widget is kept.
+/// The key of one kind of state of one widget.
 type Slot = (Id, TypeId);
 
 /// Type-erased widget state. Each type has a place of its own under the same [`Id`].
@@ -72,8 +73,8 @@ impl Memory {
             .unwrap_or_else(|| unreachable!("a slot only holds its own type"))
     }
 
-    /// A copy of the state stored for `id`, if any of type `T`. An entry that is read in every frame
-    /// stays, also when it never changes.
+    /// A copy of the state stored for `id`, if any of type `T`. An entry that is read in every
+    /// frame stays, also when it never changes.
     pub fn get<T: Clone + 'static>(&self, id: Id) -> Option<T> {
         let entry = self.entries.get(&slot::<T>(id))?;
         entry.last_used.set(self.usage_now());
@@ -81,7 +82,8 @@ impl Memory {
     }
 
     /// Removes the state of type `T` stored for `id` and returns it, if any. Put it back with
-    /// [`Memory::insert`]. Taking state out lets a widget edit it while it also borrows the context.
+    /// [`Memory::insert`]. Taking state out lets a widget edit it while it also borrows the
+    /// context.
     pub fn take<T: 'static>(&mut self, id: Id) -> Option<T> {
         let entry = self.entries.remove(&slot::<T>(id))?;
         entry.value.downcast::<T>().ok().map(|value| *value)
@@ -89,9 +91,20 @@ impl Memory {
 
     /// Stores `value` for `id`, replacing the last value of the same type.
     pub fn insert<T: 'static>(&mut self, id: Id, value: T) {
+        let usage = self.usage_now();
+
+        // Most state is written again on every frame, which needs no new allocation.
+        if let Some(entry) = self.entries.get_mut(&slot::<T>(id))
+            && let Some(kept) = entry.value.downcast_mut::<T>()
+        {
+            *kept = value;
+            entry.last_used.set(usage);
+            return;
+        }
+
         let entry = Entry {
             value: Box::new(value),
-            last_used: Cell::new(self.usage_now()),
+            last_used: Cell::new(usage),
         };
 
         self.entries.insert(slot::<T>(id), entry);
@@ -102,7 +115,7 @@ impl Memory {
         self.entries.remove(&slot::<T>(id));
     }
 
-    /// How many entries are stored.
+    /// The number of stored entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }

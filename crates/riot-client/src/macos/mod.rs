@@ -29,7 +29,7 @@ use self::accessibility::{Element, Page};
 const INSTALLS_FILE: &str = "/Users/Shared/Riot Games/RiotClientInstalls.json";
 const DEFAULT_BUNDLE: &str = "Riot Client.app";
 
-/// Where the executable is in the client's bundle.
+/// The path of the executable in the client's bundle.
 const EXECUTABLE_IN_BUNDLE: &str = "Contents/MacOS/RiotClientServices";
 
 const PERMISSION_SETTINGS: &str =
@@ -37,7 +37,7 @@ const PERMISSION_SETTINGS: &str =
 
 const WINDOW_POLL: Duration = Duration::from_millis(100);
 
-/// How long the client's window is used before it is looked up again.
+/// The time the client's window is used before it is looked up again.
 const WINDOW_LIFETIME: Duration = Duration::from_secs(2);
 
 const FOCUS_PATIENCE: Duration = Duration::from_millis(500);
@@ -202,8 +202,8 @@ impl RiotClient for Client {
         stored_sign_in::forget_of_this_user();
     }
 
-    /// Lets macOS start the client as a program of its own, so that the client's questions for
-    /// permissions don't come in the name of this program.
+    /// Lets macOS start the client as a program of its own. Otherwise the client's questions for
+    /// permissions would come in the name of this program.
     fn launch(&mut self, executable: &Path, product: Product) -> Result<()> {
         let product = product.launch_name();
         let arguments = [

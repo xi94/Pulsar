@@ -2,7 +2,7 @@
 
 use pgui::prelude::*;
 
-use super::card::{details, show_edit_button, show_not_found, shown_name};
+use super::card::{EDIT_SIZE, details, show_edit_button, show_not_found, shown_name};
 use super::standing::{self, WINGS_WIDTH};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
@@ -18,15 +18,14 @@ const LINE_GAP: f32 = 4.0;
 const WINGED_PICTURE: f32 = 42.0;
 const PLAIN_PICTURE: f32 = 56.0;
 
-const EDIT: f32 = 26.0;
 const EDIT_GAP: f32 = 8.0;
 const LOGIN: f32 = 40.0;
 
-/// How narrow the cards can get before most names no longer fit.
+/// The smallest width at which most names fit.
 pub(super) fn min_width(view: &LibraryView<'_>) -> f32 {
     const NAME: f32 = 170.0;
 
-    PADDING * 2.0 + picture_width(view) + GAP + NAME + EDIT_GAP + EDIT + EDIT_GAP + LOGIN
+    PADDING * 2.0 + picture_width(view) + GAP + NAME + EDIT_GAP + EDIT_SIZE + EDIT_GAP + LOGIN
 }
 
 /// The room for the picture, which is the same on all cards so that their names line up.
@@ -52,7 +51,7 @@ pub(super) fn show(
 
         let login = ui.cut(Side::Right, LOGIN).centered(LOGIN, LOGIN);
         ui.cut(Side::Right, EDIT_GAP);
-        let edit = ui.cut(Side::Right, EDIT);
+        let edit = ui.cut(Side::Right, EDIT_SIZE);
         ui.cut(Side::Right, EDIT_GAP);
 
         show_picture(ui, view, account);

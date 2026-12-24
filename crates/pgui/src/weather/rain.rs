@@ -9,7 +9,7 @@ struct LayerLook {
     /// In pixels per second.
     speed: [f32; 2],
 
-    /// How long a drop leaves its streak, which makes faster ones longer.
+    /// The exposure of a drop's streak, which makes faster ones longer.
     streak_seconds: f32,
     width: f32,
     opacity: [f32; 2],
@@ -42,7 +42,7 @@ const LOOKS: [LayerLook; LAYERS] = [
     },
 ];
 
-/// How far a full gust turns the rain, as sideways distance per distance fallen.
+/// The slant that a full gust adds to the rain, as sideways distance per distance fallen.
 const GUST: f32 = 0.16;
 
 #[derive(Debug, Clone, Copy)]

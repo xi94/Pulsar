@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::install::version_of;
 use crate::release::{Manifest, Version};
 
-/// What the manifest's address calls the version, until the build says which one it is.
+/// The placeholder for the version in the manifest's address.
 const VERSION_PLACEHOLDER: &str = "{version}";
 
 /// The key that releases are signed with. Whoever has it can put any program on the computers of

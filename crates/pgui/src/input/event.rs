@@ -10,13 +10,17 @@ use crate::geometry::Vec2;
 /// Only keys with a meaning in the interface are listed. Everything else arrives as
 /// [`InputEvent::Character`] if it types text, or not at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[expect(missing_docs, reason = "most keys are called what is printed on them")]
 pub enum Key {
     Backspace,
     Tab,
     Enter,
     Escape,
     Space,
+
+    /// The Delete key, which deletes what comes after the caret.
     ForwardDelete,
+
     Left,
     Right,
     Up,
@@ -40,22 +44,19 @@ impl Key {
             .is_ascii_alphabetic()
             .then(|| Self::Letter(letter.to_ascii_lowercase()))
     }
-
-    /// Whether this is the given letter key, ignoring case.
-    pub fn is_letter(self, letter: char) -> bool {
-        self == Self::Letter(letter.to_ascii_lowercase())
-    }
 }
 
 /// The modifier keys held during an event, already mapped to their meaning on the current platform.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Modifiers {
+    /// Whether Shift is held.
     pub shift: bool,
 
     /// The shortcut modifier: Ctrl on Windows and Linux, Command on macOS.
     pub shortcut: bool,
 
-    /// The modifier that moves the caret a word at a time: Ctrl on Windows and Linux, Option on macOS.
+    /// The modifier that moves the caret a word at a time: Ctrl on Windows and Linux, Option on
+    /// macOS.
     pub word_step: bool,
 
     /// The physical Ctrl key on every platform.
@@ -68,23 +69,39 @@ pub struct Modifiers {
 /// One input event, in logical pixels relative to the window's top-left corner.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InputEvent {
+    /// The primary button went down.
     PointerDown {
+        /// The position of the pointer.
         position: Vec2,
+
+        /// The modifier keys that were held.
         modifiers: Modifiers,
     },
+
+    /// The primary button was let go.
     PointerUp {
+        /// The position of the pointer.
         position: Vec2,
     },
+
+    /// The pointer moved over the window.
     PointerMove {
+        /// The new position.
         position: Vec2,
     },
+
+    /// The pointer left the window.
     PointerLeave,
+
+    /// The secondary button was clicked.
     RightClick {
+        /// The position of the pointer.
         position: Vec2,
     },
 
     /// The wheel or trackpad scrolled.
     Scroll {
+        /// The position of the pointer.
         position: Vec2,
 
         /// Distance in lines. Positive scrolls the content up, revealing what is above.
@@ -93,7 +110,10 @@ pub enum InputEvent {
 
     /// A key went down or auto-repeated.
     KeyDown {
+        /// Which key.
         key: Key,
+
+        /// The modifier keys that were held.
         modifiers: Modifiers,
     },
 
@@ -123,6 +143,7 @@ impl InputEvent {
 /// The mouse cursor a widget wants while the pointer is over it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum CursorKind {
+    /// The usual arrow.
     #[default]
     Arrow,
 
@@ -147,7 +168,6 @@ mod tests {
     fn letter_keys_are_case_insensitive() {
         assert_eq!(Key::letter('A'), Some(Key::Letter('a')));
         assert_eq!(Key::letter('1'), None);
-        assert!(Key::Letter('s').is_letter('S'));
     }
 
     #[test]

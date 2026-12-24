@@ -2,7 +2,7 @@
 
 use pgui::prelude::*;
 
-use super::card::{show_edit_button, show_not_found, shown_name};
+use super::card::{EDIT_SIZE, show_edit_button, show_not_found, shown_name};
 use super::standing::{self, EMBLEM_BOX, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
@@ -16,7 +16,6 @@ const PICTURE_COLUMN: f32 = 46.0;
 const PICTURE: f32 = 40.0;
 const RANK: RankSize = RankSize { emblem: 46.0 };
 
-const EDIT: f32 = 26.0;
 const LOGIN_GAP: f32 = 4.0;
 const LOGIN_HEIGHT: f32 = 32.0;
 
@@ -64,7 +63,7 @@ pub(super) fn columns(ui: &Ui<'_>, view: &LibraryView<'_>) -> Vec<Column<Account
 
     columns.push(played.optional());
 
-    columns.push(Column::fixed(EDIT));
+    columns.push(Column::fixed(EDIT_SIZE));
     columns.push(Column::fixed(login_button().natural_width(ui)).gap(LOGIN_GAP));
     columns
 }

@@ -1,4 +1,5 @@
-//! What is in the window, from the banner at the back to the window's own buttons at the front.
+//! The contents of the window, from the banner at the back to the window's own buttons at the
+//! front.
 
 use pgui::prelude::*;
 
@@ -22,7 +23,7 @@ const TITLE_BAR: f32 = 34.0;
 /// The room that the system's own window buttons take on macOS.
 const NATIVE_TITLE_BAR: f32 = 40.0;
 
-/// Where everything goes in this frame, and how much there is to see of it.
+/// The placement and visibility of everything in this frame.
 struct Scene {
     window: Rect,
     title_bar: Rect,
@@ -30,10 +31,10 @@ struct Scene {
     /// The room at the top that the system's own window buttons take.
     top_margin: f32,
 
-    /// How far the window is on its way from the library to the settings, from 0 to 1.
+    /// The transition from the library to the settings, from 0 to 1.
     settings_shown: f32,
 
-    /// How much the lock screen covers, from 0 to 1.
+    /// The coverage of the lock screen, from 0 to 1.
     covered: f32,
 }
 
@@ -42,7 +43,7 @@ impl Scene {
         (1.0 - self.settings_shown) * (1.0 - self.covered)
     }
 
-    /// How much of the pattern there is to see behind the pages that `place` asks for.
+    /// The visibility of the pattern behind the pages that `place` asks for.
     fn pattern_shown(&self, place: PatternPlace) -> f32 {
         match place {
             PatternPlace::Everywhere => 1.0,
@@ -51,8 +52,8 @@ impl Scene {
         }
     }
 
-    /// How visible the library and the settings are. One is gone before the other comes. Two pages of
-    /// text on top of each other look like one that jumps up and down.
+    /// The opacity of the library and of the settings. One is gone before the other comes. Two
+    /// pages of text on top of each other look like one that jumps up and down.
     fn page_opacities(&self) -> (f32, f32) {
         let library = 1.0 - self.settings_shown * 2.0;
         let settings = self.settings_shown * 2.0 - 1.0;
@@ -84,7 +85,7 @@ pub(super) struct Screens {
 
 impl Screens {
     /// Shows the art of the game behind everything, also below the rail and the title bar.
-    fn show_banner(&mut self, ui: &mut Ui<'_>, scene: &Scene, view: &LibraryView<'_>) {
+    fn show_banner(&self, ui: &mut Ui<'_>, scene: &Scene, view: &LibraryView<'_>) {
         let shown = scene.library_shown();
         if shown <= 0.0 {
             return;
@@ -285,7 +286,7 @@ impl Pulsar {
         }
     }
 
-    // ---- Shortcuts ----------------------------------------------------------------------------
+    // ---- Shortcuts ------------------------------------------------------------------------------
 
     pub(super) fn take_shortcuts(&mut self, ui: &mut Ui<'_>) {
         if self.lock.is_active() || self.updates.status.is_open() {

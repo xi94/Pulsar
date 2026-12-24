@@ -1,4 +1,4 @@
-//! What falls in front of the background, and how.
+//! The weather settings.
 
 use pgui::choices;
 use serde::{Deserialize, Serialize};
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::Settings;
 
 choices! {
-    /// What falls in front of the background.
+    /// The weather in front of the background.
     pub(crate) enum Weather {
         #[default]
         Off = "off", "Off";
@@ -15,23 +15,23 @@ choices! {
     }
 }
 
-/// How one kind of weather falls.
+/// The settings of one kind of weather.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct WeatherLook {
-    /// How much falls, within [`WEATHER_AMOUNT`](super::WEATHER_AMOUNT).
+    /// The amount, within [`WEATHER_AMOUNT`](super::WEATHER_AMOUNT).
     pub(crate) amount: f32,
 
-    /// How large it is, within [`WEATHER_SIZE`](super::WEATHER_SIZE).
+    /// The size, within [`WEATHER_SIZE`](super::WEATHER_SIZE).
     pub(crate) size: f32,
 
-    /// How fast it falls, within [`WEATHER_SPEED`](super::WEATHER_SPEED).
+    /// The falling speed, within [`WEATHER_SPEED`](super::WEATHER_SPEED).
     pub(crate) speed: f32,
 
-    /// How far it leans, within [`WEATHER_ANGLE`](super::WEATHER_ANGLE).
+    /// The angle, within [`WEATHER_ANGLE`](super::WEATHER_ANGLE).
     pub(crate) angle: f32,
 
-    /// How gusty the wind is, from 0 to 1.
+    /// The strength of the gusts, from 0 to 1.
     pub(crate) wind: f32,
 }
 
@@ -57,7 +57,7 @@ impl Default for WeatherLook {
 }
 
 impl Settings {
-    /// How `weather` falls, if anything does.
+    /// The settings of `weather`, unless the sky is clear.
     pub(crate) fn weather_look(&self, weather: Weather) -> Option<WeatherLook> {
         match weather {
             Weather::Off => None,

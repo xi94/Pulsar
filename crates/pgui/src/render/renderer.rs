@@ -57,6 +57,7 @@ impl GraphicsApi {
     }
 }
 
+/// Settings of the renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RendererSettings {
     /// The API to try first. The other is tried if it fails.
@@ -65,7 +66,7 @@ pub struct RendererSettings {
     /// Whether to wait for the display's refresh. Without it frames may tear.
     pub vsync: bool,
 
-    /// How many frames the GPU may queue. 1 gives the lowest input latency.
+    /// The number of frames the GPU may queue. 1 gives the lowest input latency.
     pub frame_latency: u32,
 }
 
@@ -79,7 +80,7 @@ impl Default for RendererSettings {
     }
 }
 
-/// What happened to a frame passed to [`Renderer::render`].
+/// The outcome of [`Renderer::render`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FrameStatus {
     /// The frame is on its way to the screen.
@@ -99,10 +100,10 @@ pub(crate) struct Frame<'a> {
     /// The colour the frame is cleared to before drawing. Only transparent windows use its alpha.
     pub clear_color: Color,
 
-    /// How the window background is drawn.
+    /// The look of the window background.
     pub backdrop: Backdrop,
 
-    /// What falls between the window background and everything else.
+    /// The weather between the window background and everything else.
     pub weather: Option<(WeatherKind, &'a [Particle])>,
 
     /// Whether only the weather is different from the frame before, so the rest is not uploaded
@@ -142,7 +143,8 @@ impl fmt::Debug for Renderer {
 }
 
 impl Renderer {
-    /// Starts the renderer for `main`, trying the preferred API first and the other one if it fails.
+    /// Starts the renderer for `main`, trying the preferred API first and the other one if it
+    /// fails.
     ///
     /// # Errors
     ///

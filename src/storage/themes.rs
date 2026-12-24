@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 
-use super::{Error, Result, remove_if_present, with_suffix, write_atomically};
+use super::files::{backup_of, remove_if_present, write_atomically};
+use super::{Error, Result};
 use crate::settings::{CustomTheme, CustomThemes, MAX_SHARED_THEME_BYTES};
 
-/// Where the themes are, and how they were when they were last read or written.
+/// The folder of the themes, with their state when they were last read or written.
 ///
-/// The files are the same as the ones people share, so one that is put into the folder shows up the next
-/// time Pulsar starts.
+/// The files are the same as the ones people share, so one that is put into the folder shows up the
+/// next time Pulsar starts.
 #[derive(Debug)]
 pub(super) struct ThemeFolder {
     folder: PathBuf,
@@ -83,8 +84,8 @@ impl ThemeFolder {
         Ok(files)
     }
 
-    /// Writes the themes that changed, and deletes the files of those that are gone. A file that was put
-    /// into the folder in the meantime is kept under another name.
+    /// Writes the themes that changed, and deletes the files of those that are gone. A file that
+    /// was put into the folder in the meantime is kept under another name.
     ///
     /// # Errors
     ///
@@ -126,15 +127,15 @@ impl ThemeFolder {
         for theme in self.saved.iter().filter(is_gone) {
             let path = self.folder.join(&theme.file);
             remove_if_present(&path)?;
-            remove_if_present(&with_suffix(&path, ".bak"))?;
+            remove_if_present(&backup_of(&path))?;
         }
 
         self.saved = themes.to_vec();
         Ok(())
     }
 
-    /// Moves a file that is not from here out of the way of a new `theme`, to a name that none of the
-    /// `themes` has. It shows up under that the next time Pulsar starts.
+    /// Moves a file from elsewhere out of the way of a new `theme`. It gets a name that none of the
+    /// `themes` has, and shows up under that the next time Pulsar starts.
     fn make_room(&self, theme: &CustomTheme, text: &str, themes: &[CustomTheme]) -> Result<()> {
         let path = self.folder.join(&theme.file);
         let is_same = || fs::read(&path).is_ok_and(|current| current == text.as_bytes());

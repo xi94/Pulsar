@@ -1,8 +1,8 @@
 //! Texture handles and the interface the renderer implements to accept pixel uploads.
 //!
-//! Everything that builds geometry or rasterises glyphs works on the CPU and never talks to the GPU.
-//! Where it needs a texture it goes through [`TextureHost`], which every renderer implements. That
-//! keeps the dependency pointing one way: renderers know about draw lists, and draw lists know
+//! Everything that builds geometry or rasterises glyphs works on the CPU and never talks to the
+//! GPU. Where it needs a texture it goes through [`TextureHost`], which every renderer implements.
+//! That keeps the dependency pointing one way: renderers know about draw lists, and draw lists know
 //! nothing about renderers.
 
 use std::fmt;
@@ -37,7 +37,10 @@ pub struct Texture {
     /// The renderer's handle.
     pub id: TextureId,
 
+    /// Width in pixels.
     pub width: u32,
+
+    /// Height in pixels.
     pub height: u32,
 }
 
@@ -74,7 +77,8 @@ impl fmt::Debug for ImageData {
 }
 
 impl ImageData {
-    /// An image from `width * height * 4` bytes. Uploading one with the wrong number of bytes fails.
+    /// An image from `width * height * 4` bytes. Uploading one with the wrong number of bytes
+    /// fails.
     pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Self {
         Self {
             width,
@@ -84,14 +88,17 @@ impl ImageData {
         }
     }
 
+    /// An image without anything on it.
     pub fn transparent(width: u32, height: u32) -> Self {
         Self::new(width, height, vec![0; width as usize * height as usize * 4])
     }
 
+    /// Width in pixels.
     pub fn width(&self) -> u32 {
         self.width
     }
 
+    /// Height in pixels.
     pub fn height(&self) -> u32 {
         self.height
     }
@@ -123,7 +130,7 @@ impl TexelRect {
     }
 }
 
-/// Something that owns GPU textures: implemented by the renderer.
+/// An owner of GPU textures, implemented by the renderer.
 pub trait TextureHost {
     /// Uploads `image` as a new texture.
     ///
@@ -132,7 +139,8 @@ pub trait TextureHost {
     /// Fails when every slot is taken, the image is too large or its data does not match its size.
     fn create_texture(&mut self, image: &ImageData) -> Result<Texture>;
 
-    /// Replaces the texels in `region` with `pixels`, which hold `region.width * region.height` RGBA texels.
+    /// Replaces the texels in `region` with `pixels`, which hold `region.width * region.height`
+    /// RGBA texels.
     fn update_texture(&mut self, id: TextureId, region: TexelRect, pixels: &[u8]);
 
     /// Frees a texture. Its id may be handed out again.

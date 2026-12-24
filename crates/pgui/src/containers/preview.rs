@@ -5,8 +5,8 @@ use crate::style::visuals::HAIR;
 use crate::ui::Ui;
 use crate::{Rect, Vec2};
 
-/// A window onto widgets that are only looked at, such as a sample of a page beside the options that
-/// change it. Nothing in it reacts to the pointer, and nothing reaches past its edges.
+/// A window onto widgets that are only looked at, such as a sample of a page beside the options
+/// that change it. Nothing in it reacts to the pointer, and nothing reaches past its edges.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -32,6 +32,7 @@ pub struct Preview {
 }
 
 impl Preview {
+    /// A preview that takes `size` on the page.
     pub fn new(size: Vec2) -> Self {
         Self {
             size,
@@ -44,7 +45,8 @@ impl Preview {
         }
     }
 
-    /// Draws all of it smaller where there is less room than `width`, instead of laying it out again.
+    /// Draws all of it smaller where there is less room than `width`, instead of laying it out
+    /// again.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -74,8 +76,8 @@ impl Preview {
         self
     }
 
-    /// Shows the upper left part of the window's own background behind the widgets, `scale` times its
-    /// size, for something that will lie on it.
+    /// Shows the upper left part of the window's own background behind the widgets, `scale` times
+    /// its size, for something that will lie on it.
     pub fn on_window(mut self, scale: f32) -> Self {
         self.window_scale = Some(scale);
         self
@@ -152,7 +154,7 @@ mod tests {
     use crate::ui::{Context, RawInput};
     use crate::widgets::Button;
 
-    /// Where a preview of `size` lies in a space of `width`, and the room its contents get.
+    /// The area of a preview of `size` in a space of `width`, and the room for its contents.
     fn shown_in(width: f32, size: Vec2) -> (Rect, Rect) {
         let mut ctx = Context::new();
         let mut area = Rect::ZERO;

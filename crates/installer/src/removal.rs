@@ -10,7 +10,7 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use crate::{Error, Installation, Result, places};
 
-/// What an update that was interrupted leaves beside the program.
+/// The files that an interrupted update leaves beside the program.
 const LEFTOVER_ENDINGS: [&str; 2] = [".old", ".update"];
 
 /// A program that has just ended keeps its file for a moment, and so do virus scanners.

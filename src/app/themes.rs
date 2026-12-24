@@ -11,7 +11,7 @@ use crate::command::SharePlace;
 use crate::settings::CustomTheme;
 use crate::storage::read_theme;
 
-/// What a file dialog was opened for.
+/// The purpose of a file dialog.
 #[derive(Debug)]
 enum Errand {
     Import,
@@ -21,7 +21,7 @@ enum Errand {
 /// The file dialog for themes.
 #[derive(Debug, Default)]
 pub(super) struct ThemeFiles {
-    /// What a dialog was asked for, until it is open.
+    /// The purpose of a requested dialog, until it is open.
     asked_for: Option<Errand>,
     picker: Option<(Errand, OpenFilePicker)>,
 }

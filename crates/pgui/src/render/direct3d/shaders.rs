@@ -21,7 +21,7 @@ macro_rules! compiled {
     };
 }
 
-/// What one vertex or instance is made of, in the order it has in memory.
+/// The layout of one vertex or instance in memory.
 type Attributes = [(PCSTR, DXGI_FORMAT)];
 
 const VERTEX: &Attributes = &[
@@ -84,6 +84,7 @@ pub(super) struct Shaders {
     snow: Program,
     rain: Program,
 
+    pub(super) resolve: Program,
     pub(super) halve: Program,
     pub(super) blur: Program,
 }
@@ -118,12 +119,13 @@ impl Shaders {
             snow: program(&particles, compiled!("ps_snow"))?,
             rain: program(&particles, compiled!("ps_rain"))?,
 
+            resolve: program(&fullscreen, compiled!("ps_resolve"))?,
             halve: program(&fullscreen, compiled!("ps_downsample"))?,
             blur: program(&fullscreen, compiled!("ps_blur"))?,
         })
     }
 
-    /// What fills shapes of `kind`.
+    /// The pixel shader for shapes of `kind`.
     pub(super) fn of(&self, kind: ShaderKind) -> &ID3D11PixelShader {
         match kind {
             ShaderKind::Solid => &self.solid,
@@ -143,7 +145,7 @@ impl Shaders {
     }
 }
 
-/// How often the GPU moves on to the next item of a buffer.
+/// The rate at which the GPU advances through a buffer.
 #[derive(Debug, Clone, Copy)]
 enum Rate {
     Vertex,

@@ -8,7 +8,7 @@ use crate::containers::{Frame, Margin, ScrollArea};
 use crate::input::{CursorKind, InputEvent, InputState, Key};
 use crate::style::visuals::{self, POPUP_ROUNDNESS};
 use crate::style::{GlassSurface, Icon, TextStyle};
-use crate::ui::{Align, Id, Layer, Layout, Sense, Ui};
+use crate::ui::{Align, Context, Id, Layer, Layout, Sense, Ui};
 use crate::widgets::{IconButton, Keycaps, Label, ListCursor, TextEdit};
 use crate::{Color, CornerRadii, Rect, Vec2};
 
@@ -27,8 +27,14 @@ const FOOTER_PADDING: Vec2 = Vec2::new(12.0, 6.0);
 const HINT_GAP: f32 = 14.0;
 const LINE: f32 = 1.0;
 
-/// How many rows fit before the list scrolls.
-const VISIBLE_ROWS: usize = 8;
+/// The space around the line between the two parts of a split list.
+const SPLIT_GAP: f32 = 9.0;
+
+/// The most rows that show before the list scrolls. A low window has room for fewer.
+const MAX_ROWS: usize = 8;
+
+/// The space left below the palette in a low window.
+const BOTTOM_MARGIN: f32 = 24.0;
 
 /// A search over a dimmed and blurred window, for finding and doing things by keyboard.
 ///
@@ -80,7 +86,7 @@ impl Palette {
         }
     }
 
-    /// Sets the width. A narrow window makes it smaller.
+    /// Sets the width. Large text makes it wider, and a narrow window makes it smaller.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
         self
@@ -117,13 +123,18 @@ impl Palette {
 
         let shown = ui.ctx_mut().animate_in(fade_id, is_open);
         let area = self.area.unwrap_or_else(|| ui.ctx().screen_rect());
-        let width = self.width.min(area.w - SIDE_MARGIN * 2.0);
+        let width = (self.width * ui.ctx().text_scale())
+            .round()
+            .min(area.w - SIDE_MARGIN * 2.0);
+
         let top = ui.ctx().snap(area.y + TOP - DROP * (1.0 - shown));
+
+        // It keeps its height while it drops into place, and with that its number of rows.
         let region = Rect::new(
             ui.ctx().snap(area.center().x - width * 0.5),
             top,
             width,
-            area.bottom() - top,
+            area.h - TOP,
         );
 
         // Before a field inside gets to use the key.
@@ -159,8 +170,8 @@ impl Palette {
         })
     }
 
-    /// Lays out the contents and draws the panel behind them. Returns whether Escape was pressed on a
-    /// page that had no use for it.
+    /// Lays out the contents and draws the panel behind them. Returns whether Escape was pressed on
+    /// a page that had no use for it.
     fn show_panel<R>(
         self,
         ui: &mut Ui<'_>,
@@ -220,7 +231,7 @@ impl Palette {
     }
 }
 
-/// What a palette remembers while it is open.
+/// The state of an open palette.
 #[derive(Debug, Clone, Copy, Default)]
 struct PaletteState {
     cursor: ListCursor,
@@ -281,6 +292,16 @@ impl PaletteRows {
     }
 
     /// The rows' position in the list, without its padding.
+    /// The number of rows that show at once in `room`, which is never less than one.
+    fn fitting(&self, room: f32) -> usize {
+        let most = self.count.clamp(1, MAX_ROWS);
+
+        (1..=most)
+            .rev()
+            .find(|&rows| self.span(rows - 1).end <= room)
+            .unwrap_or(1)
+    }
+
     fn span(&self, row: usize) -> Range<f32> {
         let gap = match self.split {
             Some(split) if row >= split && split > 0 => SPLIT_GAP,
@@ -292,8 +313,6 @@ impl PaletteRows {
         top..top + self.height
     }
 }
-
-const SPLIT_GAP: f32 = 9.0;
 
 /// The inside of a [`Palette`].
 #[derive(Debug)]
@@ -413,7 +432,8 @@ impl<'u> PaletteUi<'_, 'u> {
             self.state.cursor = ListCursor::at(rows.start.min(rows.count.saturating_sub(1)));
         }
 
-        let visible = rows.count.clamp(1, VISIBLE_ROWS);
+        let around = LIST_PADDING * 2.0 + footer_height(self.ui.ctx()) + BOTTOM_MARGIN;
+        let visible = rows.fitting(self.ui.available_height() - around);
         let height = rows.span(visible - 1).end;
         let list = Frame::none().margin(Margin::same(LIST_PADDING));
 
@@ -436,7 +456,7 @@ impl<'u> PaletteUi<'_, 'u> {
                     && self
                         .state
                         .cursor
-                        .take_keys(ui, rows.count, VISIBLE_ROWS - 1)
+                        .take_keys(ui, rows.count, visible.saturating_sub(1))
                 {
                     area = area.reveal(rows.span(self.state.cursor.row()));
                 }
@@ -463,19 +483,17 @@ impl<'u> PaletteUi<'_, 'u> {
 
         self.separator();
 
-        let keys = Keycaps::new("Esc").style(TextStyle::Secondary);
-        let height = keys.size(self.ui.ctx()).y + FOOTER_PADDING.y * 2.0;
+        let height = footer_height(self.ui.ctx()) - LINE;
         let band = self
             .ui
             .allocate_space(Vec2::new(self.ui.available_width(), height));
 
         let radius = self.ui.style().radii.popup - LINE;
         let mut painter = self.ui.painter();
-        let corner = painter.radii(radius).bottom_left;
         let radii = CornerRadii {
-            bottom_left: corner,
-            bottom_right: corner,
-            ..CornerRadii::SQUARE
+            top_left: 0.0,
+            top_right: 0.0,
+            ..painter.radii(radius)
         };
 
         let fill = painter.theme().field.faded_by(FILL);
@@ -552,6 +570,13 @@ impl PaletteState {
     }
 }
 
+/// The height of the footer with the line above it.
+fn footer_height(ctx: &Context) -> f32 {
+    let keys = Keycaps::new("Esc").style(TextStyle::Secondary);
+
+    LINE + keys.size(ctx).y + FOOTER_PADDING.y * 2.0
+}
+
 /// Moves what was typed in this frame to the end of `query`. Returns whether there was anything.
 fn take_typed(input: &mut InputState, query: &mut String) -> bool {
     let length_before = query.len();
@@ -577,8 +602,8 @@ fn show_empty(ui: &mut Ui<'_>, height: f32, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::RawInput;
     use crate::input::Modifiers;
-    use crate::{Context, RawInput};
 
     /// A palette of two pages over an empty window.
     struct Window {
@@ -683,6 +708,53 @@ mod tests {
         window.press(&[]);
         window.frame(vec![InputEvent::Character('b')]);
         assert_eq!((window.page, window.query.as_str()), ("results", "ab"));
+    }
+
+    #[test]
+    fn the_list_and_its_footer_stay_in_a_low_window() {
+        const WINDOW: Vec2 = Vec2::new(800.0, 300.0);
+
+        let mut ctx = Context::new();
+        let mut footer = Rect::ZERO;
+        let mut query = String::new();
+
+        for _ in 0..2 {
+            let input = RawInput {
+                screen_size: WINDOW,
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                Palette::new("test").show(ui, true, |palette| {
+                    palette.search(&mut query, "Search");
+                    palette.rows(&PaletteRows::new("results", 20, 40.0), |_, _, _| {});
+                    palette.footer(|ui| footer = ui.max_rect());
+                });
+            });
+        }
+
+        assert!(footer.bottom() < WINDOW.y);
+        assert!(footer.y > TOP + HEADER_HEIGHT + 40.0);
+    }
+
+    #[test]
+    fn larger_text_makes_it_wider() {
+        let width_at = |scale: f32| {
+            let mut ctx = Context::new();
+            ctx.style_mut().font_sizes.body *= scale;
+
+            let mut width = 0.0;
+            ctx.run(RawInput::default(), |ui| {
+                Palette::new("test")
+                    .width(300.0)
+                    .show(ui, true, |palette| width = palette.ui().available_width());
+            });
+
+            width
+        };
+
+        assert_eq!(width_at(1.0), 300.0);
+        assert_eq!(width_at(2.0), 600.0);
     }
 
     #[test]

@@ -20,7 +20,8 @@ use super::library::{LibraryView, SampleAccounts};
 use crate::command::{Command, Commands};
 use crate::settings::{CustomTheme, Settings};
 
-const NAV_WIDTH: f32 = 236.0;
+const NAV_MIN_WIDTH: f32 = 236.0;
+const NAV_MAX_SHARE: f32 = 0.5;
 const NAV_MARGIN: Margin = Margin {
     left: 16.0,
     right: 12.0,
@@ -33,7 +34,7 @@ const NAV_GAP: f32 = 12.0;
 /// The height of rows with buttons in them.
 const TOOL_HEIGHT: f32 = 30.0;
 
-/// What the page shows besides the settings themselves.
+/// The contents of the page besides the settings themselves.
 pub(crate) struct SettingsView<'a> {
     pub(crate) library: LibraryView<'a>,
 
@@ -121,7 +122,7 @@ pub(crate) struct SettingsScreen {
     theme_editor: ThemeEditor,
 }
 
-/// Everything a section needs to show its options.
+/// The data a section needs to show its options.
 struct Options<'a, 'v> {
     view: &'a SettingsView<'v>,
     settings: &'a mut Settings,
@@ -214,7 +215,7 @@ impl SettingsScreen {
         self.query.clear();
     }
 
-    // ---- The sections -------------------------------------------------------------------------
+    // ---- The sections ---------------------------------------------------------------------------
 
     fn show_nav(&mut self, ui: &mut Ui<'_>, commands: &mut Commands) {
         const TITLE_TOP: f32 = 10.0;
@@ -222,7 +223,7 @@ impl SettingsScreen {
 
         let frame = Frame::none().margin(NAV_MARGIN);
 
-        SidePanel::left(NAV_WIDTH).frame(frame).show(ui, |ui| {
+        SidePanel::left(nav_width(ui)).frame(frame).show(ui, |ui| {
             ui.set_spacing(0.0);
 
             if ui.add(Button::back("Library").hanging()).clicked() {
@@ -262,19 +263,14 @@ impl SettingsScreen {
         // Results come from every section, so none of them is the chosen one.
         let mut chosen = self.query.is_empty().then_some(self.section);
 
-        let mut list = NavList::new("sections", &mut chosen);
-        for section in Section::ALL {
-            list = list.item(Some(section), section.icon(), section.name());
-        }
-
-        if ui.add(list).changed()
+        if ui.add(section_list(&mut chosen)).changed()
             && let Some(section) = chosen
         {
             self.go_to(section);
         }
     }
 
-    // ---- The options --------------------------------------------------------------------------
+    // ---- The options ----------------------------------------------------------------------------
 
     fn show_options(
         &mut self,
@@ -358,6 +354,24 @@ impl Options<'_, '_> {
 
         followed
     }
+}
+
+/// The sections as a menu, with `chosen` marked in it.
+fn section_list(chosen: &mut Option<Section>) -> NavList<'_, Option<Section>> {
+    let list = NavList::new("sections", chosen);
+
+    Section::ALL.into_iter().fold(list, |list, section| {
+        list.item(Some(section), section.icon(), section.name())
+    })
+}
+
+/// The width of the menu. It grows with the names in it, but leaves enough room for the options.
+fn nav_width(ui: &Ui<'_>) -> f32 {
+    let names = section_list(&mut None).natural_width(ui);
+    let natural = NAV_MARGIN.left + names + NAV_MARGIN.right;
+    let widest = ui.available_width() * NAV_MAX_SHARE;
+
+    natural.min(widest).max(NAV_MIN_WIDTH).floor()
 }
 
 /// Words that the search finds a row by, together with the names of everything it offers.

@@ -8,7 +8,7 @@ use crate::ui::{Id, Response, Sense, Ui, Widget};
 use crate::widgets::number_field::NumberField;
 use crate::{Rect, Vec2};
 
-const SIZE: Vec2 = Vec2::new(104.0, 30.0);
+const MIN_WIDTH: f32 = 104.0;
 const BUTTON_WIDTH: f32 = 30.0;
 const GLYPH_ARM: f32 = 4.5;
 const GLYPH_STROKE: f32 = 1.5;
@@ -36,6 +36,8 @@ pub struct Stepper<'a> {
 }
 
 impl<'a> Stepper<'a> {
+    pub(crate) const HEIGHT: f32 = 30.0;
+
     /// A stepper that keeps `value` inside `range`.
     pub fn new(
         id_salt: impl std::hash::Hash,
@@ -55,12 +57,23 @@ impl<'a> Stepper<'a> {
         self.unit = unit;
         self
     }
+
+    /// The width with room for every number in the range, so it stays the same while counting.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        const DIGIT: &str = "0";
+
+        let digits_of = |number: &i32| number.to_string().len();
+        let digits = digits_of(self.range.start()).max(digits_of(self.range.end()));
+        let number = NumberField::natural_width(ui, &DIGIT.repeat(digits), self.unit);
+
+        (number + BUTTON_WIDTH * 2.0).max(MIN_WIDTH)
+    }
 }
 
 impl Widget for Stepper<'_> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         let id = ui.make_id(("stepper", self.id_salt));
-        let area = ui.allocate_space(SIZE);
+        let area = ui.allocate_space(Vec2::new(self.natural_width(ui), Self::HEIGHT));
         let mut response = ui.interact(area, id, Sense::HOVER);
 
         let background = ui.reserve_background();
@@ -146,7 +159,7 @@ mod tests {
             value
         };
 
-        let position = super::SIZE * 0.5;
+        let position = Vec2::new(super::MIN_WIDTH, Stepper::HEIGHT) * 0.5;
         frame(vec![InputEvent::PointerMove { position }]);
         frame(vec![InputEvent::PointerDown {
             position,
@@ -163,5 +176,21 @@ mod tests {
         }]);
 
         assert_eq!(entered, 24);
+    }
+
+    #[test]
+    fn the_longest_number_fits_at_any_text_size() {
+        let mut ctx = Context::new();
+        ctx.style_mut().font_sizes.secondary = 18.0;
+
+        let mut value = 9;
+        let mut width = 0.0;
+        ctx.run(RawInput::default(), |ui| {
+            let stepper = Stepper::new("size", &mut value, 9..=24).unit(" px");
+            width = ui.add(stepper).rect.w;
+        });
+
+        let room = width - super::BUTTON_WIDTH * 2.0;
+        assert!(room >= ctx.text_width(TextStyle::Secondary, "24 px"));
     }
 }

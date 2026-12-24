@@ -40,7 +40,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 struct StandIn {
     process: Child,
 
-    /// Where its program is. It is deleted together with the stand-in.
+    /// The path of its program. It is deleted together with the stand-in.
     folder: TempDir,
 }
 
@@ -248,7 +248,7 @@ fn page_submits(page: &Page) -> bool {
     page.fill_and_submit("", PASSWORD)
 }
 
-// ---- The stand-in itself ----------------------------------------------------------------------
+// ---- The stand-in itself ------------------------------------------------------------------------
 
 /// Not a test of its own: the stand-in runs this until it is ended.
 #[test]

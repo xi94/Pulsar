@@ -1,4 +1,4 @@
-//! How Pulsar is installed: the window that installs and removes it, and whether it starts with the
+//! The installation of Pulsar: the window that installs and removes it, and starting with the
 //! system.
 //!
 //! Pulsar is a single file on Windows, so it is its own setup program. On macOS people drag the app
@@ -82,7 +82,7 @@ pub(crate) fn refresh_registration() {
 /// Whether the system starts Pulsar when the user signs in, if Pulsar can have it do that.
 #[cfg_attr(
     windows,
-    allow(clippy::unnecessary_wraps, reason = "other systems have no answer")
+    expect(clippy::unnecessary_wraps, reason = "other systems have no answer")
 )]
 pub(crate) fn starts_with_system() -> Option<bool> {
     #[cfg(windows)]

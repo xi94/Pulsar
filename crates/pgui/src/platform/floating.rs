@@ -1,5 +1,5 @@
-//! What small windows need from the system besides being a window: staying in front, staying out of
-//! the window switcher, and letting clicks through where they show nothing.
+//! The system features behind small floating windows: staying in front, staying out of the window
+//! switcher, and letting clicks through where they show nothing.
 
 use winit::window::Window;
 

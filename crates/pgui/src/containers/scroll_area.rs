@@ -25,23 +25,23 @@ const GRAB_MARGIN: f32 = 4.0;
 /// The bar grows as fast as everything else moves, but takes its time to become thin again.
 const SHRINK_RATE: f32 = 13.5;
 
-/// How long the bar stays wide after scrolling, and after the pointer left it.
+/// The time the bar stays wide after scrolling, and after the pointer left it.
 const ACTIVE_AFTER_SCROLL: Duration = Duration::from_millis(900);
 const ACTIVE_AFTER_HOVER: Duration = Duration::from_millis(350);
 
-/// How far the shadow on a single tile reaches into it.
+/// The reach of the shadow on a single tile.
 const TILE_SHADOW: f32 = 14.0;
 
-/// How far the shadow at an edge reaches into the contents, and past both sides of them.
+/// The reach of the shadow at an edge, into the contents and past both of their sides.
 const EDGE_SHADOW: f32 = 32.0;
 
-/// How thick the outline of a panel is.
+/// The thickness of a panel's outline.
 const OUTLINE: f32 = 1.0;
 
-/// How far the contents scroll until the shadow at an edge is at full strength.
+/// The distance to scroll until the shadow at an edge is at full strength.
 const EDGE_RAMP: f32 = 24.0;
 
-/// Where a scroll area is, kept between frames. Distances are measured from the top of the contents.
+/// The state of a scroll area between frames. Distances are measured from the top of the contents.
 #[derive(Debug, Clone, Copy, Default)]
 struct ScrollState {
     offset: f32,
@@ -50,7 +50,7 @@ struct ScrollState {
     /// The height of the contents, once they have been laid out or announced.
     content_height: Option<f32>,
 
-    /// How far above the pointer the thumb was grabbed, while it is dragged.
+    /// The distance from the top of the thumb to the pointer while it is dragged.
     grab: Option<f32>,
 
     /// When the bar gets narrow again.
@@ -121,16 +121,16 @@ impl ScrollState {
     }
 }
 
-/// What a scroll area reports after showing its contents.
+/// The result of showing a [`ScrollArea`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScrollAreaOutput<R> {
-    /// What the contents returned.
+    /// The value returned by the contents.
     pub inner: R,
 
     /// The visible area, in window coordinates.
     pub viewport: Rect,
 
-    /// How far the contents are scrolled.
+    /// The scroll offset of the contents.
     pub offset: f32,
 
     /// The full height of the contents.
@@ -202,8 +202,7 @@ impl ScrollArea {
         self
     }
 
-    /// Takes only as much room as the contents need when that is less than the full height, so that
-    /// what follows moves up to them.
+    /// Shrinks the area to its contents when they are shorter than its height.
     pub fn fit_contents(mut self) -> Self {
         self.fits_contents = true;
         self
@@ -233,14 +232,16 @@ impl ScrollArea {
         self
     }
 
-    /// Draws the scroll bar in `bar` instead of along the right edge, for a bar beside the contents.
+    /// Draws the scroll bar in `bar` instead of along the right edge, for a bar beside the
+    /// contents.
     pub fn bar(mut self, bar: Rect) -> Self {
         self.bar = Some(bar);
         self
     }
 
-    /// Lets the contents show in the `padding` around the area as well while they scroll through it,
-    /// so that a list in a padded panel reaches the panel's outline.
+    /// Lets the contents scroll through the `padding` around the area as well.
+    ///
+    /// A list in a padded panel then reaches the panel's outline.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -473,7 +474,7 @@ pub(crate) struct ScrollView {
     /// The visible area, in window coordinates.
     pub viewport: Rect,
 
-    /// How much is scrolled out of sight at either end.
+    /// The length scrolled out of sight at either end.
     above: f32,
     below: f32,
 }
@@ -503,21 +504,21 @@ impl ScrollView {
         painter.gradient(bottom, Gradient::vertical(clear, color.faded_by(below)));
     }
 
-    /// How strong the shadows at the top and the bottom are, from 0 to 1.
+    /// The strength of the shadows at the top and the bottom, from 0 to 1.
     fn edge_strengths(&self) -> (f32, f32) {
         let strength = |hidden: f32| (hidden / EDGE_RAMP).clamp(0.0, 1.0);
         (strength(self.above), strength(self.below))
     }
 
-    /// Lets a soft shadow fall in from the edges past which there is more to see. It fades out beside
-    /// `contents` when the area is much wider than they are.
+    /// Lets a soft shadow fall in from the edges past which there is more to see. It fades out
+    /// beside `contents` when the area is much wider than they are.
     fn paint_shadows(&self, ui: &mut Ui<'_>, contents: Rect) {
         /// A shadow has to be much darker to show on something dark.
         const ON_DARK: f32 = 1.0;
         const ON_LIGHT: f32 = 0.3;
 
-        /// The top edge has something lighter right above it, which makes a shadow there look harder
-        /// than the same one at the bottom.
+        /// The top edge has something lighter right above it, which makes a shadow there look
+        /// harder than the same one at the bottom.
         const TOP_SHARE: f32 = 0.45;
 
         let (above, below) = self.edge_strengths();
@@ -588,7 +589,7 @@ impl Bar {
         }
     }
 
-    /// How far the thumb can travel.
+    /// The distance the thumb can travel.
     fn travel(&self) -> f32 {
         (self.track.h - self.thumb_height).max(1.0)
     }

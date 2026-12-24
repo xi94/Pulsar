@@ -4,6 +4,7 @@ use pgui::GraphicsApi;
 use pgui::prelude::*;
 
 use super::{Options, TOOL_HEIGHT};
+use crate::VERSION;
 use crate::art::Picture;
 use crate::command::{Command, Commands};
 use crate::settings::Settings;
@@ -95,10 +96,8 @@ impl Options<'_, '_> {
     }
 
     fn show_about(&mut self, page: &mut OptionsUi<'_>) {
-        const VERSION: &str = concat!("Pulsar ", env!("CARGO_PKG_VERSION"));
-
         page.group("About");
-        let about = OptionRow::new(VERSION)
+        let about = OptionRow::new(format!("Pulsar {VERSION}"))
             .description("Check for updates to see if a newer version is out.")
             .keywords("about version update updates release")
             .logo(self.view.library.art.get(&Picture::AppMark));
@@ -109,7 +108,7 @@ impl Options<'_, '_> {
     }
 }
 
-/// How Pulsar starts when the user signs in.
+/// The way Pulsar starts when the user signs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Startup {
     Off,

@@ -23,7 +23,7 @@ pub(crate) struct LoginView {
     pub(crate) state: LoginState,
 }
 
-/// How far a login is.
+/// The state of a login.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LoginState {
     Running,
@@ -54,7 +54,7 @@ impl LoginState {
         }
     }
 
-    /// How the login to `game` stands, in one line.
+    /// A one-line summary of the login to `game`.
     fn headline(&self, game: Game) -> String {
         let game = game.title();
 
@@ -88,7 +88,7 @@ fn describe(rest: LeftToUser) -> &'static str {
     }
 }
 
-/// Why a login failed, in words for the user.
+/// A description of the failure for the user.
 fn explain(error: &Error) -> String {
     let text = match error {
         Error::GameRunning(product) => {
@@ -245,8 +245,8 @@ fn show_step(ui: &mut Ui<'_>, login: &LoginView) {
     });
 }
 
-/// What went wrong or is left to do. It takes the place of the step, which would only say the same
-/// in fewer words.
+/// Shows what went wrong or is left to do. It takes the place of the step, which would only say the
+/// same in fewer words.
 fn show_message(ui: &mut Ui<'_>, state: &LoginState, message: &str) {
     const MOST_LINES: usize = 3;
     const MARGIN: Margin = Margin {

@@ -12,10 +12,10 @@ use crate::screens::library::LibraryView;
 #[derive(Debug)]
 pub(super) struct TrayForm(AccountForm);
 
-/// What came of showing the form.
+/// The result of showing the form.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FormPage {
-    /// How high it would like to be.
+    /// Its preferred height.
     pub(super) height: f32,
 
     /// Whether it was saved or cancelled.

@@ -1,27 +1,30 @@
-//! The files Pulsar keeps: the settings, the encrypted accounts and the user's own themes and banners.
+//! The files Pulsar keeps: the settings, the encrypted accounts and the user's own themes and
+//! banners.
 //!
 //! Every file is replaced in one step and the version before it stays next to it as a `.bak`, so
 //! a crash or a full disk never costs more than the last change. When a file does not load, it is
 //! not written for the rest of the run, since saving would replace what might still be rescued.
 
 mod error;
+mod files;
+mod pictures;
 mod themes;
 mod vault_file;
 
-use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use vault::{DataKey, Sealed};
 
-use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::Library;
 use crate::settings::Settings;
 
-pub(crate) use error::{Error, Result};
-use themes::ThemeFolder;
-pub(crate) use themes::read_theme;
+pub(crate) use self::error::{Error, Result};
+use self::files::{backup_of, load_with_backup, put_back, remove_if_present, write_atomically};
+pub(crate) use self::pictures::{CustomBanners, ProfilePictures};
+use self::themes::ThemeFolder;
+pub(crate) use self::themes::read_theme;
 
 const FORMAT_VERSION: u32 = 1;
 const SETTINGS_FILE: &str = "settings.json";
@@ -30,7 +33,7 @@ const THEMES_FOLDER: &str = "themes";
 const BANNERS_FOLDER: &str = "banners";
 const PROFILE_PICTURES_FOLDER: &str = "profile_icons";
 
-/// Where a vault goes that cannot be opened when the user starts over.
+/// The name for a vault that cannot be opened when the user starts over.
 const OLD_VAULT_FOLDER: &str = "old-vault";
 
 /// The encrypted vault as it is on disk.
@@ -61,8 +64,8 @@ pub(crate) struct Storage {
     /// other bytes, so this is how unchanged accounts are noticed.
     saved_accounts: Option<[u8; 32]>,
 
-    /// The accounts that could not be written. They are newer than the ones on disk, and still there
-    /// after the vault was locked, since nobody can read them without the key.
+    /// The accounts that could not be written. They are newer than the ones on disk, and still
+    /// there after the vault was locked, since nobody can read them without the key.
     unsaved_accounts: Option<SealedVault>,
 }
 
@@ -107,8 +110,8 @@ impl Storage {
         self.folder.join(VAULT_FILE)
     }
 
-    /// Reads the settings and the user's themes, or gives the defaults when there are none yet. A theme
-    /// that cannot be read is left out, and its file stays as it is.
+    /// Reads the settings and the user's themes, or gives the defaults when there are none yet. A
+    /// theme that cannot be read is left out, and its file stays as it is.
     ///
     /// # Errors
     ///
@@ -139,13 +142,13 @@ impl Storage {
         settings
     }
 
-    /// Saves the user's themes and then the settings, which may be the last place that still has a theme
-    /// from an older version.
+    /// Saves the user's themes and then the settings, which may be the last place that still has a
+    /// theme from an older version.
     ///
     /// # Errors
     ///
-    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when one of the files
-    /// cannot be written.
+    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when one of the
+    /// files cannot be written.
     pub(crate) fn save_settings(&mut self, settings: &Settings) -> Result<()> {
         let path = self.settings_path();
         if !self.settings_are_safe {
@@ -158,8 +161,8 @@ impl Storage {
         write_atomically(&path, &text)
     }
 
-    /// Makes the settings' backup the same as the settings. After a change of the master password it
-    /// would still open the vault with the old one.
+    /// Makes the settings' backup the same as the settings. After a change of the master password
+    /// it would still open the vault with the old one.
     ///
     /// # Errors
     ///
@@ -171,13 +174,13 @@ impl Storage {
             return Err(Error::SavingPaused { path });
         }
 
-        let backup = with_suffix(&path, ".bak");
+        let backup = backup_of(&path);
         fs::copy(&path, &backup).map_err(Error::file("write", &backup))?;
         Ok(())
     }
 
-    /// Decrypts the accounts, or gives an empty library when there is no vault yet. Accounts that could
-    /// not be saved come before the ones on disk.
+    /// Decrypts the accounts, or gives an empty library when there is no vault yet. Accounts that
+    /// could not be saved come before the ones on disk.
     ///
     /// # Errors
     ///
@@ -208,8 +211,8 @@ impl Storage {
         Ok(library.unwrap_or_default())
     }
 
-    /// Encrypts and saves the accounts. Does nothing when they are as they were last saved. When they
-    /// cannot be written, [`save_unsaved_accounts`](Self::save_unsaved_accounts) tries again.
+    /// Encrypts and saves the accounts. Does nothing when they are as they were last saved. When
+    /// they cannot be written, [`save_unsaved_accounts`](Self::save_unsaved_accounts) tries again.
     ///
     /// # Errors
     ///
@@ -242,8 +245,8 @@ impl Storage {
         self.save_unsaved_accounts()
     }
 
-    /// Tries once more to write the accounts that could not be saved, if there are any. It does not need
-    /// the key, so it also works while the vault is locked.
+    /// Tries once more to write the accounts that could not be saved, if there are any. It does not
+    /// need the key, so it also works while the vault is locked.
     ///
     /// # Errors
     ///
@@ -276,8 +279,9 @@ impl Storage {
         Ok(())
     }
 
-    /// Moves the vault, the settings and their backups into a folder of their own, for starting over
-    /// when the vault cannot be opened. Moving them back undoes it. Load the settings again afterwards.
+    /// Moves the vault, the settings and their backups into a folder of their own, for starting
+    /// over when the vault cannot be opened. Moving them back undoes it. Load the settings again
+    /// afterwards.
     ///
     /// # Errors
     ///
@@ -288,7 +292,7 @@ impl Storage {
 
         let mut moved = Vec::new();
         for file in [self.vault_path(), self.settings_path()] {
-            for path in [with_suffix(&file, ".bak"), file] {
+            for path in [backup_of(&file), file] {
                 let Some(name) = path.file_name() else {
                     continue;
                 };
@@ -325,220 +329,13 @@ impl Storage {
 
     /// The banners the user chose.
     pub(crate) fn banners(&self) -> CustomBanners {
-        CustomBanners {
-            folder: self.folder.join(BANNERS_FOLDER),
-        }
+        CustomBanners::new(self.folder.join(BANNERS_FOLDER))
     }
 
     /// The profile pictures that were downloaded.
     pub(crate) fn profile_pictures(&self) -> ProfilePictures {
-        ProfilePictures {
-            folder: self.folder.join(PROFILE_PICTURES_FOLDER),
-        }
+        ProfilePictures::new(self.folder.join(PROFILE_PICTURES_FOLDER))
     }
-}
-
-/// The banner images the user chose in place of the ones that come with Pulsar.
-///
-/// They are kept as the files they were, so an animated one stays animated.
-#[derive(Debug, Clone)]
-pub(crate) struct CustomBanners {
-    folder: PathBuf,
-}
-
-impl CustomBanners {
-    /// The games that have one.
-    pub(crate) fn games(&self) -> GameSet {
-        let mut games = GameSet::default();
-
-        for game in Game::ALL {
-            if self.path(game).is_file() {
-                games.toggle(game);
-            }
-        }
-
-        games
-    }
-
-    /// The image for `game`, if there is one.
-    ///
-    /// # Errors
-    ///
-    /// Fails when there is one but it cannot be read.
-    pub(crate) fn read(&self, game: Game) -> Result<Option<Vec<u8>>> {
-        read_if_present(&self.path(game))
-    }
-
-    /// Keeps `image` as the banner of `game`.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the file cannot be written.
-    pub(crate) fn save(&self, game: Game, image: &[u8]) -> Result<()> {
-        fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
-        write_atomically(&self.path(game), image)
-    }
-
-    /// Goes back to the banner that comes with Pulsar.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the user's image is there but cannot be deleted.
-    pub(crate) fn remove(&self, game: Game) -> Result<()> {
-        let path = self.path(game);
-        remove_if_present(&path)?;
-        remove_if_present(&with_suffix(&path, ".bak"))
-    }
-
-    fn path(&self, game: Game) -> PathBuf {
-        self.folder.join(game.file_name())
-    }
-}
-
-/// Downloaded profile pictures, by the key from
-/// [`AccountStats::icon_in`](crate::accounts::stats::AccountStats::icon_in).
-#[derive(Debug, Clone)]
-pub(crate) struct ProfilePictures {
-    folder: PathBuf,
-}
-
-impl ProfilePictures {
-    pub(crate) fn has(&self, key: u32) -> bool {
-        self.path(key).is_file()
-    }
-
-    /// The image file kept under `key`, if there is one.
-    ///
-    /// # Errors
-    ///
-    /// Fails when there is one but it cannot be read.
-    pub(crate) fn read(&self, key: u32) -> Result<Option<Vec<u8>>> {
-        read_if_present(&self.path(key))
-    }
-
-    /// Keeps `image` under `key`.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the file cannot be written.
-    pub(crate) fn save(&self, key: u32, image: &[u8]) -> Result<()> {
-        fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
-        write_atomically(&self.path(key), image)
-    }
-
-    fn path(&self, key: u32) -> PathBuf {
-        self.folder.join(format!("{key}.image"))
-    }
-}
-
-/// Reads `path` with `parse`, and its backup when that fails. Gives nothing when there is no file.
-fn load_with_backup<T>(path: &Path, parse: impl Fn(&[u8]) -> Result<T>) -> Result<Option<T>> {
-    let load = |path: &Path| {
-        read_if_present(path)?
-            .map(|bytes| parse(&bytes))
-            .transpose()
-    };
-
-    let error = match load(path) {
-        Ok(Some(loaded)) => return Ok(Some(loaded)),
-        Ok(None) => None,
-        Err(error) => Some(error),
-    };
-
-    match (load(&with_suffix(path, ".bak")), error) {
-        (Ok(Some(loaded)), error) => {
-            let cause = error.as_ref().map(|error| error as &dyn std::error::Error);
-            tracing::warn!(path = %path.display(), error = cause, "loaded the backup instead");
-            Ok(Some(loaded))
-        }
-        (_, Some(error)) => Err(error),
-        // The backup alone is no reason to fail. It is what a deleted vault leaves behind.
-        (_, None) => Ok(None),
-    }
-}
-
-fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>> {
-    match fs::read(path).map_err(Error::file("read", path)) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.is_missing_file() => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn remove_if_present(path: &Path) -> Result<()> {
-    match fs::remove_file(path).map_err(Error::file("delete", path)) {
-        Err(error) if !error.is_missing_file() => Err(error),
-        _ => Ok(()),
-    }
-}
-
-/// Replaces `path` with `bytes` in one step, keeping the version before as its backup.
-///
-/// # Errors
-///
-/// Fails when the new file cannot be written or moved into place. The old one is kept then.
-pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
-    // Saves happen on nearly every click. Rewriting the same bytes would push the last version
-    // that differed out of the backup.
-    if fs::read(path).is_ok_and(|current| current == bytes) {
-        return Ok(());
-    }
-
-    let temporary = with_suffix(path, ".tmp");
-    let backup = with_suffix(path, ".bak");
-
-    let written = write_durably(&temporary, bytes)
-        .map_err(Error::file("write", &temporary))
-        .and_then(|()| {
-            let had_file = path.exists();
-            if had_file {
-                fs::rename(path, &backup).map_err(Error::file("back up", path))?;
-            }
-
-            fs::rename(&temporary, path).map_err(Error::file("replace", path)).inspect_err(|_| {
-                if had_file && let Err(error) = fs::rename(&backup, path) {
-                    tracing::error!(path = %path.display(), %error, "could not put the old file back");
-                }
-            })
-        });
-
-    if written.is_err()
-        && let Err(error) = remove_if_present(&temporary)
-    {
-        tracing::debug!(
-            error = &error as &dyn std::error::Error,
-            "left a temporary file behind"
-        );
-    }
-
-    written
-}
-
-/// Writes a file and waits until it has reached the disk.
-fn write_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
-/// Undoes moving files into `folder`, each given with where it was and where it is.
-fn put_back(moved: &[(PathBuf, PathBuf)], folder: &Path) {
-    for (path, place) in moved {
-        if let Err(error) = fs::rename(place, path) {
-            tracing::error!(path = %path.display(), %error, "could not put a file back");
-        }
-    }
-
-    // A folder that still has a file in it stays.
-    if let Err(error) = fs::remove_dir(folder) {
-        tracing::debug!(%error, "left a folder behind");
-    }
-}
-
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    name.into()
 }
 
 #[cfg(test)]

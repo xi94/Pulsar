@@ -1,33 +1,38 @@
 //! The text caret's motion.
 //!
-//! The caret glides to its new spot: quickly for a move the size of typing, so it keeps up with the
-//! text, and more slowly for longer jumps. Its tail follows behind, and the stretch between them is
-//! drawn as a fading ribbon. When the focus goes straight from one field to another, the caret flies
-//! over from the old one. In every other case it starts where it belongs.
+//! The caret glides to its new spot like a spring that never swings past it. It keeps its speed
+//! from one letter to the next, so fast typing moves it in one flow. Its tail follows behind, and
+//! the stretch between them is drawn as a fading ribbon. When the focus goes straight from one field to another, the caret
+//! flies over from the old one. In every other case it starts where it belongs.
 
 use crate::animation::SETTLED_PIXELS;
 use crate::ui::{Context, Id, Layer};
 use crate::{Color, Rect, Vec2};
 
-const TYPING_RATE: f32 = 75.0;
-const JUMP_RATE: f32 = 40.0;
-const TAIL_RATE_SHORT: f32 = 21.0;
-const TAIL_RATE_LONG: f32 = 5.25;
+/// The pull on the caret. It is there after about a tenth of a second.
+const HEAD_PULL: f32 = 60.0;
+
+/// The pull on the tail with the shortest trail and with the longest one.
+const TAIL_PULL_SHORT: f32 = 31.0;
+const TAIL_PULL_LONG: f32 = 7.8;
 
 /// A frame after an idle wait carries the whole wait, which would finish a glide in one jump.
 const MAX_STEP: f32 = 0.1;
 
-/// Where the caret is on its way to its target. Positions are relative to the field's text area, so
+/// The motion of the caret towards its target. Positions are relative to the field's text area, so
 /// moving the field does not animate the caret.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct CaretMotion {
     pub head: Vec2,
+    head_speed: Vec2,
+
     tail: Vec2,
+    tail_speed: Vec2,
+
     pub target: Vec2,
-    rate: f32,
 }
 
-/// Where the caret of the field with the focus was last drawn, in window coordinates.
+/// The last position of the caret in the focused field, in window coordinates.
 #[derive(Debug, Clone, Copy)]
 struct LastCaret {
     position: Vec2,
@@ -44,9 +49,10 @@ impl CaretMotion {
     pub(super) fn at(target: Vec2) -> Self {
         Self {
             head: target,
+            head_speed: Vec2::ZERO,
             tail: target,
+            tail_speed: Vec2::ZERO,
             target,
-            rate: JUMP_RATE,
         }
     }
 
@@ -82,26 +88,22 @@ impl CaretMotion {
     }
 
     /// Moves the caret one frame closer to `target`.
-    pub(super) fn advance(&mut self, ctx: &Context, target: Vec2, line_height: f32) {
-        if target != self.target {
-            let distance = (target.x - self.head.x).abs();
-            let is_typing = target.y == self.head.y && distance <= line_height;
-
-            self.rate = if is_typing { TYPING_RATE } else { JUMP_RATE };
-            self.target = target;
-        }
+    pub(super) fn advance(&mut self, ctx: &Context, target: Vec2) {
+        self.target = target;
+        self.head = follow(ctx, self.head, &mut self.head_speed, target, HEAD_PULL);
 
         let trail = ctx.style().caret.trail.clamp(0.0, 1.0);
-        self.head = ease(ctx, self.head, target, self.rate);
-        self.tail = if trail > 0.0 {
-            let rate = TAIL_RATE_SHORT * (TAIL_RATE_LONG / TAIL_RATE_SHORT).powf(trail);
-            ease(ctx, self.tail, target, rate)
+        if trail > 0.0 {
+            let pull = TAIL_PULL_SHORT * (TAIL_PULL_LONG / TAIL_PULL_SHORT).powf(trail);
+            self.tail = follow(ctx, self.tail, &mut self.tail_speed, target, pull);
         } else {
-            self.head
-        };
+            self.tail = self.head;
+            self.tail_speed = self.head_speed;
+        }
     }
 
-    /// The outline of the ribbon between the caret and its tail, or nothing while they are together.
+    /// The outline of the ribbon between the caret and its tail, or nothing while they are
+    /// together.
     ///
     /// It is the hull around the caret and a shrunken copy of it at the tail. The caret is the
     /// hull's front edge, so nothing pokes out of it whichever way the caret moves.
@@ -137,12 +139,21 @@ pub(super) struct Trail {
     pub colors: Vec<Color>,
 }
 
-fn ease(ctx: &Context, from: Vec2, to: Vec2, rate: f32) -> Vec2 {
-    let animator = ctx.animator();
-    let delta = ctx.input().delta_seconds.min(MAX_STEP);
-    let axis = |from, to| animator.ease_toward_within(from, to, rate, delta, SETTLED_PIXELS);
+/// Moves a point one frame closer to `to`, and its `speed` along with it.
+fn follow(ctx: &Context, from: Vec2, speed: &mut Vec2, to: Vec2, pull: f32) -> Vec2 {
+    /// Stops at the target without swinging past it.
+    const DAMPING: f32 = 1.0;
 
-    Vec2::new(axis(from.x, to.x), axis(from.y, to.y))
+    let delta = ctx.input().delta_seconds.min(MAX_STEP);
+    let axis = |from, speed: &mut f32, to| {
+        ctx.animator()
+            .spring_toward(from, speed, to, pull * pull, DAMPING, delta, SETTLED_PIXELS)
+    };
+
+    Vec2::new(
+        axis(from.x, &mut speed.x, to.x),
+        axis(from.y, &mut speed.y, to.y),
+    )
 }
 
 fn rect_at(position: Vec2, size: Vec2) -> Rect {

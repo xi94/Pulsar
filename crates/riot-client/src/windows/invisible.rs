@@ -29,8 +29,8 @@ const LAYERED: isize = WS_EX_LAYERED.0 as isize;
 const TRANSPARENT: isize = WS_EX_TRANSPARENT.0 as isize;
 const TOPMOST: isize = WS_EX_TOPMOST.0 as isize;
 
-/// What an invisible window has: it can be see-through, lets clicks through, never comes to the
-/// front by itself and has no button in the taskbar.
+/// The extended styles of an invisible window. It can be see-through, lets clicks through, never
+/// comes to the front by itself and has no button in the taskbar.
 const INVISIBLE: isize =
     LAYERED | TRANSPARENT | WS_EX_NOACTIVATE.0 as isize | WS_EX_TOOLWINDOW.0 as isize;
 
@@ -40,7 +40,7 @@ const OPAQUE: u8 = 255;
 const IN_PLACE: SET_WINDOW_POS_FLAGS =
     SET_WINDOW_POS_FLAGS(SWP_NOMOVE.0 | SWP_NOSIZE.0 | SWP_NOACTIVATE.0 | SWP_NOOWNERZORDER.0);
 
-/// Where Windows itself puts minimized windows.
+/// The position Windows gives to minimized windows.
 const OFF_SCREEN: POINT = POINT {
     x: -32_000,
     y: -32_000,
@@ -55,7 +55,7 @@ pub(super) struct InvisibleWindow {
     original_style: isize,
 }
 
-/// How a window is shown again.
+/// The way to show a window again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Restore {
     /// As it was, for windows that the user never looks for.
@@ -299,7 +299,7 @@ mod after_crash {
     }
 }
 
-// ---- One change to a window at a time ---------------------------------------------------------
+// ---- One change to a window at a time -----------------------------------------------------------
 //
 // SAFETY of everything below: the calls only take the handle of a window, which may be gone, and
 // values or structs that are complete. They fail for a window that is gone, which is fine, since
@@ -338,7 +338,7 @@ fn set_alpha(window: Window, alpha: u8) {
     let _ = unsafe { SetLayeredWindowAttributes(window.handle(), COLORREF(0), alpha, LWA_ALPHA) };
 }
 
-/// How opaque the window is as a whole, if that was ever set.
+/// The opacity of the whole window, if it was ever set.
 pub(super) fn alpha_of(window: Window) -> Option<u8> {
     let mut alpha = OPAQUE;
     let mut set = LWA_ALPHA;

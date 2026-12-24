@@ -14,7 +14,7 @@ choices! {
 }
 
 choices! {
-    /// What frames the profile picture of a ranked account.
+    /// The frame around the profile picture of a ranked account.
     pub(crate) enum RankBorder {
         #[default]
         Wings = "wings", "Wings";
@@ -45,7 +45,7 @@ choices! {
 }
 
 choices! {
-    /// How a game's list is laid out.
+    /// The layout of a game's list.
     pub(crate) enum Arrangement {
         #[default]
         Cards = "cards", "Cards";

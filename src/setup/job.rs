@@ -11,13 +11,13 @@ use pgui::{RunningCopy, Waker};
 use super::error::{Error, Result};
 use crate::identity;
 
-/// How long Pulsar gets to save its work and close.
+/// The time Pulsar gets to save its work and close.
 pub(super) const CLOSE_PATIENCE: Duration = Duration::from_secs(10);
 
 /// Every step stays on screen for this long. Most take no time, and would only flicker.
 const MIN_STEP_TIME: Duration = Duration::from_millis(280);
 
-/// What there is to do.
+/// A task of the setup.
 #[derive(Debug, Clone)]
 pub(super) enum Task {
     Install {
@@ -49,13 +49,13 @@ impl Task {
     }
 }
 
-/// What a finished task leaves for later.
+/// The follow-up work of a finished task.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Done {
     /// The program that was installed.
     pub(super) installed: Option<PathBuf>,
 
-    /// What only works once this program has ended.
+    /// The part of the removal that has to wait until this program has ended.
     pub(super) removal: Option<PendingRemoval>,
 }
 
@@ -71,7 +71,7 @@ pub(super) struct Job {
     pub(super) task: Task,
     progress: Receiver<Progress>,
 
-    /// How many steps are done.
+    /// The number of finished steps.
     step: usize,
     result: Option<Result<Done>>,
 }
@@ -113,18 +113,18 @@ impl Job {
         }
     }
 
-    /// How the task ended, once it has.
+    /// The result of the task, once it has ended.
     pub(super) fn result(&self) -> Option<&Result<Done>> {
         self.result.as_ref()
     }
 
-    /// What is being done at the moment.
+    /// The label of the current step.
     pub(super) fn step_label(&self) -> &'static str {
         let steps = self.task.steps();
         steps[self.step.min(steps.len() - 1)]
     }
 
-    /// How far the task is, from 0 to 1. It only gets to 1 when everything worked.
+    /// The progress of the task, from 0 to 1. It only gets to 1 when everything worked.
     pub(super) fn fraction(&self) -> f32 {
         /// A step counts as half done while it runs.
         const RUNNING_STEP: f32 = 0.5;
@@ -233,8 +233,8 @@ impl Worker {
     }
 }
 
-/// Closes Pulsar if it runs, or only the installed copy if there is one given. Returns whether it is
-/// gone.
+/// Closes Pulsar if it runs, or only the installed copy if there is one given. Returns whether it
+/// is gone.
 pub(super) fn close_pulsar(only: Option<&Installation>) -> bool {
     let Some(running) = RunningCopy::find(&identity::of_app()) else {
         return true;
@@ -249,8 +249,8 @@ pub(super) fn close_pulsar(only: Option<&Installation>) -> bool {
     is_other_copy || running.quit(CLOSE_PATIENCE)
 }
 
-/// Deletes the accounts and settings. Whatever path this gets, it only ever deletes a folder that is
-/// named like Pulsar's own.
+/// Deletes the accounts and settings. Whatever path this gets, it only ever deletes a folder that
+/// is named like Pulsar's own.
 fn delete_data(folder: &Path) {
     let is_pulsars = folder
         .file_name()

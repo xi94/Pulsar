@@ -21,7 +21,7 @@ const WORKER_COUNT: usize = 3;
 /// Anything that can go wrong in an application's read function.
 type ReadError = Box<dyn StdError + Send + Sync>;
 
-/// What an application's read function returns.
+/// The result of an application's read function.
 pub type ImageResult = Result<ImageSource, ReadError>;
 
 /// A picture for an [`ImageStore`].
@@ -69,8 +69,8 @@ impl From<MovingImage> for ImageSource {
 
 /// Pictures by a key of the application's choice, read and decoded on background threads.
 ///
-/// Ask for a picture whenever you want to draw it. The first request starts loading it, and until it
-/// is ready [`ImageStore::get`] returns `None`. The window redraws by itself once it is there.
+/// Ask for a picture whenever you want to draw it. The first request starts loading it, and until
+/// it is ready [`ImageStore::get`] returns `None`. The window redraws by itself once it is there.
 ///
 /// Pictures that move are played while they are drawn, and wait where they are when they are not.
 /// They stand still while the [animations](crate::Style::motion) are switched off.
@@ -117,7 +117,7 @@ pub struct ImageStore<K> {
     waker: Waker,
 }
 
-/// What a background thread made of a picture.
+/// A picture as loaded by a background thread.
 enum Loaded {
     Still(ImageData),
     Moving(MovingImage),
@@ -241,8 +241,8 @@ where
         }
     }
 
-    /// Hands the pictures that finished loading to the GPU, and moves on those that move. Call it at
-    /// the start of every frame.
+    /// Hands the pictures that finished loading to the GPU, and moves on those that move. Call it
+    /// at the start of every frame.
     pub fn update(&mut self, ctx: &Context, app: &mut AppContext<'_>) {
         self.upload_finished(app);
 

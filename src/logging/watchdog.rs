@@ -2,8 +2,8 @@
 //!
 //! A log normally only says what happened. When a program freezes, the interesting part is what did
 //! not happen. So everything that can get stuck, such as a call into the Riot Client or a frame of
-//! the interface, runs inside a `tracing` span, and the watchdog looks from its own thread for spans
-//! that stay open too long.
+//! the interface, runs inside a `tracing` span, and the watchdog looks from its own thread for
+//! spans that stay open too long.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +16,7 @@ use tracing::span::Id;
 use tracing_subscriber::layer::{Context, Layer};
 use tracing_subscriber::registry::LookupSpan;
 
-/// How often to look.
+/// The interval between checks.
 const INTERVAL: Duration = Duration::from_millis(500);
 
 /// Work that took longer than this is worth a line once it is done.
@@ -30,7 +30,7 @@ const MAX_REPORT_INTERVAL: Duration = Duration::from_mins(1);
 /// Work that is stuck for this long gets a report about what every thread is doing.
 const HANGING: Duration = Duration::from_secs(20);
 
-/// The watchdog. Clones watch the same work.
+/// Notices work that takes too long. Clones watch the same work.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Watchdog {
     is_on: Arc<AtomicBool>,
@@ -42,7 +42,7 @@ pub(super) struct Watchdog {
 struct Work {
     open: HashMap<Id, OpenWork>,
 
-    /// What took long and is done, until the next look.
+    /// Slow work that has finished since the last look.
     slow: Vec<(&'static str, Duration)>,
 }
 
@@ -52,11 +52,11 @@ struct OpenWork {
     thread: String,
     since: Instant,
 
-    /// How long it may take until the next report.
+    /// The time until the next report.
     patience: Duration,
 }
 
-/// Something that takes too long.
+/// Work that takes too long.
 #[derive(Debug, PartialEq, Eq)]
 struct StuckWork {
     name: &'static str,

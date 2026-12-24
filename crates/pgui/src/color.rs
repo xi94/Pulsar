@@ -1,4 +1,5 @@
-//! 8-bit RGBA colours and the blending helpers the widgets use to derive hover, fade and contrast shades.
+//! 8-bit RGBA colours and the blending helpers the widgets use to derive hover, fade and contrast
+//! shades.
 //!
 //! Colours are stored and blended in gamma (sRGB-encoded) space, the way design tools do
 //! it. So a colour that is mixed or faded here looks the way it does there.
@@ -7,6 +8,7 @@ use crate::geometry::Lerp;
 
 /// A colour with 8-bit red, green, blue and alpha channels, not premultiplied.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[expect(missing_docs, reason = "the channels are called what they are")]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -19,9 +21,14 @@ pub struct Color {
 impl Color {
     /// Fully transparent black.
     pub const TRANSPARENT: Self = Self::rgba(0, 0, 0, 0);
+
+    /// Opaque black.
     pub const BLACK: Self = Self::rgb(0, 0, 0);
+
+    /// Opaque white.
     pub const WHITE: Self = Self::rgb(255, 255, 255);
 
+    /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
         Self { r, g, b, a: 255 }
     }
@@ -31,11 +38,13 @@ impl Color {
         Self { r, g, b, a }
     }
 
+    /// The same colour with another alpha.
     pub const fn with_alpha(self, alpha: u8) -> Self {
         Self::rgba(self.r, self.g, self.b, alpha)
     }
 
-    /// The colour with its alpha multiplied by `alpha / 255`, used to fade a whole widget in or out.
+    /// The colour with its alpha multiplied by `alpha / 255`, used to fade a whole widget in or
+    /// out.
     pub fn faded(self, alpha: u8) -> Self {
         self.with_alpha((u16::from(self.a) * u16::from(alpha) / 255) as u8)
     }
@@ -83,8 +92,8 @@ impl Color {
         0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
     }
 
-    /// How well `self` stands out from `other`, from 1 for the same colour to 21 for black on white.
-    /// Text gets hard to read below 3.
+    /// The contrast ratio between `self` and `other`, from 1 for the same colour to 21 for black on
+    /// white. Text gets hard to read below 3.
     ///
     /// ```
     /// use pgui::Color;

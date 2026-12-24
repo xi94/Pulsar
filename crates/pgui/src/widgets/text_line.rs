@@ -1,7 +1,7 @@
 //! One line of text in more than one style.
 
 use crate::style::TextStyle;
-use crate::ui::{Align, Response, Sense, Ui, Widget};
+use crate::ui::{Align, Context, Response, Sense, Ui, Widget};
 use crate::widgets::Label;
 use crate::{Rect, Vec2};
 
@@ -28,6 +28,7 @@ pub struct TextLine {
 }
 
 impl TextLine {
+    /// A line of `parts`, one after the other.
     pub fn new(parts: impl IntoIterator<Item = Label>) -> Self {
         Self {
             parts: parts.into_iter().collect(),
@@ -48,25 +49,27 @@ impl TextLine {
         self
     }
 
-    /// How wide the line is when nothing of it is cut.
+    /// The width that shows the whole line.
     pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
-        let parts: f32 = self
-            .parts
-            .iter()
-            .map(|part| part.natural_width(ui.ctx()))
-            .sum();
+        self.width_with_gaps(&self.widths(ui.ctx()))
+    }
 
-        parts + self.gap * self.parts.len().saturating_sub(1) as f32
+    fn widths(&self, ctx: &Context) -> Vec<f32> {
+        self.parts
+            .iter()
+            .map(|part| part.natural_width(ctx))
+            .collect()
+    }
+
+    fn width_with_gaps(&self, widths: &[f32]) -> f32 {
+        let gaps = widths.len().saturating_sub(1) as f32;
+        widths.iter().sum::<f32>() + self.gap * gaps
     }
 }
 
 impl Widget for TextLine {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let widths: Vec<f32> = self
-            .parts
-            .iter()
-            .map(|part| part.natural_width(ui.ctx()))
-            .collect();
+        let widths = self.widths(ui.ctx());
 
         let tallest = self
             .parts
@@ -79,8 +82,7 @@ impl Widget for TextLine {
             .unwrap_or(TextStyle::Body);
 
         let room = ui.available_width();
-        let gaps = self.gap * widths.len().saturating_sub(1) as f32;
-        let natural = (widths.iter().sum::<f32>() + gaps).min(room);
+        let natural = self.width_with_gaps(&widths).min(room);
         let is_justified = ui.layout().cross_justify && !ui.layout().direction.is_horizontal();
         let size = Vec2::new(
             if is_justified { room } else { natural },

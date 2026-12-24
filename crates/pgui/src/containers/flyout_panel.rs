@@ -1,13 +1,14 @@
 //! [`FlyoutPanel`]: the surface that fills a flyout.
 
-use crate::animation::{Animator, STANDARD_SECONDS, ease_out_cubic};
+use crate::animation::{STANDARD_SECONDS, ease_out_cubic};
 use crate::style::visuals;
 use crate::ui::{FlyoutSide, Id, Layout, Side, Ui};
 use crate::{Color, CornerRadii, Rect, Vec2};
 
-/// The surface of a [`Flyout`](crate::Flyout): a rounded panel with a shadow, as wide as the flyout
-/// and as high as its contents want it to be. It grows away from where the flyout opened, fades in,
-/// and fades out again once it is told to leave.
+/// The surface of a [`Flyout`](crate::Flyout): a rounded panel with a shadow.
+///
+/// It is as wide as the flyout and as high as its contents want it to be. It grows away from where
+/// the flyout opened, fades in, and fades out again once it is told to leave.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -33,14 +34,14 @@ pub struct FlyoutPanel {
     progress: Option<Progress>,
 }
 
-/// How far something is, for the bar along the panel's lower edge.
+/// The progress shown by the bar along the panel's lower edge.
 #[derive(Debug, Clone, Copy)]
 struct Progress {
     fraction: f32,
     outcome: Option<Color>,
 }
 
-/// What a [`FlyoutPanel`] tells about itself.
+/// The state of a [`FlyoutPanel`] after it was shown.
 #[derive(Debug, Clone, Copy)]
 pub struct FlyoutPanelResponse {
     /// The panel as it was drawn.
@@ -66,6 +67,7 @@ impl Default for FlyoutPanel {
 }
 
 impl FlyoutPanel {
+    /// A panel that is as high as its contents.
     pub fn new() -> Self {
         Self {
             slide: 0.0,
@@ -93,8 +95,8 @@ impl FlyoutPanel {
         self
     }
 
-    /// Shows how far something is along the lower edge, from 0 to 1. The bar turns into the colour of
-    /// the `outcome` once there is one.
+    /// Shows how far something is along the lower edge, from 0 to 1. The bar turns into the colour
+    /// of the `outcome` once there is one.
     pub fn progress(mut self, fraction: f32, outcome: Option<Color>) -> Self {
         self.progress = Some(Progress { fraction, outcome });
         self
@@ -119,7 +121,7 @@ impl FlyoutPanel {
             None => room.h,
         };
 
-        let presence = self.step(ui.ctx().animator(), ui, state.presence);
+        let presence = self.step(ui, state.presence);
         let shown = ease_out_cubic(presence);
 
         let top = match ui.ctx().flyout_side() {
@@ -167,17 +169,19 @@ impl FlyoutPanel {
         }
     }
 
-    fn step(&self, animator: &Animator, ui: &Ui<'_>, presence: f32) -> f32 {
+    fn step(&self, ui: &Ui<'_>, presence: f32) -> f32 {
         let target = if self.is_leaving { 0.0 } else { 1.0 };
         let delta = ui.input().delta_seconds;
 
-        animator.step_toward(presence, target, STANDARD_SECONDS, delta)
+        ui.ctx()
+            .animator()
+            .step_toward(presence, target, STANDARD_SECONDS, delta)
     }
 }
 
 impl Ui<'_> {
-    /// The band along the bottom of a [`FlyoutPanel`] where buttons go, laid out from right to left.
-    /// It takes the room for that away from this `Ui`, so call it before showing the rest.
+    /// The band along the bottom of a [`FlyoutPanel`] where buttons go, laid out from right to
+    /// left. It takes the room for that away from this `Ui`, so call it before showing the rest.
     ///
     /// `padding` is the space at both ends of the band.
     ///
@@ -187,7 +191,10 @@ impl Ui<'_> {
     /// fn rename_page(ui: &mut Ui<'_>, name: &mut String) -> bool {
     ///     const FOOTER: f32 = 46.0;
     ///
-    ///     let is_done = ui.flyout_footer(FOOTER, 14.0, |ui| ui.primary_button("Rename").clicked());
+    ///     let is_done = ui.flyout_footer(FOOTER, 14.0, |ui| {
+    ///         ui.primary_button("Rename").clicked()
+    ///     });
+    ///
     ///     ui.text_edit(name);
     ///
     ///     is_done
@@ -203,20 +210,7 @@ impl Ui<'_> {
         let panel = self.clip_rect();
         let band = self.cut(Side::Bottom, height);
 
-        // It only has round corners where the panel has them.
-        let radius = |reaches_corner: bool| {
-            if reaches_corner {
-                visuals::FLYOUT_RADIUS
-            } else {
-                0.0
-            }
-        };
-
-        let radii = CornerRadii {
-            bottom_left: radius(band.x <= panel.x),
-            bottom_right: radius(band.right() >= panel.right()),
-            ..CornerRadii::SQUARE
-        };
+        let radii = CornerRadii::all(visuals::FLYOUT_RADIUS).for_part(band, panel);
 
         visuals::footer(&mut self.painter(), band, radii);
         add(&mut self.child(band.inset_xy(padding, 0.0), Layout::right_to_left()))

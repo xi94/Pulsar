@@ -1,4 +1,4 @@
-//! What a login needs from the Riot Client, whatever system it runs on.
+//! The operations a login needs from the Riot Client on every system.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,7 +22,7 @@ impl CancelToken {
     }
 }
 
-/// How the client is left when a login ends.
+/// The state in which a login leaves the client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum HandBack {
     Minimized,

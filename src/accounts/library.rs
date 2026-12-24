@@ -1,8 +1,11 @@
 //! Every account, by the game it belongs to.
 
+use std::cmp::Reverse;
+
 use crate::accounts::games::{GAME_COUNT, Game, GameSet};
 use crate::accounts::stats::AccountStats;
 use crate::accounts::{Account, AccountId, Secret};
+use crate::text::find_ignoring_case;
 
 /// The most accounts one game holds. Older versions of Pulsar stop reading a game's list there.
 pub(crate) const MAX_ACCOUNTS_PER_GAME: usize = 32;
@@ -26,7 +29,7 @@ pub(crate) struct Library {
     next_order: u32,
 }
 
-/// What the account form fills in.
+/// The details entered in the account form.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct AccountDetails {
     /// See [`Account::username`].
@@ -116,7 +119,7 @@ impl Library {
         })
     }
 
-    /// How many accounts there are.
+    /// The number of accounts.
     pub(crate) fn len(&self) -> usize {
         self.homes.iter().map(Vec::len).sum()
     }
@@ -266,21 +269,15 @@ impl Library {
     /// Makes `sequence` the order of those accounts. They share out the places they already had,
     /// so accounts that are not in it stay where they are.
     pub(crate) fn order_as(&mut self, sequence: &[AccountId]) {
-        let mut places: Vec<u32> = sequence
+        let known: Vec<(AccountId, u32)> = sequence
             .iter()
-            .filter_map(|&id| self.get(id))
-            .map(|account| account.order)
+            .filter_map(|&id| Some((id, self.get(id)?.order)))
             .collect();
 
+        let mut places: Vec<u32> = known.iter().map(|&(_, place)| place).collect();
         places.sort_unstable();
 
-        let known: Vec<AccountId> = sequence
-            .iter()
-            .copied()
-            .filter(|&id| self.get(id).is_some())
-            .collect();
-
-        for (id, place) in known.into_iter().zip(places) {
+        for ((id, _), place) in known.into_iter().zip(places) {
             if let Some(account) = self.get_mut(id) {
                 account.order = place;
             }
@@ -294,7 +291,7 @@ impl Library {
             !query.is_empty()
                 && [&account.note, &account.username]
                     .into_iter()
-                    .any(|field| crate::text::find_ignoring_case(field, query) == Some(0))
+                    .any(|field| find_ignoring_case(field, query) == Some(0))
         };
 
         let mut found: Vec<(Game, &Account)> = self
@@ -305,7 +302,7 @@ impl Library {
         found.sort_by_key(|(_, account)| {
             (
                 !starts_with_query(account),
-                std::cmp::Reverse(account.last_played_anywhere()),
+                Reverse(account.last_played_anywhere()),
             )
         });
 

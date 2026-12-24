@@ -9,6 +9,7 @@ macro_rules! icons {
     ($($variant:ident => $file:literal,)*) => {
         /// A built-in icon.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        #[expect(missing_docs, reason = "icons are named after what they show")]
         pub enum Icon {
             $($variant,)*
         }
@@ -16,9 +17,6 @@ macro_rules! icons {
         impl Icon {
             /// Every icon, in declaration order.
             pub const ALL: &'static [Self] = &[$(Self::$variant,)*];
-
-            /// How many icons there are.
-            pub const COUNT: usize = Self::ALL.len();
 
             /// The icon's PNG file.
             pub fn png(self) -> &'static [u8] {
@@ -70,12 +68,6 @@ icons! {
     Update => "update",
 }
 
-impl Icon {
-    pub(crate) fn index(self) -> usize {
-        self as usize
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,8 +80,6 @@ mod tests {
                 "{} is not a PNG",
                 icon.name()
             );
-
-            assert_eq!(Icon::ALL[icon.index()], icon);
         }
     }
 }

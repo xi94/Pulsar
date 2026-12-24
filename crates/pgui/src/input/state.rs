@@ -1,57 +1,60 @@
 //! One frame's worth of input.
 //!
 //! The runtime queues platform events between frames. [`InputState`] folds them into what widgets
-//! ask about: where the pointer is, whether it was pressed or released this frame, how far the wheel
-//! turned, and which keys and characters arrived. Events stay available in order for widgets that
-//! need them (text fields), and can be *consumed* so a shortcut handled once is not handled again.
+//! ask about: where the pointer is, whether it was pressed or released this frame, how far the
+//! wheel turned, and which keys and characters arrived. Events stay available in order for widgets
+//! that need them (text fields), and can be *consumed* so a shortcut handled once is not handled
+//! again.
 
 use std::time::{Duration, Instant};
 
-use crate::Vec2;
 use crate::input::{InputEvent, Key, Modifiers};
+use crate::{Rect, Vec2};
 
 /// The longest gap between presses that still counts as a double click.
 pub(crate) const MULTI_CLICK_TIME: Duration = Duration::from_millis(500);
 
-/// How far the pointer may move between presses of a double click.
+/// The distance the pointer may move between the presses of a double click.
 const MULTI_CLICK_SLOP: f32 = 4.0;
 
-/// How far the pointer must move with the button held before a press becomes a drag.
+/// The distance the pointer must move with the button held before a press becomes a drag.
 pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
 
 /// A primary-button press.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PointerPress {
+    /// The position of the press.
     pub position: Vec2,
 
     /// 1 for a click, 2 for a double click, 3 for a triple click.
     pub click_count: u8,
 
+    /// The modifier keys that were held.
     pub modifiers: Modifiers,
 }
 
 /// The pointer as of this frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct PointerState {
-    /// Where the pointer is, if it is over the window.
+    /// The position of the pointer, if it is over the window.
     pub position: Option<Vec2>,
 
-    /// How far it moved since last frame.
+    /// The movement since the last frame.
     pub delta: Vec2,
 
     /// The first primary press this frame.
     pub press: Option<PointerPress>,
 
-    /// Where the primary button was last released this frame.
+    /// The position at which the primary button was last released this frame.
     pub release: Option<Vec2>,
 
-    /// Where the secondary button was clicked this frame.
+    /// The position at which the secondary button was clicked this frame.
     pub secondary_click: Option<Vec2>,
 
     /// Whether the primary button is held at the end of the frame.
     pub is_down: bool,
 
-    /// Where the primary button went down, while it is held.
+    /// The position at which the primary button went down, while it is held.
     pub press_origin: Option<Vec2>,
 }
 
@@ -70,6 +73,7 @@ impl PointerState {
 /// Wheel movement this frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WheelInput {
+    /// The position of the pointer.
     pub position: Vec2,
 
     /// Lines scrolled. Positive scrolls up.
@@ -79,11 +83,13 @@ pub struct WheelInput {
 /// Everything that happened since the previous frame.
 #[derive(Debug, Clone)]
 pub struct InputState {
+    /// The state of the pointer and its buttons.
     pub pointer: PointerState,
 
     /// The modifier keys most recently reported.
     pub modifiers: Modifiers,
 
+    /// Whether Caps Lock is on, for a warning beside a password.
     pub is_caps_lock_on: bool,
 
     /// Seconds since the previous frame, capped so a frame after a long idle does not jump.
@@ -216,15 +222,22 @@ impl InputState {
         )
     }
 
-    /// Consumes a press of `key` with exactly the `shortcut` modifier (Cmd on macOS, Ctrl elsewhere)
-    /// held, if there was one. Returns whether it happened.
+    /// Consumes a press of `key` with exactly the `shortcut` modifier (Cmd on macOS, Ctrl
+    /// elsewhere) held, if there was one. Returns whether it happened.
     pub fn consume_shortcut(&mut self, key: Key) -> bool {
-        self.consume_where(|event| matches!(*event, InputEvent::KeyDown { key: pressed, modifiers } if pressed == key && modifiers.shortcut && !modifiers.alt))
+        self.consume_press(key, |modifiers| modifiers.shortcut && !modifiers.alt)
     }
 
     /// Consumes a press of `key` without the shortcut modifier, if there was one.
     pub fn consume_key(&mut self, key: Key) -> bool {
-        self.consume_where(|event| matches!(*event, InputEvent::KeyDown { key: pressed, modifiers } if pressed == key && !modifiers.shortcut))
+        self.consume_press(key, |modifiers| !modifiers.shortcut)
+    }
+
+    fn consume_press(&mut self, wanted: Key, suits: impl Fn(Modifiers) -> bool) -> bool {
+        self.consume_where(|event| match *event {
+            InputEvent::KeyDown { key, modifiers } => key == wanted && suits(modifiers),
+            _ => false,
+        })
     }
 
     /// Consumes the first unconsumed event `matches` accepts. Returns whether there was one.
@@ -276,14 +289,14 @@ impl InputState {
 
     /// Takes this frame's wheel movement if the pointer was inside `area`, so outer scroll areas do
     /// not scroll too.
-    pub fn take_wheel_in(&mut self, area: crate::Rect) -> Option<f32> {
+    pub fn take_wheel_in(&mut self, area: Rect) -> Option<f32> {
         let wheel = self.wheel.filter(|wheel| area.contains(wheel.position))?;
         self.wheel = None;
         Some(wheel.lines)
     }
 }
 
-/// How a shortcut with `key` is written on this system, such as "Ctrl+C" or "Cmd+C".
+/// The way a shortcut with `key` is written on this system, such as "Ctrl+C" or "Cmd+C".
 ///
 /// ```
 /// let label = pgui::shortcut_label("C");

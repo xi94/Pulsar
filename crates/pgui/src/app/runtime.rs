@@ -1,9 +1,11 @@
-//! The application runtime: owns the windows, renderer, fonts and tray icon, and runs the frame loop.
+//! The application runtime: owns the windows, renderer, fonts and tray icon, and runs the frame
+//! loop.
 //!
-//! The loop is event-driven. Nothing is drawn while nothing changes: input, a resize or an animation
-//! asking for a frame schedules one, and between frames the thread sleeps until the next event or the
-//! earliest timer an animation asked for. Presenting waits for the display (vsync) with a frame
-//! latency of one, so an animating window draws once per refresh with minimal input lag.
+//! The loop is event-driven. Nothing is drawn while nothing changes: input, a resize or an
+//! animation asking for a frame schedules one, and between frames the thread sleeps until the next
+//! event or the earliest timer an animation asked for. Presenting waits for the display (vsync)
+//! with a frame latency of one, so an animating window draws once per refresh with minimal input
+//! lag.
 //!
 //! While the application's window is hidden or minimized, only [`App::update`] runs.
 
@@ -14,7 +16,6 @@ use super::flyout::FlyoutWindow;
 use super::font_shelf::FontShelf;
 use super::schedule::NextFrame;
 use super::view::{View, decode_icon, surface_target};
-use crate::graphics::{ImageData, Texture, TextureHost};
 use crate::input::InputEvent;
 use crate::platform::tray::Tray;
 use crate::platform::{
@@ -23,18 +24,20 @@ use crate::platform::{
     taskbar,
 };
 use crate::render::{Renderer, SurfaceId};
-use crate::style::Icon;
 use crate::ui::{Context, ViewportCommand};
 use crate::weather::WeatherField;
 use crate::{App, AppContext, AppOptions, Error, Flyout, Result};
 
-/// How long to wait before trying again to recreate a lost GPU device.
+/// The delay before another attempt to recreate a lost GPU device.
 const GRAPHICS_RETRY: Duration = Duration::from_secs(1);
 
 /// The weather is calmer on the processor while the user works in another window.
 const UNFOCUSED_WEATHER_FRAME: Duration = Duration::from_nanos(33_333_333);
 
-/// How often a hidden application may update at most. No display slows it down there.
+/// Behind a game or a maximized window, the weather only looks now and then whether it can be seen.
+const COVERED_WEATHER_FRAME: Duration = Duration::from_millis(500);
+
+/// The shortest interval between updates of a hidden application. No display slows it down there.
 const HIDDEN_UPDATE_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The same while a flyout is open, which can show something that moves.
@@ -188,7 +191,7 @@ struct Host {
     instance: Option<SingleInstance>,
     signals: Option<Signals>,
 
-    /// What the application asked for since the last time.
+    /// The application's requests since the last update.
     requests: Requests,
 
     weather: WeatherField,
@@ -242,7 +245,7 @@ impl Host {
         let instance = options.instance.take();
         let signals = Signals::listen(&window, instance.as_ref(), waker.clone());
 
-        let mut host = Self {
+        Ok(Self {
             main: View::new(window, SurfaceId::MAIN, ctx),
             flyouts: Vec::new(),
             renderer,
@@ -259,11 +262,7 @@ impl Host {
             next_weather: NextFrame::Idle,
             is_occluded: false,
             graphics_retry_at: None,
-        };
-
-        host.upload_icons();
-
-        Ok(host)
+        })
     }
 
     fn app_context(&mut self) -> AppContext<'_> {
@@ -312,7 +311,8 @@ impl Host {
 
     /// Draws at the new size at once where the system would not ask for that.
     ///
-    /// Windows only gets to it once the user holds still, as every movement of the mouse comes first.
+    /// Windows only gets to it once the user holds still, as every movement of the mouse comes
+    /// first.
     fn follow_size<A: App>(&mut self, app: &mut A) {
         self.main.follow_size(&mut self.renderer);
 
@@ -560,7 +560,7 @@ impl Host {
         }
     }
 
-    // ---- Fonts and icons ------------------------------------------------------------------------
+    // ---- Fonts ----------------------------------------------------------------------------------
 
     /// Gives every window the fonts of the current style, at the scale it is shown at.
     fn reload_fonts(&mut self) {
@@ -581,23 +581,6 @@ impl Host {
         }
 
         self.fonts.drop_unused(&mut self.renderer);
-    }
-
-    /// Uploads the built-in icons. Each is an alpha mask, stored white so tints colour it exactly.
-    fn upload_icons(&mut self) {
-        for &icon in Icon::ALL {
-            let texture = upload_icon(&mut self.renderer, icon)
-                .inspect_err(|error| {
-                    tracing::error!(
-                        icon = icon.name(),
-                        error = error as &dyn std::error::Error,
-                        "could not load a built-in icon"
-                    );
-                })
-                .ok();
-
-            self.main.ctx.set_icon_texture(icon, texture);
-        }
     }
 
     // ---- Frames ---------------------------------------------------------------------------------
@@ -716,6 +699,8 @@ impl Host {
             NextFrame::Idle
         } else if window.is_focused() {
             NextFrame::Now
+        } else if window.is_covered() {
+            NextFrame::At(now + COVERED_WEATHER_FRAME)
         } else {
             NextFrame::At(now + UNFOCUSED_WEATHER_FRAME)
         };
@@ -803,7 +788,6 @@ impl Host {
             Ok(()) => {
                 self.graphics_retry_at = None;
                 self.fonts.forget_textures();
-                self.upload_icons();
                 app.on_graphics_restored(&mut self.app_context());
                 true
             }
@@ -830,13 +814,4 @@ fn use_fonts(view: &mut View, fonts: Result<std::rc::Rc<crate::text::Fonts>>) {
             "could not reload the fonts"
         ),
     }
-}
-
-fn upload_icon(renderer: &mut Renderer, icon: Icon) -> Result<Texture> {
-    let mut image = ImageData::decode(icon.png())?;
-    for pixel in image.pixels.as_chunks_mut::<4>().0 {
-        pixel[..3].fill(255);
-    }
-
-    renderer.create_texture(&image.with_mipmaps())
 }

@@ -1,13 +1,13 @@
 //! The draw list: one frame of geometry, batched into as few GPU draw calls as possible.
 //!
-//! Widgets describe what they look like by calling `add_*` methods in back-to-front order. Each call
-//! appends vertices and indices to shared buffers and either extends the current [`DrawCommand`] or,
-//! when the shader, texture, clip or effect parameters change, starts a new one. The renderer then
-//! uploads both buffers once and issues one indexed draw per command.
+//! Widgets describe what they look like by calling `add_*` methods in back-to-front order. Each
+//! call appends vertices and indices to shared buffers and either extends the current
+//! [`DrawCommand`] or, when the shader, texture, clip or effect parameters change, starts a new
+//! one. The renderer then uploads both buffers once and issues one indexed draw per command.
 //!
-//! Rounded shapes are tessellated into triangle fans and smoothed by the renderer's 4× multisampling.
-//! Soft shadows and frosted glass are evaluated per pixel by
-//! dedicated shaders instead, because no amount of tessellation produces a Gaussian edge.
+//! Rounded shapes are tessellated into triangle fans and smoothed by the renderer's 4×
+//! multisampling. Soft shadows and frosted glass are evaluated per pixel by dedicated shaders
+//! instead, because no amount of tessellation produces a Gaussian edge.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
@@ -28,7 +28,8 @@ const COVERING_ALPHA: u8 = 96;
 /// Pattern swatches smuggle their pattern number through the u coordinate in steps of this size.
 const SWATCH_CODE: f32 = 8192.0;
 
-/// One vertex as the GPU reads it: a logical-pixel position, a texture coordinate and an RGBA colour.
+/// One vertex as the GPU reads it: a logical-pixel position, a texture coordinate and an RGBA
+/// colour.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
@@ -50,8 +51,8 @@ pub enum ShaderKind {
     /// A texture multiplied by the vertex colour. Also used for text.
     Textured,
 
-    /// The saturation and value square of a colour picker, for the hue in the vertex colour's red and green
-    /// channels.
+    /// The saturation and value square of a colour picker, for the hue in the vertex colour's red
+    /// and green channels.
     ColorPicker,
 
     /// A Gaussian-blurred rounded rectangle.
@@ -75,7 +76,8 @@ impl ShaderKind {
         Self::BackdropBlur,
     ];
 
-    /// Whether commands of this kind carry [`RoundedBoxParams`] that must match for two commands to merge.
+    /// Whether commands of this kind carry [`RoundedBoxParams`] that must match for two commands to
+    /// merge.
     fn uses_rounded_box(self) -> bool {
         matches!(self, Self::Shadow | Self::BackdropBlur)
     }
@@ -133,10 +135,10 @@ pub struct RoundedBoxParams {
     /// Width of the line along the edge that is all there is of the shape, or 0 for a filled one.
     pub line_width: f32,
 
-    /// How large the window's background is drawn, up to 1 for its real size.
+    /// The scale of the window's background, up to 1 for its real size.
     pub backdrop_scale: f32,
 
-    /// How much of its pattern the window's background shows, from 0 to 1.
+    /// The visibility of the window's pattern, from 0 to 1.
     pub pattern_shown: f32,
 
     /// Whether this is a sample of a pattern, which looks the same whatever size the window's own
@@ -221,8 +223,8 @@ impl UvRect {
         }
     }
 
-    /// The part of a texture with aspect `texture_aspect` that covers a box with aspect `box_aspect`,
-    /// cropping evenly from both sides like CSS `object-fit: cover`.
+    /// The part of a texture with aspect `texture_aspect` that covers a box with aspect
+    /// `box_aspect`, cropping evenly from both sides like CSS `object-fit: cover`.
     pub fn cover(box_aspect: f32, texture_aspect: f32) -> Self {
         if box_aspect <= 0.0 || texture_aspect <= 0.0 {
             return Self::FULL;
@@ -247,8 +249,8 @@ impl UvRect {
         }
     }
 
-    /// Like [`UvRect::cover`], but keeps `focus` in view. It goes from 0 at the left and the top to 1
-    /// at the right and the bottom.
+    /// Like [`UvRect::cover`], but keeps `focus` in view. It goes from 0 at the left and the top to
+    /// 1 at the right and the bottom.
     pub fn cover_focused(box_aspect: f32, texture_aspect: f32, focus: Vec2) -> Self {
         let crop = Self::cover(box_aspect, texture_aspect);
         let (width, height) = (crop.u1 - crop.u0, crop.v1 - crop.v0);
@@ -272,6 +274,7 @@ impl UvRect {
 
 /// The four corner colours of a gradient.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(missing_docs, reason = "the colours are named after their corners")]
 pub struct Gradient {
     pub top_left: Color,
     pub top_right: Color,
@@ -280,6 +283,7 @@ pub struct Gradient {
 }
 
 impl Gradient {
+    /// The same colour everywhere.
     pub const fn flat(color: Color) -> Self {
         Self {
             top_left: color,
@@ -289,6 +293,7 @@ impl Gradient {
         }
     }
 
+    /// From `top` down to `bottom`.
     pub const fn vertical(top: Color, bottom: Color) -> Self {
         Self {
             top_left: top,
@@ -298,6 +303,7 @@ impl Gradient {
         }
     }
 
+    /// From `left` across to `right`.
     pub const fn horizontal(left: Color, right: Color) -> Self {
         Self {
             top_left: left,
@@ -352,7 +358,7 @@ impl Transform {
 /// A piece of text that was cut short with an ellipsis and lies under the truncation probe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TruncatedText {
-    /// Where the visible part of the text is, in logical pixels.
+    /// The bounds of the visible part of the text, in logical pixels.
     pub bounds: Rect,
 
     pub text: String,
@@ -385,8 +391,8 @@ pub struct DrawList {
     open_slots: u32,
 }
 
-/// A place in a [`DrawList`] reserved with [`DrawList::reserve_slot`], filled later with shapes that
-/// must appear behind everything drawn since.
+/// A place in a [`DrawList`] reserved with [`DrawList::reserve_slot`], filled later with shapes
+/// that must appear behind everything drawn since.
 ///
 /// Containers use slots to paint their background after laying out their children, once the
 /// background's size is known.
@@ -455,6 +461,7 @@ impl DrawList {
         self.open = None;
     }
 
+    /// The draw calls, in the order they are drawn.
     pub fn commands(&self) -> &[DrawCommand] {
         &self.commands
     }
@@ -467,7 +474,9 @@ impl DrawList {
             .reduce(Rect::union)
     }
 
-    fn command_bounds(&self, command: &DrawCommand) -> Option<Rect> {
+    /// The smallest rectangle that all that can be seen of `command` fits in, or `None` if nothing
+    /// can.
+    pub(crate) fn command_bounds(&self, command: &DrawCommand) -> Option<Rect> {
         let first = command.index_offset as usize;
         let indices = &self.indices[first..first + command.index_count as usize];
 
@@ -488,26 +497,30 @@ impl DrawList {
         (shown.w > 0.0 && shown.h > 0.0).then_some(shown)
     }
 
+    /// The corners of every triangle, which the [indices](Self::indices) put together.
     pub fn vertices(&self) -> &[Vertex] {
         &self.vertices
     }
 
+    /// Three places in the [vertices](Self::vertices) for each triangle.
     pub fn indices(&self) -> &[u32] {
         &self.indices
     }
 
-    // ---- Frame settings ---------------------------------------------------------------------------
+    // ---- Frame settings -------------------------------------------------------------------------
 
     /// Sets the number of physical pixels per logical pixel, used for pixel snapping.
     pub fn set_pixel_scale(&mut self, scale: f32) {
         self.pixel_scale = scale.max(0.1);
     }
 
+    /// The number of physical pixels per logical pixel.
     pub fn pixel_scale(&self) -> f32 {
         self.pixel_scale
     }
 
-    /// Rounds a logical coordinate to the nearest physical pixel, which keeps hairlines and text crisp.
+    /// Rounds a logical coordinate to the nearest physical pixel, which keeps hairlines and text
+    /// crisp.
     pub fn snap(&self, value: f32) -> f32 {
         (value * self.pixel_scale).round() / self.pixel_scale
     }
@@ -550,13 +563,13 @@ impl DrawList {
         CornerRadii::all(self.scaled_radius(radius))
     }
 
-    // ---- Composition ------------------------------------------------------------------------------
+    // ---- Composition ----------------------------------------------------------------------------
 
     /// Appends every shape of `other` on top of this list's shapes.
     ///
-    /// Layers are recorded into separate lists and merged at the end of a frame, so a popup recorded
-    /// early in a frame still draws over everything recorded after it.
-    pub fn append(&mut self, other: &DrawList) {
+    /// Layers are recorded into separate lists and merged at the end of a frame, so a popup
+    /// recorded early in a frame still draws over everything recorded after it.
+    pub fn append(&mut self, other: &Self) {
         self.close_command();
         self.open = None;
 
@@ -601,7 +614,8 @@ impl DrawList {
     }
 
     /// Starts filling `slot`: shapes drawn until [`DrawList::end_fill`] move back to it. The split
-    /// form of [`DrawList::fill_slot`], for callers that draw through something else that owns the list.
+    /// form of [`DrawList::fill_slot`], for callers that draw through something else that owns the
+    /// list.
     pub fn begin_fill(&mut self, slot: DrawSlot) -> SlotFill {
         debug_assert_eq!(
             slot.depth + 1,
@@ -647,9 +661,10 @@ impl DrawList {
         }
     }
 
-    // ---- Clipping, scaling and probing ------------------------------------------------------------
+    // ---- Clipping, scaling and probing ----------------------------------------------------------
 
-    /// Clips everything drawn until the matching [`DrawList::pop_clip`] to `rect`, intersected with any outer clip.
+    /// Clips everything drawn until the matching [`DrawList::pop_clip`] to `rect`, intersected with
+    /// any outer clip.
     pub fn push_clip(&mut self, rect: Rect) {
         debug_assert!(
             self.clip_stack.len() < MAX_CLIP_DEPTH,
@@ -671,6 +686,7 @@ impl DrawList {
         self.clip_stack.pop();
     }
 
+    /// Cuts off what `draw` draws outside of `rect`.
     pub fn clipped<R>(&mut self, rect: Rect, draw: impl FnOnce(&mut Self) -> R) -> R {
         self.push_clip(rect);
         let result = draw(self);
@@ -678,7 +694,8 @@ impl DrawList {
         result
     }
 
-    /// Scales everything drawn until the matching [`DrawList::pop_scale`] by `factor` about `origin`.
+    /// Scales everything drawn until the matching [`DrawList::pop_scale`] by `factor` about
+    /// `origin`.
     pub fn push_scale(&mut self, origin: Vec2, factor: f32) {
         debug_assert!(
             self.transform_stack.len() < MAX_TRANSFORM_DEPTH,
@@ -715,7 +732,8 @@ impl DrawList {
             .map_or(screen, |clip| screen.intersect(*clip))
     }
 
-    /// Starts watching `point` for truncated text, so a tooltip can show the whole text under the pointer.
+    /// Starts watching `point` for truncated text, so a tooltip can show the whole text under the
+    /// pointer.
     pub fn set_probe(&mut self, point: Option<Vec2>) {
         self.probe = point;
         self.probe_cover_count = 0;
@@ -758,8 +776,9 @@ impl DrawList {
         }
     }
 
-    // ---- Shapes -----------------------------------------------------------------------------------
+    // ---- Shapes ---------------------------------------------------------------------------------
 
+    /// Fills a rectangle with sharp corners.
     pub fn add_rect(&mut self, rect: Rect, color: Color) {
         self.note_cover(rect, color);
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
@@ -785,6 +804,7 @@ impl DrawList {
         });
     }
 
+    /// Fills a triangle.
     pub fn add_triangle(&mut self, a: Vec2, b: Vec2, c: Vec2, color: Color) {
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
 
@@ -880,6 +900,7 @@ impl DrawList {
         }
     }
 
+    /// Fills a rectangle with rounded corners.
     pub fn add_rounded_rect(&mut self, rect: Rect, radii: CornerRadii, color: Color) {
         self.note_cover(rect, color);
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
@@ -913,7 +934,8 @@ impl DrawList {
         gap: f32,
         color: Color,
     ) {
-        // Arcs are approximated by short straight pieces that share their ends, so the dashes stay unbroken.
+        // Arcs are approximated by short straight pieces that share their ends, so the dashes stay
+        // unbroken.
         const PIECE: f32 = 3.0;
         const NUDGE: f32 = 0.05;
 
@@ -972,7 +994,7 @@ impl DrawList {
         }
     }
 
-    // ---- Effects ----------------------------------------------------------------------------------
+    // ---- Effects --------------------------------------------------------------------------------
 
     /// A soft shadow cast by a rounded rectangle, spreading `blur` logical pixels beyond it.
     pub fn add_shadow(&mut self, rect: Rect, corner_radius: f32, blur: f32, color: Color) {
@@ -991,8 +1013,8 @@ impl DrawList {
         self.push_quad(quad, UvRect::FULL, color.to_packed());
     }
 
-    /// A filled circle. Its edge is worked out for every pixel, which is what small round shapes need
-    /// to look round.
+    /// A filled circle. Its edge is worked out for every pixel, which is what small round shapes
+    /// need to look round.
     pub fn add_circle(&mut self, center: Vec2, radius: f32, color: Color) {
         self.push_circle(center, radius, 0.0, color);
     }
@@ -1028,7 +1050,8 @@ impl DrawList {
         self.push_quad(quad, UvRect::FULL, color.to_packed());
     }
 
-    /// The window background: the backdrop shader adds the user's pattern, light and grain on top of the gradient.
+    /// The window background: the backdrop shader adds the user's pattern, light and grain on top
+    /// of the gradient.
     pub fn add_backdrop(&mut self, rect: Rect, gradient: Gradient, pattern_shown: f32) {
         self.target(
             ShaderKind::Backdrop,
@@ -1048,8 +1071,8 @@ impl DrawList {
         self.note_cover(rect, gradient.top_left.with_alpha(weakest));
     }
 
-    /// The middle of the window background with another pattern, at a `scale` of up to 1, for pattern
-    /// pickers.
+    /// The middle of the window background with another pattern, at a `scale` of up to 1, for
+    /// pattern pickers.
     pub fn add_pattern_swatch(
         &mut self,
         rect: Rect,
@@ -1125,7 +1148,7 @@ impl DrawList {
         }
     }
 
-    /// Where a window background that starts at `point` does so on the screen, in whole pixels.
+    /// The screen position of a window background that starts at `point`, in whole pixels.
     fn backdrop_start(&self, point: Vec2) -> Vec2 {
         let start = self.transform.point(point);
 
@@ -1135,8 +1158,8 @@ impl DrawList {
         )
     }
 
-    /// Frosted glass: a copy of everything drawn so far, inside the shape, blurred with a Gaussian whose
-    /// sigma is `spread` logical pixels.
+    /// Frosted glass: a copy of everything drawn so far, inside the shape, blurred with a Gaussian
+    /// whose sigma is `spread` logical pixels.
     pub fn add_blurred_backdrop(&mut self, rect: Rect, radii: CornerRadii, spread: f32, alpha: u8) {
         if alpha == 0 || spread <= 0.0 {
             return;
@@ -1173,7 +1196,7 @@ impl DrawList {
         self.push_rounded(rect, radii, UvRect::FULL, color.to_packed());
     }
 
-    // ---- Images -----------------------------------------------------------------------------------
+    // ---- Images ---------------------------------------------------------------------------------
 
     /// A texture tinted by `tint`, optionally with rounded corners and a sub-rectangle.
     pub fn add_image(
@@ -1218,7 +1241,14 @@ impl DrawList {
     }
 
     /// A texture rotated by `radians` about the centre of `rect`, for spinners.
-    pub fn add_rotated_image(&mut self, rect: Rect, radians: f32, texture: TextureId, tint: Color) {
+    pub fn add_rotated_image(
+        &mut self,
+        rect: Rect,
+        radians: f32,
+        texture: TextureId,
+        tint: Color,
+        uv: UvRect,
+    ) {
         self.target(
             ShaderKind::Textured,
             Some(texture),
@@ -1241,10 +1271,10 @@ impl DrawList {
         };
 
         self.push_quad_corners([
-            corner(-half_w, -half_h, [0.0, 0.0]),
-            corner(half_w, -half_h, [1.0, 0.0]),
-            corner(half_w, half_h, [1.0, 1.0]),
-            corner(-half_w, half_h, [0.0, 1.0]),
+            corner(-half_w, -half_h, [uv.u0, uv.v0]),
+            corner(half_w, -half_h, [uv.u1, uv.v0]),
+            corner(half_w, half_h, [uv.u1, uv.v1]),
+            corner(-half_w, half_h, [uv.u0, uv.v1]),
         ]);
     }
 
@@ -1259,7 +1289,7 @@ impl DrawList {
         self.push_quad(rect, uv, color.to_packed());
     }
 
-    // ---- Batching ---------------------------------------------------------------------------------
+    // ---- Batching -------------------------------------------------------------------------------
 
     fn target(
         &mut self,
@@ -1469,8 +1499,8 @@ fn corner_arc_directions() -> &'static [Vec2; ROUNDED_POINT_COUNT] {
     })
 }
 
-/// The point `distance` along a rounded rectangle's edge, starting at the middle of the top edge and
-/// running clockwise.
+/// The point `distance` along a rounded rectangle's edge, starting at the middle of the top edge
+/// and running clockwise.
 fn rounded_path_point(path: Rect, radius: f32, distance: f32) -> Vec2 {
     let straight_width = path.w - radius * 2.0;
     let straight_height = path.h - radius * 2.0;

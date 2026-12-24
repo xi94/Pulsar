@@ -43,12 +43,12 @@ const STATUS_HEIGHT: i32 = 48;
 const MARGIN: i32 = 16;
 const INSET: i32 = 10;
 
-/// How large the client usually is, for while it has no window yet.
+/// The usual size of the client, for while it has no window yet.
 const USUAL_CLIENT_SIZE: (i32, i32) = (1552, 872);
 
 const REFRESH_MS: u32 = 100;
 
-/// How long the last picture stays after the login has ended.
+/// The time the last picture stays after the login has ended.
 const LINGER: Duration = Duration::from_secs(3);
 
 const STATUS_BACKGROUND: COLORREF = rgb(22, 22, 28);
@@ -59,7 +59,7 @@ const WAITING_COLOR: COLORREF = rgb(200, 200, 200);
 const NORMAL: i32 = 400;
 const SEMIBOLD: i32 = 600;
 
-/// What the live view shows besides the picture. The login fills it in from its own threads.
+/// The captions of the live view. The login fills it in from its own threads.
 #[derive(Debug)]
 pub(super) struct LiveView {
     opened: Instant,
@@ -129,9 +129,9 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-// ---- The window -------------------------------------------------------------------------------
+// ---- The window ---------------------------------------------------------------------------------
 
-/// What belongs to the open window. Only its thread uses it.
+/// The resources of the open window. Only its thread uses it.
 struct Mirror {
     live_view: Arc<LiveView>,
     picture: Option<Picture>,
@@ -246,7 +246,7 @@ unsafe extern "system" fn on_message(
     }
 }
 
-/// Where the window goes, in the shape of the client's own.
+/// The area of the window, in the shape of the client's own.
 fn bounds_in_corner() -> RECT {
     let (client_width, client_height) = window::main_of_client()
         .filter(|client| !client.is_minimized())
@@ -293,7 +293,7 @@ const fn rgb(red: u8, green: u8, blue: u8) -> COLORREF {
     COLORREF(u32::from_le_bytes([red, green, blue, 0]))
 }
 
-// ---- Drawing ----------------------------------------------------------------------------------
+// ---- Drawing ------------------------------------------------------------------------------------
 
 impl Mirror {
     fn paint(&self, window: HWND, target: HDC) {
@@ -356,7 +356,7 @@ impl Mirror {
     }
 }
 
-/// Something to draw on that isn't on the screen.
+/// An off-screen canvas.
 struct Canvas {
     context: HDC,
     bitmap: HBITMAP,
@@ -470,7 +470,7 @@ impl Drop for Canvas {
     }
 }
 
-/// What the client looked like a moment ago.
+/// The last picture of the client.
 struct Picture(Canvas);
 
 impl Picture {

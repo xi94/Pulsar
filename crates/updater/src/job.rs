@@ -20,7 +20,7 @@ const BUILD_LIMIT: usize = 64 * 1024 * 1024;
 /// Long enough for the largest build over a slow connection.
 const DOWNLOAD_PATIENCE: Duration = Duration::from_mins(30);
 
-/// Something that happened to an update.
+/// An event of an update.
 #[derive(Debug)]
 pub(crate) enum News {
     Checked(Result<(Manifest, Offer)>),
@@ -78,7 +78,7 @@ pub(crate) struct Job {
     decision: Decision,
 }
 
-/// What the thread tells the app through.
+/// The channel from the thread to the application.
 struct Reporter {
     news: Sender<News>,
     wake: Wake,

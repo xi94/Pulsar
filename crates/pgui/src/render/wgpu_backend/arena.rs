@@ -2,7 +2,8 @@
 
 use bytemuck::Pod;
 
-/// Collects every uniform block of a frame into one buffer, each at an offset the GPU can bind dynamically.
+/// Collects every uniform block of a frame into one buffer, each at an offset the GPU can bind
+/// dynamically.
 ///
 /// Uploading a frame's uniforms in one write, instead of one buffer write per draw, matters because
 /// all writes land before the command buffer runs: reusing one small buffer would leave every draw

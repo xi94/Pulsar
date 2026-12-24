@@ -11,7 +11,7 @@ use windows::core::GUID;
 
 use crate::{Error, Result};
 
-/// Where shortcuts go.
+/// The folders for shortcuts.
 #[derive(Debug, Clone)]
 pub(crate) enum Places {
     /// The desktop and start menu of the user.

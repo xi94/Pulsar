@@ -1,8 +1,10 @@
-/// What every lookup returns.
+//! Errors of rank lookups.
+
+/// The result of a lookup.
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why a lookup has no answer. Except for [`PlayerNotFound`](Error::PlayerNotFound), none of these
-/// say anything about the player, so what was known before still holds.
+/// An error from a lookup. Except for [`PlayerNotFound`](Error::PlayerNotFound), none of these say
+/// anything about the player, so what was known before still holds.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub(crate) enum Error {
@@ -13,6 +15,10 @@ pub(crate) enum Error {
     /// The request did not work out.
     #[error("OP.GG could not be asked")]
     Request(#[source] http_client::Error),
+
+    /// The answer is not even JSON.
+    #[error("OP.GG's answer is not JSON")]
+    NotJson(#[source] serde_json::Error),
 
     /// The answer makes no sense, which happens when OP.GG changes its pages.
     #[error("OP.GG's answer could not be read")]

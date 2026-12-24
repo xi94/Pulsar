@@ -15,16 +15,19 @@ use crate::error::Error;
 use crate::product::Product;
 use crate::timeline::{StepState, Timeline};
 
-/// How long a cancelled login may take to stop before it is left on its own.
+/// The time a cancelled login gets to stop before it is left on its own.
 const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
-/// How long the program waits for a login when it ends.
+/// The time the program waits for a login when it ends.
 const EXIT_GRACE: Duration = Duration::from_secs(3);
 
-/// Who to sign in.
+/// The account to sign in with.
 #[derive(Clone)]
 pub struct Credentials {
+    /// The name to sign in with, which is not the one that others see.
     pub username: String,
+
+    /// The password, which is wiped from memory when it is dropped.
     pub password: Zeroizing<String>,
 }
 
@@ -37,7 +40,7 @@ impl fmt::Debug for Credentials {
     }
 }
 
-/// How to log in.
+/// The options of a login.
 #[derive(Debug, Clone)]
 pub struct Options {
     /// The game that the client opens with.
@@ -52,11 +55,11 @@ pub struct Options {
     /// Whether to show what a hidden client looks like, for finding out what went wrong.
     pub shows_live_view: bool,
 
-    /// Where the client was the last time.
+    /// The last known location of the client.
     pub remembered_client: Option<PathBuf>,
 }
 
-/// Something that is left for the user to do in the client after a login that worked.
+/// A step left for the user in the client after a successful login.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LeftToUser {
     /// Play never became ready, so it has to be pressed.
@@ -69,11 +72,17 @@ pub enum LeftToUser {
     GameNotStarted,
 }
 
-/// What came of a login.
+/// The result of a login.
 #[derive(Debug)]
 pub enum Outcome {
+    #[expect(missing_docs, reason = "described with the outcome")]
+    /// The account is signed in, though there may be something `left_to_user`.
     Succeeded { left_to_user: Option<LeftToUser> },
+
+    /// The account is not signed in.
     Failed(Error),
+
+    /// The login was stopped before it was over.
     Cancelled,
 }
 
@@ -115,7 +124,7 @@ pub struct Login {
     outcome: Option<Outcome>,
 }
 
-/// What a login shares while it is going on.
+/// The progress that a running login shares.
 #[derive(Debug)]
 struct Progress {
     timeline: Timeline,
@@ -192,7 +201,7 @@ impl Login {
         }
     }
 
-    /// What came of the login, once it has ended.
+    /// Returns the result once the login has ended.
     pub fn poll(&mut self) -> Option<&Outcome> {
         if self.outcome.is_none()
             && let Some(outcome) = self.take_answer()
@@ -227,7 +236,7 @@ impl Login {
         lock(&self.progress).timeline.clone()
     }
 
-    /// Where the client was found, if that is somewhere else than the last time.
+    /// The location of the client, if it differs from the last known one.
     pub fn found_client(&self) -> Option<PathBuf> {
         lock(&self.progress).found_client.clone()
     }

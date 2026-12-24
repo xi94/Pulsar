@@ -58,8 +58,8 @@ pub trait App {
         let _ = (ctx, app);
     }
 
-    /// Shows what is in the [`Flyout`] with this name while it is open. The application's own window
-    /// is [updated](App::update) after every click and key press in it.
+    /// Shows what is in the [`Flyout`] with this name while it is open. The application's own
+    /// window is [updated](App::update) after every click and key press in it.
     fn flyout_ui(&mut self, name: &'static str, ui: &mut Ui<'_>, app: &mut AppContext<'_>) {
         let _ = (name, ui, app);
     }
@@ -89,8 +89,8 @@ pub trait App {
     /// The application may end any moment, because it was told to or because the user signs out of
     /// the computer. This is the last chance to save something.
     ///
-    /// The application still goes on when something else keeps the user from signing out, so this can
-    /// be called more than once.
+    /// The application still goes on when something else keeps the user from signing out, so this
+    /// can be called more than once.
     fn on_ending(&mut self, ctx: &mut Context, app: &mut AppContext<'_>) {
         let _ = (ctx, app);
     }

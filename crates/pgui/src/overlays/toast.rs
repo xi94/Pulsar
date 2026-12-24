@@ -1,7 +1,7 @@
 //! Toasts: a short message at the bottom of the window that leaves by itself.
 //!
-//! One toast is shown at a time, and a new one replaces it. Resting the pointer on a toast stops its
-//! clock.
+//! One toast is shown at a time, and a new one replaces it. Resting the pointer on a toast stops
+//! its clock.
 
 use std::time::{Duration, Instant};
 
@@ -52,7 +52,7 @@ pub struct ToastId(u64);
 ///     }
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use = "show it with `ctx.toast(...)`"]
 pub struct Toast {
     text: String,

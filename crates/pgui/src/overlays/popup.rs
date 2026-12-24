@@ -24,23 +24,23 @@ const MENU_PADDING: f32 = 4.0;
 struct OpenPopup {
     id: Id,
 
-    /// Where the popup was drawn last frame, to tell presses inside it from presses outside.
+    /// The area of the popup in the last frame, to tell presses inside it from presses outside.
     area: Option<Rect>,
 
     /// Whether a text field in the popup has the focus.
     holds_focus: bool,
 
-    /// How many frames began since the popup was last drawn.
+    /// The number of frames since the popup was last drawn.
     unseen_frames: u8,
 }
 
-/// What one popup remembers while it is open.
+/// The state of an open popup.
 #[derive(Debug, Clone, Copy, Default)]
 struct PopupPlace {
-    /// Where it was opened, for popups that open at the pointer.
+    /// The position at which it was opened, for popups that open at the pointer.
     position: Option<Vec2>,
 
-    /// How large its contents turned out last frame.
+    /// The size of its contents in the last frame.
     size: Option<Vec2>,
 }
 
@@ -53,10 +53,12 @@ fn place_id(popup: Id) -> Id {
 }
 
 impl Context {
+    /// Whether the popup with this id is open.
     pub fn is_popup_open(&self, id: Id) -> bool {
         self.current_popup().is_some_and(|open| open.id == id)
     }
 
+    /// Whether any popup is open.
     pub fn any_popup_open(&self) -> bool {
         self.current_popup().is_some()
     }
@@ -147,7 +149,7 @@ pub(super) fn dismiss_popup(ctx: &mut Context) {
     ctx.memory_mut().insert(open_popup_id(), open);
 }
 
-/// Where a [`Popup`] appears.
+/// The placement of a [`Popup`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Anchor {
     Below(Rect),
@@ -185,7 +187,7 @@ impl Anchor {
         )
     }
 
-    /// How far a popup placed at `position` starts from its resting place. It always comes out from
+    /// The initial offset of a popup at `position` from its resting place. It always comes out from
     /// its anchor.
     fn slide(self, position: Vec2) -> f32 {
         match self {

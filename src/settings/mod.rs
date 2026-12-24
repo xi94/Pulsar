@@ -8,6 +8,7 @@
 
 mod banner;
 mod choices;
+mod custom_themes;
 mod format;
 mod limits;
 mod older_versions;
@@ -26,30 +27,31 @@ use crate::accounts::games::Game;
 
 pub(crate) use self::banner::{BannerLayout, BannerLook, BannerPosition};
 pub(crate) use self::choices::{AccountSort, Arrangement, PatternPlace, RankBorder, RankEmblem};
+pub(crate) use self::custom_themes::{CustomTheme, CustomThemes};
 pub(crate) use self::limits::{
     ANIMATION_SPEED, BANNER_HEIGHT, BANNER_STRENGTH, FONT_SIZE, GLASS_TINT, MIN_WINDOW_SIZE,
     PATTERN_SIZE, ROUNDNESS, SECONDARY_FONT_SIZE, SHARE, WEATHER_AMOUNT, WEATHER_ANGLE,
     WEATHER_SIZE, WEATHER_SPEED,
 };
 pub(crate) use self::shared_theme::MAX_SHARED_THEME_BYTES;
-pub(crate) use self::theme::{CustomTheme, CustomThemes, Palette, Rgba};
+pub(crate) use self::theme::{Palette, Rgba};
 pub(crate) use self::weather::{Weather, WeatherLook};
 
 const FORMAT_VERSION: u32 = 1;
 
-/// Everything Pulsar saves outside the vault.
+/// The settings that Pulsar saves outside the vault.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Settings {
     format_version: u32,
 
-    /// The window's width in points.
+    /// The window's width in logical pixels.
     pub(crate) window_width: u32,
 
-    /// The window's height in points.
+    /// The window's height in logical pixels.
     pub(crate) window_height: u32,
 
-    /// Where the window's top left corner was on the desktop, in physical pixels.
+    /// The last position of the window's top left corner on the desktop, in physical pixels.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) window_position: Option<(i32, i32)>,
 
@@ -63,7 +65,7 @@ pub(crate) struct Settings {
     #[serde(rename = "accent_color", deserialize_with = "format::accent")]
     pub(crate) accent: Rgba,
 
-    /// How round corners are, within [`ROUNDNESS`].
+    /// The roundness of corners, within [`ROUNDNESS`].
     #[serde(rename = "corner_roundness")]
     pub(crate) roundness: f32,
 
@@ -71,11 +73,11 @@ pub(crate) struct Settings {
     #[serde(rename = "background", with = "format::choice")]
     pub(crate) pattern: BackgroundStyle,
 
-    /// How strong the pattern is, from 0 to 1.
+    /// The strength of the pattern, from 0 to 1.
     #[serde(rename = "background_intensity")]
     pub(crate) pattern_strength: f32,
 
-    /// How large the pattern is, within [`PATTERN_SIZE`].
+    /// The size of the pattern, within [`PATTERN_SIZE`].
     #[serde(rename = "background_size")]
     pub(crate) pattern_size: f32,
 
@@ -91,7 +93,7 @@ pub(crate) struct Settings {
     #[serde(rename = "background_light")]
     pub(crate) light: bool,
 
-    /// How strong the light is, from 0 to 1.
+    /// The strength of the light, from 0 to 1.
     #[serde(rename = "background_light_intensity")]
     pub(crate) light_strength: f32,
 
@@ -99,11 +101,11 @@ pub(crate) struct Settings {
     #[serde(rename = "background_grain")]
     pub(crate) grain: bool,
 
-    /// How strong the grain is, from 0 to 1.
+    /// The strength of the grain, from 0 to 1.
     #[serde(rename = "background_grain_intensity")]
     pub(crate) grain_strength: f32,
 
-    /// What falls in front of the background.
+    /// The weather in front of the background.
     #[serde(with = "format::choice")]
     pub(crate) weather: Weather,
 
@@ -116,17 +118,17 @@ pub(crate) struct Settings {
     /// Whether panels let the background shine through.
     pub(crate) glass: bool,
 
-    /// How blurred the background is behind glass, from 0 to 1.
+    /// The strength of the blur behind glass, from 0 to 1.
     pub(crate) glass_blur: f32,
 
-    /// How opaque glass is, within [`GLASS_TINT`].
+    /// The opacity of glass, within [`GLASS_TINT`].
     pub(crate) glass_tint: f32,
 
     /// Whether anything moves at all.
     #[serde(rename = "animations_enabled")]
     pub(crate) animations: bool,
 
-    /// How fast things move, within [`ANIMATION_SPEED`].
+    /// The speed of animations, within [`ANIMATION_SPEED`].
     pub(crate) animation_speed: f32,
 
     /// The interface font, by file name.
@@ -155,7 +157,7 @@ pub(crate) struct Settings {
     /// Whether the text cursor leaves a trail when it jumps.
     pub(crate) caret_trail: bool,
 
-    /// How long the trail is, from 0 to 1.
+    /// The length of the trail, from 0 to 1.
     pub(crate) caret_trail_strength: f32,
 
     pub(crate) look_up_ranks: bool,
@@ -163,7 +165,7 @@ pub(crate) struct Settings {
     /// Whether the form for a new account asks for its Riot ID.
     pub(crate) ask_for_riot_id: bool,
 
-    /// What frames the profile picture of a ranked account.
+    /// The frame around the profile picture of a ranked account.
     #[serde(with = "format::choice")]
     pub(crate) rank_border: RankBorder,
 
@@ -177,11 +179,11 @@ pub(crate) struct Settings {
     #[serde(with = "format::choice")]
     pub(crate) account_sort: AccountSort,
 
-    /// How a game's list is laid out.
+    /// The layout of a game's list.
     #[serde(rename = "account_arrangement", with = "format::choice")]
     pub(crate) arrangement: Arrangement,
 
-    /// Where the Riot Client is, or empty to find it.
+    /// The path of the Riot Client, or empty to search for it.
     pub(crate) riot_client_path: String,
 
     /// Whether the game starts once the login is through.
@@ -239,7 +241,7 @@ pub(crate) struct Settings {
     /// The version that `release_notes` belongs to.
     pub(crate) release_notes_version: String,
 
-    /// What is new in that version.
+    /// The release notes of that version.
     pub(crate) release_notes: String,
 
     /// The selected game, by its place in [`Game::ALL`].
@@ -253,17 +255,17 @@ pub(crate) struct Settings {
     /// Whether games have an image behind their accounts.
     pub(crate) show_banners: bool,
 
-    /// How far down the part of a game's banner that shows is, by title, for the banners the user
-    /// moved.
+    /// The vertical position of the visible part of a game's banner, by title, for the banners the
+    /// user moved.
     pub(crate) banner_positions: BTreeMap<String, f32>,
 
-    /// How far across it is.
+    /// The horizontal position of that part.
     pub(crate) banner_positions_across: BTreeMap<String, f32>,
 
-    /// How a game's banner fills the window, by title, for the banners the user changed.
+    /// The layout of a game's banner, by title, for the banners the user changed.
     pub(crate) banner_looks: BTreeMap<String, BannerLook>,
 
-    /// How the vault's key is wrapped, once there is a master password.
+    /// The parameters that wrap the vault's key, once there is a master password.
     #[serde(rename = "master_password", with = "format::master_password")]
     pub(crate) master_key: Option<KeyParams>,
 

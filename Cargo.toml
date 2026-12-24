@@ -1,7 +1,7 @@
 [package]
 name = "pulsar"
 description = "Every account of every Riot game in one place, one click away from playing."
-version = "2.1.1"
+version = "2.1.2"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -103,8 +103,12 @@ winit = "0.30.13"
 winresource = { version = "0.1", default-features = false }
 zeroize = { version = "1.8", features = ["derive"] }
 
+[workspace.lints.cargo]
+unused_dependencies = "warn"
+
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
+missing_docs = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 unreachable_pub = "warn"
 unsafe_code = "deny"

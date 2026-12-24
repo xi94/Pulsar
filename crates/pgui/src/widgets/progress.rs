@@ -61,7 +61,7 @@ impl Widget for Spinner {
         ui.painter()
             .rotated_icon(response.rect, self.icon, turns, color);
 
-        ui.ctx().request_repaint();
+        ui.repaint_while_visible(response.rect);
 
         response
     }
@@ -128,7 +128,7 @@ impl Widget for ProgressBar {
         paint_progress(&mut ui.painter(), response.rect, self.fraction, seconds);
 
         if self.fraction > 0.0 {
-            ui.ctx().request_repaint();
+            ui.repaint_while_visible(response.rect);
         }
 
         response

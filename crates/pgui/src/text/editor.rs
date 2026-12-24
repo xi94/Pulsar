@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use zeroize::Zeroize as _;
+use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::input::{Key, Modifiers};
 
@@ -16,13 +16,13 @@ pub(crate) const DEFAULT_MAX_LENGTH: usize = 128;
 /// Hard upper limit for [`TextEditor::set_max_length`], in bytes.
 pub(crate) const MAX_CAPACITY: usize = 512;
 
-/// How far apart two clicks may land, in logical pixels, and still count as a double click.
+/// The largest distance between two clicks of a double click, in logical pixels.
 const MULTI_CLICK_SLOP: f32 = 4.0;
 
 /// Clicks cycle caret, word, all, then back to caret.
 const CLICKS_PER_CYCLE: u32 = 3;
 
-/// How many undo steps are kept.
+/// The number of undo steps that are kept.
 const UNDO_DEPTH: usize = 100;
 
 /// The double-click time used when the platform cannot report its own.
@@ -119,7 +119,8 @@ impl TextRange {
     }
 }
 
-/// How the next undo snapshot relates to the last one: consecutive keystrokes of the same kind undo together.
+/// The relation of the next undo snapshot to the last one: consecutive keystrokes of the same kind
+/// undo together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EditGroup {
     None,
@@ -156,7 +157,7 @@ pub(crate) struct Press {
     pub extend: bool,
 }
 
-/// What kind of character a byte is, for word-wise movement.
+/// The class of a character, for word-wise movement.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CharClass {
     Space,
@@ -167,14 +168,16 @@ enum CharClass {
 fn class_of(byte: u8) -> CharClass {
     match byte {
         b' ' => CharClass::Space,
-        // Every byte of a multi-byte character counts as part of a word, so accented and CJK text moves by word.
+        // Every byte of a multi-byte character counts as part of a word, so accented and CJK text
+        // moves by word.
         0x80.. | b'_' => CharClass::Word,
         _ if byte.is_ascii_alphanumeric() => CharClass::Word,
         _ => CharClass::Symbol,
     }
 }
 
-/// Whether a character may be stored in a field: printable, not a control code and not an invisible mark.
+/// Whether a character may be stored in a field: printable, not a control code and not an invisible
+/// mark.
 pub(crate) fn is_printable(character: char) -> bool {
     !character.is_control() && !is_invisible_mark(character)
 }
@@ -223,8 +226,9 @@ pub(crate) struct TextEditor {
     /// Shows every character as a bullet and refuses to copy, for passwords.
     pub masked: bool,
 
-    /// Keeps leading and trailing spaces when pasting, for passwords where they may matter.
-    pub keeps_pasted_spaces: bool,
+    /// Whether the text is a password, shown or not. Spaces around a pasted one stay, since they
+    /// may be part of it.
+    holds_secret: bool,
 
     /// Which characters can be typed and pasted.
     pub accepts: fn(char) -> bool,
@@ -245,7 +249,7 @@ impl Default for TextEditor {
             redo: Vec::new(),
             group: EditGroup::None,
             masked: false,
-            keeps_pasted_spaces: false,
+            holds_secret: false,
             accepts: is_printable,
         }
     }
@@ -305,6 +309,16 @@ impl TextEditor {
         self.max_length = max_length.min(MAX_CAPACITY);
     }
 
+    /// Gets ready for a password that also goes into `target`. Both have room for the longest one
+    /// from the start, so neither moves in memory and leaves a copy behind while it grows.
+    pub(crate) fn hold_secret_of(&mut self, target: &mut String) {
+        self.holds_secret = true;
+
+        for text in [&mut self.text, target] {
+            make_room(text, self.max_length);
+        }
+    }
+
     /// Whether `edit` would do anything right now.
     pub(crate) fn can_apply(&self, edit: TextEdit, clipboard: &mut dyn Clipboard) -> bool {
         match edit {
@@ -330,8 +344,8 @@ impl TextEditor {
             }
             TextEdit::Copy => clipboard.set_text(&self.text[range.start..range.end]),
             TextEdit::Paste => {
-                let pasted = clipboard.text().unwrap_or_default();
-                let accepted = if self.keeps_pasted_spaces {
+                let pasted = Zeroizing::new(clipboard.text().unwrap_or_default());
+                let accepted = if self.holds_secret {
                     pasted.as_str()
                 } else {
                     without_edge_fillers(&pasted)
@@ -367,7 +381,8 @@ impl TextEditor {
     ) -> bool {
         if held.shortcut {
             if let Some(edit) = shortcut_edit(key) {
-                // The shortcut is used even when it changes nothing, so it never falls through as typing.
+                // The shortcut is used even when it changes nothing, so it never falls through as
+                // typing.
                 self.apply(edit, clipboard);
                 return true;
             }
@@ -430,7 +445,8 @@ impl TextEditor {
         true
     }
 
-    /// Starts a pointer press: one click places the caret, two select a word, three select everything.
+    /// Starts a pointer press: one click places the caret, two select a word, three select
+    /// everything.
     pub(crate) fn press(&mut self, press: Press) {
         let index = self.clamp_to_boundary(press.index);
         let repeated = self.last_click.is_some_and(|(at, x)| {
@@ -455,7 +471,8 @@ impl TextEditor {
         self.selecting = true;
     }
 
-    /// Extends a single-click selection to `index` while the pointer drags. Returns whether it moved.
+    /// Extends a single-click selection to `index` while the pointer drags. Returns whether it
+    /// moved.
     pub(crate) fn drag_to(&mut self, index: usize) -> bool {
         if !self.selecting || self.click_count != 1 {
             return false;
@@ -473,7 +490,8 @@ impl TextEditor {
         self.selecting = false;
     }
 
-    /// Moves the caret to a right click outside the selection, so the context menu acts on what was clicked.
+    /// Moves the caret to a right click outside the selection, so the context menu acts on what was
+    /// clicked.
     pub(crate) fn right_click_at(&mut self, index: usize) {
         let index = self.clamp_to_boundary(index);
         let range = self.selection();
@@ -545,7 +563,7 @@ impl TextEditor {
         self.erase(self.selection());
 
         let room = self.max_length.saturating_sub(self.text.len());
-        let mut accepted = String::with_capacity(text.len().min(room));
+        let mut accepted = Zeroizing::new(String::with_capacity(text.len().min(room)));
 
         for character in text.chars().filter(|character| self.takes(*character)) {
             if accepted.len() + character.len_utf8() > room {
@@ -685,6 +703,19 @@ impl TextEditor {
     }
 }
 
+/// Makes room for `length` bytes in `text`, and wipes the place that it moves away from.
+fn make_room(text: &mut String, length: usize) {
+    if text.capacity() >= length {
+        return;
+    }
+
+    let mut roomy = String::with_capacity(length);
+    roomy.push_str(text);
+
+    text.zeroize();
+    *text = roomy;
+}
+
 /// The longest prefix of `text` that fits in `max_length` bytes without splitting a character.
 fn truncate_to_boundary(text: &str, max_length: usize) -> &str {
     let mut end = text.len().min(max_length);
@@ -785,7 +816,7 @@ mod tests {
         assert_eq!(editor.value(), "name");
 
         let mut password = TextEditor::default();
-        password.keeps_pasted_spaces = true;
+        password.hold_secret_of(&mut String::new());
         password.apply(TextEdit::Paste, &mut clipboard);
         assert_eq!(password.value(), "  name ");
     }

@@ -3,13 +3,13 @@
 use std::io;
 use std::path::PathBuf;
 
-/// What every fallible function in this crate returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// What a graphics API or its driver reported. Every API has its own errors.
+/// An error reported by a graphics API or its driver. Every API has its own errors.
 pub type GraphicsError = Box<dyn std::error::Error + Send + Sync>;
 
-/// Everything that can go wrong between an application, its window and the GPU.
+/// An error between an application, its window and the GPU.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -43,9 +43,10 @@ pub enum Error {
     /// A font is installed but could not be read.
     #[error("could not read the font {}", path.display())]
     ReadFont {
+        /// The font's file.
         path: PathBuf,
 
-        /// What the system said.
+        /// The underlying system error.
         source: io::Error,
     },
 
@@ -67,6 +68,7 @@ pub enum Error {
 
     /// The image is larger than the GPU can hold.
     #[error("a {width}x{height} image is larger than the GPU can hold")]
+    #[expect(missing_docs, reason = "described with the error")]
     TextureTooLarge { width: u32, height: u32 },
 
     /// The GPU has no room for the image.
@@ -76,9 +78,10 @@ pub enum Error {
     /// A graphics API cannot draw into the window.
     #[error("{api} could not start")]
     StartGraphics {
+        /// The graphics API, such as "Direct3D 11".
         api: &'static str,
 
-        /// What the system or the driver said.
+        /// The error reported by the system or the driver.
         source: GraphicsError,
     },
 

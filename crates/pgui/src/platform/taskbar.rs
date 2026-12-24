@@ -1,4 +1,4 @@
-//! What the taskbar knows about the program.
+//! The program's identity on the taskbar.
 
 /// Has Windows treat all windows and shortcuts with this `id` as one program. Without it, a pinned
 /// icon and the running window can show up as two.

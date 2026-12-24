@@ -66,7 +66,7 @@ fn answers_that_are_not_a_profile_become_errors() {
     assert!(matches!(read_profile(busy), Err(Error::Busy)));
     assert!(matches!(
         read_profile("<html>busy</html>"),
-        Err(Error::Unreadable)
+        Err(Error::NotJson(_))
     ));
 
     assert!(matches!(read_profile(unclosed), Err(Error::Unreadable)));

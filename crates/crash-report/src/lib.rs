@@ -43,12 +43,13 @@ use std::path::PathBuf;
 
 pub use error::{Error, Result};
 
-/// What reports are called and where they go.
+/// The naming and the location of crash reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrashReports {
     /// The name of the program. Files and messages start with it.
     pub program: &'static str,
 
+    /// The version of the program, which every report mentions.
     pub version: &'static str,
 
     /// The folder for the reports. It is made when there is something to put in it.

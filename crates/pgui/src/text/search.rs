@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-/// What someone typed into a search field, split into words.
+/// A search query, split into words.
 ///
 /// Every word has to start a word somewhere in the text, in any order and any case. "aut lo" finds
 /// "Auto-lock" but not "Clock".
@@ -32,7 +32,7 @@ impl WordSearch {
         })
     }
 
-    /// Where the words are in `text`, as byte ranges.
+    /// The byte ranges of the words in `text`.
     pub(crate) fn matches_in(&self, text: &str) -> Vec<Range<usize>> {
         let mut found = Vec::new();
 
@@ -65,7 +65,7 @@ fn next_match(text: &str, word: &str, from: usize) -> Option<Range<usize>> {
     None
 }
 
-/// How many bytes of `text` the lowercase `word` covers when `text` starts with it in any case.
+/// The number of bytes that the lowercase `word` covers when `text` starts with it in any case.
 fn matched_length(text: &str, word: &str) -> Option<usize> {
     let mut wanted = word.chars().peekable();
 

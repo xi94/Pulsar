@@ -30,8 +30,8 @@ pub(super) struct IconGlyphs {
 }
 
 impl IconGlyphs {
-    /// The icon at about `pixels` across, drawn on first use. Returns `None` when it cannot be read,
-    /// and when the atlas is full until the next sync.
+    /// The icon at about `pixels` across, drawn on first use. Returns `None` when it cannot be
+    /// read, and when the atlas is full until the next sync.
     pub(super) fn get(
         glyphs: &RefCell<Self>,
         atlas: &RefCell<GlyphAtlas>,
@@ -99,7 +99,7 @@ fn sharpest_mask(icon: Icon, pixels: u32) -> Result<GrayImage> {
     }
 }
 
-/// How much of a mask is neither clear nor solid, from 0 to 1.
+/// The share of a mask that is neither clear nor solid, from 0 to 1.
 fn haze(mask: &GrayImage) -> f32 {
     let mut covered = 0.0;
     let mut hazy = 0.0;

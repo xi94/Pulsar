@@ -16,7 +16,7 @@ pub(super) struct Image {
 
 /// The images a frame is drawn through.
 pub(super) struct Targets {
-    /// What shapes are drawn into, with several samples per pixel.
+    /// The multisampled target that shapes are drawn into.
     pub(super) multisampled: glow::Framebuffer,
     samples: glow::Renderbuffer,
 

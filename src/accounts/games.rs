@@ -2,25 +2,17 @@
 
 use riot_client::Product;
 
-/// How many games Pulsar knows.
+/// The number of games Pulsar knows.
 pub(crate) const GAME_COUNT: usize = 5;
 
 /// One of the games. The order is the default order of the rail, and the position of each game is
 /// what old vaults call it by, so new games go at the end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Game {
-    /// League of Legends.
     League,
-
-    /// Teamfight Tactics.
     Tactics,
-
     Valorant,
-
-    /// 2XKO.
     TwoXko,
-
-    /// Legends of Runeterra.
     Runeterra,
 }
 
@@ -30,7 +22,6 @@ pub(crate) enum RankedGame {
     /// League of Legends, by its solo queue.
     League,
 
-    /// Teamfight Tactics.
     Tactics,
 
     /// Valorant's competitive mode.
@@ -69,7 +60,7 @@ impl Game {
         }
     }
 
-    /// What files that belong to the game are called.
+    /// The name of files that belong to the game.
     pub(crate) const fn file_name(self) -> &'static str {
         match self {
             Self::League => "league_of_legends",

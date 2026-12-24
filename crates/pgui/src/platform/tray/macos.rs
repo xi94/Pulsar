@@ -22,11 +22,11 @@ use super::{TrayEvent, TrayIcon, TrayMenuItem, refused};
 use crate::Result;
 use crate::platform::Waker;
 
-/// How large pictures in the menu bar and its menus are, in points.
+/// The size of pictures in the menu bar and its menus, in points.
 const ICON_SIZE: f64 = 18.0;
 const MENU_ICON_SIZE: f64 = 16.0;
 
-/// What the user chose, shared with the object that the menu reports to.
+/// The chosen menu items, shared with the object that the menu reports to.
 #[derive(Debug)]
 struct Choices {
     events: RefCell<VecDeque<TrayEvent>>,

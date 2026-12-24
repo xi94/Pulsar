@@ -21,7 +21,7 @@ const INTERFACE_PROGRAMS: [&str; 2] = ["Riot Client.exe", "RiotClientUx.exe"];
 /// The window class of everything that is built on Chromium.
 const INTERFACE_CLASS: &str = "Chrome_WidgetWin_1";
 
-/// How long a window may take to answer before it counts as busy.
+/// The time a window gets to answer before it counts as busy.
 const PROBE_MS: u32 = 750;
 
 /// Narrower windows are helpers that nobody is supposed to see.
@@ -90,7 +90,7 @@ impl Window {
         (thread, process)
     }
 
-    /// Where the window is on the screen, with its frame.
+    /// The area of the window on the screen, with its frame.
     pub(super) fn bounds(self) -> Option<RECT> {
         let mut bounds = RECT::default();
         // SAFETY: `bounds` is written before the call returns.

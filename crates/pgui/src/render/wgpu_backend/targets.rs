@@ -45,7 +45,7 @@ impl SampledTarget {
 
 /// The images a frame is drawn through.
 pub(crate) struct RenderTargets {
-    /// What shapes are drawn into, with several samples per pixel.
+    /// The multisampled target that shapes are drawn into.
     pub(crate) multisampled: wgpu::TextureView,
 
     /// Everything drawn so far. Frames with glass use it in place of the window's own texture, which

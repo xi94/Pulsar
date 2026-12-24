@@ -25,10 +25,10 @@ use zeroize::{Zeroize as _, Zeroizing};
 use super::window::Window;
 use crate::arrow::Bounds;
 
-/// How far below an element its text is looked for.
+/// The search depth for the text of an element.
 const MAX_TEXT_DEPTH: u32 = 4;
 
-/// How many elements are looked at for one text.
+/// The largest number of elements to look at for one text.
 const MAX_TEXT_ELEMENTS: u32 = 64;
 
 /// The way into the pages of other programs.
@@ -236,7 +236,7 @@ impl FoundText<'_> {
     }
 }
 
-/// Something on a page.
+/// An element on a page.
 #[derive(Clone)]
 pub(super) struct Element(IUIAutomationElement);
 

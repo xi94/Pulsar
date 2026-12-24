@@ -35,7 +35,7 @@ impl Fuse {
         ui.ctx_mut().memory_mut().remove::<Self>(id);
     }
 
-    /// How much of the fuse is left, from 1 down to 0, or nothing when `id` is not armed.
+    /// The remaining share of the fuse, from 1 down to 0, or `None` when `id` is not armed.
     pub(crate) fn remaining(ui: &mut Ui<'_>, id: Id, burns_for: Duration) -> Option<f32> {
         let fuse = ui.ctx().memory().get::<Self>(id)?;
         let frame = ui.ctx().memory().frame();

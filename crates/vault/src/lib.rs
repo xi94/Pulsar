@@ -5,8 +5,8 @@
 //! everything to be encrypted again. Both steps use XChaCha20-Poly1305. The results are the same as
 //! libsodium's.
 //!
-//! Two things are worth keeping, and both can be saved with serde: the [`KeyParams`], which turn the
-//! password back into the key, and the [`Sealed`] data. Neither holds a secret that is readable
+//! Two things are worth keeping, and both can be saved with serde: the [`KeyParams`], which turn
+//! the password back into the key, and the [`Sealed`] data. Neither holds a secret that is readable
 //! without the password.
 //!
 //! ```

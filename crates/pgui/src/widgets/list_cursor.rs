@@ -1,5 +1,6 @@
 //! The highlighted row of a list that both the arrow keys and the pointer move.
 
+use crate::Vec2;
 use crate::input::Key;
 use crate::ui::Ui;
 
@@ -31,6 +32,7 @@ pub struct ListCursor {
 }
 
 impl ListCursor {
+    /// Starts with `row` highlighted.
     pub fn at(row: usize) -> Self {
         Self { row }
     }
@@ -42,7 +44,7 @@ impl ListCursor {
 
     /// Moves to the row under the pointer, if the pointer moved in this frame.
     pub fn point_at(&mut self, ui: &Ui<'_>, row: usize) {
-        if ui.input().pointer.delta != crate::Vec2::ZERO {
+        if ui.input().pointer.delta != Vec2::ZERO {
             self.row = row;
         }
     }

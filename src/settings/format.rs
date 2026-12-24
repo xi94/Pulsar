@@ -1,4 +1,4 @@
-//! How single values are written to the settings file and read from it.
+//! The formats of single values in the settings file.
 
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;

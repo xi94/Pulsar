@@ -35,7 +35,7 @@ use crate::{Error, Result};
 
 const CLASS_NAME: PCWSTR = w!("PguiTray");
 
-/// What Windows sends to the hidden window when something happens to the icon.
+/// The message that Windows sends to the hidden window for events on the icon.
 const CALLBACK_MESSAGE: u32 = WM_APP + 1;
 
 /// The hidden window has one icon and one timer.
@@ -56,12 +56,12 @@ pub(super) struct SystemTray {
     state: Box<State>,
 }
 
-/// What the procedure of the hidden window works with.
+/// The state of the hidden window's procedure.
 #[derive(Debug)]
 struct State {
     window: Cell<HWND>,
 
-    /// What Windows sends to every window when the taskbar starts again.
+    /// The message that Windows broadcasts when the taskbar restarts.
     taskbar_created: u32,
 
     icon: RefCell<IconHandle>,
@@ -264,7 +264,7 @@ impl State {
         }
     }
 
-    /// Where the icon is, or the mouse pointer if Windows does not say.
+    /// The area of the icon, or of the mouse pointer if Windows does not know it.
     fn area(&self) -> ScreenRect {
         let icon = NOTIFYICONIDENTIFIER {
             cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32,
@@ -347,7 +347,7 @@ fn create_window() -> WindowsResult<HiddenWindow> {
     }
 }
 
-/// What Windows calls with every message to the hidden window.
+/// The window procedure of the hidden window.
 unsafe extern "system" fn window_procedure(
     window: HWND,
     message: u32,

@@ -45,6 +45,7 @@ enum BlockKind {
 }
 
 impl<'a> Notes<'a> {
+    /// Shows `text`, which is laid out by its line breaks and its few marks.
     pub fn new(text: &'a str) -> Self {
         Self { text }
     }
@@ -142,7 +143,7 @@ impl Widget for Notes<'_> {
 fn show_heading(ui: &mut Ui<'_>, text: &str) {
     const STYLE: TextStyle = TextStyle::BodyStrong;
 
-    /// How much of the text colour is in the accent, so that it reads well on every theme.
+    /// The share of the text colour in the accent, so that it reads well on every theme.
     const INK_SHARE: f32 = 0.3;
 
     const GLOW_REACH: f32 = 12.0;

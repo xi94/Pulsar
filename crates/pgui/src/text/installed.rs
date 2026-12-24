@@ -9,10 +9,10 @@ use crate::platform::system_font_folder;
 /// One installed font.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstalledFont {
-    /// What to call it in a list, such as "Segoe UI Semibold".
+    /// The display name, such as "Segoe UI Semibold".
     pub name: String,
 
-    /// What [`Style::font`](crate::Style::font) takes to draw the interface with it. Fonts that come
+    /// The value for [`Style::font`](crate::Style::font) that selects this font. Fonts that come
     /// with the system are known by their file name alone, others by their whole path.
     pub file: String,
 
@@ -51,7 +51,7 @@ impl InstalledFont {
         })
     }
 
-    /// Where the font named `file` is, whether or not it exists.
+    /// The path of the font named `file`, whether or not it exists.
     pub(crate) fn locate(file: &str) -> PathBuf {
         // Joining a whole path replaces the folder.
         system_font_folder().join(file)
@@ -90,6 +90,7 @@ impl InstalledFonts {
         Self { fonts }
     }
 
+    /// Every font, sorted by name.
     pub fn as_slice(&self) -> &[InstalledFont] {
         &self.fonts
     }

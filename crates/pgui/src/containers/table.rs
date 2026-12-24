@@ -3,10 +3,10 @@
 use std::hash::Hash;
 
 use crate::containers::{Tile, TileList, TileListResponse};
-use crate::style::visuals::{self, HAIR};
+use crate::style::visuals::HAIR;
 use crate::style::{GlassSurface, TextStyle};
-use crate::ui::{Align2, Layout, Pointing, Sense, Ui};
-use crate::{Rect, Vec2};
+use crate::ui::{Align2, Layout, Painter, Pointing, Sense, Ui};
+use crate::{Color, Rect, Vec2};
 
 /// The space between the table's edge and its rows.
 const PADDING: f32 = 4.0;
@@ -53,6 +53,7 @@ impl<S> Column<S> {
         }
     }
 
+    /// A column that is always `width` wide.
     pub fn fixed(width: f32) -> Self {
         Self::new(Width::Fixed(width))
     }
@@ -63,6 +64,7 @@ impl<S> Column<S> {
         Self::new(Width::Fill { min, roomy })
     }
 
+    /// Sets the text over the column.
     pub fn heading(mut self, heading: impl Into<String>) -> Self {
         self.heading = heading.into();
         self
@@ -136,9 +138,10 @@ pub struct Table<'a, T, S> {
     sorted_by: Option<S>,
 }
 
-/// What people did with a [`Table`] this frame.
+/// The user's interaction with a [`Table`] this frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableResponse<T, S> {
+    /// The interaction with the rows.
     pub rows: TileListResponse<T>,
 
     /// The heading that was clicked.
@@ -153,7 +156,7 @@ pub struct TableRow<'r, 'u> {
     next: usize,
 }
 
-/// Where a column is, from the left end of the table's rows.
+/// The horizontal extent of a column, from the left end of the table's rows.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Span {
     x: f32,
@@ -191,6 +194,7 @@ where
     T: Copy + Eq + Hash + 'static,
     S: Copy + PartialEq,
 {
+    /// A table of `rows`, whose cells are lined up under `columns`.
     pub fn new(rows: TileList<'a, T>, columns: Vec<Column<S>>) -> Self {
         Self {
             rows,
@@ -263,7 +267,7 @@ where
             let radii = painter.radii(radius);
 
             painter.glass(frame, radii, GlassSurface::Card);
-            painter.outline(frame, radius, 1.0, visuals::lift(&theme, HAIR));
+            painter.outline(frame, radius, 1.0, theme.tint(HAIR));
         });
 
         ui.advance_past(page);
@@ -273,12 +277,8 @@ where
 
     /// Shows the headings. Returns what a clicked one sorts by.
     fn show_headings(&self, ui: &mut Ui<'_>, line: Rect, cells: &[Option<Span>]) -> Option<S> {
-        const CHEVRON: Vec2 = Vec2::new(7.0, 4.0);
-        const CHEVRON_GAP: f32 = 5.0;
-        const CHEVRON_STROKE: f32 = 1.5;
-
+        let id = ui.make_id("headings");
         let mut clicked = None;
-        let table_id = ui.make_id("headings");
 
         for (index, (column, span)) in self.columns.iter().zip(cells).enumerate() {
             let Some(span) = span else {
@@ -290,61 +290,71 @@ where
             }
 
             let area = span.in_row(line);
-            let title = column.heading.to_uppercase();
-            let width = ui
-                .painter()
-                .tracked_text_width(HEADING_STYLE, &title, HEADING_TRACKING);
-
-            let indent = column
-                .heading_room
-                .map_or(0.0, |room| ((room - width) * 0.5).round());
-
-            let is_sorted = column.sorts_by.is_some() && column.sorts_by == self.sorted_by;
             let theme = *ui.theme();
-            let ink = if let Some(sort) = column.sorts_by {
-                let id = table_id.with(index);
+            let mut ink = theme.text_faint;
+
+            if let Some(sort) = column.sorts_by {
+                let id = id.with(index);
                 let touch = ui.interact(area, id, Sense::CLICK);
                 let hover = ui.ctx_mut().animate_bool(id, touch.hovered);
+                ink = ink.mix(theme.text_dim, hover);
 
                 if touch.clicked() {
                     clicked = Some(sort);
                 }
+            }
 
-                if is_sorted {
-                    theme.text
-                } else {
-                    theme.text_faint.mix(theme.text_dim, hover)
-                }
-            } else {
-                theme.text_faint
-            };
+            let is_sorted = column.sorts_by.is_some() && column.sorts_by == self.sorted_by;
+            if is_sorted {
+                ink = theme.text;
+            }
 
             // A heading may be wider than its column and then runs on into the gap.
-            let start = area.x + indent;
-            let text = Rect::new(start, line.y, line.right() - start, line.h);
-            let mut painter = ui.painter();
-            painter.text_tracked_in(
-                text,
-                Align2::LEFT_CENTER,
-                HEADING_STYLE,
-                &title,
-                HEADING_TRACKING,
-                ink,
-            );
-
-            if is_sorted {
-                let chevron = Rect::new(
-                    start + width + CHEVRON_GAP,
-                    line.center().y - CHEVRON.y * 0.5,
-                    CHEVRON.x,
-                    CHEVRON.y,
-                );
-
-                painter.chevron(chevron, Pointing::Down, CHEVRON_STROKE, ink);
-            }
+            let room = Rect::new(area.x, line.y, line.right() - area.x, line.h);
+            paint_heading(&mut ui.painter(), room, column, is_sorted, ink);
         }
 
         clicked
+    }
+}
+
+/// Draws the name of a column, with a chevron after it when the rows are sorted by it.
+fn paint_heading<S>(
+    painter: &mut Painter<'_>,
+    mut room: Rect,
+    column: &Column<S>,
+    is_sorted: bool,
+    ink: Color,
+) {
+    const CHEVRON: Vec2 = Vec2::new(7.0, 4.0);
+    const CHEVRON_GAP: f32 = 5.0;
+    const CHEVRON_STROKE: f32 = 1.5;
+
+    let title = column.heading.to_uppercase();
+    let width = painter.tracked_text_width(HEADING_STYLE, &title, HEADING_TRACKING);
+
+    if let Some(wanted) = column.heading_room {
+        room.split_left(((wanted - width) * 0.5).round());
+    }
+
+    painter.text_tracked_in(
+        room,
+        Align2::LEFT_CENTER,
+        HEADING_STYLE,
+        &title,
+        HEADING_TRACKING,
+        ink,
+    );
+
+    if is_sorted {
+        let chevron = Rect::new(
+            room.x + width + CHEVRON_GAP,
+            room.center().y - CHEVRON.y * 0.5,
+            CHEVRON.x,
+            CHEVRON.y,
+        );
+
+        painter.chevron(chevron, Pointing::Down, CHEVRON_STROKE, ink);
     }
 }
 
@@ -408,7 +418,7 @@ fn arrange<S>(columns: &[Column<S>], width: f32) -> Vec<Option<Span>> {
     spans
 }
 
-/// What the `shown` columns leave for the one that fills the row.
+/// The width that the `shown` columns leave for the one that fills the row.
 fn room_for_fill<S>(columns: &[Column<S>], shown: &[usize], width: f32) -> f32 {
     let widths: f32 = shown
         .iter()

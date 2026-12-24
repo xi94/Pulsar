@@ -4,10 +4,9 @@
 //! games runs down the left and the accounts of the chosen game fill the rest.
 //!
 //! `--demo` adds a few made-up accounts after unlocking, and the `PULSAR_DATA_DIR` environment
-//! variable moves the data folder, so the app can be tried out without touching real accounts.
-//! On Windows, `--startup` says that the system started Pulsar and not the user, so it can stay out of
-//! the way.
-//! `--setup` and `--uninstall` open the window that installs and removes Pulsar instead.
+//! variable moves the data folder, so the app can be tried out without touching real accounts. On
+//! Windows, `--startup` says that the system started Pulsar and not the user, so it can stay out of
+//! the way. `--setup` and `--uninstall` open the window that installs and removes Pulsar instead.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -108,7 +107,7 @@ fn report_crashes(folder: PathBuf) {
     }
 }
 
-/// Why the setup window is to be shown instead of Pulsar, if it is.
+/// The reason to show the setup window instead of Pulsar, if there is one.
 #[cfg(windows)]
 fn setup_purpose() -> Option<setup::Purpose> {
     if has_argument(installer::UNINSTALL_ARGUMENT) {

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 pub(crate) mod chrome;
 pub(crate) mod clipboard;
+pub(crate) mod covering;
 pub(crate) mod drag_frames;
 pub(crate) mod event_loop;
 pub(crate) mod floating;
@@ -40,6 +41,6 @@ pub use window::Window;
 pub(crate) use window::WindowId;
 pub(crate) use window::{NativeHandle, WindowIcon, WindowKind, WindowOptions};
 
-/// How long two clicks may be apart and still count as a double-click. This is the default on every
-/// supported system.
+/// The longest time between two clicks of a double-click. This is the default on every supported
+/// system.
 pub(crate) const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);

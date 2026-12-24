@@ -10,14 +10,16 @@ use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::Tier;
 use crate::settings::{CustomTheme, Settings, Weather};
-use crate::storage::Error;
-use crate::storage::Storage;
+use crate::storage::{Error, Storage, vault_file};
 
 const PASSWORD: &str = "correct horse battery staple";
 const SETTINGS: &str = include_str!("fixtures/v1/settings.json");
 const VAULT: &str = include_str!("fixtures/v1/accounts.vault");
 
-/// What a new vault is written to first.
+/// The contents of the sample vault in readable form.
+const VAULT_CONTENTS: &str = include_str!("fixtures/v1/expected_accounts.json");
+
+/// The temporary file of a new vault.
 const VAULT_TEMPORARY: &str = "accounts.vault.tmp";
 
 /// A folder of its own for each test, deleted afterwards.
@@ -133,6 +135,19 @@ fn the_sample_vault_opens_with_every_account_as_it_was_saved() {
         three.shown_in,
         [Game::League, Game::Valorant].into_iter().collect()
     );
+}
+
+#[test]
+fn the_sample_vault_holds_what_its_readable_copy_says() {
+    let (_, _, library) = load(&mut Folder::with_sample().open());
+    let readable = vault_file::decode(VAULT_CONTENTS.as_bytes()).expect("readable contents");
+
+    let contents = |library| -> serde_json::Value {
+        let plain = vault_file::encode(library).expect("encode");
+        serde_json::from_slice(&plain).expect("JSON")
+    };
+
+    assert_eq!(contents(&library), contents(&readable));
 }
 
 #[test]

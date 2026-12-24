@@ -14,7 +14,7 @@ use windows as system;
 use crate::Error;
 use crate::platform::{ScreenRect, Waker};
 
-/// What the icon looks like.
+/// The appearance of the icon.
 ///
 /// ```
 /// use pgui::tray::TrayIcon;
@@ -53,7 +53,8 @@ impl TrayIcon {
 /// One entry of the menu that macOS shows under the icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrayMenuItem {
-    /// Something to choose, which comes back as [`TrayEvent::MenuItem`] with this number.
+    /// An item to choose, which comes back as [`TrayEvent::MenuItem`] with this number.
+    #[expect(missing_docs, reason = "described with the item")]
     Action { id: u32, label: String },
 
     /// Text that cannot be chosen.
@@ -63,14 +64,15 @@ pub enum TrayMenuItem {
     Separator,
 
     /// An item that opens another menu, with a PNG in front of it.
+    #[expect(missing_docs, reason = "described with the item")]
     Submenu {
         label: String,
         icon_png: Option<&'static [u8]>,
-        items: Vec<TrayMenuItem>,
+        items: Vec<Self>,
     },
 }
 
-/// Something the user did with the icon.
+/// An event on the icon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
     /// The icon was clicked. People expect the application's window.

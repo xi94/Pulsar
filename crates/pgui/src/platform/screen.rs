@@ -7,12 +7,16 @@ use crate::Vec2;
 /// A point on the desktop in physical pixels, which all displays share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScreenPoint {
+    /// Grows to the right. Negative on displays to the left of the main one.
     pub x: i32,
+
+    /// Grows downwards. Negative on displays above the main one.
     pub y: i32,
 }
 
 /// An area of the desktop in physical pixels, which all displays share.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[expect(missing_docs, reason = "the edges are called what they are")]
 pub struct ScreenRect {
     pub left: i32,
     pub top: i32,
@@ -41,6 +45,15 @@ impl ScreenRect {
         (self.left..self.right).contains(&point.x) && (self.top..self.bottom).contains(&point.y)
     }
 
+    /// Whether nothing of `other` is outside of this area.
+    #[cfg(any(windows, test))]
+    pub(crate) fn covers(self, other: Self) -> bool {
+        self.left <= other.left
+            && self.top <= other.top
+            && self.right >= other.right
+            && self.bottom >= other.bottom
+    }
+
     /// The area grown by `amount` on every side.
     pub(crate) fn outset(self, amount: i32) -> Self {
         Self {
@@ -55,14 +68,14 @@ impl ScreenRect {
 /// One display.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Screen {
-    /// What the taskbar and the like leave free.
+    /// The area not covered by the taskbar and similar bars.
     pub(crate) work_area: ScreenRect,
 
     /// Physical pixels per logical pixel.
     pub(crate) scale: f32,
 }
 
-/// Where a small window goes.
+/// The placement of a small window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Placement {
     pub(crate) area: ScreenRect,
@@ -72,7 +85,7 @@ pub(crate) struct Placement {
 }
 
 impl Screen {
-    /// How far small windows stay away from the edges and from what they belong to.
+    /// The distance of small windows from the edges and from their anchor.
     const MARGIN: f32 = 12.0;
 
     /// The display that `point` is on, or the nearest one.
@@ -169,8 +182,8 @@ impl Screen {
     }
 }
 
-/// Where a window of `size` logical pixels opens: at the place it `remembered`, or in the middle of
-/// the main display if there is none or no display shows it there any more.
+/// The opening position of a window of `size` logical pixels. This is the `remembered` position, or
+/// the middle of the main display if there is none or it is off every display.
 pub(crate) fn opening_place(
     event_loop: &ActiveEventLoop,
     remembered: Option<ScreenPoint>,
@@ -325,6 +338,16 @@ mod tests {
             right: left + SIZE,
             bottom: top + SIZE,
         }
+    }
+
+    #[test]
+    fn an_area_covers_what_lies_inside_of_it() {
+        let area = SCREEN.work_area;
+
+        assert!(area.covers(area));
+        assert!(area.covers(icon(100, 100)));
+        assert!(!area.covers(icon(1910, 100)), "partly past the right edge");
+        assert!(!icon(100, 100).covers(area));
     }
 
     #[test]

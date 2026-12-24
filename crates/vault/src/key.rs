@@ -29,8 +29,8 @@ const MAX_PASSES: u32 = 4;
 const MAX_MEMORY: u64 = 1024 * 1024 * 1024;
 const BYTES_PER_KIB: u64 = 1024;
 
-/// How a [`DataKey`] is wrapped. Keep it next to the encrypted data, since the password alone does not
-/// bring the key back. It holds no secret by itself.
+/// The parameters that wrap a [`DataKey`]. Keep it next to the encrypted data, since the password
+/// alone does not bring the key back. It holds no secret by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyParams {
     #[serde(rename = "salt_hex", with = "hex")]
@@ -47,8 +47,8 @@ pub struct KeyParams {
 
 /// The key that everything is encrypted with. Holding one means the vault is unlocked.
 ///
-/// It stays at one place in memory. Handing it on would otherwise leave copies on the stack, which is
-/// a part of every crash report.
+/// It stays at one place in memory. Handing it on would otherwise leave copies on the stack, which
+/// is a part of every crash report.
 #[derive(Clone)]
 pub struct DataKey(Box<Zeroizing<[u8; KEY_SIZE]>>);
 
@@ -77,8 +77,8 @@ impl DataKey {
         Ok((key, params))
     }
 
-    /// Wraps the same key with a new password. What it encrypted stays as it is and opens with either
-    /// password, so forget the old [`KeyParams`]. As slow as [`DataKey::create`].
+    /// Wraps the same key with a new password. What it encrypted stays as it is and opens with
+    /// either password, so forget the old [`KeyParams`]. As slow as [`DataKey::create`].
     ///
     /// ```
     /// use vault::DataKey;

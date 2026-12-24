@@ -7,7 +7,7 @@ use crate::accounts::Account;
 use crate::accounts::draft::Problem;
 use crate::screens::library::{LibraryView, avatar};
 
-/// How much room the parts of a form take. The order they come in is the same everywhere.
+/// The dimensions of a form's parts. The order they come in is the same everywhere.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::screens) struct FormLayout {
     pub(in crate::screens) head: Margin,
@@ -123,7 +123,7 @@ impl FormLayout {
     }
 }
 
-/// What people did in a form this frame.
+/// The user's action in a form this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::screens) enum FormEvent {
     Save,
@@ -145,7 +145,6 @@ impl Contents<'_> {
         view: &LibraryView<'_>,
         account: Option<&Account>,
     ) -> Option<FormEvent> {
-        const LINE_GAP: f32 = 2.0;
         const CLOSE: f32 = 32.0;
         const CLOSE_ICON: f32 = 18.0;
 
@@ -162,22 +161,28 @@ impl Contents<'_> {
             "New account"
         };
 
+        let text = TitleBlock::new(title, identity(account).style(TextStyle::Secondary));
+        let shown_avatar = account.map(|_| avatar(view, account, size));
+        let columns = if shown_avatar.is_some() {
+            size + avatar_gap
+        } else {
+            0.0
+        };
+
         let shown = Frame::none().margin(head).show(ui, |ui| {
-            ui.row(size, |ui| {
+            let width = ui.available_width() - columns - avatar_gap - CLOSE;
+            let height = text.height(ui, width).max(size);
+
+            ui.row(height, |ui| {
                 ui.set_spacing(avatar_gap);
                 let mut close_place = ui.cut(Side::Right, CLOSE);
                 close_place.h = CLOSE;
 
-                if account.is_some() {
-                    ui.add(avatar(view, account, size));
+                if let Some(avatar) = shown_avatar {
+                    ui.add(avatar);
                 }
 
-                let width = ui.available_width() - avatar_gap;
-                let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
-                ui.text_block(width, &styles, LINE_GAP, |ui| {
-                    ui.add(Label::new(title).style(TextStyle::TitleStrong));
-                    ui.add(identity(account).style(TextStyle::Secondary));
-                });
+                text.show(ui, width);
 
                 let close = IconButton::new(Icon::Close)
                     .size(CLOSE)
@@ -264,12 +269,18 @@ impl Contents<'_> {
 
     fn show_riot_id(&mut self, ui: &mut Ui<'_>) -> bool {
         let FormLayout {
-            fields,
-            field_gap,
-            tag_width,
-            region_width,
-            ..
+            fields, field_gap, ..
         } = self.layout;
+
+        // A tag is always short, so its field has room for all of it.
+        let tag = self.form.text_edit(Field::RiotTag, fields);
+        let tag_width = (self.layout.tag_width * ui.ctx().text_scale())
+            .round()
+            .max(tag.natural_width(ui));
+
+        let mut region = self.form.region();
+        let region = self.form.region_field(&mut region, fields);
+        let region_width = region.natural_width(ui).max(self.layout.region_width);
 
         let aside = match self.form.message(&[Problem::BadRiotId, Problem::NoRegion]) {
             Some(message) => Aside::Problem(message),
@@ -345,7 +356,7 @@ impl Contents<'_> {
     }
 }
 
-/// What the right end of a label says.
+/// The text at the right end of a label.
 #[derive(Debug, Clone, Copy)]
 enum Aside {
     Nothing,
@@ -368,26 +379,17 @@ fn identity(account: Option<&Account>) -> Label {
 
 /// The name of a field or a group of them, with something to say about it at the other end.
 fn show_label(ui: &mut Ui<'_>, title: &str, aside: Aside) {
-    const STYLE: TextStyle = TextStyle::Secondary;
+    const STYLE: TextStyle = TextStyle::Caption;
     const GAP: f32 = 6.0;
 
-    let line = ui.ctx().line_height(STYLE);
-    ui.row(line, |ui| {
-        ui.add(Label::new(title).style(STYLE).dim());
+    let label = FieldLabel::new(title);
+    let label = match aside {
+        Aside::Nothing => label,
+        Aside::Hint(text) => label.remark(Label::new(text).style(STYLE).faint()),
+        Aside::Problem(text) => label.remark(Notice::alert(text).style(STYLE)),
+        Aside::CapsLock => label.remark(Notice::caps_lock("Caps Lock is on").style(STYLE)),
+    };
 
-        ui.with_layout(Layout::right_to_left(), |ui| match aside {
-            Aside::Nothing => {}
-            Aside::Hint(text) => {
-                ui.add(Label::new(text).style(TextStyle::Caption).faint());
-            }
-            Aside::Problem(text) => {
-                ui.add(Notice::alert(text).style(TextStyle::Caption));
-            }
-            Aside::CapsLock => {
-                ui.add(Notice::caps_lock("Caps Lock is on").style(TextStyle::Caption));
-            }
-        });
-    });
-
+    ui.add(label);
     ui.add_space(GAP);
 }

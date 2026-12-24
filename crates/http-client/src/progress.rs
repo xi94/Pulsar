@@ -1,3 +1,5 @@
+//! Following a download, and stopping it.
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -19,6 +21,7 @@ pub struct Cancel {
 }
 
 impl Cancel {
+    /// A signal that nobody has given yet. Clones share it.
     pub fn new() -> Self {
         Self::default()
     }
@@ -28,12 +31,13 @@ impl Cancel {
         self.is_cancelled.store(true, Ordering::Relaxed);
     }
 
+    /// Whether [`cancel`](Self::cancel) was called on this or on a clone.
     pub fn is_cancelled(&self) -> bool {
         self.is_cancelled.load(Ordering::Relaxed)
     }
 }
 
-/// How far a download is.
+/// The progress of a download.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Progress {
     /// The bytes that have arrived.

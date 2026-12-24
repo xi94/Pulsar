@@ -15,16 +15,15 @@ const FADE_SECONDS: f32 = 0.35;
 /// Art stands out more on a light window, so less of it shows there, unless all of it should.
 const LIGHT_THEME_CURVE: f32 = 1.6;
 
-/// How a fade goes from nothing at the edge to all of the art at its end: steeper up to
-/// [`BEND`] than after it.
+/// The curve of a fade from the edge to the full art: steeper up to [`BEND`] than after it.
 const BEND: f32 = 0.55;
 const BEND_OPACITY: f32 = 0.7;
 
-/// Where a fade is cut into cells, as shares of its length. Every cell blends between the opacities
-/// at its corners.
+/// The points at which a fade is cut into cells, as shares of its length. Every cell blends between
+/// the opacities at its corners.
 const FADE_STEPS: [f32; 9] = [0.0, 0.1375, 0.275, 0.4125, 0.55, 0.6625, 0.775, 0.8875, 1.0];
 
-/// How strong [`HeroArt`] is, and how it fades into the window.
+/// The strength of [`HeroArt`], and its fades into the window.
 ///
 /// A fade is the share of the way across the art that it takes, from 0 for a hard edge to 1 for one
 /// that reaches the other side.
@@ -45,12 +44,19 @@ const FADE_STEPS: [f32; 9] = [0.0, 0.1375, 0.275, 0.4125, 0.55, 0.6625, 0.775, 0
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ArtLook {
-    /// How much of the art shows where it does not fade, from 0 to 1.
+    /// The opacity of the art where it does not fade, from 0 to 1.
     pub strength: f32,
 
+    /// The share of the height that fades out towards the top, from 0 to 1.
     pub fade_top: f32,
+
+    /// The share of the height that fades out towards the bottom.
     pub fade_bottom: f32,
+
+    /// The share of the width that fades out towards the left.
     pub fade_left: f32,
+
+    /// The share of the width that fades out towards the right.
     pub fade_right: f32,
 
     /// Keeps the window's pattern off the art. It fades in where the last of the art fades out.
@@ -84,7 +90,7 @@ impl ArtLook {
         }
     }
 
-    /// How opaque the art is where it does not fade.
+    /// The opacity of the art where it does not fade.
     fn opacity(self, painter: &Painter<'_>) -> f32 {
         let opacity = if painter.theme().is_light() {
             self.strength.powf(LIGHT_THEME_CURVE)
@@ -103,7 +109,8 @@ impl ArtLook {
             * faded(1.0 - y, self.fade_bottom)
     }
 
-    /// How much of the window's pattern is hidden `x` and `y` of the way across the art.
+    /// The share of the window's pattern that is hidden at `x` and `y`, given as shares of the
+    /// art's size.
     ///
     /// Even faint art hides all of it, or the pattern would run across everything that fades.
     fn pattern_cover_at(self, x: f32, y: f32) -> f32 {
@@ -128,7 +135,8 @@ fn faded(distance: f32, length: f32) -> f32 {
     }
 }
 
-/// Where to cut art into cells along one direction, for the fades at both of its ends.
+/// The points at which art is cut into cells along one direction, for the fades at both of its
+/// ends.
 fn cuts(near: f32, far: f32) -> Vec<f32> {
     let from_near = FADE_STEPS.iter().map(|step| step * near);
     let from_far = FADE_STEPS.iter().map(|step| 1.0 - step * far);
@@ -184,6 +192,7 @@ struct ArtState {
 }
 
 impl HeroArt {
+    /// Shows `picture`, or nothing while there is none. Another `key` fades over to the new one.
     pub fn new(key: impl Hash, picture: Option<Texture>) -> Self {
         Self {
             key: Id::new(key),
@@ -195,8 +204,9 @@ impl HeroArt {
         }
     }
 
-    /// Picks the part that shows when the picture has another shape than the area, from 0 for its
-    /// left and top to 1 for its right and bottom.
+    /// Picks the part of the picture that shows when it has another shape than the area.
+    ///
+    /// 0 is the left or the top, and 1 is the right or the bottom.
     pub fn focus(mut self, focus: Vec2) -> Self {
         self.focus = focus;
         self
@@ -230,7 +240,8 @@ impl HeroArt {
         self
     }
 
-    /// Fits the art to a [preview](crate::containers::Preview::on_window) that shows the window at another scale.
+    /// Fits the art to a [preview](crate::containers::Preview::on_window) that shows the window at
+    /// another scale.
     pub fn window_scale(mut self, scale: f32) -> Self {
         self.window_scale = scale;
         self
@@ -266,7 +277,7 @@ impl HeroArt {
         let mut painter = ui.painter();
         let opacity = self.look.opacity(&painter);
         let radii = self.frame.map_or(CornerRadii::SQUARE, |(frame, radius)| {
-            corners_in(area, frame, painter.radii(radius))
+            painter.radii(radius).for_part(area, frame)
         });
 
         let arriving = ease_in_out(state.progress);
@@ -359,13 +370,13 @@ impl ArtState {
     }
 }
 
-/// How much of the leaving art to draw under the `arriving` share of the new one, so the window does
-/// not shine through between them.
+/// The opacity of the leaving art under the `arriving` share of the new one, so the window does not
+/// shine through between them.
 fn amount_under(arriving: f32, opacity: f32) -> f32 {
     (1.0 - arriving) / (1.0 - opacity * arriving).max(f32::EPSILON)
 }
 
-/// How far the focus moves for each pixel the picture is pulled.
+/// The movement of the focus for each pixel the picture is dragged.
 fn focus_per_pixel(picture: Texture, area: Rect) -> Vec2 {
     let crop = UvRect::cover(area.w / area.h.max(1.0), picture.aspect());
     let along = |shown: f32, length: f32| {
@@ -382,13 +393,14 @@ fn focus_per_pixel(picture: Texture, area: Rect) -> Vec2 {
     )
 }
 
-/// A piece of the art between two cuts in each direction, small enough for its fades to look smooth.
+/// A piece of the art between two cuts in each direction, small enough for its fades to look
+/// smooth.
 #[derive(Debug, Clone, Copy)]
 struct Cell {
     rect: Rect,
     radii: CornerRadii,
 
-    /// Where it is within the art, from 0 to 1 in both directions.
+    /// The position within the art, from 0 to 1 in both directions.
     left: f32,
     right: f32,
     top: f32,
@@ -409,24 +421,7 @@ impl Cell {
     }
 }
 
-/// The corners of `area` that are also corners of `frame` get its `radii`, and the others are square.
-fn corners_in(area: Rect, frame: Rect, radii: CornerRadii) -> CornerRadii {
-    const TOLERANCE: f32 = 0.5;
-
-    let meets = |own: f32, edge: f32| (own - edge).abs() <= TOLERANCE;
-    let (left, right) = (meets(area.x, frame.x), meets(area.right(), frame.right()));
-    let (top, bottom) = (meets(area.y, frame.y), meets(area.bottom(), frame.bottom()));
-
-    let at = |x: bool, y: bool, radius: f32| if x && y { radius } else { 0.0 };
-    CornerRadii::new(
-        at(left, top, radii.top_left),
-        at(right, top, radii.top_right),
-        at(right, bottom, radii.bottom_right),
-        at(left, bottom, radii.bottom_left),
-    )
-}
-
-fn cells(shown: Shown, corners: CornerRadii) -> Vec<Cell> {
+fn cells(shown: Shown, radii: CornerRadii) -> Vec<Cell> {
     let (look, area) = (shown.look, shown.area);
     let columns = cuts(look.fade_left, look.fade_right);
     let rows = cuts(look.fade_top, look.fade_bottom);
@@ -437,24 +432,16 @@ fn cells(shown: Shown, corners: CornerRadii) -> Vec<Cell> {
             let (left, right) = (column[0], column[1]);
             let (top, bottom) = (row[0], row[1]);
 
-            // Only the cells in the corners of the art have a round one.
-            let at = |x: bool, y: bool, radius: f32| if x && y { radius } else { 0.0 };
-            let (is_first, is_last) = (left <= 0.0, right >= 1.0);
-            let (is_top, is_bottom) = (top <= 0.0, bottom >= 1.0);
+            let rect = Rect::new(
+                area.x + area.w * left,
+                area.y + area.h * top,
+                area.w * (right - left),
+                area.h * (bottom - top),
+            );
 
             cells.push(Cell {
-                rect: Rect::new(
-                    area.x + area.w * left,
-                    area.y + area.h * top,
-                    area.w * (right - left),
-                    area.h * (bottom - top),
-                ),
-                radii: CornerRadii {
-                    top_left: at(is_first, is_top, corners.top_left),
-                    top_right: at(is_last, is_top, corners.top_right),
-                    bottom_left: at(is_first, is_bottom, corners.bottom_left),
-                    bottom_right: at(is_last, is_bottom, corners.bottom_right),
-                },
+                rect,
+                radii: radii.for_part(rect, area),
                 left,
                 right,
                 top,
@@ -540,19 +527,6 @@ mod tests {
     }
 
     #[test]
-    fn only_corners_in_the_corners_of_the_frame_are_round() {
-        let frame = Rect::new(10.0, 10.0, 200.0, 100.0);
-        let upper_half = Rect::new(10.0, 10.0, 200.0, 50.0);
-        let radii = CornerRadii::all(8.0);
-
-        assert_eq!(corners_in(frame, frame, radii), radii);
-        assert_eq!(
-            corners_in(upper_half, frame, radii),
-            CornerRadii::new(8.0, 8.0, 0.0, 0.0)
-        );
-    }
-
-    #[test]
     fn every_edge_fades_on_its_own() {
         let look = ArtLook {
             fade_right: 0.4,
@@ -581,7 +555,7 @@ mod tests {
         assert!(on_the_way > 0.0 && on_the_way < 1.0);
     }
 
-    /// How much two pictures on top of each other cover, as a share of one at full opacity.
+    /// The combined coverage of two stacked pictures, as a share of one at full opacity.
     fn combined(under: f32, over: f32, opacity: f32) -> f32 {
         (1.0 - (1.0 - opacity * under) * (1.0 - opacity * over)) / opacity
     }

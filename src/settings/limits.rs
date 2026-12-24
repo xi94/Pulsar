@@ -1,34 +1,34 @@
-//! How far the numbers in the settings can go.
+//! The limits of the numbers in the settings.
 
 use std::ops::RangeInclusive;
 
 use super::Settings;
 
-/// The smallest window the layout works in, in points.
+/// The smallest window the layout works in, in logical pixels.
 pub(crate) const MIN_WINDOW_SIZE: (u32, u32) = (640, 440);
 
-/// How fast animations can run, 1 being normal.
+/// The range of animation speeds, 1 being normal.
 pub(crate) const ANIMATION_SPEED: RangeInclusive<f32> = 0.25..=3.0;
 
-/// How round corners can be, 1 being normal.
+/// The range of corner roundness, 1 being normal.
 pub(crate) const ROUNDNESS: RangeInclusive<f32> = 0.0..=1.5;
 
-/// How large a pattern can be, 1 being normal.
+/// The range of pattern sizes, 1 being normal.
 pub(crate) const PATTERN_SIZE: RangeInclusive<f32> = 0.5..=2.0;
 
-/// How opaque glass can be. Text on anything clearer is hard to read.
+/// The range of glass opacity. Text on anything clearer is hard to read.
 pub(crate) const GLASS_TINT: RangeInclusive<f32> = 0.3..=1.0;
 
-/// How much snow or rain can fall, 1 being normal.
+/// The range of the amount of snow or rain, 1 being normal.
 pub(crate) const WEATHER_AMOUNT: RangeInclusive<f32> = 0.25..=3.0;
 
-/// How large flakes and drops can be, 1 being normal.
+/// The range of the size of flakes and drops, 1 being normal.
 pub(crate) const WEATHER_SIZE: RangeInclusive<f32> = 0.5..=2.0;
 
-/// How fast weather can fall, 1 being normal.
+/// The range of falling speeds, 1 being normal.
 pub(crate) const WEATHER_SPEED: RangeInclusive<f32> = 0.25..=2.0;
 
-/// How far weather can lean, in degrees.
+/// The range of falling angles, in degrees.
 pub(crate) const WEATHER_ANGLE: RangeInclusive<f32> = -45.0..=45.0;
 
 /// The sizes of the main text, in pixels.

@@ -32,7 +32,6 @@ use crate::style::{Glass, Style, TextStyle, Theme};
 use crate::ui::context::InteractTarget;
 use crate::{Rect, Vec2};
 
-/// How much disabled widgets are faded.
 const DISABLED_OPACITY: f32 = 0.45;
 
 /// A region of the window that widgets are added to.
@@ -71,8 +70,8 @@ pub struct Ui<'a> {
     /// Contents that are on their way out keep their look but no longer react.
     inert: bool,
 
-    /// Whether this is drawn at another size than it is laid out at. The pointer cannot reach it then,
-    /// as it would find things where nobody sees them.
+    /// Whether this is drawn at another size than it is laid out at. The pointer cannot reach it
+    /// then, as it would find things where nobody sees them.
     is_scaled: bool,
 
     opacity: f32,
@@ -134,7 +133,7 @@ impl<'a> Ui<'a> {
         }
     }
 
-    // ---- Context ----------------------------------------------------------------------------------
+    // ---- Context --------------------------------------------------------------------------------
 
     /// The context.
     pub fn ctx(&self) -> &Context {
@@ -146,10 +145,12 @@ impl<'a> Ui<'a> {
         self.ctx
     }
 
+    /// The colours to draw with.
     pub fn theme(&self) -> &Theme {
         self.ctx.theme()
     }
 
+    /// The current style: sizes, fonts, glass and motion.
     pub fn style(&self) -> &Style {
         self.ctx.style()
     }
@@ -174,7 +175,7 @@ impl<'a> Ui<'a> {
         Painter::new(self.ctx, layer, self.opacity)
     }
 
-    // ---- Identity ---------------------------------------------------------------------------------
+    // ---- Identity -------------------------------------------------------------------------------
 
     /// This `Ui`'s id. Widgets inside derive theirs from it.
     pub fn id(&self) -> Id {
@@ -186,16 +187,17 @@ impl<'a> Ui<'a> {
         self.id.with(salt)
     }
 
-    /// An id for a widget that has no label to be told apart by. It depends on how many such widgets
-    /// came before in this `Ui`, so do not use it for widgets with state that must survive rows
-    /// being added or removed above them.
+    /// An id for a widget that has no label to be told apart by. It depends on how many such
+    /// widgets came before in this `Ui`, so do not use it for widgets with state that must survive
+    /// rows being added or removed above them.
     pub fn next_auto_id(&mut self) -> Id {
         self.auto_ids += 1;
         self.auto_base.with(self.auto_ids)
     }
 
-    // ---- Geometry ---------------------------------------------------------------------------------
+    // ---- Geometry -------------------------------------------------------------------------------
 
+    /// Which layer the widgets are drawn in.
     pub fn layer(&self) -> Layer {
         self.layer
     }
@@ -205,7 +207,7 @@ impl<'a> Ui<'a> {
         self.region
     }
 
-    /// Where the next widget goes.
+    /// The position of the next widget.
     pub fn cursor(&self) -> Vec2 {
         self.cursor
     }
@@ -253,12 +255,21 @@ impl<'a> Ui<'a> {
         rect.overlaps(self.clip)
     }
 
+    /// Asks for another frame while `rect` is in view, for something that never stops moving. Out
+    /// of view it would only cost power.
+    pub fn repaint_while_visible(&self, rect: Rect) {
+        if self.is_visible(rect) {
+            self.ctx.request_repaint();
+        }
+    }
+
     /// Whether the pointer is over `rect` and not covered by a higher layer. Unlike a response's
     /// `hovered`, widgets inside `rect` do not take it away.
     pub fn rect_contains_pointer(&self, rect: Rect) -> bool {
         self.ctx.pointer_inside(self.reachable(rect), self.layer)
     }
 
+    /// The placement of widgets.
     pub fn layout(&self) -> Layout {
         self.layout
     }
@@ -273,6 +284,7 @@ impl<'a> Ui<'a> {
         self.layout.spacing = Some(spacing);
     }
 
+    /// Whether widgets react to the user.
     pub fn is_enabled(&self) -> bool {
         self.enabled
     }
@@ -307,7 +319,7 @@ impl<'a> Ui<'a> {
         self.opacity *= opacity.clamp(0.0, 1.0);
     }
 
-    // ---- Allocation -------------------------------------------------------------------------------
+    // ---- Allocation -----------------------------------------------------------------------------
 
     /// Takes room for an item of `size` at the cursor and moves the cursor past it.
     pub fn allocate_space(&mut self, size: Vec2) -> Rect {
@@ -442,7 +454,7 @@ impl<'a> Ui<'a> {
         strip
     }
 
-    // ---- Children ---------------------------------------------------------------------------------
+    // ---- Children -------------------------------------------------------------------------------
 
     /// A child `Ui` for `region` with `layout`, sharing this one's id, layer, clip and state. The
     /// parent does not count the child's area as used. Containers do that themselves.
@@ -492,8 +504,8 @@ impl<'a> Ui<'a> {
         inner
     }
 
-    /// Runs `add` in a child with room for `size`, which is drawn smaller or larger so that it is as
-    /// wide as `area`. Only for things that nobody can click, since presses are not scaled.
+    /// Runs `add` in a child with room for `size`, which is drawn smaller or larger so that it is
+    /// as wide as `area`. Only for things that nobody can click, since presses are not scaled.
     pub(crate) fn scaled_into(&mut self, area: Rect, size: Vec2, add: impl FnOnce(&mut Ui<'_>)) {
         let layer = self.layer;
         let room = area.centered(size.x, size.y);
@@ -557,8 +569,8 @@ impl<'a> Ui<'a> {
         response
     }
 
-    /// Runs `add` with other glass than the rest of the window, such as a more solid one over a bright
-    /// picture.
+    /// Runs `add` with other glass than the rest of the window, such as a more solid one over a
+    /// bright picture.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -725,8 +737,10 @@ impl<'a> Ui<'a> {
         self.allocate_ui(size, Layout::top_down().with_spacing(gap), add)
     }
 
-    /// How wide to make a widget that gives way to others in the same row: `ideal`, or less when
-    /// `reserved` pixels are needed next to it, down to `min`. Below that the others have to go.
+    /// The width for a widget that gives way to others in the same row.
+    ///
+    /// This is `ideal`, or less when `reserved` pixels are needed next to it, down to `min`. Below
+    /// that the others have to go.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -762,8 +776,8 @@ impl<'a> Ui<'a> {
         add(&mut self.child(area, layout))
     }
 
-    /// Runs `add` for something that comes and goes. It is as visible as `amount` says, from 0 to 1,
-    /// takes only that share of its room, and reacts once it is fully there.
+    /// Runs `add` for something that comes and goes. It is as visible as `amount` says, from 0 to
+    /// 1, takes only that share of its room, and reacts once it is fully there.
     ///
     /// ```
     /// use pgui::prelude::*;
@@ -1045,6 +1059,44 @@ impl<'a> Ui<'a> {
         self.hover_response(used, id)
     }
 
+    /// Runs `add` for something flexible and a column of a fixed width beside it, `gap` apart. The
+    /// column goes below when there would be fewer than `min_width` pixels left next to it.
+    ///
+    /// `add` gets the width for the flexible part, which comes first.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn photo_editor(ui: &mut Ui<'_>, photo: Texture, brightness: &mut f32) {
+    ///     const CONTROLS: f32 = 300.0;
+    ///
+    ///     ui.beside_column(200.0, CONTROLS, 24.0, |ui, width| {
+    ///         ui.image(photo, Vec2::new(width, width * 0.6));
+    ///         ui.vertical(|ui| ui.slider(brightness, 0.0..=1.0));
+    ///     });
+    /// }
+    /// ```
+    pub fn beside_column<R>(
+        &mut self,
+        min_width: f32,
+        column: f32,
+        gap: f32,
+        add: impl FnOnce(&mut Ui<'_>, f32) -> R,
+    ) -> InnerResponse<R> {
+        let room = self.available_width();
+        let beside = room - gap - column;
+
+        let (width, layout) = if beside >= min_width {
+            (beside, Layout::left_to_right())
+        } else {
+            (room, Layout::top_down())
+        };
+
+        let layout = layout.with_cross_align(Align::Start).with_spacing(gap);
+
+        self.with_layout(layout, |ui| add(ui, width))
+    }
+
     /// Runs `add` with corners at a fixed roundness instead of the user's preference.
     pub fn with_roundness<R>(&mut self, roundness: f32, add: impl FnOnce(&mut Ui<'_>) -> R) -> R {
         let layer = self.layer;
@@ -1170,8 +1222,9 @@ impl<'a> Ui<'a> {
         add(&mut child)
     }
 
-    // ---- Widgets ----------------------------------------------------------------------------------
+    // ---- Widgets --------------------------------------------------------------------------------
 
+    /// Shows a widget in the next place of the layout.
     pub fn add(&mut self, widget: impl Widget) -> Response {
         widget.ui(self)
     }
@@ -1220,6 +1273,38 @@ mod tests {
 
     use super::*;
     use crate::{Context, RawInput};
+
+    #[test]
+    fn a_column_goes_below_when_there_is_too_little_room_beside_it() {
+        const MIN_WIDTH: f32 = 200.0;
+        const COLUMN: Vec2 = Vec2::new(300.0, 80.0);
+        const GAP: f32 = 20.0;
+
+        let layout_at = |window: f32| {
+            let input = RawInput {
+                screen_size: Vec2::new(window, 600.0),
+                ..RawInput::default()
+            };
+
+            let mut places = (Rect::ZERO, Rect::ZERO);
+            Context::new().run(input, |ui| {
+                ui.beside_column(MIN_WIDTH, COLUMN.x, GAP, |ui, width| {
+                    let flexible = ui.allocate_space(Vec2::new(width, 50.0));
+                    places = (flexible, ui.allocate_space(COLUMN));
+                });
+            });
+
+            places
+        };
+
+        let (flexible, column) = layout_at(520.0);
+        assert_eq!(flexible.w, MIN_WIDTH);
+        assert_eq!(column.origin(), Vec2::new(MIN_WIDTH + GAP, 0.0));
+
+        let (flexible, column) = layout_at(519.0);
+        assert_eq!(flexible.w, 519.0);
+        assert_eq!(column.origin(), Vec2::new(0.0, 50.0 + GAP));
+    }
 
     #[test]
     fn a_centred_row_puts_tall_widgets_in_the_middle_and_below_what_came_before() {

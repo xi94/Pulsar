@@ -1,14 +1,14 @@
-//! What every kind of weather has in common: the wind, and layers of particles that fill the window
-//! evenly.
+//! The parts that every kind of weather shares: the wind, and layers of particles that fill the
+//! window evenly.
 
 use crate::{Lerp, Rect, Vec2};
 
 /// Particles fall in this many layers. The later ones are closer, larger and faster.
 pub(super) const LAYERS: usize = 4;
 
-/// Something that falls.
+/// A falling particle.
 pub(super) trait Falling: Sized {
-    /// How many of each layer a window of 680 × 312 pixels has.
+    /// The number of particles per layer in a window of 680 × 312 pixels.
     const DENSITY: [f32; LAYERS];
 
     /// A new one of `layer`, somewhere in `region`.
@@ -20,8 +20,8 @@ pub(super) struct Layers<P> {
     pub(super) by_depth: [Vec<P>; LAYERS],
     pub(super) random: Random,
 
-    /// The largest size the window has had. Particles outside of a smaller one keep falling, so that
-    /// they are there when it grows again.
+    /// The largest size the window has had. Particles outside of a smaller one keep falling, so
+    /// that they are there when it grows again.
     pub(super) size: Vec2,
 }
 
@@ -36,8 +36,8 @@ impl<P> Default for Layers<P> {
 }
 
 impl<P: Falling> Layers<P> {
-    /// Fills a window of `size` with `amount` times the usual number. What already falls stays where
-    /// it is.
+    /// Fills a window of `size` with `amount` times the usual number. What already falls stays
+    /// where it is.
     pub(super) fn fill(&mut self, size: Vec2, amount: f32) {
         if size.x > self.size.x {
             let added = Rect::new(self.size.x, 0.0, size.x - self.size.x, self.size.y);
@@ -80,7 +80,7 @@ impl<P: Falling> Layers<P> {
         }
     }
 
-    /// How many particles a layer should have.
+    /// The number of particles a layer should have.
     fn wanted(&self, layer: usize, amount: f32) -> usize {
         const REFERENCE_AREA: f32 = 680.0 * 312.0;
 
@@ -107,8 +107,8 @@ impl Wind {
         self.time
     }
 
-    /// How hard it blows to the right at `place`, or to the left below zero. Its strength is the most
-    /// it reaches in either direction.
+    /// The strength of the wind at `place`, positive to the right. It stays between the
+    /// weather's wind strength in either direction.
     pub(super) fn at(&self, place: Vec2) -> f32 {
         const BROAD_SHARE: f32 = 0.65;
 

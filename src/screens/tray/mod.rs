@@ -1,5 +1,5 @@
-//! What the tray icon shows without opening the window: a menu to log in from, and a notice about the
-//! login that is going on.
+//! The windows of the tray icon: a menu to log in from, and a notice about the login that is going
+//! on.
 
 mod accounts;
 mod form;
@@ -27,7 +27,7 @@ pub(crate) const MENU_SIZE: Vec2 = Vec2::new(448.0, 560.0);
 const MIN_HEIGHT: f32 = 168.0;
 const RAIL_WIDTH: f32 = 56.0;
 
-/// What the menu shows.
+/// The contents of the menu.
 #[derive(Clone, Copy)]
 pub(crate) struct TrayView<'a> {
     pub(crate) library: LibraryView<'a>,
@@ -47,7 +47,7 @@ pub(crate) enum VaultState {
     Missing,
 }
 
-/// What there is to say about an update.
+/// The state of an update, as the menu shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UpdateState {
     None,
@@ -55,7 +55,7 @@ pub(crate) enum UpdateState {
     Installing,
 }
 
-/// What the menu asks for besides its commands.
+/// A request from the menu besides its commands.
 #[derive(Debug)]
 pub(crate) enum TrayRequest {
     Unlock(Zeroizing<String>),
@@ -98,7 +98,7 @@ impl Tool {
     }
 }
 
-/// Something in the menu that the pointer or the arrow keys can light up.
+/// An item in the menu that the pointer or the arrow keys can highlight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Spot {
     Game(Game),
@@ -196,7 +196,7 @@ impl TrayMenu {
         request
     }
 
-    // ---- The rail -----------------------------------------------------------------------------
+    // ---- The rail -------------------------------------------------------------------------------
 
     /// Shows the games over the tools. Returns how high it would like to be, and what was clicked.
     fn show_rail(
@@ -282,7 +282,7 @@ impl TrayMenu {
         }
     }
 
-    // ---- The page beside it -------------------------------------------------------------------
+    // ---- The page beside it ---------------------------------------------------------------------
 
     /// Shows the accounts or the form. Returns how high the page would like to be.
     fn show_page(
@@ -363,7 +363,7 @@ impl TrayMenu {
         Some(TrayRequest::Close)
     }
 
-    // ---- What is lit --------------------------------------------------------------------------
+    // ---- What is lit ----------------------------------------------------------------------------
 
     /// Lights up what the pointer moved to. `is_here` tells which spots belong to the part of the
     /// menu that `hovered` comes from, and those go dark once the pointer has left them.
@@ -420,10 +420,12 @@ impl TrayMenu {
 
         if ui.input_mut().consume_key(Key::Left) {
             let chosen = Spot::Game(game);
-            self.lit = rail()
-                .into_iter()
-                .find(|&spot| spot == chosen)
-                .or_else(|| rail().first().copied());
+            let rail = rail();
+            self.lit = if rail.contains(&chosen) {
+                Some(chosen)
+            } else {
+                rail.first().copied()
+            };
         }
 
         if ui.input_mut().consume_key(Key::Right) {
@@ -460,7 +462,7 @@ impl TrayMenu {
     }
 }
 
-/// What came of showing the games.
+/// The result of showing the games.
 struct ShownGames {
     height: f32,
     hovered: Option<Game>,

@@ -12,13 +12,13 @@ const PLAY_BUTTON: &str = "Play";
 const SIGN_IN_BUTTON: &str = "Sign in";
 const LOGIN_ERROR: &str = "Login error";
 
-/// What Riot writes on the page itself when a sign-in is refused.
+/// The messages that Riot shows on the page when a sign-in is refused.
 const KNOWN_ERRORS: [&str; 2] = [
     "Your login credentials don't match an account in our system.",
     "Sorry, we're having trouble signing you in right now. Please try again later.",
 ];
 
-/// What sort of element something on the page is.
+/// The kind of an element on the page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Kind {
     Button,
@@ -57,7 +57,7 @@ impl Node {
     }
 }
 
-/// Where the two fields of the sign-in form are in the list.
+/// The indices of the two fields of the sign-in form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Fields {
     pub(crate) username: usize,
@@ -106,7 +106,7 @@ fn find_button(page: &[Node], name: &str) -> Option<usize> {
         .position(|node| node.kind == Kind::Button && node.is_named(name))
 }
 
-/// What the page shows. `is_enabled` is asked about the Play button, by its place in the list.
+/// The contents of the page. `is_enabled` is asked about the Play button, by its place in the list.
 pub(crate) fn view_of(page: &[Node], is_enabled: impl FnOnce(usize) -> bool) -> ClientView {
     if let Some(fields) = find_fields(page) {
         return ClientView {
@@ -126,7 +126,7 @@ pub(crate) fn view_of(page: &[Node], is_enabled: impl FnOnce(usize) -> bool) -> 
     }
 }
 
-/// What the form says went wrong, which is empty when its words can't be read.
+/// The form's error message, which is empty when it cannot be read.
 fn login_error(page: &[Node], fields: Fields) -> Option<String> {
     let tooltip = page.iter().find(|node| node.kind == Kind::Tooltip);
 

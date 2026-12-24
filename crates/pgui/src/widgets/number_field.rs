@@ -8,6 +8,8 @@ use crate::ui::{Align2, Id, Layout, Ui};
 use crate::widgets::TextEdit;
 
 const STYLE: TextStyle = TextStyle::Secondary;
+const MIN_PADDING: f32 = 6.0;
+const UNIT_GAP: f32 = 2.0;
 
 /// Shows a number that can be typed over, with a unit after it that stays where it is.
 ///
@@ -17,14 +19,14 @@ pub(crate) struct NumberField<'a> {
     pub(crate) id: Id,
     pub(crate) number: String,
 
-    /// What comes after the number. It keeps a small distance, unless it brings a space of its own.
+    /// The unit after the number. It keeps a small distance, unless it brings a space of its own.
     pub(crate) unit: &'a str,
 
     /// Whether it has an edge of its own, for one that is not already inside a frame.
     pub(crate) is_framed: bool,
 }
 
-/// What came of showing a [`NumberField`].
+/// The result of showing a [`NumberField`].
 #[derive(Debug)]
 pub(crate) struct NumberEntry {
     /// The number that was typed, once it counts.
@@ -33,7 +35,7 @@ pub(crate) struct NumberEntry {
     pub(crate) has_focus: bool,
 }
 
-/// What is being typed.
+/// The text while it is typed.
 #[derive(Debug, Clone)]
 struct Typed {
     text: String,
@@ -43,10 +45,16 @@ struct Typed {
 }
 
 impl NumberField<'_> {
+    /// The width that shows `number` and `unit` in full.
+    pub(crate) fn natural_width(ui: &Ui<'_>, number: &str, unit: &str) -> f32 {
+        let number_width = ui.ctx().text_width(STYLE, number);
+        let unit_width = ui.ctx().text_width(STYLE, unit);
+
+        (number_width + gap_before(unit) + unit_width + MIN_PADDING * 2.0).ceil()
+    }
+
     pub(crate) fn show(self, ui: &mut Ui<'_>, area: Rect) -> NumberEntry {
-        const MIN_PADDING: f32 = 6.0;
         const MAX_LENGTH: usize = 7;
-        const UNIT_GAP: f32 = 2.0;
 
         let typed: Option<Typed> = ui.ctx_mut().memory_mut().take(self.id);
         let was_typing = typed.is_some();
@@ -58,8 +66,7 @@ impl NumberField<'_> {
         // The number and its unit stay in the middle together while the number is typed.
         let number_width = ui.ctx().text_width(STYLE, &text);
         let unit_width = ui.ctx().text_width(STYLE, self.unit);
-        let has_own_gap = self.unit.is_empty() || self.unit.starts_with(' ');
-        let unit_gap = if has_own_gap { 0.0 } else { UNIT_GAP };
+        let unit_gap = gap_before(self.unit);
 
         let free = area.w - number_width - unit_gap - unit_width;
         let padding = (free * 0.5).floor().max(MIN_PADDING);
@@ -114,6 +121,15 @@ impl NumberField<'_> {
             entered: was_typing.then(|| read_number(&text)).flatten(),
             has_focus: false,
         }
+    }
+}
+
+/// The space between a number and `unit`, for a unit that does not bring its own.
+fn gap_before(unit: &str) -> f32 {
+    if unit.is_empty() || unit.starts_with(' ') {
+        0.0
+    } else {
+        UNIT_GAP
     }
 }
 

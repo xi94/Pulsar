@@ -1,19 +1,25 @@
-//! How long every step of a login took.
+//! The timings of the steps of a login.
 
 use std::time::{Duration, Instant};
 
 /// The steps of a login, in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Step {
+    /// Opening the Riot Client until its form can be filled in.
     StartClient,
+
+    /// Sending the form until Riot answers.
     SignIn,
+
+    /// Pressing Play until the game runs.
     StartGame,
 }
 
 impl Step {
+    /// Every step, in order.
     pub const ALL: [Self; 3] = [Self::StartClient, Self::SignIn, Self::StartGame];
 
-    /// What to call the step while it is in `state`.
+    /// The label of the step while it is in `state`.
     ///
     /// ```
     /// use riot_client::{Step, StepState};
@@ -40,12 +46,19 @@ impl Step {
     }
 }
 
-/// How far a step is.
+/// The state of a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StepState {
+    /// It has not started yet.
     Waiting,
+
+    /// It is going on right now.
     Running,
+
+    /// It worked.
     Done,
+
+    /// It did not work, and the login ended with it.
     Failed,
 
     /// The login worked, but this last step is for the user to do in the client.
@@ -55,7 +68,10 @@ pub enum StepState {
 /// A step, how far it is and how long it has taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimedStep {
+    /// Which step it is.
     pub step: Step,
+
+    /// Its state.
     pub state: StepState,
 
     /// Zero while the step is waiting.
@@ -109,7 +125,8 @@ impl Timeline {
             .map(move |step| self.timed(step, now))
     }
 
-    /// The step that the login is at, or the one it ended with. Before it starts, that is the first.
+    /// The step that the login is at, or the one it ended with. Before it starts, that is the
+    /// first.
     ///
     /// ```
     /// use std::time::Instant;

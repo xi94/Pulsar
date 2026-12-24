@@ -8,7 +8,10 @@ use crate::screens::library::{
 };
 
 const HERO_HEIGHT: f32 = 92.0;
+
+/// The least height of a row. Large text makes the rows higher.
 const ROW_HEIGHT: f32 = 52.0;
+
 const MOST_ROWS: usize = 5;
 
 const LIST_MARGIN: Margin = Margin {
@@ -18,7 +21,7 @@ const LIST_MARGIN: Margin = Margin {
     bottom: 6.0,
 };
 
-/// What people did on the page, and how high it would like to be.
+/// The user's action on the page, and its preferred height.
 #[derive(Debug, Default)]
 pub(super) struct AccountsPage {
     pub(super) height: f32,
@@ -53,9 +56,10 @@ pub(super) fn show_accounts(
 
     let ids: Vec<AccountId> = accounts.iter().map(|account| account.id).collect();
     let rows = ids.len().min(MOST_ROWS) as f32;
-    page.height = HERO_HEIGHT + rows * ROW_HEIGHT + LIST_MARGIN.vertical();
+    let row_height = row_height(ui);
+    page.height = HERO_HEIGHT + rows * row_height + LIST_MARGIN.vertical();
 
-    let mut list = TileList::rows(("tray accounts", view.game), ROW_HEIGHT)
+    let mut list = TileList::rows(("tray accounts", view.game), row_height)
         .margin(LIST_MARGIN)
         .ruled(RULE_LEFT, RULE_RIGHT)
         .highlight(lit)
@@ -118,6 +122,7 @@ fn show_hero(ui: &mut Ui<'_>, view: &LibraryView<'_>) -> bool {
 
         let title = Label::new(view.game.title())
             .style(TextStyle::TitleStrong)
+            .or_smaller(TextStyle::BodyStrong)
             .over_picture();
 
         line.add(title.width(line.available_width()));
@@ -125,11 +130,22 @@ fn show_hero(ui: &mut Ui<'_>, view: &LibraryView<'_>) -> bool {
     })
 }
 
+fn row_height(ui: &Ui<'_>) -> f32 {
+    const PADDING_Y: f32 = 5.0;
+
+    let ctx = ui.ctx();
+    let lines =
+        ctx.line_height(TextStyle::BodyStrong) + LINE_GAP + ctx.line_height(TextStyle::Secondary);
+
+    ctx.snap((lines + PADDING_Y * 2.0).max(ROW_HEIGHT))
+}
+
 /// Says that the game has no accounts. Returns the room it takes.
 fn show_empty_note(ui: &mut Ui<'_>) -> f32 {
     const LINE: f32 = 28.0;
 
-    let height = LINE + LIST_MARGIN.vertical();
+    let line = ui.ctx().line_height(TextStyle::Body).max(LINE);
+    let height = line + LIST_MARGIN.vertical();
     let size = Vec2::new(ui.available_width(), height);
 
     ui.allocate_ui(size, Layout::left_to_right(), |ui| {
@@ -145,6 +161,9 @@ const SLOT: f32 = 36.0;
 const SLOT_INSET: f32 = 8.0;
 const TEXT_GAP: f32 = 10.0;
 
+/// The space between the name of an account and its rank.
+const LINE_GAP: f32 = 1.0;
+
 fn show_row(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     const PICTURE: f32 = 30.0;
     const REGION_INSET: f32 = 12.0;
@@ -152,7 +171,7 @@ fn show_row(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     const REGION_GAP: f32 = 8.0;
     const REGION_TRACKING: f32 = 1.05;
 
-    /// Where the names start in games that have no profile pictures.
+    /// The start of the names in games without profile pictures.
     const TEXT_INSET: f32 = 14.0;
 
     let margin = Margin {
@@ -167,7 +186,7 @@ fn show_row(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     };
 
     Frame::none().margin(margin).show(ui, |ui| {
-        ui.row(ROW_HEIGHT, |ui| {
+        ui.row(row_height(ui), |ui| {
             ui.set_spacing(0.0);
 
             if view.game.ranked().is_some() {
@@ -181,13 +200,14 @@ fn show_row(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
                     .style(TextStyle::CaptionStrong)
                     .small_caps(REGION_TRACKING)
                     .faint()
-                    .width(REGION_ROOM)
                     .align(Align::End);
 
-                let place = ui.cut(Side::Right, REGION_ROOM);
+                let room = region.natural_width(ui.ctx()).ceil().max(REGION_ROOM);
+                let place = ui.cut(Side::Right, room);
 
                 ui.cut(Side::Right, REGION_GAP);
-                ui.child(place, Layout::left_to_right()).add(region);
+                ui.child(place, Layout::left_to_right())
+                    .add(region.width(room));
             }
 
             show_name_and_rank(ui, view, account);
@@ -197,7 +217,6 @@ fn show_row(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
 
 fn show_name_and_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     const NOTE_GAP: f32 = 6.0;
-    const LINE_GAP: f32 = 1.0;
 
     let (name, _) = account.display_name();
     let name = Label::new(name).style(TextStyle::BodyStrong);

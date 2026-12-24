@@ -7,7 +7,7 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-/// Where the client keeps the settings file, seen from the folder for the data of programs.
+/// The path of the client's settings file, relative to the folder for application data.
 const PLACE: &str = "Riot Games/Riot Client/Data/RiotGamesPrivateSettings.yaml";
 
 const PARENT: &str = "psl";

@@ -1,4 +1,4 @@
-//! How an application starts.
+//! Start-up options of an application.
 
 use crate::Vec2;
 use crate::platform::{ScreenPoint, SingleInstance};
@@ -13,12 +13,14 @@ pub struct AppOptions {
     /// The window title shown in the taskbar, dock and window switcher.
     pub title: String,
 
+    /// The initial size of the window's contents, in logical pixels.
     pub size: Vec2,
 
     /// The smallest size the window can be resized to.
     pub min_size: Vec2,
 
-    /// Where the window opens. Without a place it opens in the middle of the main display.
+    /// The position at which the window opens. Without one it opens in the middle of the main
+    /// display.
     pub position: Option<ScreenPoint>,
 
     /// Whether the user can change the size of the window. One that keeps its size cannot be
@@ -28,6 +30,7 @@ pub struct AppOptions {
     /// A PNG used as the window and taskbar icon. Ignored on macOS, where the bundle supplies it.
     pub icon_png: Option<&'static [u8]>,
 
+    /// The colours the application starts with.
     pub theme: Theme,
 
     /// The starting style: accent, roundness, glass, motion, backdrop, spacing and text sizes.
@@ -36,6 +39,7 @@ pub struct AppOptions {
     /// Fonts to use instead of the system interface font.
     pub fonts: Option<FontSources>,
 
+    /// Which graphics API to use, and how frames are paced.
     pub renderer: RendererSettings,
 
     /// The proof that no other copy runs. The window comes to the front when one is started.
@@ -46,6 +50,7 @@ pub struct AppOptions {
 }
 
 impl AppOptions {
+    /// The defaults, for an application called `title`.
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -63,12 +68,14 @@ impl AppOptions {
         }
     }
 
+    /// Sets how large the window's contents are at first.
     #[must_use]
     pub fn with_size(mut self, width: f32, height: f32) -> Self {
         self.size = Vec2::new(width, height);
         self
     }
 
+    /// Sets the smallest size the window can be resized to.
     #[must_use]
     pub fn with_min_size(mut self, width: f32, height: f32) -> Self {
         self.min_size = Vec2::new(width, height);
@@ -76,8 +83,8 @@ impl AppOptions {
     }
 
     /// Opens the window where [`Window::position`](crate::Window::position) said it was the last
-    /// time. It opens in the middle of the main display if that is `None`, or if the place is out of
-    /// reach because a display is gone.
+    /// time. It opens in the middle of the main display if that is `None`, or if the place is out
+    /// of reach because a display is gone.
     ///
     /// ```
     /// use pgui::{AppOptions, ScreenPoint};
@@ -99,18 +106,21 @@ impl AppOptions {
         self.with_size(width, height).with_min_size(width, height)
     }
 
+    /// Sets the window and taskbar icon from a PNG.
     #[must_use]
     pub fn with_icon(mut self, png: &'static [u8]) -> Self {
         self.icon_png = Some(png);
         self
     }
 
+    /// Sets the colours the application starts with.
     #[must_use]
     pub fn with_theme(mut self, theme: impl Into<Theme>) -> Self {
         self.theme = theme.into();
         self
     }
 
+    /// Sets the starting style.
     #[must_use]
     pub fn with_style(mut self, style: Style) -> Self {
         self.style = style;
@@ -124,6 +134,7 @@ impl AppOptions {
         self
     }
 
+    /// Sets which graphics API to use, and how frames are paced.
     #[must_use]
     pub fn with_renderer(mut self, renderer: RendererSettings) -> Self {
         self.renderer = renderer;

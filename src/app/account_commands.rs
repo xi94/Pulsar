@@ -1,4 +1,4 @@
-//! What the commands about accounts do.
+//! The commands that concern accounts.
 
 use std::time::{Duration, Instant};
 
@@ -26,7 +26,7 @@ pub(super) struct CopiedPassword {
 }
 
 impl Pulsar {
-    pub(super) fn copy_username(&mut self, ctx: &mut Context, account: AccountId) {
+    pub(super) fn copy_username(&self, ctx: &mut Context, account: AccountId) {
         let Some(account) = self.vault.library.get(account) else {
             return;
         };
@@ -71,7 +71,7 @@ impl Pulsar {
     }
 
     pub(super) fn open_profile(
-        &mut self,
+        &self,
         ctx: &mut Context,
         account: AccountId,
         game: Game,

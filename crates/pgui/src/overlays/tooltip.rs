@@ -130,7 +130,7 @@ fn paint(ui: &mut Ui<'_>, state: &TooltipState, shown: f32) {
     });
 }
 
-/// Where a bubble of `size` goes. It starts `rise` closer to its widget and moves away from it.
+/// The area for a bubble of `size`. It starts `rise` closer to its widget and moves away from it.
 fn place(state: &TooltipState, size: Vec2, rise: f32, window: Rect) -> Rect {
     let anchor = state.anchor;
     let room = window.inset(WINDOW_MARGIN);

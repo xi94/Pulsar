@@ -17,7 +17,7 @@ const FIELD_BUTTON_MARGIN: f32 = 5.0;
 const OPTIONS_GAP: f32 = 28.0;
 const OPTION_GAP: f32 = 8.0;
 
-/// Where the middle of centred pages sits. Slightly above the middle looks centred.
+/// The vertical centre of centred pages. Slightly above the middle looks centred.
 const OPTICAL_CENTER: f32 = 0.455;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -25,20 +25,20 @@ pub(super) enum Page {
     /// Install Pulsar, or use it without.
     Choose,
 
-    /// Where to install it.
+    /// The folder to install to.
     Location,
 
     Working,
     Done,
     Failed,
 
-    /// How the installed Pulsar is set up.
+    /// The setup of the installed Pulsar.
     Manage,
     ConfirmUninstall,
 }
 
 impl Page {
-    /// How many steps into the setup the page is.
+    /// The depth of the page in the setup.
     fn depth(self) -> u32 {
         match self {
             Self::Choose | Self::Manage => 0,
@@ -53,7 +53,7 @@ impl Page {
     }
 }
 
-/// What the user asked for.
+/// The user's request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     ChooseInstall,
@@ -69,7 +69,7 @@ pub(super) enum Action {
     Close,
 }
 
-/// What the pages show and change.
+/// The data that the pages show and change.
 pub(super) struct View<'a> {
     pub(super) page: Page,
     pub(super) logo: Option<Texture>,
@@ -82,7 +82,7 @@ pub(super) struct View<'a> {
 
     pub(super) job: Option<&'a Job>,
 
-    /// How full the bar is, from 0 to 1.
+    /// The fill of the bar, from 0 to 1.
     pub(super) progress: f32,
 
     /// Whether the user has to wait.
@@ -207,7 +207,7 @@ impl View<'_> {
         action
     }
 
-    // ---- Pages -----------------------------------------------------------------------------------
+    // ---- Pages ----------------------------------------------------------------------------------
 
     fn show_choices(&self, ui: &mut Ui<'_>) -> Option<Action> {
         const HEADER_GAP: f32 = 30.0;
@@ -467,7 +467,7 @@ impl View<'_> {
         }
     }
 
-    // ---- Parts -----------------------------------------------------------------------------------
+    // ---- Parts ----------------------------------------------------------------------------------
 
     /// The logo and the name of the app.
     fn show_header(&self, ui: &mut Ui<'_>) {

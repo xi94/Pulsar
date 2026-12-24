@@ -2,13 +2,14 @@
 //!
 //! It takes a finished draw list and puts it on screen. On Windows it talks to Direct3D 11 itself,
 //! with OpenGL as the way out for broken drivers. That keeps programs small and quick to start.
-//! Everywhere else it goes through [wgpu](https://wgpu.rs), which draws with Metal on macOS and with
-//! Vulkan or OpenGL on Linux.
+//! Everywhere else it goes through [wgpu](https://wgpu.rs), which draws with Metal on macOS and
+//! with Vulkan or OpenGL on Linux.
 //!
 //! - Curves are tessellated and smoothed by 4× multisampling.
 //! - Colours blend in gamma space on a surface without sRGB conversion, which is what design tools
 //!   show.
-//! - Frosted glass comes from a half-size blur chain. It is only built in frames that contain glass.
+//! - Frosted glass comes from a half-size blur chain. It is only built in frames that contain
+//!   glass.
 
 pub(crate) mod backend;
 mod pacing;

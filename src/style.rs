@@ -5,7 +5,7 @@ use pgui::{Backdrop, CaretStyle, FontSizes, Motion, Weather, WeatherKind};
 
 use crate::settings::{self, BannerLook, DEFAULT_FONT, Settings};
 
-/// What the settings call 1, as a multiple of the speed animations are designed for.
+/// The speed that the settings call 1, as a multiple of the speed animations are designed for.
 const NORMAL_ANIMATION_SPEED: f32 = 1.1;
 
 /// The same for snow, which falls too gently otherwise.
@@ -68,8 +68,8 @@ pub(crate) fn of(settings: &Settings) -> Style {
     }
 }
 
-/// The glass of the library. It gets more solid as `look` gets stronger than usual, so that text on it
-/// can be read over any image.
+/// The glass of the library. It gets more solid as `look` gets stronger than usual, so that text on
+/// it can be read over any image.
 pub(crate) fn library_glass(usual: Glass, look: BannerLook) -> Glass {
     const READABLE_TINT: f32 = 0.88;
 
@@ -83,7 +83,7 @@ pub(crate) fn library_glass(usual: Glass, look: BannerLook) -> Glass {
     }
 }
 
-/// How the banner of a game shows behind the library.
+/// The look of a game's banner behind the library.
 pub(crate) fn banner(look: BannerLook, settings: &Settings) -> ArtLook {
     let has_pattern = settings.pattern != BackgroundStyle::None;
 

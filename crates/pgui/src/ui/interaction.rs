@@ -1,11 +1,13 @@
-//! Who the pointer and keyboard are talking to.
+//! Tracks which widget the pointer and the keyboard interact with.
 //!
 //! Interactive widgets register their rectangle in this frame's [`HitMap`]. Hover and press targets
 //! for a frame are resolved against the *previous* frame's map: by the time a widget asks "am I
 //! hovered?" it knows the answer even though widgets drawn above it later in the frame have not run
 //! yet. The cost is one frame of latency on newly appearing widgets, which nobody can see.
 
-use crate::input::{CursorKind, InputState};
+use std::collections::HashSet;
+
+use crate::input::{CursorKind, InputEvent, InputState, Key};
 use crate::ui::Id;
 use crate::{Rect, Vec2};
 
@@ -44,10 +46,13 @@ impl Layer {
     }
 }
 
-/// What a widget reacts to.
+/// The interactions a widget reacts to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Sense {
+    /// Reacts to clicks.
     pub click: bool,
+
+    /// Can be dragged.
     pub drag: bool,
 
     /// Takes keyboard focus when clicked.
@@ -84,8 +89,8 @@ impl Sense {
         cursor: CursorKind::Arrow,
     };
 
-    /// Something to look at, such as text or a picture. It can have a tooltip, and presses go to
-    /// what is under it.
+    /// Display only, such as text or a picture. It can have a tooltip, and presses go to what is
+    /// under it.
     pub const DISPLAY: Self = Self {
         passes_presses: true,
         ..Self::HOVER
@@ -166,13 +171,14 @@ pub(crate) struct HitEntry {
     /// Its whole rectangle, which may be scrolled out of view.
     pub bounds: Rect,
 
-    /// What it reacts to.
+    /// The interactions it reacts to.
     pub sense: Sense,
 
     pub layer: Layer,
 }
 
-/// A reserved place in a frame's stacking order. See [`Ui::reserve_interaction`](crate::Ui::reserve_interaction).
+/// A reserved place in a frame's stacking order. See
+/// [`Ui::reserve_interaction`](crate::Ui::reserve_interaction).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use = "fill the slot, or the place stays empty"]
 pub struct HitSlot {
@@ -187,10 +193,10 @@ pub(crate) struct HitMap {
     focus_order: Vec<Id>,
 
     /// Ids registered this frame, to catch two widgets sharing one (debug builds only).
-    seen: std::collections::HashSet<Id>,
+    seen: HashSet<Id>,
 
     /// Ids already warned about, so a clash is reported once instead of every frame.
-    warned: std::collections::HashSet<Id>,
+    warned: HashSet<Id>,
 }
 
 impl HitMap {
@@ -282,7 +288,7 @@ impl HitMap {
             .find_map(|layer| layer.iter().find(|entry| entry.id == id))
     }
 
-    /// How many widgets that take the keyboard are registered so far.
+    /// The number of registered widgets that take the keyboard.
     pub(crate) fn focusable_count(&self) -> usize {
         self.focus_order.len()
     }
@@ -319,17 +325,18 @@ pub(crate) struct Interaction {
     /// The widget under the pointer that a press would go to.
     pub hovered: Option<Id>,
 
-    /// The text or picture under the pointer that is on top of everything else. A press goes through
-    /// it, so what it lies on is hovered as well.
+    /// The text or picture under the pointer that is on top of everything else. A press goes
+    /// through it, so what it lies on is hovered as well.
     pub hovered_display: Option<Id>,
 
     /// The layer of whatever is topmost under the pointer, widget or not.
     pub hovered_layer: Option<Layer>,
 
-    /// The widget the primary button went down on, while held (and through the frame it is released).
+    /// The widget the primary button went down on, while held (and through the frame it is
+    /// released).
     pub active: Option<Id>,
 
-    /// How many clicks the active press counted.
+    /// The click count of the active press.
     pub active_clicks: u8,
 
     pub pressed: Option<Id>,
@@ -414,17 +421,11 @@ impl Interaction {
 
         // With Ctrl it is for applications, which often switch between pages with it.
         let is_tab_free = !std::mem::take(&mut self.keeps_tab) && !input.modifiers.control;
-        if is_tab_free && input.key_pressed(crate::input::event::Key::Tab) {
+        if is_tab_free && input.key_pressed(Key::Tab) {
             let backwards = input.modifiers.shift;
             if let Some(next) = self.previous.focus_after(self.focused, backwards) {
                 input.consume_where(|event| {
-                    matches!(
-                        event,
-                        crate::input::event::InputEvent::KeyDown {
-                            key: crate::input::event::Key::Tab,
-                            ..
-                        }
-                    )
+                    matches!(event, InputEvent::KeyDown { key: Key::Tab, .. })
                 });
 
                 self.focused = Some(next);
@@ -444,8 +445,8 @@ impl Interaction {
             .is_some_and(|entry| entry.layer == layer)
     }
 
-    /// Where the widget is that got the keyboard this frame, if it was registered after the first
-    /// `count` that take it.
+    /// The area of the widget that got the keyboard this frame, if it was registered after the
+    /// first `count` that take it.
     pub(crate) fn newly_focused_after(&self, count: usize) -> Option<Rect> {
         let focused = self
             .focused

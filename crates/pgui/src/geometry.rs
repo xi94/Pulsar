@@ -1,8 +1,8 @@
 //! Points, rectangles and corner radii in logical pixels.
 //!
-//! Every coordinate in the toolkit is a logical pixel: one unit is one pixel at 100% display scaling.
-//! The renderer multiplies by the window's scale factor at the very end, so layout code never needs to
-//! know which monitor it is on.
+//! Every coordinate in the toolkit is a logical pixel: one unit is one pixel at 100% display
+//! scaling. The renderer multiplies by the window's scale factor at the very end, so layout code
+//! never needs to know which monitor it is on.
 
 use std::ops::{Add, AddAssign, Mul, Sub};
 
@@ -20,14 +20,17 @@ impl Vec2 {
     /// The origin.
     pub const ZERO: Self = Self::new(0.0, 0.0);
 
+    /// A point or a size.
     pub const fn new(x: f32, y: f32) -> Self {
         Self { x, y }
     }
 
+    /// The distance from the origin.
     pub fn length(self) -> f32 {
         self.x.hypot(self.y)
     }
 
+    /// The distance to `other`.
     pub fn distance(self, other: Self) -> f32 {
         (other - self).length()
     }
@@ -69,7 +72,10 @@ impl Mul<f32> for Vec2 {
 /// edges, so rectangles laid side by side never both claim the pixel between them.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Rect {
+    /// The left edge.
     pub x: f32,
+
+    /// The top edge.
     pub y: f32,
 
     /// Width, never negative for rectangles produced by this module.
@@ -103,14 +109,17 @@ impl Rect {
         )
     }
 
+    /// The right edge, the first position that is no longer inside.
     pub fn right(self) -> f32 {
         self.x + self.w
     }
 
+    /// The bottom edge, the first position that is no longer inside.
     pub fn bottom(self) -> f32 {
         self.y + self.h
     }
 
+    /// The top-left corner.
     pub fn origin(self) -> Vec2 {
         Vec2::new(self.x, self.y)
     }
@@ -120,6 +129,7 @@ impl Rect {
         Vec2::new(self.w, self.h)
     }
 
+    /// The point in the middle.
     pub fn center(self) -> Vec2 {
         Vec2::new(self.x + self.w * 0.5, self.y + self.h * 0.5)
     }
@@ -144,7 +154,8 @@ impl Rect {
         self.overlaps_vertically(other) && self.right() > other.x && self.x < other.right()
     }
 
-    /// Shrinks the rectangle by `horizontal` on the left and right and `vertical` on the top and bottom.
+    /// Shrinks the rectangle by `horizontal` on the left and right and `vertical` on the top and
+    /// bottom.
     ///
     /// Negative amounts grow it. The size never goes below zero.
     pub fn inset_xy(self, horizontal: f32, vertical: f32) -> Self {
@@ -179,7 +190,8 @@ impl Rect {
         )
     }
 
-    /// The smallest rectangle covering both. An empty rectangle (zero width and height) adds nothing.
+    /// The smallest rectangle covering both. An empty rectangle (zero width and height) adds
+    /// nothing.
     pub fn union(self, other: Self) -> Self {
         if self.w <= 0.0 && self.h <= 0.0 {
             return other;
@@ -209,6 +221,7 @@ impl Rect {
         Self::new(self.x + offset.x, self.y + offset.y, self.w, self.h)
     }
 
+    /// The rectangle made `scale` times as large, with its middle where it was.
     pub fn scale_from_center(self, scale: f32) -> Self {
         self.inset_xy(self.w * (1.0 - scale) * 0.5, self.h * (1.0 - scale) * 0.5)
     }
@@ -277,8 +290,10 @@ pub struct CornerRadii {
 }
 
 impl CornerRadii {
+    /// No rounding at all.
     pub const SQUARE: Self = Self::all(0.0);
 
+    /// The same radius for every corner.
     pub const fn all(radius: f32) -> Self {
         Self {
             top_left: radius,
@@ -298,6 +313,36 @@ impl CornerRadii {
         }
     }
 
+    /// The radii for `part` of something that has these radii and fills `whole`. Only the corners
+    /// they share stay round.
+    ///
+    /// ```
+    /// use pgui::{CornerRadii, Rect};
+    ///
+    /// let card = Rect::new(0.0, 0.0, 200.0, 100.0);
+    /// let heading = Rect::new(0.0, 0.0, 200.0, 30.0);
+    ///
+    /// let radii = CornerRadii::all(8.0).for_part(heading, card);
+    /// assert_eq!(radii, CornerRadii::new(8.0, 8.0, 0.0, 0.0));
+    /// ```
+    #[must_use]
+    pub fn for_part(self, part: Rect, whole: Rect) -> Self {
+        const TOLERANCE: f32 = 0.5;
+
+        let meets = |own: f32, edge: f32| (own - edge).abs() <= TOLERANCE;
+        let (left, right) = (meets(part.x, whole.x), meets(part.right(), whole.right()));
+        let (top, bottom) = (meets(part.y, whole.y), meets(part.bottom(), whole.bottom()));
+        let kept = |is_shared: bool, radius: f32| if is_shared { radius } else { 0.0 };
+
+        Self {
+            top_left: kept(top && left, self.top_left),
+            top_right: kept(top && right, self.top_right),
+            bottom_right: kept(bottom && right, self.bottom_right),
+            bottom_left: kept(bottom && left, self.bottom_left),
+        }
+    }
+
+    /// Whether no corner is rounded.
     pub fn is_square(self) -> bool {
         self.top_left <= 0.0
             && self.top_right <= 0.0
@@ -351,6 +396,20 @@ pub(crate) fn lerp<T: Lerp>(from: T, to: T, amount: f32) -> T {
     from.lerp(to, amount)
 }
 
+/// Splits `room` among parts that need these widths. The shares are equal, unless that is too little
+/// for one of them. Then every part gets what it needs and an equal share of the rest.
+pub(crate) fn fair_shares(needs: &[f32], room: f32) -> Vec<f32> {
+    let count = needs.len().max(1) as f32;
+    let widest = needs.iter().copied().fold(0.0, f32::max);
+
+    if widest * count <= room {
+        return vec![room / count; needs.len()];
+    }
+
+    let rest = room - needs.iter().sum::<f32>();
+    needs.iter().map(|need| need + rest / count).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,6 +428,23 @@ mod tests {
     fn inset_never_produces_negative_size() {
         let rect = Rect::new(0.0, 0.0, 10.0, 4.0).inset(3.0);
         assert_eq!(rect, Rect::new(3.0, 3.0, 4.0, 0.0));
+    }
+
+    #[test]
+    fn only_the_corners_a_part_shares_stay_round() {
+        let whole = Rect::new(10.0, 10.0, 100.0, 60.0);
+        let radii = CornerRadii::new(1.0, 2.0, 3.0, 4.0);
+
+        let right_half = Rect::new(60.0, 10.0, 50.0, 60.0);
+        let middle = Rect::new(10.0, 30.0, 100.0, 20.0);
+
+        assert_eq!(radii.for_part(whole, whole), radii);
+        assert_eq!(
+            radii.for_part(right_half, whole),
+            CornerRadii::new(0.0, 2.0, 3.0, 0.0)
+        );
+
+        assert!(radii.for_part(middle, whole).is_square());
     }
 
     #[test]
@@ -409,5 +485,14 @@ mod tests {
         let to = Rect::new(10.0, 20.0, 30.0, 40.0);
 
         assert_eq!(lerp(from, to, 0.5), Rect::new(5.0, 10.0, 20.0, 25.0));
+    }
+
+    #[test]
+    fn a_part_gets_more_than_an_equal_share_when_it_needs_that() {
+        const ROOM: f32 = 290.0;
+
+        assert_eq!(fair_shares(&[90.0, 120.0], ROOM), [145.0, 145.0]);
+        assert_eq!(fair_shares(&[70.0, 180.0], ROOM), [90.0, 200.0]);
+        assert_eq!(fair_shares(&[250.0, 240.0], ROOM), [150.0, 140.0]);
     }
 }

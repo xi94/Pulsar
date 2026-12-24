@@ -5,10 +5,10 @@ use std::hash::Hash;
 
 use crate::{Rect, Vec2};
 
-/// How far the pointer moves before a press on the background becomes a box.
+/// The distance the pointer moves before a press on the background becomes a box.
 const BOX_THRESHOLD: f32 = 4.0;
 
-/// How a selection is being made. The selection itself belongs to the application.
+/// The state of making a selection. The selection itself belongs to the application.
 #[derive(Debug)]
 pub(super) struct Picker<T> {
     /// The tile that Shift extends from.
@@ -26,7 +26,7 @@ pub(super) struct PickBox<T> {
     /// Set once the pointer moved far enough to mean it.
     is_shown: bool,
 
-    /// What was picked before. The box adds to it.
+    /// The selection before the box was drawn. The box adds to it.
     base: HashSet<T>,
     keeps_base: bool,
 }

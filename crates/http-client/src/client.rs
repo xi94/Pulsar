@@ -1,3 +1,5 @@
+//! Sending requests.
+
 use std::io::Read as _;
 use std::time::Duration;
 
@@ -13,7 +15,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(15);
 /// The most a request takes unless it says otherwise.
 const DEFAULT_LIMIT: usize = 1024 * 1024;
 
-/// How long the contents of an answer may take to arrive, unless the request says otherwise.
+/// The time the contents of an answer may take to arrive, unless the request says otherwise.
 const DEFAULT_PATIENCE: Duration = Duration::from_secs(30);
 
 /// Sends requests, and keeps connections open for the next one to the same server. Clones share

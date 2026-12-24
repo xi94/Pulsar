@@ -1,7 +1,7 @@
 //! Drawing with Direct3D 11.
 //!
-//! Frames are drawn into a multisampled image. It is resolved once for every blur behind glass, and
-//! at the end into the window's own image.
+//! Frames are drawn into an image with several samples per pixel. They are averaged for every blur
+//! behind glass, and at the end into the window's own image.
 
 #![expect(
     unsafe_code,
@@ -16,9 +16,9 @@ mod targets;
 use std::collections::HashMap;
 
 use buffers::{ConstantBuffer, DynamicBuffer};
-use shaders::Shaders;
+use shaders::{Program, Shaders};
 use surface::Surface;
-use targets::{PIXEL_FORMAT, Targets};
+use targets::{Image, PIXEL_FORMAT, Targets};
 use windows::Win32::Foundation::{HMODULE, RECT};
 use windows::Win32::Graphics::Direct3D::{
     D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL_11_0, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
@@ -27,13 +27,13 @@ use windows::Win32::Graphics::Direct3D::{
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_INDEX_BUFFER, D3D11_BIND_SHADER_RESOURCE, D3D11_BIND_VERTEX_BUFFER,
     D3D11_BLEND_DESC, D3D11_BLEND_INV_SRC_ALPHA, D3D11_BLEND_ONE, D3D11_BLEND_OP_ADD,
-    D3D11_BLEND_SRC_ALPHA, D3D11_BOX, D3D11_COLOR_WRITE_ENABLE_ALL, D3D11_CREATE_DEVICE_FLAG,
-    D3D11_CULL_NONE, D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_FLOAT32_MAX,
-    D3D11_RASTERIZER_DESC, D3D11_RENDER_TARGET_BLEND_DESC, D3D11_SAMPLER_DESC, D3D11_SDK_VERSION,
-    D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT,
-    D3D11_VIEWPORT, D3D11CreateDevice, ID3D11BlendState, ID3D11Device, ID3D11DeviceContext,
-    ID3D11RasterizerState, ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView,
-    ID3D11Texture2D,
+    D3D11_BLEND_SRC_ALPHA, D3D11_BOX, D3D11_COLOR_WRITE_ENABLE_ALL,
+    D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS, D3D11_CULL_NONE,
+    D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_MIP_LINEAR, D3D11_FLOAT32_MAX, D3D11_RASTERIZER_DESC,
+    D3D11_RENDER_TARGET_BLEND_DESC, D3D11_SAMPLER_DESC, D3D11_SDK_VERSION, D3D11_SUBRESOURCE_DATA,
+    D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_VIEWPORT,
+    D3D11CreateDevice, ID3D11BlendState, ID3D11Device, ID3D11DeviceContext, ID3D11RasterizerState,
+    ID3D11RenderTargetView, ID3D11SamplerState, ID3D11ShaderResourceView, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_R32_UINT, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{DXGI_ADAPTER_DESC, IDXGIDevice1, IDXGIFactory2};
@@ -44,8 +44,8 @@ use crate::graphics::draw_list::{DrawCommand, DrawList, ShaderKind, Vertex};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
 use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
 use crate::render::plan::{
-    BlurPlan, BlurShader, EffectUniform, FrameSize, Step, ViewportUniform, blur_plan, scissor_for,
-    steps,
+    Blur, BlurImage, BlurShader, EffectUniform, FrameSize, Scissor, Step, ViewportUniform,
+    blur_plan, scissor_for, steps,
 };
 use crate::render::renderer::{Frame, FrameStatus, RendererSettings};
 use crate::weather::{Particle, WeatherKind};
@@ -183,11 +183,11 @@ impl Direct3D {
     }
 
     fn draw_commands(&self, targets: &Targets, frame: &Frame<'_>, size: FrameSize) {
-        for step in steps(frame.draw_list.commands(), size) {
+        for step in steps(frame.draw_list, size) {
             match step {
                 Step::Draw(command) => self.draw_command(targets, command, frame, size),
-                Step::Blur(plan) => {
-                    self.blur(targets, plan, size);
+                Step::Blur(blur) => {
+                    self.blur(targets, blur, size);
                     self.bind_frame(targets, size);
                 }
                 Step::Weather => {
@@ -277,6 +277,8 @@ impl Direct3D {
             self.effect.write(&self.context, &effect);
         }
 
+        self.scissor_to(scissor);
+
         // SAFETY: Everything that is bound belongs to this device, and the indices were uploaded
         // with the draw list this command is from.
         unsafe {
@@ -284,13 +286,6 @@ impl Direct3D {
                 .PSSetShader(self.shaders.of(command.shader), None);
 
             self.context.PSSetShaderResources(0, Some(&[image]));
-            self.context.RSSetScissorRects(Some(&[RECT {
-                left: scissor.x as i32,
-                top: scissor.y as i32,
-                right: (scissor.x + scissor.width) as i32,
-                bottom: (scissor.y + scissor.height) as i32,
-            }]));
-
             self.context
                 .DrawIndexed(command.index_count, command.index_offset, 0);
         }
@@ -305,7 +300,7 @@ impl Direct3D {
 
         self.shaders.weather(kind).bind(&self.context);
         self.particles.bind_as_vertices(&self.context);
-        self.scissor_to(size.physical_width, size.physical_height);
+        self.scissor_to(scissor_for(size, None));
 
         // SAFETY: The particles that are drawn were just uploaded.
         unsafe {
@@ -316,25 +311,20 @@ impl Direct3D {
         }
     }
 
-    fn scissor_to(&self, width: u32, height: u32) {
+    fn scissor_to(&self, scissor: Scissor) {
         let area = RECT {
-            left: 0,
-            top: 0,
-            right: width as i32,
-            bottom: height as i32,
+            left: scissor.x as i32,
+            top: scissor.y as i32,
+            right: (scissor.x + scissor.width) as i32,
+            bottom: (scissor.y + scissor.height) as i32,
         };
 
         // SAFETY: The rectangle is copied during the call.
         unsafe { self.context.RSSetScissorRects(Some(&[area])) };
     }
 
-    /// Blurs everything drawn so far. The next piece of glass reads the result.
-    fn blur(&self, targets: &Targets, plan: BlurPlan, size: FrameSize) {
-        /// One triangle covers the whole image.
-        const CORNERS: u32 = 3;
-
-        targets.resolve_to_frame(&self.context);
-
+    /// Blurs what is drawn so far. The next piece of glass reads the result.
+    fn blur(&self, targets: &Targets, blur: Blur, size: FrameSize) {
         // SAFETY: Blending is only switched off, and the topology is one that exists.
         unsafe {
             self.context
@@ -343,28 +333,52 @@ impl Direct3D {
             self.context.OMSetBlendState(None, None, ALL_SAMPLES);
         }
 
-        for pass in plan.passes(size) {
-            let source = targets.image(pass.source);
-            let target = targets.image(pass.target);
+        self.fill(
+            targets.image(BlurImage::Frame),
+            blur.frame_scissor(size),
+            &self.shaders.resolve,
+            &targets.multisampled.view,
+        );
 
+        for pass in blur.passes(size) {
             let program = match pass.shader {
                 BlurShader::Halve => &self.shaders.halve,
                 BlurShader::Blur => &self.shaders.blur,
             };
 
-            program.bind(&self.context);
-            self.bind_target(&target.target, target.width, target.height);
-            self.scissor_to(target.width, target.height);
             self.effect
                 .write(&self.context, &EffectUniform::blur_pass(pass));
 
-            // SAFETY: The source belongs to this device and is not the image that is drawn into.
-            unsafe {
-                self.context
-                    .PSSetShaderResources(0, Some(&[Some(source.view.clone())]));
+            self.fill(
+                targets.image(pass.target),
+                pass.scissor,
+                program,
+                &targets.image(pass.source).view,
+            );
+        }
+    }
 
-                self.context.Draw(CORNERS, 0);
-            }
+    /// Fills a part of `target` with what `program` makes of another image.
+    fn fill(
+        &self,
+        target: &Image,
+        scissor: Scissor,
+        program: &Program,
+        source: &ID3D11ShaderResourceView,
+    ) {
+        /// One triangle covers the whole image.
+        const CORNERS: u32 = 3;
+
+        program.bind(&self.context);
+        self.bind_target(&target.target, target.width, target.height);
+        self.scissor_to(scissor);
+
+        // SAFETY: The source belongs to this device and is not the image that is drawn into.
+        unsafe {
+            self.context
+                .PSSetShaderResources(0, Some(&[Some(source.clone())]));
+
+            self.context.Draw(CORNERS, 0);
         }
     }
 
@@ -394,7 +408,8 @@ impl Direct3D {
             })
             .collect();
 
-        // SAFETY: There is one entry with enough pixels for every level that the description asks for.
+        // SAFETY: There is one entry with enough pixels for every level that the description asks
+        // for.
         let texture = created(|out| unsafe {
             self.device
                 .CreateTexture2D(&raw const description, Some(levels.as_ptr()), out)
@@ -482,7 +497,8 @@ impl Backend for Direct3D {
             back: 1,
         };
 
-        // SAFETY: The pixels cover the region, which the caller promises, and are copied right away.
+        // SAFETY: The pixels cover the region, which the caller promises, and are copied right
+        // away.
         unsafe {
             self.context.UpdateSubresource(
                 &entry.texture,
@@ -519,7 +535,8 @@ fn create_device() -> DirectXResult<(ID3D11Device, ID3D11DeviceContext)> {
             None,
             D3D_DRIVER_TYPE_HARDWARE,
             HMODULE::default(),
-            D3D11_CREATE_DEVICE_FLAG(0),
+            // Handing frames this small to threads of the driver costs more than it saves.
+            D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS,
             Some(&[D3D_FEATURE_LEVEL_11_0]),
             D3D11_SDK_VERSION,
             device,

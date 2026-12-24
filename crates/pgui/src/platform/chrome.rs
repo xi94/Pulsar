@@ -14,14 +14,14 @@ use crate::input::{CursorKind, InputEvent};
 use crate::platform::DOUBLE_CLICK_TIME;
 use crate::platform::window::Window;
 
-/// How far in from the window edge the resize border reaches, in logical pixels. Matches the
+/// The width of the resize border inside the window's edge, in logical pixels. Matches the
 /// invisible frame Windows gives framed windows at 100 % scaling.
 const RESIZE_BORDER: f32 = 8.0;
 
 /// Corners are easier to grab than edges: this much along each side counts as the corner.
 const RESIZE_CORNER: f32 = 16.0;
 
-/// How far the pointer may move between two clicks of a double-click, in logical pixels.
+/// The distance the pointer may move between the clicks of a double-click, in logical pixels.
 const DOUBLE_CLICK_SLOP: f32 = 4.0;
 
 /// An edge or corner a window can be resized from.
@@ -139,9 +139,9 @@ impl WindowChrome {
         }
     }
 
-    /// Offers `event` to the window frame after the widgets, where `used` says whether a widget used
-    /// it. A press in the title bar that no widget claimed moves the window, and a double-click there
-    /// maximizes it. Returns `true` when the frame used the event.
+    /// Offers `event` to the window frame after the widgets, where `used` says whether a widget
+    /// used it. A press in the title bar that no widget claimed moves the window, and a
+    /// double-click there maximizes it. Returns `true` when the frame used the event.
     pub(crate) fn after_widgets(
         &mut self,
         window: &Window,

@@ -8,7 +8,7 @@ use crate::art::{Art, Picture};
 /// The space between the edges of the window and what is in it.
 const PADDING: f32 = 24.0;
 
-/// What came of showing the window.
+/// The result of showing the window.
 #[derive(Debug, PartialEq)]
 pub(super) enum WindowEvent {
     None,
@@ -100,11 +100,16 @@ fn show_head(ui: &mut Ui<'_>, title: &str, detail: &str, is_busy: bool, art: &Ar
 
     const LOGO: f32 = 40.0;
     const GAP: f32 = 14.0;
-    const LINE_GAP: f32 = 2.0;
     const SPINNER: f32 = 16.0;
 
+    let text = TitleBlock::new(title, Label::new(detail).style(TextStyle::Secondary).dim());
+    let spinner_width = if is_busy { SPINNER + GAP } else { 0.0 };
+
     Frame::none().margin(MARGIN).show(ui, |ui| {
-        ui.row(LOGO, |ui| {
+        let width = ui.available_width() - LOGO - GAP - spinner_width;
+        let height = text.height(ui, width).max(LOGO);
+
+        ui.row(height, |ui| {
             ui.set_spacing(GAP);
 
             if is_busy {
@@ -115,14 +120,7 @@ fn show_head(ui: &mut Ui<'_>, title: &str, detail: &str, is_busy: bool, art: &Ar
 
             ui.picture(art.get(&Picture::Logo), Vec2::new(LOGO, LOGO));
 
-            let width = ui.available_width();
-            let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
-            ui.text_block(width, &styles, LINE_GAP, |ui| {
-                ui.fading_in(title, |ui| {
-                    ui.add(Label::new(title).style(TextStyle::TitleStrong));
-                    ui.add(Label::new(detail).style(TextStyle::Secondary).dim());
-                });
-            });
+            ui.fading_in(title, |ui| text.show(ui, width));
         });
     });
 }
@@ -139,8 +137,8 @@ fn show_message(ui: &mut Ui<'_>, message: Message) {
     ui.add(Label::new(text).color(color).wrap());
 }
 
-/// Shows the bar, which makes room for itself when the download starts. It is gone at once when there
-/// is nothing left to wait for, so it never mixes with what went wrong.
+/// Shows the bar, which makes room for itself when the download starts. It is gone at once when
+/// there is nothing left to wait for, so it never mixes with what went wrong.
 fn show_progress(ui: &mut Ui<'_>, download: Option<Download>, margin: Margin) {
     const CAPTION_GAP: f32 = 8.0;
     const BAR_HEIGHT: f32 = 4.0;

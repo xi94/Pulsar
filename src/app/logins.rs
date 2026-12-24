@@ -24,7 +24,7 @@ pub(super) struct Target {
 /// The logins that were asked for. Only one at a time can use the Riot Client.
 #[derive(Debug, Default)]
 pub(super) struct Logins {
-    /// What the card is about, while it is open.
+    /// The account and game of the open card.
     shown: Option<Target>,
 
     current: Option<Current>,
@@ -32,7 +32,7 @@ pub(super) struct Logins {
     /// Starts once the current login has stopped.
     queued: Option<Target>,
 
-    /// How many logins were only rehearsed, since each of those ends in another way.
+    /// The number of rehearsed logins, since each of those ends in another way.
     rehearsals: usize,
 }
 
@@ -48,7 +48,7 @@ struct Current {
     /// Whether the app has taken in what came of it.
     is_settled: bool,
 
-    /// How to find the account again after the vault was locked, by its game and username.
+    /// The game and username that identify the account after the vault was locked.
     account_while_locked: Option<(Game, String)>,
 }
 
@@ -155,7 +155,7 @@ impl Logins {
         self.shown.is_some()
     }
 
-    /// What the card shows.
+    /// The contents of the card.
     pub(super) fn view(&mut self, starts_game: bool) -> Option<LoginView> {
         let shown = self.shown?;
 

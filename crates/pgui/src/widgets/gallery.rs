@@ -7,19 +7,14 @@ use crate::overlays::Popup;
 use crate::style::TextStyle;
 use crate::ui::{Align2, Id, Response, Ui, Widget};
 use crate::widgets::SelectableTile;
-use crate::widgets::picker_button::picker_button;
+use crate::widgets::picker_button::{PICKER_BUTTON, POPUP_MARGIN, picker_button, picker_width};
 use crate::{Rect, Vec2};
-
-const BUTTON: Vec2 = Vec2::new(184.0, 32.0);
 
 const TILE: Vec2 = Vec2::new(168.0, 112.0);
 const TILE_GAP: f32 = 12.0;
 const ROW_GAP: f32 = 14.0;
 const COLUMNS: usize = 4;
 const PADDING: f32 = 16.0;
-
-/// Room the popup leaves between itself and the window's edge.
-const WINDOW_MARGIN: f32 = 32.0;
 
 /// Makes the tile of a choice with a picture of a size.
 type TileOf<'a, T> = Box<dyn Fn(T, Vec2) -> SelectableTile<'a> + 'a>;
@@ -78,7 +73,7 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
             tile: Box::new(tile),
             tile_size: TILE,
             columns: COLUMNS,
-            button_size: BUTTON,
+            button_size: PICKER_BUTTON,
         }
     }
 
@@ -94,9 +89,16 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
         self
     }
 
+    /// Sets the size of the button that opens the popup.
     pub fn button_size(mut self, size: Vec2) -> Self {
         self.button_size = size;
         self
+    }
+
+    /// The width at which the button shows the whole name of what is picked.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        let tile = (self.tile)(*self.selected, self.tile_size);
+        picker_width(ui.ctx().text_width(TextStyle::Secondary, tile.name()))
     }
 
     fn show_button(&self, ui: &mut Ui<'_>, id: Id, is_open: bool) -> Response {
@@ -123,7 +125,7 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
         let columns = self.columns.min(self.choices.len());
         let gaps = TILE_GAP * columns.saturating_sub(1) as f32;
         let wanted_width = self.tile_size.x * columns as f32 + gaps;
-        let width = wanted_width.min(window.w - (WINDOW_MARGIN + PADDING) * 2.0);
+        let width = wanted_width.min(window.w - (POPUP_MARGIN + PADDING) * 2.0);
 
         let caption = (self.tile)(first, self.tile_size).caption_height(ui);
         let grid = Grid::new("choices", self.tile_size.x, self.tile_size.y + caption)
@@ -132,7 +134,7 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
             .max_columns(columns);
 
         let height = grid.layout_for(width).height(self.choices.len());
-        let room = window.h - (WINDOW_MARGIN + PADDING) * 2.0;
+        let room = window.h - (POPUP_MARGIN + PADDING) * 2.0;
 
         Popup::below(popup, button.rect)
             .min_width(width + PADDING * 2.0)

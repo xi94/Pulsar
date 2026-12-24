@@ -1,4 +1,4 @@
-//! What happened to a widget this frame.
+//! The interaction with a widget this frame.
 
 use crate::ui::Id;
 use crate::{Rect, Vec2};
@@ -23,56 +23,58 @@ pub struct Response {
     /// The widget's id.
     pub id: Id,
 
-    /// Where the widget is, in window coordinates.
+    /// The area of the widget in window coordinates.
     pub rect: Rect,
 
-    /// The pointer is on the widget, and a press would go to it. Text and pictures on top of it do not
-    /// get in the way, and are hovered themselves.
+    /// Whether the pointer is on the widget and a press would go to it. Text and pictures on top of
+    /// it do not get in the way, and are hovered themselves.
     pub hovered: bool,
 
-    /// The pointer is inside the widget and not covered by a higher layer, even if a child widget
-    /// is on top (a card stays lit while the pointer is on its button).
+    /// Whether the pointer is inside the widget and no higher layer covers it. A child on top does
+    /// not count, so a card stays lit while the pointer is on its button.
     pub contains_pointer: bool,
 
-    /// The primary button went down on the widget this frame.
+    /// Whether the primary button went down on the widget this frame.
     pub pressed: bool,
 
-    /// The widget is being held down.
+    /// Whether the widget is being held down.
     pub is_pointer_down_on: bool,
 
-    /// Where the pointer holds the widget. It is still set in the frame that lets go, so a quick
-    /// click and the last bit of a drag count too.
+    /// The position at which the pointer holds the widget. It is still set in the frame that lets
+    /// go, so a quick click and the last bit of a drag count too.
     pub held_at: Option<Vec2>,
 
-    /// The primary button was pressed and released on the widget.
+    /// Whether the primary button was pressed and released on the widget.
     pub clicked: bool,
 
-    /// The click was the second of a double click.
+    /// Whether the click was the second of a double click.
     pub double_clicked: bool,
 
-    /// The secondary button was clicked on the widget.
+    /// Whether the secondary button was clicked on the widget.
     pub secondary_clicked: bool,
 
-    /// The widget is being dragged (held and moved past the drag threshold).
+    /// Whether the widget is being dragged, which means held and moved past the drag threshold.
     pub dragged: bool,
 
-    /// How far the pointer moved this frame while dragging.
+    /// The movement of the pointer this frame while dragging.
     pub drag_delta: Vec2,
 
-    /// Where the pointer is while it interacts with the widget.
+    /// The position of the pointer while it interacts with the widget.
     pub pointer: Option<Vec2>,
 
-    /// The widget has keyboard focus.
+    /// Whether the widget has the keyboard focus.
     pub has_focus: bool,
 
     /// The widget took focus this frame.
     pub gained_focus: bool,
 
+    /// The widget lost the focus this frame.
     pub lost_focus: bool,
 
     /// The widget changed the value it edits this frame.
     pub changed: bool,
 
+    /// The widget can be used.
     pub enabled: bool,
 }
 
@@ -101,10 +103,12 @@ impl Response {
         }
     }
 
+    /// Whether the widget was clicked.
     pub fn clicked(&self) -> bool {
         self.clicked
     }
 
+    /// Whether this click made it a double click.
     pub fn double_clicked(&self) -> bool {
         self.double_clicked
     }
@@ -119,6 +123,7 @@ impl Response {
         self.hovered
     }
 
+    /// Whether the widget changed the value it edits.
     pub fn changed(&self) -> bool {
         self.changed
     }
@@ -166,7 +171,7 @@ impl Response {
 /// A container's response together with what its contents returned.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InnerResponse<R> {
-    /// What the contents' closure returned.
+    /// The value returned by the closure for the contents.
     pub inner: R,
 
     /// The container's response.

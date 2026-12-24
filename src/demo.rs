@@ -1,4 +1,4 @@
-//! What `--demo` adds for trying Pulsar out: made-up accounts, and logins that only look real.
+//! The `--demo` mode: made-up accounts, and logins that are only rehearsed.
 
 use std::time::{Duration, Instant};
 
@@ -144,7 +144,7 @@ pub(crate) struct Rehearsal {
     starts_game: bool,
     script: Script,
 
-    /// How long every step takes.
+    /// The duration of every step.
     pace: Duration,
 
     /// The step that goes on, and when it is over.
@@ -153,7 +153,7 @@ pub(crate) struct Rehearsal {
     outcome: Option<Outcome>,
 }
 
-/// How a rehearsed login ends.
+/// The ending of a rehearsed login.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Script {
     Success,
@@ -172,7 +172,7 @@ impl Script {
         Self::NoPermission,
     ];
 
-    /// What comes of the login at the end of `step`, if it ends there.
+    /// The result of the login if it ends with `step`.
     fn outcome_after(self, step: Step, is_last: bool) -> Option<Outcome> {
         match (self, step) {
             (Self::NoPermission, Step::StartClient) => {

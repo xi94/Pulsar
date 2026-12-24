@@ -4,16 +4,16 @@ use std::time::{Duration, Instant};
 
 use updater::{Progress, Stage};
 
-/// How long the bar takes to fill up at least.
+/// The shortest time in which the bar fills up.
 const SHORTEST: Duration = Duration::from_millis(1100);
 
-/// How long the full bar stays before the new version starts.
+/// The time the full bar stays before the new version starts.
 const FULL_STAYS: Duration = Duration::from_millis(150);
 
 /// Follows an update that is under way.
 ///
-/// On a fast connection an update is over before its window has even opened. This holds the bar back
-/// a little, but never lets it get ahead of what has really happened.
+/// On a fast connection an update is over before its window has even opened. This holds the bar
+/// back a little, but never lets it get ahead of what has really happened.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct UpdatePace {
     since: Instant,
@@ -30,7 +30,7 @@ impl UpdatePace {
         is_under_way.then(|| current.unwrap_or(Self { since: now }))
     }
 
-    /// How much longer the bar is shown at least.
+    /// The shortest remaining time for the bar.
     pub(super) fn time_left(self, now: Instant) -> Duration {
         (SHORTEST + FULL_STAYS).saturating_sub(self.shown_for(now))
     }

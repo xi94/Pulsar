@@ -1,6 +1,7 @@
 //! Decoding images and shrinking them for the GPU.
 
-use image::RgbaImage;
+use image::imageops::{self, FilterType};
+use image::{ImageBuffer, Rgba};
 
 use crate::error::Result;
 use crate::graphics::texture::ImageData;
@@ -8,8 +9,8 @@ use crate::graphics::texture::ImageData;
 impl ImageData {
     /// Decodes a PNG, JPEG, WebP or GIF file and prepares the smaller copies the GPU draws it from.
     ///
-    /// This takes a while for large pictures. It needs neither the window nor the GPU, so it can run
-    /// on any thread. [`ImageStore`](crate::ImageStore) does that for you.
+    /// This takes a while for large pictures. It needs neither the window nor the GPU, so it can
+    /// run on any thread. [`ImageStore`](crate::ImageStore) does that for you.
     ///
     /// # Errors
     ///
@@ -69,29 +70,31 @@ impl ImageData {
         let scale = f64::from(max_width) / f64::from(self.width);
         let height = ((f64::from(self.height) * scale).round() as u32).max(1);
 
-        let Some(picture) = RgbaImage::from_raw(self.width, self.height, self.pixels.clone())
-        else {
+        let Some(picture) = self.view() else {
             return self;
         };
 
-        let filter = image::imageops::FilterType::Triangle;
-        let small = image::imageops::resize(&picture, max_width, height, filter);
+        let small = imageops::resize(&picture, max_width, height, FilterType::Triangle);
 
         Self::new(max_width, height, small.into_raw()).with_mipmaps()
     }
 
     /// Crops the middle to a square and scales it to `size` pixels, for icons made from pictures.
     pub fn square_thumbnail(&self, size: u32) -> Option<Self> {
-        let picture = RgbaImage::from_raw(self.width, self.height, self.pixels.clone())?;
+        let picture = self.view()?;
+
         let side = self.width.min(self.height);
         let left = (self.width - side) / 2;
         let top = (self.height - side) / 2;
 
-        let square = image::imageops::crop_imm(&picture, left, top, side, side).to_image();
-        let filter = image::imageops::FilterType::CatmullRom;
-        let small = image::imageops::resize(&square, size, size, filter);
-
+        let square = imageops::crop_imm(&picture, left, top, side, side);
+        let small = imageops::resize(&*square, size, size, FilterType::CatmullRom);
         Some(Self::new(size, size, small.into_raw()))
+    }
+
+    /// The pixels as the image library reads them, without a copy of them.
+    fn view(&self) -> Option<ImageBuffer<Rgba<u8>, &[u8]>> {
+        ImageBuffer::from_raw(self.width, self.height, self.pixels.as_slice())
     }
 }
 

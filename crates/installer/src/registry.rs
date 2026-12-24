@@ -1,4 +1,4 @@
-//! What Windows and the program itself remember about an installation.
+//! The registry entries of an installation.
 
 use std::path::{Path, PathBuf};
 
@@ -140,7 +140,7 @@ fn write_version(key: &Key, program: &Program, installation: &Installation) -> W
     key.set_u32("EstimatedSize", u32::try_from(size).unwrap_or(u32::MAX))
 }
 
-/// Something that is to be removed may be gone already.
+/// Accepts that an entry to be removed is gone already.
 fn accept_missing(removed: WindowsResult<()>) -> WindowsResult<()> {
     match removed {
         Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use crate::client::CancelToken;
 
-/// How often to check for a cancel.
+/// The interval between checks for a cancel.
 const CANCEL_POLL: Duration = Duration::from_millis(20);
 
 /// Does some work on another thread and waits for it. After a cancel the work is left on its own.

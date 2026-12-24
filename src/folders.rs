@@ -1,4 +1,4 @@
-//! Where Pulsar keeps its files on each system.
+//! The folders for Pulsar's files on each system.
 
 use std::env;
 use std::path::PathBuf;

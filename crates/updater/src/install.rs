@@ -18,9 +18,10 @@ const NEW: &str = "update";
 /// The old build, which Windows keeps from being deleted for as long as it runs.
 const OLD: &str = "old";
 
-/// What the program should do after [`finish_interrupted_update`].
+/// The next action of the program after [`finish_interrupted_update`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Startup {
+    /// Everything is in place, so the program can go on.
     Continue,
 
     /// The right copy of the program was started, so this one should end.
@@ -48,8 +49,8 @@ pub enum Startup {
 ///
 /// # Errors
 ///
-/// Fails when the program cannot be put back or started, or when the old version is still there. The
-/// copy that runs is a good one in each case, so it can go on.
+/// Fails when the program cannot be put back or started, or when the old version is still there.
+/// The copy that runs is a good one in each case, so it can go on.
 pub fn finish_interrupted_update() -> Result<Startup> {
     let running = env::current_exe().map_err(Error::UnknownProgram)?;
 
@@ -117,8 +118,8 @@ fn replace(program: &Path, build: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Writes a file and waits until it has reached the disk. Otherwise a power cut right after the update
-/// could leave a program that is empty.
+/// Writes a file and waits until it has reached the disk. Otherwise a power cut right after the
+/// update could leave a program that is empty.
 fn write_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(bytes)?;

@@ -11,7 +11,7 @@ use crate::accounts::games::Game;
 use crate::ranks::RankService;
 use crate::storage::ProfilePictures;
 
-/// How often to look for ranks that have become old.
+/// The interval between checks for outdated ranks.
 const CHECK_INTERVAL: Duration = Duration::from_mins(10);
 
 /// The lookups, and when to start new ones.
@@ -51,7 +51,7 @@ impl Ranks {
 
 impl Pulsar {
     /// Takes in new ranks, and asks for the ones that are missing or old.
-    pub(super) fn follow_ranks(&mut self, ctx: &mut Context) {
+    pub(super) fn follow_ranks(&mut self, ctx: &Context) {
         if self.vault.key.is_none() {
             return;
         }
@@ -79,7 +79,7 @@ impl Pulsar {
     }
 
     /// Looks up everyone on the page of `game`, however new their ranks are.
-    pub(super) fn refresh_ranks(&mut self, game: Game) {
+    pub(super) fn refresh_ranks(&self, game: Game) {
         if !self.may_look_up_ranks() {
             return;
         }

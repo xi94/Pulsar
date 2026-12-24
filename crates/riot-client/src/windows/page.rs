@@ -25,17 +25,17 @@ const PLAY_BUTTON: &str = "Play";
 const UPDATE_BUTTON_START: &str = "Update";
 const LOGIN_ERROR: &str = "Login error";
 
-/// How long the page of a window is used before it is looked up again.
+/// The time the page of a window is used before it is looked up again.
 const PAGE_LIFETIME: Duration = Duration::from_secs(2);
 
 const FOCUS_PATIENCE: Duration = Duration::from_millis(500);
 const FOCUS_POLL: Duration = Duration::from_millis(20);
 
-/// How long the arrow may take to become enabled after the form was filled in.
+/// The time the arrow gets to become enabled after the form was filled in.
 const ARROW_PATIENCE: Duration = Duration::from_secs(5);
 const ARROW_POLL: Duration = Duration::from_millis(50);
 
-/// How long the form may take to react to a press before it counts as lost.
+/// The time the form gets to react to a press before it counts as lost.
 const PRESS_PATIENCE: Duration = Duration::from_millis(2500);
 const PRESS_POLL: Duration = Duration::from_millis(40);
 const MAX_PRESSES: u32 = 3;
@@ -171,7 +171,7 @@ impl Reader {
         }
     }
 
-    // ---- Seeing what is there -----------------------------------------------------------------
+    // ---- Seeing what is there -------------------------------------------------------------------
 
     fn look(&mut self) -> ClientView {
         let Some(page) = self.current_page() else {
@@ -249,7 +249,7 @@ impl Reader {
         })
     }
 
-    /// What the form says went wrong, which is empty when its words can't be read.
+    /// The form's error message, which is empty when it cannot be read.
     fn login_error(&self, page: &Element, is_english: bool) -> Option<String> {
         let tooltip = || {
             self.automation
@@ -272,7 +272,7 @@ impl Reader {
             .find_named_of(page, PLAY_BUTTON, UIA_ButtonControlTypeId)
     }
 
-    // ---- The form -----------------------------------------------------------------------------
+    // ---- The form -------------------------------------------------------------------------------
 
     fn fill_and_submit(&mut self, username: &str, password: &str) -> bool {
         let form = self
@@ -487,7 +487,7 @@ impl Reader {
         }
     }
 
-    // ---- Play ---------------------------------------------------------------------------------
+    // ---- Play -----------------------------------------------------------------------------------
 
     fn press_play(&mut self) {
         let play = self.current_page().and_then(|page| self.play_button(&page));

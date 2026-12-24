@@ -1,4 +1,5 @@
-//! The event loop: one [`PlatformHandler`] receives every window event and decides when to wake next.
+//! The event loop: one [`PlatformHandler`] receives every window event and decides when to wake
+//! next.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -13,7 +14,7 @@ use crate::platform::input::InputTranslator;
 use crate::platform::screen::{Screen, ScreenPoint};
 use crate::platform::window::{Window, WindowId, WindowOptions};
 
-/// Something that happened to a window, already translated from the native event.
+/// A window event, already translated from the native one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum WindowEvent {
     Input(InputEvent),
@@ -21,8 +22,8 @@ pub(crate) enum WindowEvent {
     /// The window's client area changed size. Read the new size from [`Window::size`].
     Resized,
 
-    /// The window moved to a display with a different scale factor. Fonts should be rebuilt at the new
-    /// [`Window::scale_factor`]. A [`WindowEvent::Resized`] follows.
+    /// The window moved to a display with a different scale factor. Fonts should be rebuilt at the
+    /// new [`Window::scale_factor`]. A [`WindowEvent::Resized`] follows.
     ScaleFactorChanged,
 
     /// The system asks the window to repaint, for example after it was uncovered.
@@ -34,7 +35,8 @@ pub(crate) enum WindowEvent {
     /// The window gained (`true`) or lost (`false`) keyboard focus.
     FocusChanged(bool),
 
-    /// The window became fully hidden (`true`) or visible again (`false`). A hidden window need not draw.
+    /// The window became fully hidden (`true`) or visible again (`false`). A hidden window need not
+    /// draw.
     Occluded(bool),
 }
 
@@ -53,7 +55,8 @@ pub(crate) enum Wake {
 
 /// The application side of the event loop.
 ///
-/// Every method runs on the main thread, which on macOS is the only thread allowed to touch windows.
+/// Every method runs on the main thread, which on macOS is the only thread allowed to touch
+/// windows.
 pub(crate) trait PlatformHandler {
     /// The platform is ready. Create the application's windows here.
     fn started(&mut self, cx: &mut EventLoopContext<'_>);

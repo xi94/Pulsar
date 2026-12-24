@@ -36,10 +36,10 @@ const PRESS: &str = "AXPress";
 /// Ask a program that is built on Chromium to describe its page, which it otherwise doesn't.
 const WAKE_UP_CHROMIUM: [&str; 2] = ["AXManualAccessibility", "AXEnhancedUserInterface"];
 
-/// How many seconds a busy client may take for one answer.
+/// The time a busy client gets for one answer, in seconds.
 const ANSWER_PATIENCE: f32 = 0.75;
 
-/// How many elements of a page are looked at.
+/// The largest number of elements to look at on a page.
 const MAX_ELEMENTS: usize = 6000;
 
 /// Whether this program may use the interface.
@@ -59,7 +59,7 @@ pub(super) fn ask_for_permission() -> bool {
     }
 }
 
-/// What is in a window. Both lists are in the order of the page and belong together.
+/// The contents of a window. Both lists are in the order of the page and belong together.
 #[derive(Default)]
 pub(super) struct Page {
     pub(super) elements: Vec<Element>,
@@ -234,7 +234,7 @@ fn elements_in(list: &CFArray) -> Vec<Element> {
         .collect()
 }
 
-/// Everything in a list.
+/// The items of a list.
 ///
 /// # Safety
 ///

@@ -3,7 +3,7 @@
 use crate::ui::{Painter, Pointing};
 use crate::{Color, Rect, Vec2};
 
-/// How large the arrow is, and how far from what stands before it.
+/// The size of the arrow, and its distance from the content before it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ListArrow {
     pub(super) size: Vec2,

@@ -1,5 +1,5 @@
-//! Drawing on the CPU side: shapes become vertices and batched commands in a [`DrawList`], which the
-//! renderer then puts on screen.
+//! Drawing on the CPU side: shapes become vertices and batched commands in a [`DrawList`], which
+//! the renderer then puts on screen.
 
 pub(crate) mod draw_list;
 pub(crate) mod image;

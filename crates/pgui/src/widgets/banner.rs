@@ -6,10 +6,10 @@ use crate::graphics::{Gradient, Texture, UvRect};
 use crate::ui::{Layout, Painter, Ui};
 use crate::{Color, CornerRadii, Rect, Vec2};
 
-/// How much of the picture shows where it does not fade.
+/// The opacity of the picture where it does not fade.
 const OPACITY: f32 = 0.85;
 
-/// How much of the picture is left at a share of the way across or down it.
+/// The opacity of the picture at a position, given as a share of its width or height.
 type Falloff = &'static [(f32, f32)];
 
 const EVEN: Falloff = &[(0.0, 1.0), (1.0, 1.0)];
@@ -62,8 +62,9 @@ impl Banner {
         self
     }
 
-    /// Picks the part that shows when the picture has another shape than the banner, from 0 for
-    /// its left and top to 1 for its right and bottom.
+    /// Picks the part of the picture that shows when it has another shape than the banner.
+    ///
+    /// 0 is the left or the top, and 1 is the right or the bottom.
     pub fn focus(mut self, focus: Vec2) -> Self {
         self.focus = focus;
         self
@@ -126,43 +127,9 @@ impl Banner {
                     bottom_right: tint(at_right, at_bottom),
                 };
 
-                let radii = self.radii_of(left, top, right, bottom);
+                let radii = self.radii.for_part(cell, area);
                 painter.shaded_image(cell, picture.id, radii, uv, shade);
             }
         }
-    }
-
-    /// The rounding of a part of the picture, which only the parts in a corner have.
-    fn radii_of(&self, left: f32, top: f32, right: f32, bottom: f32) -> CornerRadii {
-        let [top_left, top_right, bottom_right, bottom_left] = self.radii.to_array();
-        let corner = |x: f32, y: f32, radius: f32| {
-            let is_outer = (x == 0.0 || x == 1.0) && (y == 0.0 || y == 1.0);
-            if is_outer { radius } else { 0.0 }
-        };
-
-        CornerRadii::new(
-            corner(left, top, top_left),
-            corner(right, top, top_right),
-            corner(right, bottom, bottom_right),
-            corner(left, bottom, bottom_left),
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_parts_in_a_corner_are_rounded() {
-        let banner = Banner::new(None).corners(CornerRadii::new(0.0, 6.0, 0.0, 0.0));
-
-        assert_eq!(
-            banner.radii_of(0.0, 0.0, 1.0, 0.55).to_array(),
-            [0.0, 6.0, 0.0, 0.0]
-        );
-
-        assert!(banner.radii_of(0.0, 0.55, 1.0, 1.0).is_square());
-        assert!(banner.radii_of(0.0, 0.0, 0.34, 0.6).is_square());
     }
 }

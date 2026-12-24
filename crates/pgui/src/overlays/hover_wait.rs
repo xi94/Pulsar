@@ -14,7 +14,7 @@ pub(super) struct HoverWait {
     /// Since when the pointer has been resting without a break.
     since: Option<Instant>,
 
-    /// How much there is to see, from 0 to 1.
+    /// The opacity, from 0 to 1.
     shown: f32,
 }
 

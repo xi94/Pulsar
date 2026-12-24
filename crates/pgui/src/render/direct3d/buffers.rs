@@ -106,8 +106,8 @@ impl<T: Pod> DynamicBuffer<T> {
 
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
 
-        // SAFETY: The mapped memory has room for `capacity` items, which is at least as many as there
-        // are, and nothing else can see it until it is unmapped.
+        // SAFETY: The mapped memory has room for `capacity` items, which is at least as many as
+        // there are, and nothing else can see it until it is unmapped.
         unsafe {
             context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&raw mut mapped))?;
             std::ptr::copy_nonoverlapping(items.as_ptr(), mapped.pData.cast(), items.len());

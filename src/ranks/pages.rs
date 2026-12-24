@@ -1,4 +1,4 @@
-//! Where players and their pictures are on the web.
+//! The web addresses of players and their pictures.
 
 use crate::accounts::stats::RiotId;
 

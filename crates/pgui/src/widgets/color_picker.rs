@@ -1,20 +1,25 @@
 //! Picking any colour.
 
+use std::hash::Hash;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use crate::input::Key;
 use crate::overlays::{Popup, tooltip};
 use crate::style::TextStyle;
 use crate::ui::fuse::Fuse;
 use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
 use crate::widgets::{ColorSwatch, Separator, TextEdit};
-use crate::{Color, CornerRadii, Gradient, Rect, Vec2};
+use crate::{Color, Gradient, Rect, Vec2};
 
 const PADDING: f32 = 12.0;
-const SQUARE: std::ops::RangeInclusive<f32> = 120.0..=200.0;
+
+/// The sides of the square, which is smaller in a low window.
+const SQUARE: RangeInclusive<f32> = 120.0..=200.0;
 const STRIP_GAP: f32 = 14.0;
 const SECTION_GAP: f32 = 14.0;
 
-/// How thick the strips for the hue and the opacity are.
+/// The thickness of the hue and opacity strips.
 const STRIP: f32 = 12.0;
 
 const ROW_GAP: f32 = 8.0;
@@ -26,7 +31,7 @@ const RADIUS: f32 = 6.0;
 
 const FULL_TURN: f32 = 360.0;
 
-/// How long a check mark or a failed paste shows.
+/// The time a check mark or a failed paste shows.
 const FEEDBACK: Duration = Duration::from_millis(1200);
 
 /// A swatch that opens a picker for any colour, with its opacity.
@@ -54,7 +59,11 @@ pub struct ColorPicker<'a> {
 }
 
 impl<'a> ColorPicker<'a> {
-    pub fn new(id_salt: impl std::hash::Hash, color: &'a mut Color) -> Self {
+    /// The width and height of the swatch that opens the picker.
+    pub const SIZE: f32 = ColorSwatch::SIZE;
+
+    /// A button that shows `color` and opens a popup to change it.
+    pub fn new(id_salt: impl Hash, color: &'a mut Color) -> Self {
         Self {
             id_salt: Id::new(id_salt),
             color,
@@ -104,10 +113,10 @@ impl Widget for ColorPicker<'_> {
 
         picker.follow(*self.color);
 
-        let size = PickerSize::fitting(ui);
+        let size = PickerSize::fitting(ui, self.is_opaque);
         let mut place = Popup::below(popup, response.rect)
             .padding(PADDING)
-            .min_width(size.width() + PADDING * 2.0);
+            .min_width(size.width + PADDING * 2.0);
 
         if self.from_left {
             place = place.from_left();
@@ -231,6 +240,31 @@ impl Field {
         }
     }
 
+    /// The text field for this part of a colour, without its size.
+    fn edit(self, text: &mut String) -> TextEdit<'_> {
+        const PADDING: f32 = 9.0;
+
+        TextEdit::new(text)
+            .id_salt(self)
+            .label(self.label(), 0.0)
+            .text_style(TextStyle::Secondary)
+            .max_length(self.max_length())
+            .accepts(self.accepts())
+            .padding(PADDING)
+    }
+
+    /// The width that shows any value of the field.
+    fn natural_width(self, ui: &Ui<'_>, is_opaque: bool) -> f32 {
+        // D is the widest hex digit in nearly every font.
+        let widest = match self {
+            Self::Hex if is_opaque => "DDDDDD",
+            Self::Hex => "DDDDDDDD",
+            Self::Red | Self::Green | Self::Blue => "255",
+        };
+
+        self.edit(&mut String::new()).width_for(ui, widest)
+    }
+
     fn text(self, color: Color) -> String {
         match self {
             Self::Hex => hex_digits(color),
@@ -265,10 +299,11 @@ impl Field {
     }
 }
 
-/// How large the parts of a picker are.
 #[derive(Debug, Clone, Copy)]
 struct PickerSize {
-    /// The sides of the square.
+    width: f32,
+
+    /// The height of the area with the saturations and values.
     square: f32,
 
     /// The height of the fields and buttons.
@@ -277,8 +312,8 @@ struct PickerSize {
 
 impl PickerSize {
     /// The largest size that fits in the window. In a low one the square gives way, so that the
-    /// fields stay in view.
-    fn fitting(ui: &Ui<'_>) -> Self {
+    /// fields stay in view. It is wide enough for every field to show its whole value.
+    fn fitting(ui: &Ui<'_>, is_opaque: bool) -> Self {
         let line = ui.ctx().line_height(TextStyle::Secondary);
         let row = (line + ROW_PADDING * 2.0).max(MIN_ROW_HEIGHT);
 
@@ -286,18 +321,27 @@ impl PickerSize {
         let margins = (PADDING + STRIP_GAP) * 2.0;
         let room = ui.ctx().screen_rect().h - below - margins;
 
+        let square = room.clamp(*SQUARE.start(), *SQUARE.end()).floor();
+
+        let hex = Field::Hex.natural_width(ui, is_opaque);
+        let hex_row = COMPARISON_WIDTH + hex + (row + CONTROL_GAP) * 2.0 + CONTROL_GAP;
+
+        let count = Field::CHANNELS.len() as f32;
+        let channel = Field::CHANNELS
+            .map(|channel| channel.natural_width(ui, is_opaque))
+            .into_iter()
+            .fold(0.0, f32::max);
+
+        let channel_row = channel * count + CONTROL_GAP * (count - 1.0);
+
         Self {
-            square: room.clamp(*SQUARE.start(), *SQUARE.end()).floor(),
+            width: (square + STRIP_GAP + STRIP).max(hex_row).max(channel_row),
+            square,
             row,
         }
     }
-
-    fn width(self) -> f32 {
-        self.square + STRIP_GAP + STRIP
-    }
 }
 
-/// An open picker.
 #[derive(Debug, Clone)]
 struct Picker {
     color: Color,
@@ -349,15 +393,19 @@ impl Picker {
     }
 
     fn show(&mut self, ui: &mut Ui<'_>, size: PickerSize, is_opaque: bool) {
-        let PickerSize { square: side, row } = size;
+        let PickerSize { width, square, row } = size;
 
         ui.set_spacing(0.0);
-        let mut area = ui.allocate_space(Vec2::new(size.width(), side));
+        let mut area = ui.allocate_space(Vec2::new(width, square));
 
         // Without the strip for the opacity there is more room for the others.
-        let width = if is_opaque { size.width() } else { side };
-        let square = area.split_left(width);
-        self.show_square(ui, square);
+        let width = if is_opaque {
+            width
+        } else {
+            width - STRIP_GAP - STRIP
+        };
+
+        self.show_square(ui, area.split_left(width));
 
         if !is_opaque {
             self.show_alpha(ui, area.split_right(STRIP));
@@ -492,36 +540,26 @@ impl Picker {
         let edge = ui.theme().border;
         let mut painter = ui.painter();
         let radii = painter.radii(RADIUS);
-        let (left, right) = halves(radii);
 
-        painter.rect_with_radii(before, left, self.original.with_alpha(u8::MAX));
-        painter.rect_with_radii(after, right, self.color.with_alpha(u8::MAX));
+        for (half, color) in [(before, self.original), (after, self.color)] {
+            painter.rect_with_radii(half, radii.for_part(half, whole), color.with_alpha(u8::MAX));
+        }
+
         painter.outline_with_radii(whole, radii, 1.0, edge);
 
         tooltip(ui, &response, "Back to the original color");
     }
 
     fn show_field(&mut self, ui: &mut Ui<'_>, field: Field, size: Vec2) {
-        const PADDING: f32 = 9.0;
-
         let mut text = match &self.edited {
             Some((edited, text)) if *edited == field => text.clone(),
             _ => field.text(self.color),
         };
 
-        let edit = TextEdit::new(&mut text)
-            .id_salt(field)
-            .label(field.label(), 0.0)
-            .text_style(TextStyle::Secondary)
-            .max_length(field.max_length())
-            .accepts(field.accepts())
-            .padding(PADDING)
-            .width(size.x)
-            .height(size.y)
-            .show(ui);
+        let edit = field.edit(&mut text).width(size.x).height(size.y).show(ui);
 
         if edit.submitted {
-            ui.input_mut().consume_key(crate::Key::Enter);
+            ui.input_mut().consume_key(Key::Enter);
             ui.ctx_mut().clear_focus();
         }
 
@@ -554,7 +592,7 @@ impl Picker {
         let copy = ui.add(ClipboardButton { glyph, size });
         tooltip(ui, &copy, "Copy hex code");
 
-        let copies = takes_shortcuts && ui.input_mut().consume_shortcut(crate::Key::Letter('c'));
+        let copies = takes_shortcuts && ui.input_mut().consume_shortcut(Key::Letter('c'));
         if copy.clicked() || copies {
             let text = format!("#{}", hex_digits(self.color));
             ui.ctx_mut().clipboard().set_text(&text);
@@ -571,7 +609,7 @@ impl Picker {
         let paste = ui.add(ClipboardButton { glyph, size });
         tooltip(ui, &paste, "Paste a color");
 
-        let pastes = takes_shortcuts && ui.input_mut().consume_shortcut(crate::Key::Letter('v'));
+        let pastes = takes_shortcuts && ui.input_mut().consume_shortcut(Key::Letter('v'));
         if paste.clicked() || pastes {
             let text = ui.ctx_mut().clipboard().text().unwrap_or_default();
 
@@ -586,12 +624,12 @@ impl Picker {
     }
 }
 
-/// What the pointer does with one of the areas that can be dragged in.
+/// The pointer's interaction with one of the draggable areas.
 struct Drag {
-    /// Where the pointer is on the track while it drags, from 0 to 1 on both axes.
+    /// The position of the pointer on the track while it drags, from 0 to 1 on both axes.
     place: Option<Vec2>,
 
-    /// How far the handle has grown for the pointer, from 0 to 1.
+    /// The growth of the handle under the pointer, from 0 to 1.
     grip: f32,
 }
 
@@ -651,7 +689,6 @@ fn paint_checkers(painter: &mut Painter<'_>, area: Rect) {
 
     painter.rect_with_radii(area, radii, LIGHT);
 
-    // The first and the last square are in the round corners of the strip.
     for row in 0..rows {
         let column = row % COLUMNS;
         let square = Rect::new(
@@ -661,36 +698,8 @@ fn paint_checkers(painter: &mut Painter<'_>, area: Rect) {
             height,
         );
 
-        let is_right = column == COLUMNS - 1;
-        let mut corners = CornerRadii::SQUARE;
-
-        if row == 0 {
-            corners.top_left = radii.top_left;
-        } else if row == rows - 1 && is_right {
-            corners.bottom_right = radii.bottom_right;
-        } else if row == rows - 1 {
-            corners.bottom_left = radii.bottom_left;
-        }
-
-        painter.rect_with_radii(square, corners, DARK);
+        painter.rect_with_radii(square, radii.for_part(square, area), DARK);
     }
-}
-
-/// The corners of the left and the right half of something with `radii`.
-fn halves(radii: CornerRadii) -> (CornerRadii, CornerRadii) {
-    let left = CornerRadii {
-        top_right: 0.0,
-        bottom_right: 0.0,
-        ..radii
-    };
-
-    let right = CornerRadii {
-        top_left: 0.0,
-        bottom_left: 0.0,
-        ..radii
-    };
-
-    (left, right)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -768,7 +777,7 @@ fn paint_clipboard(painter: &mut Painter<'_>, area: Rect, behind: Color, ink: Co
     painter.rect(part(CLIP), GLYPH_LINE, ink);
 }
 
-// ---- Colours as text --------------------------------------------------------------------------------
+// ---- Colours as text ----------------------------------------------------------------------------
 
 /// The colour as six hex digits, or eight when it is not opaque.
 fn hex_digits(color: Color) -> String {
@@ -886,6 +895,24 @@ mod tests {
 
         assert!(ctx.any_popup_open());
         assert_eq!(color, seen_through);
+    }
+
+    #[test]
+    fn every_field_shows_its_whole_value() {
+        let mut ctx = crate::Context::new();
+        ctx.style_mut().font_sizes.secondary = 18.0;
+
+        ctx.run(RawInput::default(), |ui| {
+            let size = PickerSize::fitting(ui, false);
+            let room_for =
+                |field: Field, value| field.edit(&mut String::new()).width_for(ui, value);
+
+            let beside_hex = COMPARISON_WIDTH + (size.row + CONTROL_GAP) * 2.0 + CONTROL_GAP;
+            assert!(size.width - beside_hex >= room_for(Field::Hex, "DDDDDDDD"));
+
+            let channel = (size.width - CONTROL_GAP * 2.0) / 3.0;
+            assert!(channel >= room_for(Field::Green, "255"));
+        });
     }
 
     #[test]

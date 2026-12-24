@@ -1,11 +1,13 @@
+//! The error type of the library.
+
 use std::io;
 
 use crate::product::Product;
 
-/// What everything in this crate that can fail returns.
+/// The result type of every fallible function in this crate.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// Why a login did not work out.
+/// The reason a login failed.
 ///
 /// The messages say what happened, for a log. What to tell the user is up to the program.
 #[derive(Debug, thiserror::Error)]
@@ -20,9 +22,11 @@ pub enum Error {
     #[error("a game is being played: {0:?}")]
     GameRunning(Product),
 
+    /// The Riot Client is not where it was last time, nor where it usually is.
     #[error("the Riot Client was not found")]
     ClientNotFound,
 
+    /// The Riot Client was found, but the system could not start it.
     #[error("the Riot Client could not be started")]
     NotLaunched(#[source] io::Error),
 
@@ -30,12 +34,15 @@ pub enum Error {
     #[error("the system's accessibility interface is not available")]
     AutomationUnavailable(#[source] Box<dyn std::error::Error + Send + Sync>),
 
+    /// An account is already signed in, so the sign-in form never appears.
     #[error("the Riot Client is signed in to another account")]
     AlreadySignedIn,
 
+    /// Riot does not know this username with this password.
     #[error("the username or password is wrong")]
     WrongCredentials,
 
+    /// Riot asked to try again later.
     #[error("Riot's servers are busy")]
     RiotBusy,
 
@@ -47,6 +54,7 @@ pub enum Error {
     #[error("the Riot Client refused the sign-in without a readable reason")]
     RefusedWithoutReason,
 
+    /// Nothing happened after the form was sent.
     #[error("the Riot Client did not respond to the sign-in")]
     NoAnswer,
 

@@ -143,7 +143,7 @@ pub(crate) struct QueueRank {
 }
 
 impl QueueRank {
-    /// How many games were played.
+    /// The number of games played.
     pub(crate) fn games(&self) -> u32 {
         self.wins.saturating_add(self.losses)
     }
@@ -190,8 +190,8 @@ impl QueueRank {
         }
     }
 
-    /// How full the points bar is. Above Diamond there is no fixed end, so the bar starts part
-    /// full and takes many more points to fill.
+    /// The fill of the points bar. Above Diamond there is no fixed end, so the bar starts part full
+    /// and takes many more points to fill.
     pub(crate) fn progress(&self) -> f32 {
         const DIVISION_POINTS: f32 = 100.0;
         const APEX_START: f32 = 0.4;
@@ -222,14 +222,11 @@ impl QueueRank {
     }
 }
 
-/// What is known about an account in Valorant.
+/// The stats of an account in Valorant.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct ValorantStats {
-    /// The competitive rank.
     pub(crate) rank: QueueRank,
-
-    /// The account level.
     pub(crate) level: u32,
 
     /// The player card, which serves as the profile picture.
@@ -243,7 +240,7 @@ pub(crate) struct ValorantStats {
     pub(crate) unknown_riot_id: bool,
 }
 
-/// What is known about an account.
+/// The stats of an account in every ranked game.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct AccountStats {

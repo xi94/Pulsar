@@ -16,7 +16,7 @@ use windows::core::PWSTR;
 
 use crate::client::CancelToken;
 
-/// How often to check for a cancel while waiting for a process to be gone.
+/// The interval between checks for a cancel while waiting for a process to be gone.
 const EXIT_POLL_MS: u32 = 100;
 
 /// The longest path that Windows has.
@@ -111,7 +111,7 @@ pub(super) fn family_of(root: u32) -> Vec<u32> {
     family
 }
 
-/// Where the executable of a running program is.
+/// The path of a running program's executable.
 pub(super) fn executable_of(id: u32) -> Option<PathBuf> {
     let process = open(id, PROCESS_QUERY_LIMITED_INFORMATION)?;
     let mut path = vec![0; MAX_LONG_PATH];
