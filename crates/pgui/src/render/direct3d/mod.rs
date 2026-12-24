@@ -3,7 +3,7 @@
 //! Frames are drawn into a multisampled image. It is resolved once for every blur behind glass, and
 //! at the end into the window's own image.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "Direct3D is a C++ API, so every call into it is unsafe"
 )]

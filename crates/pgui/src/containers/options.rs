@@ -663,10 +663,6 @@ impl<'u> OptionsUi<'u> {
 
     /// Shows a row and calls `add` for its controls while it is in view. Returns whether it is to be
     /// reset.
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "a row is described right where it is shown"
-    )]
     pub fn row(&mut self, mut row: OptionRow, add: impl FnOnce(&mut OptionSpace<'_, '_>)) -> bool {
         if !row.is_detail {
             self.parent.clone_from(&row.title);

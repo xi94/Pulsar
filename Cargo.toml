@@ -18,10 +18,12 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 argon2.workspace = true
+base16ct.workspace = true
 base64ct.workspace = true
 blake2.workspace = true
 chacha20poly1305.workspace = true
 crash-report.workspace = true
+getrandom.workspace = true
 http-client.workspace = true
 open.workspace = true
 pgui.workspace = true
@@ -36,6 +38,9 @@ zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 installer.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [build-dependencies]
 winresource.workspace = true
@@ -61,20 +66,30 @@ updater = { path = "crates/updater" }
 
 # Third-party crates.
 anyhow = "1.0"
-argon2 = { version = "0.5", default-features = false, features = ["alloc", "std", "zeroize"] }
-chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+base16ct = { version = "1.0", features = ["alloc"] }
 base64ct = { version = "1.8", features = ["alloc"] }
-blake2 = "0.10"
-ed25519-dalek = { version = "2.2", default-features = false, features = ["std", "zeroize"] }
-sha2 = "0.10"
+blake2 = { version = "0.11", features = ["zeroize"] }
+ed25519-dalek = { version = "3.0", default-features = false, features = ["zeroize"] }
+sha2 = "0.11"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["ansi", "fmt", "tracing-log"] }
 arboard = { version = "3.7", default-features = false }
+block2 = "0.6"
 bytemuck = { version = "1.25", features = ["derive"] }
 ab_glyph = "0.2"
-fontdb = "0.23"
+fontdb = "0.24"
+getrandom = { version = "0.4", features = ["std"] }
 glow = "0.18"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+libc = "0.2"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false }
+objc2-application-services = { version = "0.3", default-features = false }
+objc2-core-foundation = { version = "0.3", default-features = false }
+objc2-core-graphics = { version = "0.3", default-features = false }
+objc2-foundation = { version = "0.3", default-features = false }
 open = "5.3"
 pelite = { version = "0.10", default-features = false, features = ["std"] }
 pollster = "1.0"
@@ -82,11 +97,12 @@ raw-window-handle = "0.6"
 rfd = "0.18"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
+tempfile = "3.27"
 thiserror = "2.0"
 ureq = { version = "3.6", default-features = false, features = ["gzip", "native-tls-no-default", "win-system-proxy"] }
 wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles"] }
-windows = "0.62"
-windows-registry = "0.6"
+windows = "0.101"
+windows-registry = "0.101"
 winit = "0.30.13"
 winresource = { version = "0.1", default-features = false }
 zeroize = { version = "1.8", features = ["derive"] }

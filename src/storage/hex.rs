@@ -3,35 +3,16 @@
 use serde::de::Error as _;
 use serde::{Deserialize as _, Deserializer, Serializer};
 
-const DIGITS: &[u8; 16] = b"0123456789abcdef";
-
 pub(crate) fn encode(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .flat_map(|byte| {
-            [
-                DIGITS[usize::from(byte >> 4)],
-                DIGITS[usize::from(byte & 0x0F)],
-            ]
-        })
-        .map(char::from)
-        .collect()
+    base16ct::lower::encode_string(bytes)
 }
 
 /// Reads exactly `N` bytes, or nothing if the text is anything else.
 pub(crate) fn decode<const N: usize>(text: &str) -> Option<[u8; N]> {
-    if text.len() != N * 2 {
-        return None;
-    }
-
     let mut bytes = [0; N];
-    for (byte, [high, low]) in bytes.iter_mut().zip(text.as_bytes().as_chunks::<2>().0) {
-        let high = char::from(*high).to_digit(16)?;
-        let low = char::from(*low).to_digit(16)?;
-        *byte = (high * 16 + low) as u8;
-    }
+    let length = base16ct::mixed::decode(text, &mut bytes).ok()?.len();
 
-    Some(bytes)
+    (length == N).then_some(bytes)
 }
 
 pub(crate) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {

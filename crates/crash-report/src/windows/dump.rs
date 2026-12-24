@@ -129,24 +129,17 @@ mod tests {
 
     #[test]
     fn a_report_can_be_written_while_the_program_goes_on() {
-        let folder = std::env::temp_dir().join(format!("crash-report-{}", std::process::id()));
+        let folder = tempfile::tempdir().expect("a temporary folder");
         let reports = CrashReports {
             program: "Notes",
             version: "1.2.0",
-            folder: folder.clone(),
+            folder: folder.path().to_owned(),
         };
 
-        let written = write(&reports, "hang", None);
-        let start = written
-            .as_ref()
-            .ok()
-            .and_then(|path| fs::read(path).ok())
-            .map(|report| report[..4].to_owned());
+        let written = write(&reports, "hang", None).expect("the folder is writable");
+        let report = fs::read(&written).expect("the report was just written");
 
-        let _ = fs::remove_dir_all(&folder);
-
-        let name = written.expect("the folder is writable");
-        assert!(name.to_string_lossy().contains("Notes_1.2.0_hang_"));
-        assert_eq!(start.as_deref(), Some(b"MDMP".as_slice()));
+        assert!(written.to_string_lossy().contains("Notes_1.2.0_hang_"));
+        assert!(report.starts_with(b"MDMP"));
     }
 }

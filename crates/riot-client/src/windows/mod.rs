@@ -1,6 +1,6 @@
 //! The Riot Client on Windows, used through UI Automation.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "using the windows of another program takes the functions of Windows"
 )]

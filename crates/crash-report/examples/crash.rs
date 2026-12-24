@@ -2,8 +2,8 @@
 //!
 //! The other ways to go are `fault`, `overflow` and `hang`.
 
-#![allow(unsafe_code, reason = "a real fault takes some")]
-#![allow(clippy::print_stdout, reason = "the example is started from a console")]
+#![expect(unsafe_code, reason = "a real fault takes some")]
+#![expect(clippy::print_stdout, reason = "the example is started from a console")]
 
 use std::env;
 
@@ -40,7 +40,7 @@ fn main() -> crash_report::Result<()> {
     Ok(())
 }
 
-#[allow(unconditional_recursion, reason = "it ends when the stack is full")]
+#[expect(unconditional_recursion, reason = "it ends when the stack is full")]
 fn overflow(depth: u64) -> u64 {
     std::hint::black_box([depth; 64])[0] + overflow(depth + 1)
 }

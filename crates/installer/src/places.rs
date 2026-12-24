@@ -59,7 +59,7 @@ pub(crate) fn system() -> Result<PathBuf> {
     known_folder(&FOLDERID_System)
 }
 
-#[allow(unsafe_code, reason = "only the system knows where its folders are")]
+#[expect(unsafe_code, reason = "only the system knows where its folders are")]
 fn known_folder(id: &GUID) -> Result<PathBuf> {
     // SAFETY: The returned text ends with a zero, and it is freed once after it was copied.
     unsafe {

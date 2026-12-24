@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 }
 
-#[allow(clippy::print_stdout, reason = "it is a command-line tool")]
+#[expect(clippy::print_stdout, reason = "it is a command-line tool")]
 fn sign(program: &str, url: &str, notes: &str, manifest: &str) -> Result<(), Box<dyn Error>> {
     let key = read_key()?;
     let notes = read_notes(notes)?;

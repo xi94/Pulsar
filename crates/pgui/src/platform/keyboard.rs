@@ -2,7 +2,7 @@
 
 /// Whether Caps Lock is on right now. Always `false` where the system gives no way to ask.
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "the only way Windows tells a key's toggle state"
 )]

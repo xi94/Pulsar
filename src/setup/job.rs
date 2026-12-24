@@ -277,7 +277,7 @@ fn warn(error: &Error, message: &str) {
 }
 
 /// Says in the user's words why it did not work.
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "it takes the place of the error"
 )]
@@ -319,20 +319,17 @@ mod tests {
 
     #[test]
     fn only_a_folder_named_like_pulsars_is_deleted() {
-        let parent = std::env::temp_dir().join(format!("setup-job-{}", std::process::id()));
-        let own = parent.join(identity::NAME);
-        let other = parent.join("Holiday pictures");
+        let parent = tempfile::tempdir().expect("a temporary folder");
+        let own = parent.path().join(identity::NAME);
+        let other = parent.path().join("Holiday pictures");
 
         for folder in [&own, &other] {
             fs::create_dir_all(folder).expect("the folder for temporary files is writable");
             delete_data(folder);
         }
 
-        let (own_is_left, other_is_left) = (own.exists(), other.exists());
-        let _ = fs::remove_dir_all(&parent);
-
-        assert!(!own_is_left);
-        assert!(other_is_left);
+        assert!(!own.exists());
+        assert!(other.exists());
     }
 
     #[test]

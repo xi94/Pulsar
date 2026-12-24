@@ -1,6 +1,6 @@
 //! The client as an application that macOS knows, for finding and starting it.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "macOS answers with pointers when it has started a program"
 )]

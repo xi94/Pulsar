@@ -1,7 +1,7 @@
 //! One copy at a time on Windows: a named mutex that the running copy holds, and messages to its
 //! window.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "mutexes with a name and messages between programs are only reachable directly"
 )]

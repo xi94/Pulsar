@@ -31,4 +31,7 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+tempfile.workspace = true

@@ -2,7 +2,7 @@
 
 /// Gives `window` the shadow that framed windows have.
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "the only way to ask Windows for a shadow around a frameless window"
 )]

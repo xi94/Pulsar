@@ -308,7 +308,7 @@ mod tests {
 
             let signer = SigningKey::from_bytes(&[1; 32]);
             let signature = signer.sign(&Sha256::digest(signed)).to_bytes();
-            let digest = format!("{:x}", Sha256::digest(signed));
+            let digest = base16ct::lower::encode_string(&Sha256::digest(signed));
             let manifest = format!(
                 r#"{{"version": "{version}", "url": "{address}/build", "sha256": "{digest}",
                     "signature": "{}", "notes": "Fixes"}}"#,

@@ -26,7 +26,14 @@ impl SigningKey {
     /// Fails when the text has another length, is not hex, or has halves that do not belong
     /// together.
     pub fn from_hex(text: &str) -> Result<Self> {
-        let bytes = Zeroizing::new(decode_hex(text.trim()).ok_or(Error::MalformedKey)?);
+        let mut bytes = Zeroizing::new([0; KEYPAIR_LENGTH]);
+        let length = base16ct::mixed::decode(text.trim(), bytes.as_mut_slice())
+            .map_err(|_| Error::MalformedKey)?
+            .len();
+
+        if length != KEYPAIR_LENGTH {
+            return Err(Error::MalformedKey);
+        }
 
         ed25519_dalek::SigningKey::from_keypair_bytes(&bytes)
             .map(Self)
@@ -75,7 +82,7 @@ impl Manifest {
         Ok(Self {
             url: url.replace(VERSION_PLACEHOLDER, &version),
             version,
-            sha256: format!("{digest:x}"),
+            sha256: base16ct::lower::encode_string(&digest),
             signature: Base64::encode_string(&key.0.sign(&digest).to_bytes()),
             min_upgrade_version: Version::default().to_string(),
             notes: notes.trim().replace('\r', ""),
@@ -83,28 +90,11 @@ impl Manifest {
     }
 }
 
-fn decode_hex(text: &str) -> Option<[u8; KEYPAIR_LENGTH]> {
-    if text.len() != KEYPAIR_LENGTH * 2 || !text.is_ascii() {
-        return None;
-    }
-
-    let mut bytes = [0; KEYPAIR_LENGTH];
-    for (index, byte) in bytes.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).ok()?;
-    }
-
-    Some(bytes)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use base16ct::lower::encode_string as hex;
 
-    fn hex(bytes: &[u8]) -> String {
-        bytes
-            .iter()
-            .fold(String::new(), |text, byte| text + &format!("{byte:02x}"))
-    }
+    use super::*;
 
     fn keypair() -> [u8; KEYPAIR_LENGTH] {
         ed25519_dalek::SigningKey::from_bytes(&[3; 32]).to_keypair_bytes()

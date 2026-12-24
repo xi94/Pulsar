@@ -11,7 +11,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use blake2::Blake2bMac;
 use blake2::digest::consts::U32;
 use blake2::digest::{KeyInit as _, Mac as _};
-use chacha20poly1305::aead::{Aead as _, OsRng, rand_core::RngCore as _};
+use chacha20poly1305::aead::Aead as _;
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -78,7 +78,7 @@ impl DataKey {
     ///
     /// # Errors
     ///
-    /// Fails when there is not enough memory for Argon2.
+    /// Fails when there is not enough memory for Argon2, or when the system has no random numbers.
     pub(crate) fn create(password: &str) -> Result<(Self, KeyParams)> {
         Self::create_with(password, NEW_PASSES, NEW_MEMORY)
     }
@@ -89,7 +89,7 @@ impl DataKey {
         memory: u64,
     ) -> Result<(Self, KeyParams)> {
         let mut key = Self::empty();
-        OsRng.fill_bytes(key.0.as_mut_slice());
+        getrandom::fill(key.0.as_mut_slice()).map_err(Error::Randomness)?;
 
         let params = key.wrap(password, passes, memory)?;
         Ok((key, params))
@@ -100,19 +100,19 @@ impl DataKey {
     ///
     /// # Errors
     ///
-    /// Fails when there is not enough memory for Argon2.
+    /// Fails when there is not enough memory for Argon2, or when the system has no random numbers.
     pub(crate) fn rewrap(&self, password: &str) -> Result<KeyParams> {
         self.wrap(password, NEW_PASSES, NEW_MEMORY)
     }
 
     fn wrap(&self, password: &str, passes: u32, memory: u64) -> Result<KeyParams> {
         let (mut salt, mut wrap_nonce) = ([0; SALT_SIZE], [0; NONCE_SIZE]);
-        OsRng.fill_bytes(&mut salt);
-        OsRng.fill_bytes(&mut wrap_nonce);
+        getrandom::fill(&mut salt).map_err(Error::Randomness)?;
+        getrandom::fill(&mut wrap_nonce).map_err(Error::Randomness)?;
 
         let wrapping_key = stretch(password, &salt, passes, memory)?;
         let wrapped_key = cipher(&wrapping_key)
-            .encrypt(XNonce::from_slice(&wrap_nonce), self.0.as_slice())
+            .encrypt(&XNonce::from(wrap_nonce), self.0.as_slice())
             .ok()
             .and_then(|sealed| sealed.try_into().ok())
             .ok_or(Error::Encryption)?;
@@ -136,7 +136,7 @@ impl DataKey {
         let wrapping_key = stretch(password, &params.salt, params.passes, params.memory)?;
         let plain = cipher(&wrapping_key)
             .decrypt(
-                XNonce::from_slice(&params.wrap_nonce),
+                &XNonce::from(params.wrap_nonce),
                 params.wrapped_key.as_slice(),
             )
             .map(Zeroizing::new)
@@ -155,10 +155,10 @@ impl DataKey {
     /// Encrypts `plain` under a new random nonce.
     pub(crate) fn seal(&self, plain: &[u8]) -> Result<Sealed> {
         let mut nonce = [0; NONCE_SIZE];
-        OsRng.fill_bytes(&mut nonce);
+        getrandom::fill(&mut nonce).map_err(Error::Randomness)?;
 
         let mut ciphertext = cipher(&self.0)
-            .encrypt(XNonce::from_slice(&nonce), plain)
+            .encrypt(&XNonce::from(nonce), plain)
             .map_err(|_| Error::Encryption)?;
 
         let mut tag = [0; TAG_SIZE];
@@ -178,7 +178,7 @@ impl DataKey {
         whole.extend_from_slice(&sealed.tag);
 
         cipher(&self.0)
-            .decrypt(XNonce::from_slice(&sealed.nonce), whole.as_slice())
+            .decrypt(&XNonce::from(sealed.nonce), whole.as_slice())
             .map(Zeroizing::new)
             .map_err(|_| Error::Decryption)
     }

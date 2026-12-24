@@ -2,7 +2,7 @@
 //!
 //! It goes the same way as the Direct3D renderer. Only the rows of its images run bottom-up.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "OpenGL is a C API, so every call into it is unsafe"
 )]

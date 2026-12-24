@@ -173,27 +173,10 @@ fn remove_when_possible(old: &Path) {
 mod tests {
     use super::*;
 
-    /// An empty folder that is gone again after the test.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(name: &str) -> Self {
-            let folder = env::temp_dir().join(format!("updater-{name}-{}", std::process::id()));
-            fs::create_dir_all(&folder).expect("a temporary folder");
-            Self(folder)
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn a_new_build_takes_the_place_of_the_program() {
-        let folder = Folder::new("replace");
-        let program = folder.0.join("Program.exe");
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let program = folder.path().join("Program.exe");
         fs::write(&program, "old").expect("it is writable");
 
         replace(&program, b"new").expect("nothing is in the way");
@@ -204,8 +187,8 @@ mod tests {
 
     #[test]
     fn a_program_that_cannot_be_replaced_stays() {
-        let folder = Folder::new("blocked");
-        let program = folder.0.join("missing").join("Program.exe");
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let program = folder.path().join("missing").join("Program.exe");
 
         assert!(matches!(
             replace(&program, b"new"),
@@ -235,8 +218,8 @@ mod tests {
     fn a_program_can_be_replaced_while_it_runs() {
         use std::process::Stdio;
 
-        let folder = Folder::new("running");
-        let program = folder.0.join("Program.exe");
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let program = folder.path().join("Program.exe");
         let windows = env::var_os("SystemRoot").expect("this is Windows");
         let ping = Path::new(&windows).join("System32").join("PING.EXE");
         fs::copy(ping, &program).expect("every system has it");

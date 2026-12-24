@@ -71,6 +71,10 @@ pub(crate) enum Error {
     #[error("could not derive a key from the master password")]
     KeyDerivation(#[source] argon2::Error),
 
+    /// The system could not give random numbers, which every key is made of.
+    #[error("the system has no random numbers")]
+    Randomness(#[source] getrandom::Error),
+
     /// The data could not be encrypted.
     #[error("could not encrypt the data")]
     Encryption,

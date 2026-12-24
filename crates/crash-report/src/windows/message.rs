@@ -7,8 +7,8 @@ use std::{env, iter};
 use windows::Win32::Foundation::{FreeLibrary, HWND, LPARAM, S_FALSE, S_OK, WPARAM};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Controls::{
-    TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0,
-    TD_ERROR_ICON, TDF_SIZE_TO_CONTENT, TDN_BUTTON_CLICKED,
+    TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_ERROR_ICON, TDF_SIZE_TO_CONTENT,
+    TDN_BUTTON_CLICKED,
 };
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows::core::{BOOL, HRESULT, HSTRING, PCWSTR, s, w};
@@ -135,12 +135,12 @@ fn show_dialog(program: &str, title: &str, content: &str, folder: &Path) -> bool
 /// Opens the folder without closing the dialog. `folder` is the text that the dialog was given.
 unsafe extern "system" fn on_dialog(
     _window: HWND,
-    notification: TASKDIALOG_NOTIFICATIONS,
+    notification: u32,
     button: WPARAM,
     _details: LPARAM,
     folder: isize,
 ) -> HRESULT {
-    if notification != TDN_BUTTON_CLICKED || button.0 != OPEN_FOLDER as usize {
+    if notification != TDN_BUTTON_CLICKED.0 as u32 || button.0 != OPEN_FOLDER as usize {
         return S_OK;
     }
 

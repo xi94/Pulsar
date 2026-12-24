@@ -132,7 +132,7 @@ pub(crate) fn encode(library: &Library) -> Result<Zeroizing<Vec<u8>>> {
 
 /// Keeps where the contents stopped making sense and drops the rest of the parser's message,
 /// which can quote the text it stumbled over.
-#[allow(clippy::needless_pass_by_value, reason = "it is handed to map_err")]
+#[expect(clippy::needless_pass_by_value, reason = "it is handed to map_err")]
 fn damaged_contents(error: serde_json::Error) -> Error {
     Error::DamagedContents {
         line: error.line(),

@@ -214,9 +214,8 @@ mod tests {
         const CHILD: &str = "riot-client-test-child.exe";
 
         // A program under a name of its own, so that nothing else can be hit.
-        let folder = std::env::temp_dir().join(format!("riot-client-child-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("the folder can be created");
-        let program = folder.join(CHILD);
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let program = folder.path().join(CHILD);
         std::fs::copy(r"C:\Windows\System32\PING.EXE", &program)
             .expect("the program can be copied");
 
@@ -231,8 +230,6 @@ mod tests {
         end_all(&[CHILD], &CancelToken::default());
         let has_ended = child.try_wait().expect("the child can be asked").is_some();
         assert!(has_ended);
-
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -427,7 +427,7 @@ impl WgpuBackend {
         }
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "all of them are pieces of the one frame that is encoded"
     )]

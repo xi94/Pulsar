@@ -14,7 +14,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 #[cfg(windows)]
-#[allow(unsafe_code, reason = "the shader compiler is a C function")]
+#[expect(unsafe_code, reason = "the shader compiler is a C function")]
 mod direct3d {
     use std::env;
     use std::error::Error;

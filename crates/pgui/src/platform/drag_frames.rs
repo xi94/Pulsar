@@ -5,7 +5,7 @@
 
 /// Keeps `window` drawing while the user moves or resizes it.
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "the start and the end of a drag only reach the window's procedure"
 )]
@@ -29,7 +29,7 @@ pub(crate) fn keep_coming(window: &winit::window::Window) {
 pub(crate) fn keep_coming(_window: &winit::window::Window) {}
 
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "Windows calls the procedure and takes the timer"
 )]

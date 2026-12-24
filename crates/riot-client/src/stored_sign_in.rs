@@ -188,8 +188,8 @@ rso-authenticator:
 
     #[test]
     fn the_file_is_replaced_only_when_there_is_something_to_forget() {
-        let name = format!("riot-client-sign-in-{}.yaml", std::process::id());
-        let file = std::env::temp_dir().join(name);
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let file = folder.path().join("settings.yaml");
         fs::write(&file, REMEMBERED).expect("the file can be written");
 
         assert!(forget(&file).expect("the file can be changed"));

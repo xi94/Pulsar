@@ -219,7 +219,7 @@ impl FoundText<'_> {
             return;
         };
 
-        let name = name.to_string();
+        let name = name.display().to_string();
         if name.is_empty() || name == self.ignored || self.text.contains(&name) {
             return;
         }
@@ -324,7 +324,11 @@ impl Button {
         // SAFETY: The element was read together with these properties.
         let button = unsafe {
             Self {
-                name: element.CachedName().unwrap_or_default().to_string(),
+                name: element
+                    .CachedName()
+                    .unwrap_or_default()
+                    .display()
+                    .to_string(),
                 bounds: bounds_of(element.CachedBoundingRectangle().unwrap_or_default()),
                 is_enabled: element.CachedIsEnabled()?.as_bool(),
                 is_invokable: element

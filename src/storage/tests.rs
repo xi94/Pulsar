@@ -1,10 +1,9 @@
 //! The files on disk: what older versions wrote, damage, and backups.
 
 use std::fs;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use pgui::ThemeKind;
+use tempfile::TempDir;
 
 use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::{AccountDetails, Library};
@@ -19,20 +18,11 @@ const SETTINGS: &str = include_str!("fixtures/v1/settings.json");
 const VAULT: &str = include_str!("fixtures/v1/accounts.vault");
 
 /// A folder of its own for each test, deleted afterwards.
-struct Folder(PathBuf);
+struct Folder(TempDir);
 
 impl Folder {
     fn empty() -> Self {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "pulsar-accounts-tests-{}-{number}",
-            std::process::id()
-        ));
-
-        fs::create_dir_all(&path).expect("create a folder");
-        Self(path)
+        Self(tempfile::tempdir().expect("a temporary folder"))
     }
 
     fn with_sample() -> Self {
@@ -43,21 +33,15 @@ impl Folder {
     }
 
     fn open(&self) -> Storage {
-        Storage::open(self.0.clone()).expect("open")
+        Storage::open(self.0.path().to_owned()).expect("open")
     }
 
     fn write(&self, name: &str, text: &str) {
-        fs::write(self.0.join(name), text).expect("write");
+        fs::write(self.0.path().join(name), text).expect("write");
     }
 
     fn read(&self, name: &str) -> String {
-        fs::read_to_string(self.0.join(name)).expect("read")
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).ok();
+        fs::read_to_string(self.0.path().join(name)).expect("read")
     }
 }
 
@@ -243,7 +227,7 @@ fn a_vault_that_does_not_open_is_not_overwritten() {
 #[test]
 fn a_vault_whose_settings_are_gone_is_not_taken_for_a_first_start() {
     let folder = Folder::with_sample();
-    fs::remove_file(folder.0.join("settings.json")).expect("delete");
+    fs::remove_file(folder.0.path().join("settings.json")).expect("delete");
 
     let mut storage = folder.open();
     assert!(matches!(
@@ -383,7 +367,7 @@ fn theme_files_follow_the_themes_and_other_files_stay() {
     settings.custom_themes.replace(wine, renamed);
     storage.save_settings(&settings).expect("save");
 
-    let mut files: Vec<String> = fs::read_dir(folder.0.join("themes"))
+    let mut files: Vec<String> = fs::read_dir(folder.0.path().join("themes"))
         .expect("the folder")
         .map(|entry| {
             entry

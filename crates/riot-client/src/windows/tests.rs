@@ -10,10 +10,10 @@
 
 use std::cell::Cell;
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use tempfile::TempDir;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -39,22 +39,21 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// The running stand-in, which ends together with its test.
 struct StandIn {
     process: Child,
-    folder: PathBuf,
+
+    /// Where its program is. It is deleted together with the stand-in.
+    folder: TempDir,
 }
 
 impl StandIn {
-    fn start(test: &str) -> Self {
+    fn start() -> Self {
         assert!(
             processes::ids_of(&CLIENT_PROGRAMS).is_empty(),
             "the real client is open, and these tests would use it"
         );
 
         // The client is recognised by the name of its program, so this test gets that name.
-        let folder =
-            std::env::temp_dir().join(format!("riot-client-{test}-{}", std::process::id()));
-
-        fs::create_dir_all(&folder).expect("the folder can be created");
-        let program = folder.join("Riot Client.exe");
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let program = folder.path().join("Riot Client.exe");
         let own_program = std::env::current_exe().expect("a test has an executable");
         fs::copy(own_program, &program).expect("the program can be copied");
 
@@ -77,7 +76,6 @@ impl Drop for StandIn {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
-        let _ = fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -118,14 +116,14 @@ fn sign_in_and_play(client: &mut Client) {
 #[test]
 #[ignore = "opens windows"]
 fn stand_in_is_signed_in_while_it_is_shown() {
-    let _stand_in = StandIn::start("shown");
+    let _stand_in = StandIn::start();
     sign_in_and_play(&mut connected());
 }
 
 #[test]
 #[ignore = "opens windows"]
 fn stand_in_is_signed_in_while_it_is_hidden() {
-    let _stand_in = StandIn::start("hidden");
+    let _stand_in = StandIn::start();
     let window = window::main_of_client().expect("the stand-in is open");
     let style = invisible::style_of(window);
 
@@ -152,7 +150,7 @@ fn stand_in_that_opens_later_is_hidden_until_the_user_starts_it_again() {
     let mut client = Client::new(CancelToken::default());
     assert!(client.hide(false));
 
-    let stand_in = StandIn::start("later");
+    let stand_in = StandIn::start();
     let window = window::main_of_client().expect("the stand-in is open");
     wait_until("it is hidden", || is_see_through(window));
     assert_ne!(Window::in_front(), Some(window));
@@ -161,7 +159,7 @@ fn stand_in_that_opens_later_is_hidden_until_the_user_starts_it_again() {
     assert!(!client.was_opened_by_user());
 
     // Any program will do, as long as it has the launcher's name and runs for a while.
-    let launcher = stand_in.folder.join(EXECUTABLE_NAME);
+    let launcher = stand_in.folder.path().join(EXECUTABLE_NAME);
     fs::copy(r"C:\Windows\System32\PING.EXE", &launcher).expect("the program can be copied");
     let mut launcher = Command::new(launcher)
         .args(["-n", "10", "127.0.0.1"])
@@ -181,7 +179,7 @@ fn stand_in_that_opens_later_is_hidden_until_the_user_starts_it_again() {
 #[test]
 #[ignore = "opens windows"]
 fn stand_in_is_shown_again_when_the_login_is_dropped() {
-    let _stand_in = StandIn::start("dropped");
+    let _stand_in = StandIn::start();
     let window = window::main_of_client().expect("the stand-in is open");
     let style = invisible::style_of(window);
 
@@ -197,7 +195,7 @@ fn stand_in_is_shown_again_when_the_login_is_dropped() {
 #[test]
 #[ignore = "opens windows"]
 fn stand_in_that_was_forgotten_is_shown_again() {
-    let _stand_in = StandIn::start("forgotten");
+    let _stand_in = StandIn::start();
     let window = window::main_of_client().expect("the stand-in is open");
     let style = invisible::style_of(window);
 
@@ -219,7 +217,7 @@ fn stand_in_that_was_forgotten_is_shown_again() {
 #[test]
 #[ignore = "opens windows"]
 fn stand_in_keeps_no_password_that_was_never_sent() {
-    let _stand_in = StandIn::start("unsent");
+    let _stand_in = StandIn::start();
     let mut client = connected();
     wait_until("the form is there", || client.look().login_form_shown);
 

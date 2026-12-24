@@ -154,16 +154,12 @@ mod tests {
 
     #[test]
     fn a_theme_can_be_read_from_the_file_it_was_saved_in() {
-        let folder = std::env::temp_dir().join(format!("pulsar-theme-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a folder for the test");
-
+        let folder = tempfile::tempdir().expect("a temporary folder");
         let theme = CustomTheme::default();
-        let file = folder.join(file_name(&theme));
+        let file = folder.path().join(file_name(&theme));
         save_theme(&mut Context::new(), &theme, &file);
 
         assert_eq!(read_theme(&file).ok(), Some(theme));
-        assert!(read_theme(&folder.join("missing.json")).is_err());
-
-        std::fs::remove_dir_all(&folder).expect("the test's own folder");
+        assert!(read_theme(&folder.path().join("missing.json")).is_err());
     }
 }

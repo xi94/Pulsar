@@ -1,10 +1,11 @@
 //! Installs the test program itself, with folders and registry entries that only the test uses.
 
-#![allow(unsafe_code, reason = "a shortcut can only be read through COM")]
+#![expect(unsafe_code, reason = "a shortcut can only be read through COM")]
 
 use std::thread;
 use std::time::{Duration, Instant};
 
+use tempfile::TempDir;
 use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
@@ -20,17 +21,18 @@ use crate::shortcut::Com;
 /// An installer whose traces are gone after the test.
 struct TestInstaller {
     installer: Installer,
-    folder: PathBuf,
+    folder: TempDir,
     registry: String,
 }
 
 impl TestInstaller {
     fn new(test: &str) -> Self {
         let name = format!("installer-test-{}-{test}", std::process::id());
-        let folder = env::temp_dir().join(&name);
+        let folder = tempfile::tempdir().expect("a temporary folder");
         let registry = format!(r"Software\{name}");
 
-        let (desktop, start_menu) = (folder.join("desktop"), folder.join("start menu"));
+        let desktop = folder.path().join("desktop");
+        let start_menu = folder.path().join("start menu");
         for folder in [&desktop, &start_menu] {
             fs::create_dir_all(folder).expect("the folder for temporary files is writable");
         }
@@ -75,7 +77,6 @@ impl TestInstaller {
 
 impl Drop for TestInstaller {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.folder);
         let _ = CURRENT_USER.remove_tree(&self.registry);
     }
 }
@@ -84,7 +85,7 @@ impl Drop for TestInstaller {
 fn a_program_is_installed_and_removed_without_a_trace() -> Result<()> {
     let test = TestInstaller::new("round-trip");
     let installer = &test.installer;
-    let folder = installer.folder_inside(&test.folder.join("R&D 100%"));
+    let folder = installer.folder_inside(&test.folder.path().join("R&D 100%"));
 
     assert_eq!(installer.find(), None);
     assert!(!installer.is_setup_complete());
@@ -144,7 +145,7 @@ fn the_shell_removes_a_program_from_any_folder() -> Result<()> {
     const PAUSE: Duration = Duration::from_millis(100);
 
     let test = TestInstaller::new("shell");
-    let folder = test.folder.join("R&D 100% ^(new)");
+    let folder = test.folder.path().join("R&D 100% ^(new)");
     let installation = test.installer.copy_into(&folder)?;
     fs::write(folder.join("Notes.exe.old"), "from an update").expect("the folder is writable");
 
@@ -162,7 +163,7 @@ fn the_shell_removes_a_program_from_any_folder() -> Result<()> {
 #[test]
 fn a_folder_with_other_files_stays() -> Result<()> {
     let test = TestInstaller::new("other-files");
-    let folder = test.folder.join("Notes");
+    let folder = test.folder.path().join("Notes");
     let installation = test.installer.copy_into(&folder)?;
 
     let other = folder.join("holiday.jpg");
@@ -178,7 +179,10 @@ fn a_folder_with_other_files_stays() -> Result<()> {
 #[test]
 fn a_shortcut_belongs_to_the_window_in_the_taskbar() -> Result<()> {
     let test = TestInstaller::new("shortcut");
-    let installation = test.installer.copy_into(&test.folder.join("Notes"))?;
+    let installation = test
+        .installer
+        .copy_into(&test.folder.path().join("Notes"))?;
+
     test.installer.apply(&installation, Options::default())?;
 
     let shortcut = test.installer.desktop_shortcut()?;

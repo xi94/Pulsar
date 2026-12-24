@@ -1,7 +1,7 @@
 //! The interface that macOS offers to screen readers, which shows what is in another program's
 //! window.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "the accessibility interface is made of C functions"
 )]

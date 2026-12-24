@@ -3,7 +3,7 @@
 //! Windows reports clicks as messages to a window, so the icon has a hidden one of its own. The
 //! event loop hands messages to it like to every other window.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "the notification area is only reachable through window messages"
 )]
@@ -139,7 +139,7 @@ impl SystemTray {
     }
 
     /// The application shows its own menu, which can be more than a list.
-    #[allow(clippy::unused_self, reason = "the menu is only the system's on macOS")]
+    #[expect(clippy::unused_self, reason = "the menu is only the system's on macOS")]
     pub(super) fn set_menu(&self, _items: &[TrayMenuItem]) {}
 
     pub(super) fn take_event(&self) -> Option<TrayEvent> {

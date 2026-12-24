@@ -27,7 +27,7 @@ pub(crate) fn is_pressed_elsewhere(window: &Window) -> bool {
 }
 
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "the windowing library has no way to ask Windows for these"
 )]

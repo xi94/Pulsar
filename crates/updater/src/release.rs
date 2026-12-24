@@ -128,7 +128,7 @@ impl Manifest {
     /// Fails when the hash or the signature does not match.
     pub fn verify(&self, build: &[u8], key: &[u8; 32]) -> Result<()> {
         let digest = Sha256::digest(build);
-        if !format!("{digest:x}").eq_ignore_ascii_case(&self.sha256) {
+        if !base16ct::lower::encode_string(&digest).eq_ignore_ascii_case(&self.sha256) {
             return Err(Error::HashMismatch);
         }
 
@@ -162,7 +162,7 @@ mod tests {
         Manifest {
             version: "0.8.0".to_owned(),
             url: "https://example.com/Program.exe".to_owned(),
-            sha256: format!("{digest:x}"),
+            sha256: base16ct::lower::encode_string(&digest),
             signature: Base64::encode_string(&signer.sign(&digest).to_bytes()),
             min_upgrade_version: "0.6.0".to_owned(),
             notes: String::new(),

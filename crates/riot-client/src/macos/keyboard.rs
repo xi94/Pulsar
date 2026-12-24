@@ -1,6 +1,6 @@
 //! Typing into a program. Every key goes to one process, whatever is in front.
 
-#![allow(unsafe_code, reason = "the text of a key is set through a C function")]
+#![expect(unsafe_code, reason = "the text of a key is set through a C function")]
 
 use objc2_core_graphics::{CGEvent, CGKeyCode};
 

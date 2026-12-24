@@ -11,10 +11,6 @@ pub(super) mod choice {
     use pgui::Choice;
     use serde::{Deserialize, Deserializer, Serializer};
 
-    #[allow(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde decides how this is called"
-    )]
     pub(in crate::settings) fn serialize<T: Choice, S: Serializer>(
         choice: &T,
         serializer: S,
@@ -57,7 +53,7 @@ pub(super) mod master_password {
         key: Option<&'a KeyParams>,
     }
 
-    #[allow(clippy::ref_option, reason = "serde decides how this is called")]
+    #[expect(clippy::ref_option, reason = "serde decides how this is called")]
     pub(in crate::settings) fn serialize<S: Serializer>(
         key: &Option<KeyParams>,
         serializer: S,

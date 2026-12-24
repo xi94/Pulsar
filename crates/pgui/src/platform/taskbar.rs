@@ -3,7 +3,7 @@
 /// Has Windows treat all windows and shortcuts with this `id` as one program. Without it, a pinned
 /// icon and the running window can show up as two.
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "Windows only takes this from the program itself"
 )]

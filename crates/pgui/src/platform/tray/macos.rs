@@ -1,6 +1,6 @@
 //! The icon in the menu bar of macOS, with the system's own menu under it.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "AppKit takes the object that a menu item reports to as a bare pointer"
 )]

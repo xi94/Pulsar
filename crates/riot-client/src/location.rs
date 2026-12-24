@@ -130,6 +130,8 @@ fn places_in_list(list: &[u8]) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use tempfile::TempDir;
+
     use super::*;
 
     #[test]
@@ -202,14 +204,11 @@ mod tests {
     }
 
     /// A folder with a made-up installation that is deleted afterwards.
-    struct Installation(PathBuf);
+    struct Installation(TempDir);
 
     impl Installation {
-        fn new(name: &str) -> Self {
-            let folder =
-                std::env::temp_dir().join(format!("riot-client-{name}-{}", std::process::id()));
-
-            let installation = Self(folder);
+        fn new() -> Self {
+            let installation = Self(tempfile::tempdir().expect("a temporary folder"));
 
             for file in [installation.executable(), installation.game()] {
                 let parent = file.parent().expect("every file is in a folder");
@@ -222,23 +221,18 @@ mod tests {
 
         fn executable(&self) -> PathBuf {
             let last = PLACES.last().expect("there is at least one place");
-            self.0.join(last)
+            self.0.path().join(last)
         }
 
         fn game(&self) -> PathBuf {
-            self.0.join("League of Legends").join("LeagueClient.exe")
-        }
-    }
-
-    impl Drop for Installation {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+            let folder = self.0.path().join("League of Legends");
+            folder.join("LeagueClient.exe")
         }
     }
 
     #[test]
     fn the_executable_leads_to_itself() {
-        let installation = Installation::new("itself");
+        let installation = Installation::new();
         let executable = installation.executable();
 
         assert_eq!(executable_near(&executable), Some(executable));
@@ -246,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_game_leads_to_the_client_beside_it() {
-        let installation = Installation::new("game");
+        let installation = Installation::new();
 
         assert_eq!(
             executable_near(&installation.game()),

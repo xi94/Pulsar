@@ -1,6 +1,6 @@
 //! Shortcuts on the desktop and in the start menu.
 
-#![allow(unsafe_code, reason = "Windows only makes shortcuts through COM")]
+#![expect(unsafe_code, reason = "Windows only makes shortcuts through COM")]
 
 use std::path::Path;
 

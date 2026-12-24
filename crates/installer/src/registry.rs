@@ -142,7 +142,7 @@ fn accept_missing(removed: Result<()>) -> Result<()> {
 }
 
 /// Today's date the way the list of installed apps wants it, such as `20261223`.
-#[allow(unsafe_code, reason = "only the system knows the user's date")]
+#[expect(unsafe_code, reason = "only the system knows the user's date")]
 fn today() -> String {
     // SAFETY: The call takes nothing and cannot fail.
     let now = unsafe { GetLocalTime() };

@@ -23,3 +23,6 @@ windows = { workspace = true, features = [
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
+
+[target.'cfg(windows)'.dev-dependencies]
+tempfile.workspace = true

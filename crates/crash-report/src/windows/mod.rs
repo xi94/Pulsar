@@ -4,7 +4,7 @@
 //! else would wait for. So a thread that was started in advance does the work, and the crashed one
 //! only waits for it, for a limited time.
 
-#![allow(
+#![expect(
     unsafe_code,
     reason = "crashes only reach a program through the system's own interface"
 )]

@@ -1,6 +1,6 @@
 //! The programs that run on this Mac, and which of them belong to the client.
 
-#![allow(unsafe_code, reason = "macOS lists its processes through C functions")]
+#![expect(unsafe_code, reason = "macOS lists its processes through C functions")]
 
 use std::ffi::OsString;
 use std::io;

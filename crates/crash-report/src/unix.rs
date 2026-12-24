@@ -4,11 +4,11 @@ use std::path::PathBuf;
 
 use crate::{CrashReports, Error, Result};
 
-#[allow(
+#[expect(
     unsafe_code,
     reason = "the limits of a program can only be set directly"
 )]
-#[allow(clippy::unnecessary_wraps, reason = "it can fail on Windows")]
+#[expect(clippy::unnecessary_wraps, reason = "it can fail on Windows")]
 pub(super) fn install(_reports: CrashReports) -> Result<()> {
     let nothing = libc::rlimit {
         rlim_cur: 0,

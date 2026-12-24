@@ -2,7 +2,7 @@
 
 /// Keeps such code out from now on, and says in the log what came in before.
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "Windows only takes this from the program itself"
 )]
@@ -42,7 +42,7 @@ pub(crate) fn keep_out() {}
 
 /// The file of a well-known overlay that is loaded into this program.
 #[cfg(windows)]
-#[allow(unsafe_code, reason = "Windows knows what is loaded")]
+#[expect(unsafe_code, reason = "Windows knows what is loaded")]
 fn loaded_overlay() -> Option<&'static str> {
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::core::HSTRING;

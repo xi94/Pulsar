@@ -196,7 +196,7 @@ fn is_in_reach(event_loop: &ActiveEventLoop, place: ScreenPoint, size: Vec2) -> 
 }
 
 #[cfg(windows)]
-#[allow(
+#[expect(
     unsafe_code,
     reason = "Windows describes its displays through pointers"
 )]
