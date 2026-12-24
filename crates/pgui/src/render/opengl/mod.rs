@@ -571,7 +571,7 @@ impl Particles {
             float_attribute(gl, 0, 2, STRIDE, offset_of!(Particle, center));
             float_attribute(gl, 1, 2, STRIDE, offset_of!(Particle, axis));
             float_attribute(gl, 2, 1, STRIDE, offset_of!(Particle, half_width));
-            float_attribute(gl, 3, 1, STRIDE, offset_of!(Particle, solid));
+            float_attribute(gl, 3, 2, STRIDE, offset_of!(Particle, shape));
             color_attribute(gl, 4, STRIDE, offset_of!(Particle, color));
 
             for attribute in 0..ATTRIBUTES {

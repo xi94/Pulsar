@@ -6,7 +6,7 @@ in vec2 pixel_uv;
 in vec4 pixel_color;
 
 // Only particles fill this in. For them, pixel_uv is the place across and along the particle.
-in float pixel_solid;
+in vec2 pixel_shape;
 
 out vec4 out_color;
 
@@ -487,18 +487,23 @@ vec4 ps_blur()
 
 vec4 ps_snow()
 {
-    float edge = saturate((1.0 - length(pixel_uv)) / (1.0 - pixel_solid));
+    // No flake is round, and each one is uneven in its own way.
+    float angle = atan(pixel_uv.y, pixel_uv.x);
+    float bumps = sin(angle * 3.0 + pixel_shape.y) * 0.6 + sin(angle * 5.0 + pixel_shape.y * 2.0) * 0.4;
+    float reach = length(pixel_uv) * (1.12 + 0.12 * bumps);
+
+    float edge = saturate((1.0 - reach) / (1.0 - pixel_shape.x));
     return vec4(pixel_color.rgb, pixel_color.a * edge * edge * (3.0 - 2.0 * edge));
 }
 
-// A streak is brightest close to its head and fades out along the tail.
+// The trail that a drop leaves while the eye follows: soft at both ends, and brighter toward the head.
 vec4 ps_rain()
 {
-    const float head_share = 0.08;
-    const float tail_falloff = 2.2;
+    const float head_share = 0.14;
+    const float tail_share = 0.6;
 
     float toward_head = saturate(pixel_uv.y * 0.5 + 0.5);
-    float tail = pow(toward_head, tail_falloff);
+    float tail = smoothstep(0.0, tail_share, toward_head) * (0.55 + 0.45 * toward_head);
     float head = smoothstep(0.0, 1.0, (1.0 - toward_head) / head_share);
     float across = smoothstep(0.0, 1.0, 1.0 - abs(pixel_uv.x));
     return vec4(pixel_color.rgb, pixel_color.a * across * tail * head);

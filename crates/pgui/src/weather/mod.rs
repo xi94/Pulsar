@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::{Color, Vec2};
+use crate::{Color, Rect, Vec2};
 
 use self::rain::Rainfall;
 use self::snow::Snowfall;
@@ -23,7 +23,8 @@ use self::snow::Snowfall;
 /// use pgui::{Weather, WeatherKind};
 ///
 /// fn let_it_snow(ctx: &mut Context) {
-///     ctx.style_mut().backdrop.weather = Some(Weather::new(WeatherKind::Snow).angle(20.0));
+///     let blizzard = Weather::new(WeatherKind::Snow).amount(2.5).gusts(1.0);
+///     ctx.style_mut().backdrop.weather = Some(blizzard.angle(20.0));
 /// }
 /// ```
 ///
@@ -37,6 +38,15 @@ pub struct Weather {
 
     /// How far it leans from straight down, in degrees. Positive leans to the right.
     pub angle: f32,
+
+    /// How much of it falls. 1 is the usual amount.
+    pub amount: f32,
+
+    /// How large the flakes or drops are. 1 is the usual size.
+    pub size: f32,
+
+    /// How much the wind changes, from 0 for not at all to 1.
+    pub gusts: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,6 +61,9 @@ impl Weather {
             kind,
             speed: 1.0,
             angle: 0.0,
+            amount: 1.0,
+            size: 1.0,
+            gusts: 0.5,
         }
     }
 
@@ -63,6 +76,24 @@ impl Weather {
     #[must_use]
     pub const fn angle(mut self, degrees: f32) -> Self {
         self.angle = degrees;
+        self
+    }
+
+    #[must_use]
+    pub const fn amount(mut self, amount: f32) -> Self {
+        self.amount = amount;
+        self
+    }
+
+    #[must_use]
+    pub const fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    #[must_use]
+    pub const fn gusts(mut self, strength: f32) -> Self {
+        self.gusts = strength;
         self
     }
 
@@ -84,8 +115,9 @@ pub(crate) struct Particle {
 
     pub half_width: f32,
 
-    /// How much of a flake is solid before it fades out, from 0 to 1.
-    pub solid: f32,
+    /// For flakes: how much is solid before they fade out, from 0 to 1, and an angle that makes each one
+    /// uneven in its own way. Streaks do not use it.
+    pub shape: [f32; 2],
 
     /// Packed like the colour of a vertex.
     pub color: u32,
@@ -175,11 +207,24 @@ fn is_bright(background: Color) -> bool {
     background.luminance() > LIGHT
 }
 
+/// The square around `center` that reaches this far in every direction.
+fn around(center: Vec2, reach: f32) -> Rect {
+    Rect::new(center.x - reach, center.y - reach, reach * 2.0, reach * 2.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SIZE: Vec2 = Vec2::new(680.0, 312.0);
+
+    const KINDS: [WeatherKind; 2] = [WeatherKind::Snow, WeatherKind::Rain];
+
+    fn count(field: &WeatherField) -> usize {
+        field
+            .particles()
+            .map_or(0, |(_, particles)| particles.len())
+    }
 
     fn field_after(weather: Weather, frames: u32) -> WeatherField {
         let start = Instant::now();
@@ -195,31 +240,58 @@ mod tests {
 
     #[test]
     fn particles_keep_coming_for_as_long_as_it_falls() {
-        for kind in [WeatherKind::Snow, WeatherKind::Rain] {
-            let field = field_after(Weather::new(kind).angle(45.0).speed(2.0), 2000);
-            let (_, particles) = field.particles().unwrap_or_else(|| panic!("no {kind:?}"));
+        // Leaning this far, half of the rain is on its way in from the side.
+        for (kind, least) in [(WeatherKind::Snow, 200), (WeatherKind::Rain, 80)] {
+            let weather = Weather::new(kind).angle(45.0).speed(2.0).gusts(1.0);
+            let count = count(&field_after(weather, 2000));
 
-            // Leaning this far, half of the rain is on its way in from the side.
-            assert!(
-                particles.len() > 40,
-                "only {} left of the {kind:?}",
-                particles.len()
-            );
+            assert!(count > least, "only {count} left of the {kind:?}");
         }
     }
 
     #[test]
     fn everything_drawn_can_be_seen() {
-        let field = field_after(Weather::new(WeatherKind::Rain), 200);
-        let (_, particles) = field.particles().unwrap_or((WeatherKind::Rain, &[]));
+        for kind in KINDS {
+            let field = field_after(Weather::new(kind), 200);
+            let (_, particles) = field.particles().expect("weather");
 
-        for particle in particles {
-            let reach = particle.axis[0].abs().max(particle.axis[1].abs());
-            let [x, y] = particle.center;
+            for particle in particles {
+                let [x, y] = particle.center;
+                let [across, down] = particle.axis;
+                let reach = across.hypot(down);
 
-            assert!(x + reach >= 0.0 && x - reach <= SIZE.x);
-            assert!(y + reach >= 0.0 && y - reach <= SIZE.y);
+                assert!(x + reach >= 0.0 && x - reach <= SIZE.x);
+                assert!(y + reach >= 0.0 && y - reach <= SIZE.y);
+            }
         }
+    }
+
+    #[test]
+    fn a_changed_amount_shows_at_once() {
+        for kind in KINDS {
+            let start = Instant::now();
+            let mut field = WeatherField::default();
+
+            let mut counts = [1.0, 3.0, 0.25].map(|amount| {
+                let weather = Weather::new(kind).amount(amount);
+                field.advance(Some(weather), SIZE, Color::BLACK, start);
+                count(&field)
+            });
+
+            let [usual, more, less] = counts;
+            assert!(less < usual && usual < more, "{kind:?}: {counts:?}");
+
+            counts.sort_unstable();
+            assert!(counts[0] > 0, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn rain_falls_straight_without_wind() {
+        let field = field_after(Weather::new(WeatherKind::Rain).gusts(0.0), 300);
+        let (_, particles) = field.particles().expect("weather");
+
+        assert!(particles.iter().all(|streak| streak.axis[0] == 0.0));
     }
 
     #[test]

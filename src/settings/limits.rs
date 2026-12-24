@@ -19,10 +19,16 @@ pub(crate) const PATTERN_SIZE: RangeInclusive<f32> = 0.5..=2.0;
 /// How opaque glass can be. Text on anything clearer is hard to read.
 pub(crate) const GLASS_TINT: RangeInclusive<f32> = 0.3..=1.0;
 
-/// How fast snow and rain can fall, 1 being normal.
+/// How much snow or rain can fall, 1 being normal.
+pub(crate) const WEATHER_AMOUNT: RangeInclusive<f32> = 0.25..=3.0;
+
+/// How large flakes and drops can be, 1 being normal.
+pub(crate) const WEATHER_SIZE: RangeInclusive<f32> = 0.5..=2.0;
+
+/// How fast weather can fall, 1 being normal.
 pub(crate) const WEATHER_SPEED: RangeInclusive<f32> = 0.25..=2.0;
 
-/// How far snow and rain can lean, in degrees.
+/// How far weather can lean, in degrees.
 pub(crate) const WEATHER_ANGLE: RangeInclusive<f32> = -45.0..=45.0;
 
 /// The sizes of the main text, in pixels.
@@ -49,10 +55,6 @@ impl Settings {
             (&mut self.pattern_size, PATTERN_SIZE),
             (&mut self.light_strength, SHARE),
             (&mut self.grain_strength, SHARE),
-            (&mut self.snow_speed, WEATHER_SPEED),
-            (&mut self.snow_angle, WEATHER_ANGLE),
-            (&mut self.rain_speed, WEATHER_SPEED),
-            (&mut self.rain_angle, WEATHER_ANGLE),
             (&mut self.glass_blur, SHARE),
             (&mut self.glass_tint, GLASS_TINT),
             (&mut self.animation_speed, ANIMATION_SPEED),
@@ -61,6 +63,18 @@ impl Settings {
             (&mut self.caret_trail_strength, SHARE),
         ] {
             *value = value.clamp(*range.start(), *range.end());
+        }
+
+        for look in [&mut self.snow, &mut self.rain] {
+            for (value, range) in [
+                (&mut look.amount, WEATHER_AMOUNT),
+                (&mut look.size, WEATHER_SIZE),
+                (&mut look.speed, WEATHER_SPEED),
+                (&mut look.angle, WEATHER_ANGLE),
+                (&mut look.wind, SHARE),
+            ] {
+                *value = value.clamp(*range.start(), *range.end());
+            }
         }
 
         let down = self.banner_positions.values_mut();
@@ -99,7 +113,8 @@ mod tests {
         let settings = Settings::from_json(
             r#"{"glass_tint": 0.1, "font_pixel_size": 99, "theme": "from the future",
                 "window_width": 10, "accent_color": [1, 2], "banner_positions": {"Valorant": 4},
-                "banner_looks": {"Valorant": {"strength": 0, "height": 7}}}"#
+                "banner_looks": {"Valorant": {"strength": 0, "height": 7}},
+                "rain_look": {"amount": 1000, "size": 0}}"#
                 .as_bytes(),
         )
         .expect("readable settings");
@@ -117,5 +132,8 @@ mod tests {
         assert_eq!(look.strength, *BANNER_STRENGTH.start());
         assert_eq!(look.height, 1.0);
         assert_eq!(look.fade_left, BannerLook::default().fade_left);
+
+        assert_eq!(settings.rain.amount, *WEATHER_AMOUNT.end());
+        assert_eq!(settings.rain.size, *WEATHER_SIZE.start());
     }
 }

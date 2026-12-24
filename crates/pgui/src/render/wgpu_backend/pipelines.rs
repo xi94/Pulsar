@@ -223,7 +223,7 @@ fn particle_pipeline(
     format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
-        0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32, 4 => Unorm8x4
+        0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32x2, 4 => Unorm8x4
     ];
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {

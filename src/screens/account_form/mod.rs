@@ -244,9 +244,7 @@ impl AccountForm {
                 .max_length(RIOT_ID_MAX)
                 .symbol("#")
                 .hint("Tag"),
-            Field::Note => TextEdit::new(&mut draft.note)
-                .max_length(NOTE_MAX)
-                .hint("Main, smurf, shared…"),
+            Field::Note => TextEdit::new(&mut draft.note).max_length(NOTE_MAX),
         };
 
         edit.id_salt(field)

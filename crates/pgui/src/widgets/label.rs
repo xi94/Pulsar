@@ -126,7 +126,8 @@ impl Label {
         self
     }
 
-    /// Aligns the text within the width it is given, and every line of it when it wraps.
+    /// Aligns the text within the width it is given, and every line of it when it wraps. Centred
+    /// lines are about the same length.
     pub fn align(mut self, align: Align) -> Self {
         self.align = align;
         self
@@ -212,7 +213,11 @@ impl Widget for Label {
             let lines = match ui.ctx().fonts() {
                 Some(fonts) => {
                     let font = self.style.font(fonts);
-                    crate::text::wrap_within(font, &text, room, self.max_lines)
+                    if self.align == Align::Center {
+                        crate::text::wrap_evenly(font, &text, room, self.max_lines)
+                    } else {
+                        crate::text::wrap_within(font, &text, room, self.max_lines)
+                    }
                 }
                 None => vec![&*text],
             };

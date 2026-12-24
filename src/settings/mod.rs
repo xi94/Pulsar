@@ -13,6 +13,7 @@ mod limits;
 mod older_versions;
 mod shared_theme;
 mod theme;
+mod weather;
 
 use std::collections::BTreeMap;
 
@@ -24,15 +25,15 @@ use vault::KeyParams;
 use crate::accounts::games::Game;
 
 pub(crate) use self::banner::{BannerLayout, BannerLook, BannerPosition};
-pub(crate) use self::choices::{
-    AccountSort, Arrangement, PatternPlace, RankBorder, RankEmblem, Weather,
-};
+pub(crate) use self::choices::{AccountSort, Arrangement, PatternPlace, RankBorder, RankEmblem};
 pub(crate) use self::limits::{
     ANIMATION_SPEED, BANNER_HEIGHT, BANNER_STRENGTH, FONT_SIZE, GLASS_TINT, MIN_WINDOW_SIZE,
-    PATTERN_SIZE, ROUNDNESS, SECONDARY_FONT_SIZE, SHARE, WEATHER_ANGLE, WEATHER_SPEED,
+    PATTERN_SIZE, ROUNDNESS, SECONDARY_FONT_SIZE, SHARE, WEATHER_AMOUNT, WEATHER_ANGLE,
+    WEATHER_SIZE, WEATHER_SPEED,
 };
 pub(crate) use self::shared_theme::MAX_SHARED_THEME_BYTES;
 pub(crate) use self::theme::{CustomTheme, CustomThemes, Palette, Rgba};
+pub(crate) use self::weather::{Weather, WeatherLook};
 
 const FORMAT_VERSION: u32 = 1;
 
@@ -106,17 +107,11 @@ pub(crate) struct Settings {
     #[serde(with = "format::choice")]
     pub(crate) weather: Weather,
 
-    /// How fast snow falls, within [`WEATHER_SPEED`].
-    pub(crate) snow_speed: f32,
+    #[serde(rename = "snow_look")]
+    pub(crate) snow: WeatherLook,
 
-    /// How far snow leans, within [`WEATHER_ANGLE`].
-    pub(crate) snow_angle: f32,
-
-    /// How fast rain falls, within [`WEATHER_SPEED`].
-    pub(crate) rain_speed: f32,
-
-    /// How far rain leans, within [`WEATHER_ANGLE`].
-    pub(crate) rain_angle: f32,
+    #[serde(rename = "rain_look")]
+    pub(crate) rain: WeatherLook,
 
     /// Whether panels let the background shine through.
     pub(crate) glass: bool,
@@ -298,10 +293,8 @@ impl Default for Settings {
             grain: true,
             grain_strength: 0.5,
             weather: Weather::Off,
-            snow_speed: 1.0,
-            snow_angle: 20.0,
-            rain_speed: 1.0,
-            rain_angle: 9.0,
+            snow: WeatherLook::SNOW,
+            rain: WeatherLook::RAIN,
             glass: true,
             glass_blur: 0.3,
             glass_tint: 0.64,

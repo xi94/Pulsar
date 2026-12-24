@@ -7,7 +7,9 @@ use pgui::prelude::*;
 use crate::accounts::games::Game;
 use crate::command::{Command, Commands};
 use crate::screens::library::{self, LibraryView};
-use crate::settings::{BANNER_HEIGHT, BANNER_STRENGTH, BannerLayout, BannerLook, SHARE, Settings};
+use crate::settings::{
+    BANNER_HEIGHT, BANNER_STRENGTH, BannerLayout, BannerLook, PatternPlace, SHARE, Settings,
+};
 
 const PADDING: f32 = 20.0;
 const ROW_GAP: f32 = 8.0;
@@ -162,8 +164,9 @@ fn show_preview(ui: &mut Ui<'_>, width: f32, view: &LibraryView<'_>, settings: &
     let mut focus = view.banner_focus();
     let mut art = Rect::default();
 
-    // The picture is easier to judge without the pattern.
-    let preview = Preview::new(size).on_window(scale).pattern(false);
+    // The page around the dialog can go without the pattern that the library has.
+    let has_pattern = settings.pattern_place != PatternPlace::Settings;
+    let preview = Preview::new(size).on_window(scale).pattern(has_pattern);
 
     let area = preview.show(ui, |ui| {
         let frame = ui.max_rect();

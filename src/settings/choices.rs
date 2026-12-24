@@ -14,16 +14,6 @@ choices! {
 }
 
 choices! {
-    /// What falls in front of the background.
-    pub(crate) enum Weather {
-        #[default]
-        Off = "off", "Off";
-        Snow = "snow", "Snow";
-        Rain = "rain", "Rain";
-    }
-}
-
-choices! {
     /// What frames the profile picture of a ranked account.
     pub(crate) enum RankBorder {
         #[default]

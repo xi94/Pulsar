@@ -479,7 +479,7 @@ struct ParticleInput {
     float2 center : CENTER;
     float2 axis : AXIS;
     float half_width : HALF_WIDTH;
-    float solid : SOLID;
+    float2 shape : SHAPE;
     float4 color : COLOR0;
     uint corner : SV_VertexID;
 };
@@ -488,7 +488,7 @@ struct ParticlePixel {
     float4 position : SV_POSITION;
     // Across and along the particle, from -1 to 1. The end that falls first is at 1.
     float2 place : TEXCOORD0;
-    float solid : TEXCOORD1;
+    float2 shape : TEXCOORD1;
     float4 color : COLOR0;
 };
 
@@ -502,25 +502,30 @@ ParticlePixel vs_particle(ParticleInput input)
     float2 ndc = float2(position.x / viewport_size.x * 2.0 - 1.0, 1.0 - position.y / viewport_size.y * 2.0);
     output.position = float4(ndc, 0.0, 1.0);
     output.place = place;
-    output.solid = input.solid;
+    output.shape = input.shape;
     output.color = input.color;
     return output;
 }
 
 float4 ps_snow(ParticlePixel input) : SV_TARGET
 {
-    float edge = saturate((1.0 - length(input.place)) / (1.0 - input.solid));
+    // No flake is round, and each one is uneven in its own way.
+    float angle = atan2(input.place.y, input.place.x);
+    float bumps = sin(angle * 3.0 + input.shape.y) * 0.6 + sin(angle * 5.0 + input.shape.y * 2.0) * 0.4;
+    float reach = length(input.place) * (1.12 + 0.12 * bumps);
+
+    float edge = saturate((1.0 - reach) / (1.0 - input.shape.x));
     return float4(input.color.rgb, input.color.a * edge * edge * (3.0 - 2.0 * edge));
 }
 
-// A streak is brightest close to its head and fades out along the tail.
+// The trail that a drop leaves while the eye follows: soft at both ends, and brighter toward the head.
 float4 ps_rain(ParticlePixel input) : SV_TARGET
 {
-    const float head_share = 0.08;
-    const float tail_falloff = 2.2;
+    const float head_share = 0.14;
+    const float tail_share = 0.6;
 
     float toward_head = saturate(input.place.y * 0.5 + 0.5);
-    float tail = pow(toward_head, tail_falloff);
+    float tail = smoothstep(0.0, tail_share, toward_head) * (0.55 + 0.45 * toward_head);
     float head = smoothstep(0.0, 1.0, (1.0 - toward_head) / head_share);
     float across = smoothstep(0.0, 1.0, 1.0 - abs(input.place.x));
     return float4(input.color.rgb, input.color.a * across * tail * head);

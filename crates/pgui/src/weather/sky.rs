@@ -1,9 +1,10 @@
-//! What snow and rain have in common: layers of particles that fill the window evenly.
+//! What every kind of weather has in common: the wind, and layers of particles that fill the window
+//! evenly.
 
 use crate::{Lerp, Rect, Vec2};
 
 /// Particles fall in this many layers. The later ones are closer, larger and faster.
-pub(super) const LAYERS: usize = 3;
+pub(super) const LAYERS: usize = 4;
 
 /// Something that falls.
 pub(super) trait Falling: Sized {
@@ -35,33 +36,87 @@ impl<P> Default for Layers<P> {
 }
 
 impl<P: Falling> Layers<P> {
-    /// Fills the parts that a larger window uncovers. What already falls stays where it is.
-    pub(super) fn grow_to(&mut self, size: Vec2) {
+    /// Fills a window of `size` with `amount` times the usual number. What already falls stays where
+    /// it is.
+    pub(super) fn fill(&mut self, size: Vec2, amount: f32) {
         if size.x > self.size.x {
             let added = Rect::new(self.size.x, 0.0, size.x - self.size.x, self.size.y);
             self.size.x = size.x;
-            self.populate(added);
+            self.populate(added, amount);
         }
 
         if size.y > self.size.y {
             let added = Rect::new(0.0, self.size.y, self.size.x, size.y - self.size.y);
             self.size.y = size.y;
-            self.populate(added);
+            self.populate(added, amount);
+        }
+
+        // Another amount is the only thing that still makes a difference here.
+        let everywhere = Rect::new(0.0, 0.0, self.size.x, self.size.y);
+        self.populate(everywhere, amount);
+        self.thin_out(amount);
+    }
+
+    fn populate(&mut self, region: Rect, amount: f32) {
+        for index in 0..LAYERS {
+            let wanted = self.wanted(index, amount);
+
+            while self.by_depth[index].len() < wanted {
+                let added = P::spawn(index, region, &mut self.random);
+                self.by_depth[index].push(added);
+            }
         }
     }
 
-    fn populate(&mut self, region: Rect) {
+    fn thin_out(&mut self, amount: f32) {
+        for index in 0..LAYERS {
+            let wanted = self.wanted(index, amount);
+
+            // The ones in a row are often close to each other, so they go in no order.
+            while self.by_depth[index].len() > wanted {
+                let picked = self.random.share() * self.by_depth[index].len() as f32;
+                self.by_depth[index].swap_remove(picked as usize);
+            }
+        }
+    }
+
+    /// How many particles a layer should have.
+    fn wanted(&self, layer: usize, amount: f32) -> usize {
         const REFERENCE_AREA: f32 = 680.0 * 312.0;
 
         let share = self.size.x * self.size.y / REFERENCE_AREA;
+        (P::DENSITY[layer] * share * amount).round() as usize
+    }
+}
 
-        for (index, layer) in self.by_depth.iter_mut().enumerate() {
-            let wanted = (P::DENSITY[index] * share).round() as usize;
+/// Wind that comes and goes, and drifts across the window, so that neighbours move alike.
+#[derive(Debug, Default)]
+pub(super) struct Wind {
+    time: f32,
+    strength: f32,
+}
 
-            while layer.len() < wanted {
-                layer.push(P::spawn(index, region, &mut self.random));
-            }
-        }
+impl Wind {
+    pub(super) fn advance(&mut self, step: f32, strength: f32) {
+        self.time += step;
+        self.strength = strength;
+    }
+
+    /// The seconds that have passed.
+    pub(super) fn time(&self) -> f32 {
+        self.time
+    }
+
+    /// How hard it blows to the right at `place`, or to the left below zero. Its strength is the most
+    /// it reaches in either direction.
+    pub(super) fn at(&self, place: Vec2) -> f32 {
+        const BROAD_SHARE: f32 = 0.65;
+
+        let broad_bend = (place.y * 0.003 + self.time * 0.21).sin() * 1.7;
+        let broad = (place.x * 0.0045 - self.time * 0.55 + broad_bend).sin();
+        let narrow = (place.x * 0.011 + place.y * 0.006 - self.time * 0.93 + 2.1).sin();
+
+        narrow.lerp(broad, BROAD_SHARE) * self.strength
     }
 }
 

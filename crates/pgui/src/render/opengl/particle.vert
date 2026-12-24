@@ -8,13 +8,13 @@ layout(std140) uniform ViewportConstants {
 layout(location = 0) in vec2 in_center;
 layout(location = 1) in vec2 in_axis;
 layout(location = 2) in float in_half_width;
-layout(location = 3) in float in_solid;
+layout(location = 3) in vec2 in_shape;
 layout(location = 4) in vec4 in_color;
 
 // Across and along the particle, from -1 to 1. The end that falls first is at 1.
 out vec2 pixel_uv;
 out vec4 pixel_color;
-out float pixel_solid;
+out vec2 pixel_shape;
 
 void main()
 {
@@ -26,5 +26,5 @@ void main()
     gl_Position = vec4(ndc, 0.0, 1.0);
     pixel_uv = place;
     pixel_color = in_color;
-    pixel_solid = in_solid;
+    pixel_shape = in_shape;
 }

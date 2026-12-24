@@ -60,7 +60,7 @@ struct ParticleInput {
     @location(0) center: vec2f,
     @location(1) axis: vec2f,
     @location(2) half_width: f32,
-    @location(3) solid: f32,
+    @location(3) shape: vec2f,
     @location(4) color: vec4f,
 };
 
@@ -68,7 +68,7 @@ struct ParticleOutput {
     @builtin(position) position: vec4f,
     // Across and along the particle, from -1 to 1. The end that falls first is at 1.
     @location(0) place: vec2f,
-    @location(1) solid: f32,
+    @location(1) shape: vec2f,
     @location(2) color: vec4f,
 };
 
@@ -84,25 +84,30 @@ fn vs_particle(input: ParticleInput) -> ParticleOutput {
     let ndc = vec2f(point.x / viewport.size.x * 2.0 - 1.0, 1.0 - point.y / viewport.size.y * 2.0);
     output.position = vec4f(ndc, 0.0, 1.0);
     output.place = place;
-    output.solid = input.solid;
+    output.shape = input.shape;
     output.color = input.color;
     return output;
 }
 
 @fragment
 fn fs_snow(input: ParticleOutput) -> @location(0) vec4f {
-    let edge = saturate((1.0 - length(input.place)) / (1.0 - input.solid));
+    // No flake is round, and each one is uneven in its own way.
+    let angle = atan2(input.place.y, input.place.x);
+    let bumps = sin(angle * 3.0 + input.shape.y) * 0.6 + sin(angle * 5.0 + input.shape.y * 2.0) * 0.4;
+    let reach = length(input.place) * (1.12 + 0.12 * bumps);
+
+    let edge = saturate((1.0 - reach) / (1.0 - input.shape.x));
     return vec4f(input.color.rgb, input.color.a * edge * edge * (3.0 - 2.0 * edge));
 }
 
-// A streak is brightest close to its head and fades out along the tail.
+// The trail that a drop leaves while the eye follows: soft at both ends, and brighter toward the head.
 @fragment
 fn fs_rain(input: ParticleOutput) -> @location(0) vec4f {
-    const HEAD_SHARE = 0.08;
-    const TAIL_FALLOFF = 2.2;
+    const HEAD_SHARE = 0.14;
+    const TAIL_SHARE = 0.6;
 
     let toward_head = saturate(input.place.y * 0.5 + 0.5);
-    let tail = pow(toward_head, TAIL_FALLOFF);
+    let tail = smoothstep(0.0, TAIL_SHARE, toward_head) * (0.55 + 0.45 * toward_head);
     let head = smoothstep(0.0, 1.0, (1.0 - toward_head) / HEAD_SHARE);
     let across = smoothstep(0.0, 1.0, 1.0 - abs(input.place.x));
     return vec4f(input.color.rgb, input.color.a * across * tail * head);

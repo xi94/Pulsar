@@ -154,7 +154,11 @@ impl LoginCard {
                     ui.add(Separator::default().spacing(1.0));
                 }
 
-                show_step(ui, login);
+                match login.state.message() {
+                    Some(message) => show_message(ui, &login.state, message),
+                    None => show_step(ui, login),
+                }
+
                 show_buttons(ui, &login.state)
             });
 
@@ -234,14 +238,37 @@ fn show_step(ui: &mut Ui<'_>, login: &LoginView) {
 
     let current = login.timeline.current(Instant::now());
     let label = current.step.label(current.state);
-    let mut row = TaskRow::new(label, status_of(current.state)).align(Align::Center);
-
-    if let Some(message) = login.state.message() {
-        row = row.message(message);
-    }
+    let row = TaskRow::new(label, status_of(current.state)).align(Align::Center);
 
     Frame::none().margin(MARGIN).show(ui, |ui| {
         ui.fading_in(label, |ui| ui.add(row));
+    });
+}
+
+/// What went wrong or is left to do. It takes the place of the step, which would only say the same
+/// in fewer words.
+fn show_message(ui: &mut Ui<'_>, state: &LoginState, message: &str) {
+    const MOST_LINES: usize = 3;
+    const MARGIN: Margin = Margin {
+        left: PADDING,
+        right: PADDING,
+        top: 18.0,
+        bottom: 18.0,
+    };
+
+    let tone = match state {
+        LoginState::Failed(_) => TextTone::Error,
+        _ => TextTone::Normal,
+    };
+
+    Frame::none().margin(MARGIN).show(ui, |ui| {
+        let label = Label::new(message)
+            .tone(tone)
+            .align(Align::Center)
+            .width(ui.available_width())
+            .max_lines(MOST_LINES);
+
+        ui.fading_in(message, |ui| ui.add(label));
     });
 }
 

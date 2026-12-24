@@ -6,7 +6,10 @@ use super::{Options, searchable};
 use crate::accounts::games::Game;
 use crate::art::Picture;
 use crate::screens::library::LibraryView;
-use crate::settings::{PATTERN_SIZE, PatternPlace, SHARE, WEATHER_ANGLE, WEATHER_SPEED, Weather};
+use crate::settings::{
+    PATTERN_SIZE, PatternPlace, SHARE, WEATHER_AMOUNT, WEATHER_ANGLE, WEATHER_SIZE, WEATHER_SPEED,
+    Weather,
+};
 
 const MAX_COLUMNS: usize = 5;
 
@@ -139,7 +142,9 @@ impl Options<'_, '_> {
 
         let weather = OptionRow::new("Weather")
             .description("Snow or rain behind your games.")
-            .keywords("snow rain winter snowfall rainfall storm seasonal christmas effect");
+            .keywords(
+                "snow rain winter snowfall rainfall storm blizzard seasonal christmas effect",
+            );
 
         page.choice(
             weather,
@@ -148,58 +153,53 @@ impl Options<'_, '_> {
             Weather::labelled(),
         );
 
-        let snows = settings.weather == Weather::Snow;
-        let speed = OptionRow::new("Speed")
-            .keywords("snow weather fall falling fast slow")
-            .detail()
-            .shown(snows);
+        let picked = settings.weather;
+        let usual = defaults.weather_look(picked).unwrap_or_default();
+
+        // The rows still fold away for a moment once there is no weather that they belong to.
+        let mut no_look = usual;
+        let look = settings.weather_look_mut(picked).unwrap_or(&mut no_look);
+
+        let detail = |name: &str| OptionRow::new(name).detail().shown(picked != Weather::Off);
 
         page.slider(
-            speed,
-            &mut settings.snow_speed,
-            defaults.snow_speed,
+            detail("Amount").keywords("weather snow rain density more less many few heavy"),
+            &mut look.amount,
+            usual.amount,
+            WEATHER_AMOUNT,
+            ValueFormat::Multiplier(2),
+        );
+
+        page.slider(
+            detail("Size").keywords("weather snow rain flakes drops large small scale"),
+            &mut look.size,
+            usual.size,
+            WEATHER_SIZE,
+            ValueFormat::Multiplier(2),
+        );
+
+        page.slider(
+            detail("Speed").keywords("weather snow rain falling fast slow"),
+            &mut look.speed,
+            usual.speed,
             WEATHER_SPEED,
             ValueFormat::Multiplier(2),
         );
 
-        let direction = OptionRow::new("Direction")
-            .keywords("snow weather wind angle lean slant drift")
-            .detail()
-            .shown(snows);
-
         page.slider(
-            direction,
-            &mut settings.snow_angle,
-            defaults.snow_angle,
+            detail("Direction").keywords("weather snow rain angle lean slant"),
+            &mut look.angle,
+            usual.angle,
             WEATHER_ANGLE,
             ValueFormat::Degrees,
         );
 
-        let rains = settings.weather == Weather::Rain;
-        let speed = OptionRow::new("Speed")
-            .keywords("rain weather fall falling fast slow")
-            .detail()
-            .shown(rains);
-
         page.slider(
-            speed,
-            &mut settings.rain_speed,
-            defaults.rain_speed,
-            WEATHER_SPEED,
-            ValueFormat::Multiplier(2),
-        );
-
-        let direction = OptionRow::new("Direction")
-            .keywords("rain weather wind angle lean slant")
-            .detail()
-            .shown(rains);
-
-        page.slider(
-            direction,
-            &mut settings.rain_angle,
-            defaults.rain_angle,
-            WEATHER_ANGLE,
-            ValueFormat::Degrees,
+            detail("Wind").keywords("weather snow rain gusts blow storm drift calm"),
+            &mut look.wind,
+            usual.wind,
+            SHARE,
+            ValueFormat::Percent,
         );
     }
 

@@ -3,7 +3,7 @@
 use pgui::{BackgroundStyle, Choice as _, ThemeKind};
 use serde_json::{Map, Value};
 
-use super::{CustomTheme, Rgba, Weather};
+use super::{CustomTheme, Rgba, Weather, WeatherLook};
 
 /// The accents that used to come with the dark and the light default theme.
 const FORMER_DARK_ACCENTS: [Rgba; 3] = [
@@ -17,6 +17,7 @@ const FORMER_LIGHT_ACCENTS: [Rgba; 2] = [Rgba([88, 72, 212, 255]), Rgba([0, 146,
 /// Renames and converts what older versions wrote.
 pub(super) fn migrate(values: &mut Map<String, Value>) {
     migrate_switches(values);
+    migrate_weather(values);
 
     if let Some(pattern) = values.get_mut("background") {
         migrate_pattern(pattern);
@@ -43,6 +44,28 @@ fn migrate_switches(values: &mut Map<String, Value>) {
         values
             .entry("weather")
             .or_insert_with(|| Value::from(Weather::Snow.id()));
+    }
+}
+
+/// Snow and rain used to have only a speed and a direction, each saved on its own.
+fn migrate_weather(values: &mut Map<String, Value>) {
+    for (name, usual) in [("snow", WeatherLook::SNOW), ("rain", WeatherLook::RAIN)] {
+        let mut take = |what: &str| {
+            let value = values.remove(&format!("{name}_{what}"))?;
+            value.as_f64().map(|number| number as f32)
+        };
+
+        let (speed, angle) = (take("speed"), take("angle"));
+        if speed.is_none() && angle.is_none() {
+            continue;
+        }
+
+        values.entry(format!("{name}_look")).or_insert_with(|| {
+            serde_json::json!({
+                "speed": speed.unwrap_or(usual.speed),
+                "angle": angle.unwrap_or(usual.angle),
+            })
+        });
     }
 }
 
@@ -153,6 +176,28 @@ mod tests {
 
         let other_theme = read(r#"{"theme": "nord", "accent_color": [203, 166, 247, 255]}"#);
         assert_eq!(other_theme.accent, FORMER_DARK_ACCENTS[0]);
+    }
+
+    #[test]
+    fn the_former_speeds_and_directions_of_weather_are_kept() {
+        let settings = read(r#"{"snow_speed": 0.5, "snow_angle": -30, "rain_speed": 1.5}"#);
+
+        let snow = WeatherLook {
+            speed: 0.5,
+            angle: -30.0,
+            ..WeatherLook::SNOW
+        };
+
+        let rain = WeatherLook {
+            speed: 1.5,
+            ..WeatherLook::RAIN
+        };
+
+        assert_eq!(settings.snow, snow);
+        assert_eq!(settings.rain, rain);
+
+        let saved = serde_json::to_value(&settings).expect("encode");
+        assert!(saved.get("snow_speed").is_none(), "it is saved as a look");
     }
 
     #[test]

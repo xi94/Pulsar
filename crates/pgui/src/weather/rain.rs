@@ -1,7 +1,7 @@
 //! Streaks that lean with the wind.
 
-use super::sky::{Falling, LAYERS, Layers, Random, wrapped};
-use super::{Particle, Weather, is_bright};
+use super::sky::{Falling, LAYERS, Layers, Random, Wind, wrapped};
+use super::{Particle, Weather, around, is_bright};
 use crate::color::to_alpha;
 use crate::{Color, Rect, Vec2};
 
@@ -18,23 +18,32 @@ struct LayerLook {
 const LOOKS: [LayerLook; LAYERS] = [
     LayerLook {
         speed: [520.0, 640.0],
+        streak_seconds: 0.026,
+        width: 1.7,
+        opacity: [0.10, 0.18],
+    },
+    LayerLook {
+        speed: [740.0, 900.0],
         streak_seconds: 0.034,
-        width: 2.0,
-        opacity: [0.14, 0.22],
+        width: 1.9,
+        opacity: [0.16, 0.27],
     },
     LayerLook {
-        speed: [760.0, 900.0],
-        streak_seconds: 0.038,
-        width: 2.6,
-        opacity: [0.22, 0.32],
-    },
-    LayerLook {
-        speed: [1000.0, 1160.0],
+        speed: [1000.0, 1200.0],
         streak_seconds: 0.044,
-        width: 3.2,
-        opacity: [0.30, 0.42],
+        width: 2.3,
+        opacity: [0.24, 0.40],
+    },
+    LayerLook {
+        speed: [1500.0, 1800.0],
+        streak_seconds: 0.062,
+        width: 5.0,
+        opacity: [0.07, 0.13],
     },
 ];
+
+/// How far a full gust turns the rain, as sideways distance per distance fallen.
+const GUST: f32 = 0.16;
 
 #[derive(Debug, Clone, Copy)]
 struct Drop {
@@ -42,16 +51,16 @@ struct Drop {
     position: Vec2,
     speed: f32,
 
-    /// At normal speed.
+    /// At normal speed and size.
     length: f32,
     opacity: f32,
 }
 
 impl Falling for Drop {
-    const DENSITY: [f32; LAYERS] = [90.0, 44.0, 12.0];
+    const DENSITY: [f32; LAYERS] = [170.0, 80.0, 26.0, 3.5];
 
     fn spawn(layer: usize, region: Rect, random: &mut Random) -> Self {
-        const LENGTH_SPREAD: [f32; 2] = [0.85, 1.15];
+        const LENGTH_SPREAD: [f32; 2] = [0.7, 1.3];
 
         let look = &LOOKS[layer];
         let position = random.point_in(region);
@@ -69,8 +78,9 @@ impl Falling for Drop {
 #[derive(Debug, Default)]
 pub(super) struct Rainfall {
     drops: Layers<Drop>,
-    time: f32,
+    wind: Wind,
     speed: f32,
+    drop_size: f32,
 
     /// The sideways distance per distance fallen, with the wind of the moment.
     slant: f32,
@@ -78,38 +88,35 @@ pub(super) struct Rainfall {
 
 impl Rainfall {
     pub(super) fn advance(&mut self, weather: Weather, size: Vec2, step: f32) {
-        const GUST: f32 = 0.05;
-        const GUST_RATE: f32 = 0.11;
-        const FLUTTER: f32 = 0.015;
-        const FLUTTER_RATE: f32 = 0.37;
-        const SPAWN_HEIGHT: f32 = 80.0;
+        const SPAWN_HEIGHT: f32 = 160.0;
 
-        self.drops.grow_to(size);
-        self.time += step;
+        self.drops.fill(size, weather.amount);
+        self.wind.advance(step, weather.gusts);
         self.speed = weather.speed;
+        self.drop_size = weather.size;
 
+        // All of the rain turns together, or it would look like it came from everywhere.
         let lean = weather.lean();
-        let wind =
-            (self.time * GUST_RATE).sin() * GUST + (self.time * FLUTTER_RATE).sin() * FLUTTER;
-
-        self.slant = lean + wind;
+        self.slant = lean + self.wind.at(Vec2::ZERO) * GUST;
 
         // Drops that lean start far enough out to reach every corner of the window.
         let Vec2 {
             x: width,
             y: height,
         } = self.drops.size;
-        let drift = height * (lean.abs() + GUST + FLUTTER);
+
+        let drift = height * (lean.abs() + GUST);
         let (left, right) = (-drift, width + drift);
         let above = Rect::new(left, -SPAWN_HEIGHT, right - left, SPAWN_HEIGHT);
 
         for (index, layer) in self.drops.by_depth.iter_mut().enumerate() {
             for drop in layer {
                 let fall = drop.speed * self.speed * step;
+
                 drop.position += Vec2::new(fall * self.slant, fall);
                 drop.position.x = wrapped(drop.position.x, left, right);
 
-                if drop.position.y - drop.length * self.speed > height {
+                if drop.position.y - drop.length * self.speed * self.drop_size > height {
                     *drop = Drop::spawn(index, above, &mut self.drops.random);
                 }
             }
@@ -117,9 +124,12 @@ impl Rainfall {
     }
 
     pub(super) fn draw(&self, size: Vec2, background: Color, particles: &mut Vec<Particle>) {
-        const ON_DARK: Color = Color::rgb(190, 208, 232);
-        const ON_LIGHT: Color = Color::rgb(96, 116, 148);
+        const ON_DARK: Color = Color::rgb(186, 206, 232);
+        const ON_LIGHT: Color = Color::rgb(92, 112, 146);
         const BOOST_ON_LIGHT: f32 = 1.5;
+
+        /// Rain comes in sheets: where the wind is strong, this much more of it shows.
+        const SHEETS: f32 = 0.45;
 
         let (color, boost) = if is_bright(background) {
             (ON_LIGHT, BOOST_ON_LIGHT)
@@ -134,20 +144,23 @@ impl Rainfall {
 
         for (layer, look) in self.drops.by_depth.iter().zip(&LOOKS) {
             for drop in layer {
-                let half = drop.length * self.speed * 0.5;
+                let half = drop.length * self.speed * self.drop_size * 0.5;
                 let middle = drop.position - direction * half;
-                let reach = Rect::new(middle.x - half, middle.y - half, half * 2.0, half * 2.0);
-                if !reach.overlaps(window) {
+                if !around(middle, half).overlaps(window) {
                     continue;
                 }
 
+                let sheet = 1.0 + SHEETS * self.wind.at(drop.position);
                 let axis = direction * half;
+
                 particles.push(Particle {
                     center: [middle.x, middle.y],
                     axis: [axis.x, axis.y],
-                    half_width: look.width * 0.5,
-                    solid: 0.0,
-                    color: color.with_alpha(to_alpha(drop.opacity * boost)).to_packed(),
+                    half_width: look.width * self.drop_size * 0.5,
+                    shape: [0.0; 2],
+                    color: color
+                        .with_alpha(to_alpha(drop.opacity * boost * sheet))
+                        .to_packed(),
                 });
             }
         }

@@ -98,17 +98,21 @@ pub(crate) fn banner(look: BannerLook, settings: &Settings) -> ArtLook {
 }
 
 fn weather(settings: &Settings) -> Option<Weather> {
-    let (kind, speed, angle) = match settings.weather {
+    let (kind, normal_speed) = match settings.weather {
         settings::Weather::Off => return None,
-        settings::Weather::Snow => (
-            WeatherKind::Snow,
-            settings.snow_speed * NORMAL_SNOW_SPEED,
-            settings.snow_angle,
-        ),
-        settings::Weather::Rain => (WeatherKind::Rain, settings.rain_speed, settings.rain_angle),
+        settings::Weather::Snow => (WeatherKind::Snow, NORMAL_SNOW_SPEED),
+        settings::Weather::Rain => (WeatherKind::Rain, 1.0),
     };
 
-    Some(Weather::new(kind).speed(speed).angle(angle))
+    let look = settings.weather_look(settings.weather)?;
+    let weather = Weather::new(kind)
+        .amount(look.amount)
+        .size(look.size)
+        .speed(look.speed * normal_speed)
+        .angle(look.angle)
+        .gusts(look.wind);
+
+    Some(weather)
 }
 
 #[cfg(test)]
@@ -135,13 +139,13 @@ mod tests {
 
         assert_eq!(settings.animation_speed, 1.0);
         assert_eq!(of(&settings).motion.speed, NORMAL_ANIMATION_SPEED);
-        assert_eq!(settings.snow_speed, 1.0);
+        assert_eq!(settings.snow.speed, 1.0);
         assert_eq!(
             weather(&settings),
             Some(
                 Weather::new(WeatherKind::Snow)
                     .speed(NORMAL_SNOW_SPEED)
-                    .angle(settings.snow_angle)
+                    .angle(settings.snow.angle)
             )
         );
     }
