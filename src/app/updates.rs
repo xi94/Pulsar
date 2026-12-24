@@ -9,7 +9,7 @@ use updater::{Source, Stage, Updater, Version};
 use super::Pulsar;
 use crate::VERSION;
 use crate::identity::IS_RELEASED;
-use crate::screens::updates::{ReleaseNotes, UpdateStatus};
+use crate::screens::update_status::{ReleaseNotes, UpdateStatus};
 use crate::settings::Settings;
 
 const RELEASES_PAGE: &str = "https://github.com/xi94/Pulsar/releases/latest";

@@ -13,8 +13,9 @@ use crate::accounts::games::{Game, GameSet, RankedGame};
 use crate::accounts::library::Library;
 use crate::accounts::view::{self, AccountView, regions_in, tiers_in};
 use crate::accounts::{Account, AccountId};
-use crate::look;
 use crate::settings::{AccountSort, Arrangement, BannerPosition, RankBorder, Settings};
+use crate::style;
+use pgui::containers::TileListResponse;
 use pgui::prelude::*;
 
 use self::form::FormDialog;
@@ -105,7 +106,7 @@ impl LibraryView<'_> {
     }
 
     pub(crate) fn banner_look(&self) -> ArtLook {
-        look::banner(self.settings.banner_look(self.game))
+        style::banner(self.settings.banner_look(self.game))
     }
 
     /// The part of the window that the banner covers.
@@ -173,6 +174,14 @@ pub(crate) struct LibraryScreen {
     /// Whether the list goes back to its top in the next frame.
     rewinds: bool,
     is_dragging: bool,
+}
+
+/// What came of showing the accounts, as cards or in a table.
+struct ShownAccounts {
+    list: TileListResponse<AccountId>,
+
+    /// What the user wants to do with which account.
+    action: Option<(AccountId, AccountAction)>,
 }
 
 /// How far below the top of the page the toolbar starts.
@@ -490,65 +499,83 @@ impl LibraryScreen {
             .filter(|id| self.picked.contains(id))
             .collect();
 
-        let mut action = None;
-
-        let list = match view.settings.arrangement {
-            Arrangement::Cards => {
-                let (width, height) = (card::min_width(ui, view), card::height(ui, view));
-                let cards = TileList::cards(self.visit, width, height).contents(view.game);
-
-                self.arranged(ui, cards).show(ui, &ids, |ui, tile| {
-                    let account = rows[tile.index];
-                    let clicked = card::show(ui, view, account, tile.hover);
-                    let chosen = show_account_menu(ui, view, account, tile);
-
-                    if let Some(chosen) = clicked.or(chosen) {
-                        action = Some((account.id, chosen));
-                    }
-                })
-            }
-            Arrangement::List => {
-                let columns = table::columns(ui, view);
-                let sort = self.accounts.sort;
-                let list = TileList::rows(self.visit, table::ROW_HEIGHT).contents(view.game);
-                let list = self.arranged(ui, list);
-
-                let table =
-                    Table::new(list, columns)
-                        .sorted_by(sort)
-                        .show(ui, &ids, |row, tile| {
-                            let account = rows[tile.index];
-                            let clicked = table::show_row(row, view, account, tile.hover);
-                            let chosen = show_account_menu(row.ui(), view, account, tile);
-
-                            if let Some(chosen) = clicked.or(chosen) {
-                                action = Some((account.id, chosen));
-                            }
-                        });
-
-                if let Some(clicked) = table.sort_clicked {
-                    // A second click on the same heading goes back to the user's own order.
-                    let is_active = clicked == sort;
-                    let sort = if is_active {
-                        AccountSort::YourOrder
-                    } else {
-                        clicked
-                    };
-
-                    commands.push(Command::SetSort(sort));
-                }
-
-                table.rows
-            }
+        let shown = match view.settings.arrangement {
+            Arrangement::Cards => self.show_cards(ui, view, &rows, &ids),
+            Arrangement::List => self.show_table(ui, view, &rows, &ids, commands),
         };
 
-        self.is_dragging = list.is_dragging;
-        if let Some(order) = list.reordered {
+        self.is_dragging = shown.list.is_dragging;
+        if let Some(order) = shown.list.reordered {
             commands.push(Command::ReorderAccounts(order));
         }
 
-        if let Some((account, action)) = action {
+        if let Some((account, action)) = shown.action {
             self.act(view, account, action, picked, commands);
+        }
+    }
+
+    fn show_cards(
+        &mut self,
+        ui: &mut Ui<'_>,
+        view: &LibraryView<'_>,
+        rows: &[&Account],
+        ids: &[AccountId],
+    ) -> ShownAccounts {
+        let (width, height) = (card::min_width(ui, view), card::height(ui, view));
+        let cards = TileList::cards(self.visit, width, height).contents(view.game);
+        let mut action = None;
+
+        let list = self.arranged(ui, cards).show(ui, ids, |ui, tile| {
+            let account = rows[tile.index];
+            let clicked = card::show(ui, view, account, tile.hover);
+            let chosen = show_account_menu(ui, view, account, tile);
+
+            if let Some(chosen) = clicked.or(chosen) {
+                action = Some((account.id, chosen));
+            }
+        });
+
+        ShownAccounts { list, action }
+    }
+
+    fn show_table(
+        &mut self,
+        ui: &mut Ui<'_>,
+        view: &LibraryView<'_>,
+        rows: &[&Account],
+        ids: &[AccountId],
+        commands: &mut Commands,
+    ) -> ShownAccounts {
+        let sort = self.accounts.sort;
+        let columns = table::columns(ui, view);
+        let list = TileList::rows(self.visit, table::ROW_HEIGHT).contents(view.game);
+        let table = Table::new(self.arranged(ui, list), columns).sorted_by(sort);
+        let mut action = None;
+
+        let table = table.show(ui, ids, |row, tile| {
+            let account = rows[tile.index];
+            let clicked = table::show_row(row, view, account, tile.hover);
+            let chosen = show_account_menu(row.ui(), view, account, tile);
+
+            if let Some(chosen) = clicked.or(chosen) {
+                action = Some((account.id, chosen));
+            }
+        });
+
+        if let Some(clicked) = table.sort_clicked {
+            // A second click on the same heading goes back to the user's own order.
+            let sort = if clicked == sort {
+                AccountSort::YourOrder
+            } else {
+                clicked
+            };
+
+            commands.push(Command::SetSort(sort));
+        }
+
+        ShownAccounts {
+            list: table.rows,
+            action,
         }
     }
 

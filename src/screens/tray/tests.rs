@@ -11,7 +11,7 @@ use crate::accounts::library::Library;
 use crate::art::Art;
 use crate::command::FormPlace;
 use crate::demo;
-use crate::screens::login::{LoginState, LoginView};
+use crate::screens::login_card::{LoginState, LoginView};
 use crate::settings::Settings;
 
 const FRAME: Duration = Duration::from_millis(16);

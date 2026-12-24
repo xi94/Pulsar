@@ -2,13 +2,11 @@
 //!
 //! The caret glides to its new spot: quickly for a move the size of typing, so it keeps up with the
 //! text, and more slowly for longer jumps. Its tail follows behind, and the stretch between them is
-//! drawn as a fading ribbon. A field that just took focus starts from the caret of the field that
-//! lost it, so the caret flies over.
-
-use std::time::{Duration, Instant};
+//! drawn as a fading ribbon. When the focus goes straight from one field to another, the caret flies
+//! over from the old one. In every other case it starts where it belongs.
 
 use crate::animation::SETTLED_PIXELS;
-use crate::ui::{Context, Id};
+use crate::ui::{Context, Id, Layer};
 use crate::{Color, Rect, Vec2};
 
 const TYPING_RATE: f32 = 75.0;
@@ -19,24 +17,22 @@ const TAIL_RATE_LONG: f32 = 5.25;
 /// A frame after an idle wait carries the whole wait, which would finish a glide in one jump.
 const MAX_STEP: f32 = 0.1;
 
-/// How long after one field loses focus the next one still picks up its caret.
-const HOP_WINDOW: Duration = Duration::from_millis(250);
-
 /// Where the caret is on its way to its target. Positions are relative to the field's text area, so
 /// moving the field does not animate the caret.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct CaretMotion {
     pub head: Vec2,
     tail: Vec2,
-    target: Vec2,
+    pub target: Vec2,
     rate: f32,
 }
 
-/// Where the last focused field's caret was, in window coordinates.
+/// Where the caret of the field with the focus was last drawn, in window coordinates.
 #[derive(Debug, Clone, Copy)]
 struct LastCaret {
     position: Vec2,
-    seen_at: Instant,
+    layer: Layer,
+    frame: u64,
 }
 
 fn last_caret_id() -> Id {
@@ -44,35 +40,49 @@ fn last_caret_id() -> Id {
 }
 
 impl CaretMotion {
-    /// The caret of a field that just took focus. `origin` is the top left of its text area.
-    pub(super) fn entering(ctx: &Context, target: Vec2, origin: Vec2) -> Self {
-        let trails = ctx.style().caret.trail > 0.0;
-        let now = ctx.input().time;
-
-        let hop_from = ctx
-            .memory()
-            .get::<LastCaret>(last_caret_id())
-            .filter(|last| trails && now.saturating_duration_since(last.seen_at) < HOP_WINDOW)
-            .map(|last| last.position - origin);
-
-        let start = hop_from.unwrap_or(target);
-
+    /// A caret that rests at `target`.
+    pub(super) fn at(target: Vec2) -> Self {
         Self {
-            head: start,
-            tail: start,
+            head: target,
+            tail: target,
             target,
             rate: JUMP_RATE,
         }
     }
 
+    /// The caret of a field that just took the focus. `origin` is the top left of its text area.
+    ///
+    /// It comes from the field that had the focus until now, if that one is in the same `layer`. A
+    /// caret that crossed over into a popup would seem to come from nowhere.
+    pub(super) fn entering(ctx: &Context, target: Vec2, origin: Vec2, layer: Layer) -> Self {
+        let trails = ctx.style().caret.trail > 0.0;
+        let frame = ctx.memory().frame();
+
+        let start = ctx
+            .memory()
+            .get::<LastCaret>(last_caret_id())
+            .filter(|last| trails && last.layer == layer && last.frame + 1 >= frame)
+            .map_or(target, |last| last.position - origin);
+
+        Self {
+            target,
+            ..Self::at(start)
+        }
+    }
+
+    /// Remembers where the caret is, for the field that takes the focus next.
+    pub(super) fn remember(&self, ctx: &mut Context, origin: Vec2, layer: Layer) {
+        let last = LastCaret {
+            position: origin + self.head,
+            layer,
+            frame: ctx.memory().frame(),
+        };
+
+        ctx.memory_mut().insert(last_caret_id(), last);
+    }
+
     /// Moves the caret one frame closer to `target`.
-    pub(super) fn advance(
-        &mut self,
-        ctx: &mut Context,
-        target: Vec2,
-        origin: Vec2,
-        line_height: f32,
-    ) {
+    pub(super) fn advance(&mut self, ctx: &Context, target: Vec2, line_height: f32) {
         if target != self.target {
             let distance = (target.x - self.head.x).abs();
             let is_typing = target.y == self.head.y && distance <= line_height;
@@ -89,13 +99,6 @@ impl CaretMotion {
         } else {
             self.head
         };
-
-        let last = LastCaret {
-            position: origin + self.head,
-            seen_at: ctx.input().time,
-        };
-
-        ctx.memory_mut().insert(last_caret_id(), last);
     }
 
     /// The outline of the ribbon between the caret and its tail, or nothing while they are together.
@@ -212,13 +215,7 @@ mod tests {
     #[test]
     fn a_resting_caret_has_no_trail() {
         let place = Vec2::new(10.0, 0.0);
-        let resting = CaretMotion {
-            head: place,
-            tail: place,
-            target: place,
-            rate: JUMP_RATE,
-        };
-
+        let resting = CaretMotion::at(place);
         let moving = CaretMotion {
             tail: Vec2::new(60.0, 0.0),
             ..resting

@@ -161,6 +161,11 @@ impl Pulsar {
             ctx.toast(Toast::new(
                 "Your vault could not be saved, so the password was not changed.",
             ));
+        } else if let Err(error) = self.storage.renew_settings_backup() {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "the old master password still fits the settings' backup"
+            );
         }
 
         self.lock.leave();
@@ -184,7 +189,7 @@ impl Pulsar {
         self.logins.hide_accounts(&self.vault.library);
         self.vault.key = None;
         self.shows_settings = false;
-        self.account_search.close();
+        self.screens.account_search.close();
         self.updates.status.close();
         self.lock.arrive(Purpose::Unlock);
 
@@ -225,7 +230,7 @@ impl Pulsar {
         let is_covered = self.lock.cover() >= 1.0;
         if self.vault.key.is_none() && is_covered && !self.vault.library.is_empty() {
             self.vault.library = Library::default();
-            self.library.reset();
+            self.screens.library.reset();
         }
     }
 

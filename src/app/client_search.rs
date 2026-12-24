@@ -4,7 +4,7 @@ use pgui::prelude::*;
 use pgui::{FilePicker, OpenFilePicker, PickedFile};
 
 use super::Pulsar;
-use super::login::Target;
+use super::logins::Target;
 
 /// The dialog for finding the Riot Client.
 #[derive(Debug, Default)]

@@ -21,7 +21,7 @@ pub(super) struct BannerEditor {
 
 /// What a button in the window does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Choice {
+enum EditorAction {
     Reset,
     Close,
 }
@@ -65,8 +65,8 @@ impl BannerEditor {
         };
 
         match dialog.inner {
-            Some(Choice::Reset) => settings.reset_banner(game),
-            Some(Choice::Close) => self.close(),
+            Some(EditorAction::Reset) => settings.reset_banner(game),
+            Some(EditorAction::Close) => self.close(),
             None if dialog.close_requested => self.close(),
             None => {}
         }
@@ -78,7 +78,7 @@ fn show_content(
     view: &LibraryView<'_>,
     settings: &mut Settings,
     commands: &mut Commands,
-) -> Option<Choice> {
+) -> Option<EditorAction> {
     const FOOTER: f32 = 64.0;
     const TITLE_GAP: f32 = 2.0;
     const COLUMN_GAP: f32 = 24.0;
@@ -128,8 +128,8 @@ fn show_content(
 
     let reset = Button::neutral("Reset all").enabled(settings.is_banner_changed(view.game));
     match ui.dialog_buttons(PADDING, vec![reset, Button::primary("Done")]) {
-        Some(0) => Some(Choice::Reset),
-        Some(_) => Some(Choice::Close),
+        Some(0) => Some(EditorAction::Reset),
+        Some(_) => Some(EditorAction::Close),
         None => None,
     }
 }
@@ -218,16 +218,15 @@ fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
 
     ui.add_space(GROUP_GAP);
     ui.add(Label::new("Fade from each side").style(TextStyle::SecondaryStrong));
-    show_slider(ui, "Top", &mut look.fade_top, usual.fade_top, SHARE);
-    show_slider(
-        ui,
-        "Bottom",
-        &mut look.fade_bottom,
-        usual.fade_bottom,
-        SHARE,
-    );
-    show_slider(ui, "Left", &mut look.fade_left, usual.fade_left, SHARE);
-    show_slider(ui, "Right", &mut look.fade_right, usual.fade_right, SHARE);
+
+    for (side, fade, usual) in [
+        ("Top", &mut look.fade_top, usual.fade_top),
+        ("Bottom", &mut look.fade_bottom, usual.fade_bottom),
+        ("Left", &mut look.fade_left, usual.fade_left),
+        ("Right", &mut look.fade_right, usual.fade_right),
+    ] {
+        show_slider(ui, side, fade, usual, SHARE);
+    }
 
     ui.add_space(GROUP_GAP);
     let fill = Button::new("Fill the window, no fades")

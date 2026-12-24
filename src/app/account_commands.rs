@@ -123,7 +123,8 @@ impl Pulsar {
 
         // The window may show a form of its own, which has nothing to do with the one in the tray.
         if place == FormPlace::Window {
-            self.library
+            self.screens
+                .library
                 .finish_form(id, &self.vault.library, self.settings.game());
         }
 
@@ -177,7 +178,7 @@ impl Pulsar {
             }));
         }
 
-        self.library.point_out(&restored);
+        self.screens.library.point_out(&restored);
         self.request_save();
         ctx.request_repaint();
     }

@@ -32,7 +32,7 @@ type TileOf<'a, T> = Box<dyn Fn(T, Vec2) -> SelectableTile<'a> + 'a>;
 /// use pgui::prelude::*;
 ///
 /// fn pattern_picker(ui: &mut Ui<'_>, pattern: &mut BackgroundStyle) {
-///     let gallery = Gallery::new("pattern", pattern, &BackgroundStyle::ALL, |pattern, size| {
+///     let gallery = Gallery::new("pattern", pattern, BackgroundStyle::ALL, |pattern, size| {
 ///         SelectableTile::pattern(pattern.label(), pattern, size)
 ///     });
 ///

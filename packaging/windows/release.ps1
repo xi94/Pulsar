@@ -29,11 +29,29 @@ Set-Location $root
 $releases = 'https://github.com/xi94/Pulsar/releases'
 $url = "$releases/download/v{version}/Pulsar.exe"
 
+# A build runs code of every package it uses. None of it gets to see the key for signing.
 function Invoke-Cargo {
-    & cargo @args
+    $key = $env:PULSAR_SIGNING_KEY_HEX
+    $env:PULSAR_SIGNING_KEY_HEX = $null
+
+    try {
+        & cargo @args
+    }
+    finally {
+        $env:PULSAR_SIGNING_KEY_HEX = $key
+    }
 
     if ($LASTEXITCODE -ne 0) {
         throw "cargo $($args[0]) did not work"
+    }
+}
+
+# Only this program gets the key.
+function Invoke-SignRelease {
+    & "$target\debug\sign-release.exe" @args
+
+    if ($LASTEXITCODE -ne 0) {
+        throw 'sign-release did not work'
     }
 }
 
@@ -45,6 +63,7 @@ function Test-Blank($file) {
 Invoke-Cargo update --quiet --workspace
 
 $version = (Invoke-Cargo pkgid --package pulsar) -replace '.*[#@]'
+$target = (Invoke-Cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
 $folder = "$root\release\$version"
 $symbols = "$root\release\symbols"
 $notes = "$root\release\notes-$version.txt"
@@ -67,8 +86,8 @@ if (Test-Blank $notes) {
     Read-Host 'Press Enter here when the notes are saved' | Out-Null
 }
 
-# The quotes keep PowerShell from swallowing the two dashes.
-Invoke-Cargo run --quiet --locked --package updater --bin sign-release '--' --check $notes
+Invoke-Cargo build --quiet --locked --package updater --bin sign-release
+Invoke-SignRelease --check $notes
 
 Write-Host "Building Pulsar $version with these notes:"
 Write-Host
@@ -85,15 +104,13 @@ $flags = "target.x86_64-pc-windows-msvc.rustflags=[$shortened]"
 
 Invoke-Cargo build --profile dist --locked --package pulsar --config $flags
 
-$target = (Invoke-Cargo metadata --format-version 1 --no-deps | ConvertFrom-Json).target_directory
 $built = "$target\dist"
 
 New-Item -ItemType Directory -Force $folder, $symbols | Out-Null
 Copy-Item "$built\Pulsar.exe" "$folder\Pulsar.exe"
 Copy-Item "$built\Pulsar.pdb" "$symbols\Pulsar-$version.pdb"
 
-Invoke-Cargo run --quiet --locked --package updater --bin sign-release '--' `
-    "$folder\Pulsar.exe" $url $notes "$folder\update.json"
+Invoke-SignRelease "$folder\Pulsar.exe" $url $notes "$folder\update.json"
 
 Write-Host
 Write-Host "Done. Upload everything in $folder to a new GitHub release with the tag v${version}:"

@@ -4,10 +4,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use pgui::ThemeKind;
+
 use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::Tier;
-use crate::settings::{Settings, Theme, Weather};
+use crate::settings::{Settings, Weather};
 use crate::storage::Error;
 use crate::storage::Storage;
 use crate::storage::crypto::DataKey;
@@ -88,7 +90,7 @@ fn the_sample_settings_load_with_their_old_values_brought_up_to_date() {
         .load_settings()
         .expect("settings");
 
-    assert_eq!(settings.theme, Theme::TokyoNight);
+    assert_eq!(settings.theme, ThemeKind::TokyoNight);
     assert_eq!(settings.accent.0, [122, 162, 247, 255]);
     assert_eq!(settings.weather, Weather::Snow);
     assert!(settings.close_to_tray);
@@ -283,4 +285,39 @@ fn a_custom_banner_is_kept_until_it_is_removed() {
 
     banners.remove(Game::League).expect("remove");
     assert_eq!(banners.read(Game::League).expect("read"), None);
+}
+
+#[test]
+fn an_old_password_does_not_stay_in_the_backup() {
+    const NEW_PASSWORD: &str = "tr0ub4dor";
+
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (mut settings, key, _) = load(&mut storage);
+
+    settings.master_key = Some(key.rewrap(NEW_PASSWORD).expect("rewrap"));
+    storage.save_settings(&settings).expect("save");
+    storage.renew_settings_backup().expect("renew");
+
+    let backup = Settings::from_json(folder.read("settings.json.bak").as_bytes()).expect("parse");
+    let params = backup.master_key.expect("a master password");
+
+    assert!(DataKey::unlock(NEW_PASSWORD, &params).is_ok());
+    assert!(DataKey::unlock(PASSWORD, &params).is_err());
+}
+
+#[test]
+fn a_backup_that_may_be_needed_is_not_renewed() {
+    let folder = Folder::empty();
+    folder.write("settings.json", "damaged");
+    folder.write("settings.json.bak", "damaged as well");
+
+    let mut storage = folder.open();
+    assert!(storage.load_settings().is_err());
+    assert!(matches!(
+        storage.renew_settings_backup(),
+        Err(Error::SavingPaused { .. })
+    ));
+
+    assert_eq!(folder.read("settings.json.bak"), "damaged as well");
 }

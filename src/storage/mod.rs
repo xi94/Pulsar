@@ -138,6 +138,24 @@ impl Storage {
         write_atomically(&path, &text)
     }
 
+    /// Makes the settings' backup the same as the settings. After a change of the master password it
+    /// would still open the vault with the old one.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when the backup
+    /// cannot be written.
+    pub(crate) fn renew_settings_backup(&self) -> Result<()> {
+        let path = self.settings_path();
+        if !self.settings_are_safe {
+            return Err(Error::SavingPaused { path });
+        }
+
+        let backup = with_suffix(&path, ".bak");
+        fs::copy(&path, &backup).map_err(Error::file("write", &backup))?;
+        Ok(())
+    }
+
     /// Decrypts the accounts, or gives an empty library when there is no vault yet.
     ///
     /// # Errors

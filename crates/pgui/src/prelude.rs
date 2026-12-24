@@ -17,9 +17,9 @@ pub use crate::widgets::{
     ToggleTile, UndoButton, ValueFormat, WindowControls,
 };
 pub use crate::{
-    Align, Align2, App, AppContext, AppOptions, BackgroundStyle, Color, Context, CornerRadii,
-    CursorKind, Direction, Flyout, Glass, GlassSurface, Gradient, Icon, Id, InputEvent, Key, Layer,
-    Layout, Modifiers, Painter, Pointing, Rect, Response, Sense, Side, Style, TextStyle, Texture,
-    TextureId, Theme, ThemeColor, ThemeFamily, ThemeKind, Ui, UvRect, Vec2, ViewportCommand,
-    Widget, visuals,
+    Align, Align2, App, AppContext, AppOptions, BackgroundStyle, CaretShape, Choice, Color,
+    Context, CornerRadii, CursorKind, Direction, Flyout, Glass, GlassSurface, Gradient, Icon, Id,
+    InputEvent, Key, Layer, Layout, Modifiers, Painter, Pointing, Rect, Response, Sense, Side,
+    Style, TextStyle, Texture, TextureId, Theme, ThemeColor, ThemeFamily, ThemeKind, Ui, UvRect,
+    Vec2, ViewportCommand, Widget, visuals,
 };

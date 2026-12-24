@@ -12,7 +12,7 @@ use crate::accounts::games::Game;
 use crate::accounts::library::Library;
 use crate::demo::Rehearsal;
 use crate::logging::masked;
-use crate::screens::login::{LoginState, LoginView};
+use crate::screens::login_card::{LoginState, LoginView};
 
 /// An account and the game to open with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,7 +226,7 @@ impl Pulsar {
 
         ctx.close_popup();
         ctx.clear_focus();
-        self.account_search.close();
+        self.screens.account_search.close();
         self.shows_settings = false;
 
         if self.logins.request(target) {

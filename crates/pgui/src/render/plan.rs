@@ -375,6 +375,7 @@ impl EffectUniform {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Choice;
 
     fn size(physical_width: u32, physical_height: u32, scale: f32) -> FrameSize {
         FrameSize {
@@ -488,6 +489,35 @@ mod tests {
         assert!(run.blur_before(&softer_glass, frame).is_some());
         assert!(run.blur_before(&shape, frame).is_none());
         assert!(run.blur_before(&softer_glass, frame).is_some());
+    }
+
+    #[test]
+    fn every_shader_knows_every_pattern() {
+        let shaders = [
+            ("Direct3D", include_str!("direct3d/shaders.hlsl")),
+            ("OpenGL", include_str!("opengl/shaders.frag")),
+            ("wgpu", include_str!("wgpu_backend/shaders.wgsl")),
+        ];
+
+        let last = BackgroundStyle::ALL.len() - 1;
+        let limit = format!(", 0, {last});");
+
+        for (name, shader) in shaders {
+            let has_limit = shader
+                .lines()
+                .any(|line| line.contains("style = clamp(") && line.ends_with(&limit));
+
+            assert!(has_limit, "{name} should allow patterns up to {last}");
+
+            for style in &BackgroundStyle::ALL[1..] {
+                let number = style.shader_index();
+                let is_drawn = [" ", ")"]
+                    .iter()
+                    .any(|end| shader.contains(&format!("style == {number}{end}")));
+
+                assert!(is_drawn, "{name} should draw {style:?}");
+            }
+        }
     }
 
     #[test]

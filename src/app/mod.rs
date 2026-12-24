@@ -3,12 +3,13 @@
 mod account_commands;
 mod banners;
 mod client_search;
-mod login;
+mod logins;
 mod ranks;
 mod saving;
-mod tray;
+mod tray_icon;
 mod updates;
 mod vault;
+mod window;
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -17,35 +18,25 @@ use pgui::tray::TrayEvent;
 use pgui::{GraphicsApi, Waker};
 
 use crate::VERSION;
-use crate::art::{self, Art, Picture};
+use crate::art::{self, Art};
 use crate::command::{Command, Commands};
 use crate::logging::DiagnosticLog;
-use crate::look;
-use crate::screens::account_search::AccountSearch;
-use crate::screens::library::{self, LibraryScreen, LibraryView};
-use crate::screens::lock::{LockRequest, LockScreen, Purpose};
-use crate::screens::login::LoginCard;
-use crate::screens::rail::{self, RailView};
-use crate::screens::settings::{SettingsScreen, SettingsView};
-use crate::screens::updates as update_screen;
+use crate::screens::library::LibraryView;
+use crate::screens::lock::{LockScreen, Purpose};
 use crate::settings::Settings;
 use crate::setup;
 use crate::storage::Storage;
+use crate::style;
 
 use self::account_commands::{CopiedPassword, DeletedAccounts};
 use self::banners::Banners;
 use self::client_search::ClientSearch;
-use self::login::{Logins, Target};
+use self::logins::{Logins, Target};
 use self::ranks::Ranks;
-use self::tray::TrayState;
+use self::tray_icon::TrayState;
 use self::updates::Updates;
 use self::vault::Vault;
-
-/// The height of the window's buttons. Pages start below them.
-const TITLE_BAR: f32 = 34.0;
-
-/// The room that the system's own window buttons take on macOS.
-const NATIVE_TITLE_BAR: f32 = 40.0;
+use self::window::Screens;
 
 /// What the app starts with.
 pub(crate) struct Launch {
@@ -87,10 +78,7 @@ pub(crate) struct Pulsar {
     banners: Banners,
     client_search: ClientSearch,
     logins: Logins,
-    login_card: LoginCard,
-    library: LibraryScreen,
-    settings_screen: SettingsScreen,
-    account_search: AccountSearch,
+    screens: Screens,
     ranks: Ranks,
     updates: Updates,
     tray: TrayState,
@@ -135,7 +123,7 @@ impl Pulsar {
             waker: app.waker(),
             saved_settings,
             graphics: app.graphics_api(),
-            wanted_graphics: look::graphics_api(launch.settings.renderer),
+            wanted_graphics: launch.settings.renderer,
             settings: launch.settings,
             save_due: None,
             has_told_saving_failed: false,
@@ -152,10 +140,7 @@ impl Pulsar {
             storage: launch.storage,
             client_search: ClientSearch::default(),
             logins: Logins::default(),
-            login_card: LoginCard::default(),
-            library: LibraryScreen::default(),
-            settings_screen: SettingsScreen::default(),
-            account_search: AccountSearch::default(),
+            screens: Screens::default(),
             updates,
             tray: TrayState::default(),
             commands: Commands::default(),
@@ -170,221 +155,6 @@ impl Pulsar {
         }
 
         pulsar
-    }
-
-    // ---- What is on screen --------------------------------------------------------------------
-
-    fn show(&mut self, ui: &mut Ui<'_>) {
-        let window = ui.max_rect();
-        let native_buttons = ui.ctx().window().native_buttons;
-        let top_margin = if native_buttons {
-            NATIVE_TITLE_BAR
-        } else {
-            0.0
-        };
-
-        // Everything after this lies on top of it and keeps its clicks.
-        let title_bar = window.with_size(window.w, TITLE_BAR.max(top_margin));
-        ui.window_drag_area(title_bar);
-
-        self.lock.animate(ui);
-        let covered = self.lock.cover();
-        let settings_id = ui.make_id("settings_page");
-        let settings_shown = ui.ctx_mut().animate_bool(settings_id, self.shows_settings);
-        let library_shown = (1.0 - settings_shown) * (1.0 - covered);
-        let (library_page, settings_page) = one_after_the_other(settings_shown);
-
-        let view = library_view(
-            &self.vault,
-            &self.settings,
-            &self.art,
-            &self.banners,
-            &self.ranks,
-        );
-
-        if library_shown > 0.0 {
-            let mut backdrop = ui.child(window, Layout::top_down());
-            backdrop.multiply_opacity(library_shown);
-            self.library.show_banner(&mut backdrop, &view, window);
-        }
-
-        let page_top = title_bar.bottom();
-        if covered < 1.0 {
-            let rail = RailView {
-                games: &self.settings.ordered_games(),
-                selected: self.settings.game(),
-                art: &self.art,
-                top_margin,
-                games_top: page_top + library::toolbar_top(ui),
-                library_shown,
-                settings_shown,
-                update_summary: update_screen::summary(self.updates.updater.stage()),
-            };
-
-            // It slides out of the window as the lock screen comes in.
-            let strip = window
-                .with_size(rail::WIDTH, window.h)
-                .translate(Vec2::new(-rail::WIDTH * covered, 0.0));
-
-            let mut side = ui.child(strip, Layout::top_down());
-            side.set_inert(covered > 0.0);
-            rail.show(&mut side, &mut self.commands);
-        }
-
-        // It lies over the page, but comes first so it gets the keys before the page does.
-        if !self.lock.is_active() {
-            let mut area = window;
-            area.split_top(title_bar.h);
-            self.account_search
-                .show(ui, &view, area, window, &mut self.commands);
-        }
-
-        if library_shown > 0.0 {
-            let mut page = window;
-            page.split_left(rail::WIDTH);
-            page.split_top(title_bar.h);
-
-            let mut page = ui.child(page, Layout::top_down());
-            page.multiply_opacity(library_page * (1.0 - covered));
-            page.set_inert(library_shown < 1.0);
-
-            let look = self.settings.banner_look(view.game);
-            let glass = look::library_glass(page.style().glass, look);
-            page.with_glass(glass, |page| {
-                self.library.show(page, &view, window, &mut self.commands);
-            });
-        }
-
-        let mut edited_settings = None;
-        if settings_shown > 0.0 && covered < 1.0 {
-            let mut page = window;
-            page.split_left(rail::WIDTH);
-            page.split_top(title_bar.h);
-
-            let mut page = ui.child(page, Layout::top_down());
-            page.multiply_opacity(settings_page * (1.0 - covered));
-            page.set_inert(!self.shows_settings || self.lock.is_active());
-
-            // The page edits a copy, since its samples still show the settings of this frame.
-            let mut settings = self.settings.clone();
-            let settings_view = SettingsView {
-                library: view,
-                graphics: self.graphics,
-                wanted_graphics: self.wanted_graphics,
-                starts_with_system: self.starts_with_system,
-            };
-
-            self.settings_screen
-                .show(&mut page, &settings_view, &mut settings, &mut self.commands);
-
-            edited_settings = Some(settings);
-        }
-
-        // The login goes on behind the lock screen, but nobody gets to see whose it is.
-        let login = self
-            .logins
-            .view(self.settings.launch_game)
-            .filter(|_| !self.lock.is_active());
-
-        self.login_card.show(ui, &view, login, &mut self.commands);
-
-        if let Some(settings) = edited_settings {
-            self.settings = settings;
-        }
-
-        self.show_lock_screen(ui, title_bar.h);
-        self.show_update_status(ui, top_margin);
-        show_window_buttons(ui, title_bar);
-    }
-
-    /// Shows the update status beside the button of the app menu, and the window about it.
-    fn show_update_status(&mut self, ui: &mut Ui<'_>, top_margin: f32) {
-        const GAP: f32 = 2.0;
-        const TOP: f32 = 10.0;
-
-        let mut place = ui.max_rect();
-        place.split_left(rail::WIDTH + GAP);
-        place.split_top(top_margin + TOP);
-
-        let Updates {
-            updater, status, ..
-        } = &mut self.updates;
-
-        // An update in progress keeps new logins from starting, so it never has to step aside.
-        status.hold(self.logins.is_running() && !status.blocks_app(updater.stage()));
-        status.show(ui, place, updater, &self.art, &mut self.commands);
-    }
-
-    fn show_lock_screen(&mut self, ui: &mut Ui<'_>, top: f32) {
-        let mut area = ui.max_rect();
-        area.split_top(top);
-
-        let is_busy = self.vault.deriving.is_some();
-        let mut screen = ui.child(area, Layout::top_down());
-        let logo = self.art.get(&Picture::Logo);
-        let request = self.lock.show(&mut screen, logo, is_busy);
-
-        match request {
-            Some(LockRequest::Unlock(password)) => self.unlock(password),
-            Some(LockRequest::SetPassword(password)) => self.set_password(password),
-            Some(LockRequest::DeleteVault) => self.delete_vault(),
-            None => {}
-        }
-    }
-
-    fn take_shortcuts(&mut self, ui: &mut Ui<'_>) {
-        if self.lock.is_active() || self.updates.status.is_open() {
-            return;
-        }
-
-        if ui.input_mut().consume_shortcut(Key::Letter('l')) {
-            self.commands.push(Command::Lock);
-        }
-
-        // The login card covers everything else.
-        if self.logins.is_card_open() {
-            return;
-        }
-
-        if ui.input_mut().consume_shortcut(Key::Comma) {
-            self.commands.push(if self.shows_settings {
-                Command::CloseSettings
-            } else {
-                Command::OpenSettings
-            });
-        }
-
-        let is_on_library = !self.shows_settings && self.library.is_free();
-        if is_on_library && ui.input_mut().consume_shortcut(Key::Letter('f')) {
-            self.commands.push(Command::ToggleSearch);
-        }
-
-        let is_free = ui.ctx().focused().is_none()
-            && !ui.ctx().any_popup_open()
-            && !ui.ctx().is_dialog_open();
-
-        if is_free && is_on_library {
-            if ui.input_mut().consume_key(Key::Up) {
-                self.select_neighbour(-1);
-            } else if ui.input_mut().consume_key(Key::Down) {
-                self.select_neighbour(1);
-            }
-        }
-    }
-
-    fn select_neighbour(&mut self, offset: isize) {
-        let games = self.settings.ordered_games();
-        let selected = self.settings.game();
-
-        let neighbour = games
-            .iter()
-            .position(|&game| game == selected)
-            .and_then(|position| position.checked_add_signed(offset))
-            .and_then(|position| games.get(position));
-
-        if let Some(&game) = neighbour {
-            self.commands.push(Command::SelectGame(game));
-        }
     }
 
     // ---- Commands -----------------------------------------------------------------------------
@@ -419,14 +189,16 @@ impl Pulsar {
             } => self.open_profile(ctx, account, game, site),
             Command::ToggleSearch => {
                 ctx.close_popup();
-                if self.account_search.is_open() {
-                    self.account_search.close();
+                if self.screens.account_search.is_open() {
+                    self.screens.account_search.close();
                 } else {
-                    self.account_search.open();
+                    self.screens.account_search.open();
                 }
             }
             Command::EditAccount(account) => {
-                self.library.edit_account(&self.vault.library, account);
+                self.screens
+                    .library
+                    .edit_account(&self.vault.library, account);
             }
             Command::SaveAccount(account, place) => self.save_account(ctx, *account, place),
             Command::DeleteAccounts(accounts) => self.delete_accounts(ctx, &accounts),
@@ -442,8 +214,8 @@ impl Pulsar {
 
             Command::OpenSettings => {
                 ctx.close_popup();
-                self.account_search.close();
-                self.settings_screen.open();
+                self.screens.account_search.close();
+                self.screens.settings.open();
 
                 // The setup window and Windows' own settings can change it as well.
                 self.starts_with_system = setup::starts_with_system();
@@ -540,7 +312,7 @@ impl Pulsar {
 impl App for Pulsar {
     /// Goes on with everything that does not depend on the window, which may be in the tray.
     fn update(&mut self, ctx: &mut Context, app: &mut AppContext<'_>) {
-        look::apply(&self.settings, ctx);
+        style::apply(&self.settings, ctx);
         self.log.set_enabled(self.settings.diagnostic_log);
         self.art.update(ctx, app);
 
@@ -610,27 +382,6 @@ impl App for Pulsar {
     fn on_graphics_restored(&mut self, _app: &mut AppContext<'_>) {
         self.art.reload();
     }
-}
-
-/// How visible the library and the settings are, `progress` of the way from the first to the second.
-/// One is gone before the other comes. Two pages of text on top of each other look like one that
-/// jumps up and down.
-fn one_after_the_other(progress: f32) -> (f32, f32) {
-    let library = 1.0 - progress * 2.0;
-    let settings = progress * 2.0 - 1.0;
-
-    (library.max(0.0), settings.max(0.0))
-}
-
-/// The window's own buttons, above everything that opens in the window.
-fn show_window_buttons(ui: &mut Ui<'_>, title_bar: Rect) {
-    let id = ui.make_id("window_buttons");
-
-    ui.on_layer(Layer::Foreground, id, title_bar, |ui| {
-        ui.with_layout(Layout::right_to_left().with_spacing(0.0), |ui| {
-            ui.add(WindowControls::default());
-        });
-    });
 }
 
 /// What the screens get to see of the accounts. It takes the parts of the app one by one, so the

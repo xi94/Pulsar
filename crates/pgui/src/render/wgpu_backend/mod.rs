@@ -166,49 +166,15 @@ impl WgpuBackend {
             apply_limit_buckets: false,
         }))?;
 
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: Some("pgui device"),
-                required_limits:
-                    wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-                // The default reserves blocks that are made for games, hundreds of megabytes large.
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-                ..wgpu::DeviceDescriptor::default()
-            }))?;
+        let (device, queue) = open_device(&adapter)?;
+        let loss = watch_for_loss(&device);
 
-        let loss = LossReason::default();
-        let reported_loss = Arc::clone(&loss);
-        device.set_device_lost_callback(move |reason, message| {
-            let mut loss = reported_loss.lock().unwrap_or_else(PoisonError::into_inner);
-            *loss = Some(format!("{reason:?}: {message}"));
-        });
-
-        let capabilities = surface.get_capabilities(&adapter);
-        // Colours blend as they are stored, so the window must not convert from linear light.
-        let format = capabilities
-            .formats
-            .iter()
-            .copied()
-            .find(|format| format.remove_srgb_suffix() == *format)
-            .or_else(|| {
-                capabilities
-                    .formats
-                    .first()
-                    .map(wgpu::TextureFormat::remove_srgb_suffix)
-            });
-
-        let format = format.ok_or("the window offers no pixel format")?;
+        let format = window_format(&surface, &adapter)?;
         let view_format = format.remove_srgb_suffix();
 
         let layouts = Layouts::new(&device);
         let pipelines = Pipelines::new(&device, &layouts, view_format);
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("pgui linear sampler"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..wgpu::SamplerDescriptor::default()
-        });
+        let sampler = linear_sampler(&device);
 
         let no_texture = TextureEntry::upload(
             &device,
@@ -802,4 +768,64 @@ fn uniform_bind_groups(
     });
 
     (frame, effect)
+}
+
+/// Opens the graphics card that `adapter` stands for.
+fn open_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), GraphicsError> {
+    let limits = wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits());
+
+    let device = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("pgui device"),
+        required_limits: limits,
+        // The default reserves blocks that are made for games, hundreds of megabytes large.
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..wgpu::DeviceDescriptor::default()
+    }))?;
+
+    Ok(device)
+}
+
+/// Returns where the reason will be, should the device ever be lost.
+fn watch_for_loss(device: &wgpu::Device) -> LossReason {
+    let loss = LossReason::default();
+    let reported_loss = Arc::clone(&loss);
+
+    device.set_device_lost_callback(move |reason, message| {
+        let mut loss = reported_loss.lock().unwrap_or_else(PoisonError::into_inner);
+        *loss = Some(format!("{reason:?}: {message}"));
+    });
+
+    loss
+}
+
+/// The pixel format for the window. Colours blend as they are stored, so one that does not convert
+/// them from linear light is best.
+fn window_format(
+    surface: &wgpu::Surface<'_>,
+    adapter: &wgpu::Adapter,
+) -> Result<wgpu::TextureFormat, GraphicsError> {
+    let formats = surface.get_capabilities(adapter).formats;
+    let unconverted = formats
+        .iter()
+        .find(|format| format.remove_srgb_suffix() == **format);
+
+    let format = match unconverted {
+        Some(&format) => format,
+        None => formats
+            .first()
+            .ok_or("the window offers no pixel format")?
+            .remove_srgb_suffix(),
+    };
+
+    Ok(format)
+}
+
+fn linear_sampler(device: &wgpu::Device) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("pgui linear sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..wgpu::SamplerDescriptor::default()
+    })
 }

@@ -636,7 +636,7 @@ impl<'a> TextEdit<'a> {
             }
         });
 
-        // The caret is not clipped, so one that hops in from another field shows on its way over.
+        // The caret is not clipped, so one that flies over from another field shows on its way.
         // The text goes on top of it.
         if let Some(caret) = &caret {
             painter.polygon(&caret.trail.points, &caret.trail.colors);
@@ -680,11 +680,23 @@ impl<'a> TextEdit<'a> {
         let origin = line.highlight.origin();
         let target = Vec2::new(line.caret_x - origin.x, line.highlight.h - size.y);
 
-        let mut motion = state
-            .caret
-            .unwrap_or_else(|| CaretMotion::entering(ui.ctx(), target, origin));
+        // A sample looks focused without having the focus. Its caret stays out of the real fields.
+        let is_real = ui.ctx().focused() == Some(response.id);
+        let layer = ui.layer();
 
-        motion.advance(ui.ctx_mut(), target, origin, line.highlight.h);
+        let mut motion = state.caret.unwrap_or_else(|| {
+            if is_real {
+                CaretMotion::entering(ui.ctx(), target, origin, layer)
+            } else {
+                CaretMotion::at(target)
+            }
+        });
+
+        motion.advance(ui.ctx(), target, line.highlight.h);
+        if is_real {
+            motion.remember(ui.ctx_mut(), origin, layer);
+        }
+
         state.caret = Some(motion);
 
         if style.blink && !is_blinked_on(ui, state.blink_start) {
@@ -943,6 +955,7 @@ impl Ui<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::Modifiers;
     use crate::ui::{Context, RawInput};
 
     fn type_character(ctx: &mut Context, text: &mut String, character: char) {
@@ -979,5 +992,141 @@ mod tests {
 
         assert_eq!(text, "");
         assert_eq!(ctx.focused(), None);
+    }
+
+    /// Two fields below each other and a sample, as on a settings page.
+    struct Page {
+        ctx: Context,
+        now: Instant,
+        fields: [(Id, Rect); 2],
+        texts: [String; 2],
+    }
+
+    impl Page {
+        fn new() -> Self {
+            let mut page = Self {
+                ctx: Context::new(),
+                now: Instant::now(),
+                fields: [(Id::ROOT, Rect::ZERO); 2],
+                texts: [String::new(), String::new()],
+            };
+
+            page.frame(vec![]);
+            page
+        }
+
+        fn frame(&mut self, events: Vec<InputEvent>) {
+            const FRAME: Duration = Duration::from_millis(16);
+
+            self.now += FRAME;
+            let raw = RawInput {
+                events,
+                time: self.now,
+                ..RawInput::default()
+            };
+
+            self.ctx.run(raw, |ui| {
+                for (index, text) in self.texts.iter_mut().enumerate() {
+                    let response = TextEdit::new(text).id_salt(index).show(ui).response;
+                    self.fields[index] = (response.id, response.rect);
+                }
+
+                ui.add(CaretSample::new("Sample", Vec2::new(200.0, 30.0)));
+            });
+        }
+
+        fn click(&mut self, position: Vec2) {
+            self.frame(vec![InputEvent::PointerDown {
+                position,
+                modifiers: Modifiers::default(),
+            }]);
+        }
+
+        fn release(&mut self, position: Vec2) {
+            self.frame(vec![InputEvent::PointerUp { position }]);
+        }
+
+        /// How far the caret of a field still is from where it belongs.
+        fn distance_left(&self, field: usize) -> f32 {
+            let (id, _) = self.fields[field];
+            let state = self.ctx.memory().get::<EditState>(id);
+
+            state
+                .and_then(|state| state.caret)
+                .map(|caret| caret.head.distance(caret.target))
+                .expect("the field should have the focus")
+        }
+    }
+
+    #[test]
+    fn a_caret_flies_over_from_the_field_that_had_the_focus() {
+        let mut page = Page::new();
+        let [first, second] = page.fields.map(|(_, area)| area.center());
+
+        page.click(first);
+        page.release(first);
+        page.click(second);
+
+        assert!(page.distance_left(1) > 1.0);
+    }
+
+    #[test]
+    fn a_caret_does_not_come_from_a_sample() {
+        let mut page = Page::new();
+        let (_, area) = page.fields[0];
+
+        page.click(area.center());
+
+        assert_eq!(page.distance_left(0), 0.0);
+    }
+
+    #[test]
+    fn a_caret_does_not_fly_over_into_a_popup() {
+        const POPUP: Rect = Rect::new(300.0, 300.0, 200.0, 40.0);
+
+        let mut ctx = Context::new();
+        let (mut below, mut above) = (String::new(), String::new());
+        let (mut page, mut popup) = (Id::ROOT, Id::ROOT);
+
+        for frame in 0..3 {
+            match frame {
+                1 => ctx.request_focus(page),
+                2 => ctx.request_focus(popup),
+                _ => {}
+            }
+
+            ctx.run(RawInput::default(), |ui| {
+                page = TextEdit::new(&mut below).show(ui).response.id;
+
+                let id = ui.make_id("popup");
+                ui.on_layer(Layer::Popup, id, POPUP, |ui| {
+                    popup = TextEdit::new(&mut above).show(ui).response.id;
+                });
+            });
+        }
+
+        let caret = ctx
+            .memory()
+            .get::<EditState>(popup)
+            .and_then(|state| state.caret)
+            .expect("the field in the popup should have the focus");
+
+        assert_eq!(caret.head, caret.target);
+    }
+
+    #[test]
+    fn a_caret_does_not_come_from_a_field_that_was_left_before() {
+        const ELSEWHERE: Vec2 = Vec2::new(780.0, 580.0);
+
+        let mut page = Page::new();
+        let [first, second] = page.fields.map(|(_, area)| area.center());
+
+        page.click(first);
+        page.release(first);
+        page.click(ELSEWHERE);
+        page.release(ELSEWHERE);
+        page.click(second);
+
+        assert_eq!(page.distance_left(1), 0.0);
     }
 }

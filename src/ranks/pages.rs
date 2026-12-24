@@ -32,7 +32,10 @@ pub(crate) fn dpm(riot_id: RiotId<'_>) -> String {
 
 /// The picture of a Valorant player card.
 pub(crate) fn valorant_card(card_id: &str) -> String {
-    format!("https://c-valorant-api.op.gg/Assets/PlayerCards/{card_id}_small.png")
+    format!(
+        "https://c-valorant-api.op.gg/Assets/PlayerCards/{}_small.png",
+        url_encoded(card_id)
+    )
 }
 
 fn url_name(riot_id: RiotId<'_>) -> String {

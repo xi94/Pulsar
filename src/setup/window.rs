@@ -16,7 +16,7 @@ use pgui::{
 use super::job::{self, Job, Task};
 use super::screen::{self, Action, Page, View};
 use crate::settings::Settings;
-use crate::{APP_ICON, art, identity, look};
+use crate::{APP_ICON, art, identity, style};
 
 const WINDOW_SIZE: Vec2 = Vec2::new(480.0, 380.0);
 const TITLE_BAR: f32 = 40.0;
@@ -65,16 +65,16 @@ pub(crate) fn run(purpose: Purpose, settings: &Settings, data: PathBuf) -> pgui:
     // The page has to be easy to read, whatever the user chose as Pulsar's background.
     let style = Style {
         backdrop: Backdrop::default(),
-        ..look::style(settings)
+        ..style::of(settings)
     };
 
     let options = AppOptions::new("Pulsar setup")
         .with_fixed_size(WINDOW_SIZE.x, WINDOW_SIZE.y)
         .with_icon(APP_ICON)
-        .with_theme(look::theme(settings))
+        .with_theme(settings.current_theme())
         .with_style(style)
         .with_renderer(RendererSettings {
-            preferred_api: look::graphics_api(settings.renderer),
+            preferred_api: settings.renderer,
             ..RendererSettings::default()
         })
         .with_instance(instance);

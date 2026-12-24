@@ -284,6 +284,7 @@ fn paint_badge(painter: &mut Painter<'_>, face: Rect, text: &str, look: BadgeLoo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Choice;
     use crate::graphics::TextureId;
     use crate::{Context, RawInput, ThemeKind};
 
@@ -291,7 +292,7 @@ mod tests {
     fn no_light_line_cuts_into_a_picture() {
         let face = Rect::new(0.0, 0.0, 40.0, 40.0);
 
-        for kind in ThemeKind::ALL {
+        for kind in ThemeKind::ALL.iter().copied() {
             let theme = Theme::from(kind);
             let (_, in_ornament) = edge_line(&theme, face, true);
             let (_, alone) = edge_line(&theme, face, false);

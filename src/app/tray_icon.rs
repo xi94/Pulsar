@@ -5,12 +5,12 @@ use pgui::prelude::*;
 use pgui::tray::{Tray, TrayEvent, TrayIcon, TrayMenuItem};
 use updater::Stage;
 
-use super::login::Target;
+use super::logins::Target;
 use super::{Pulsar, library_view};
 use crate::accounts::games::Game;
 use crate::art::game_icon;
 use crate::command::Command;
-use crate::screens::login::LoginState;
+use crate::screens::login_card::LoginState;
 use crate::screens::tray::{
     LoginNotice, MENU_SIZE, NOTICE_SIZE, TrayMenu, TrayRequest, TrayView, UpdateState, VaultState,
 };

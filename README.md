@@ -50,6 +50,25 @@ To look around without any real accounts:
 cargo run -- --demo
 ```
 
+## Finding your way around
+
+| Where | What |
+|---|---|
+| `src/screens` | Everything you see. The settings page has a file for each of its sections |
+| `src/command.rs` | Everything a screen can ask for, such as logging in or deleting an account |
+| `src/app` | Carries those commands out and keeps track of what is going on |
+| `src/accounts`, `src/settings`, `src/storage` | The accounts, the settings, and saving both |
+| `crates/pgui` | The UI library with its widgets, themes and patterns. It knows nothing about Pulsar |
+| `crates/riot-client` | Signing in to the Riot Client |
+
+Common changes:
+
+- **A setting:** a field with its default in `src/settings/mod.rs`, and a row in its section under
+  `src/screens/settings`
+- **A theme:** its colors and names in `crates/pgui/src/style/theme/built_in.rs`
+- **A pattern:** a line in `BackgroundStyle`, and how it is drawn in each of the three backdrop shaders.
+  A test tells you if one is missing
+
 ## Credits
 
 Pulsar isn't made or endorsed by Riot Games. Some icons come from [Tabler Icons](https://tabler.io/icons),

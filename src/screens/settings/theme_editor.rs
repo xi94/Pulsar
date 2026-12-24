@@ -2,14 +2,12 @@
 
 use pgui::prelude::*;
 
-use super::looks::{new_custom_theme, use_built_in_theme};
 use crate::accounts::Account;
 use crate::accounts::games::Game;
 use crate::command::Commands;
-use crate::look;
 use crate::screens::library::{LibraryView, SampleAccounts, show_card_sample};
 use crate::screens::rail::{self, RailView};
-use crate::settings::{CustomTheme, Palette, Settings, ThemePart};
+use crate::settings::{CustomTheme, Palette, Settings};
 
 const PADDING: f32 = 20.0;
 const COLUMN_GAP: f32 = 24.0;
@@ -17,22 +15,25 @@ const COLORS_WIDTH: f32 = 310.0;
 const FIELD_HEIGHT: f32 = 34.0;
 
 /// The colours that all others go with.
-const MAIN_PARTS: [ThemePart; 3] = [ThemePart::Window, ThemePart::Text, ThemePart::Accent];
+const MAIN_PARTS: [ThemeColor; 3] = [ThemeColor::Window, ThemeColor::Text, ThemeColor::Accent];
 
 /// The other colours that can be chosen, by what they are for.
-const GROUPS: [(&str, &[ThemePart]); 3] = [
+const GROUPS: [(&str, &[ThemeColor]); 3] = [
     (
         "Surfaces",
         &[
-            ThemePart::Panel,
-            ThemePart::Card,
-            ThemePart::Control,
-            ThemePart::Field,
-            ThemePart::Line,
+            ThemeColor::Panel,
+            ThemeColor::Popup,
+            ThemeColor::Control,
+            ThemeColor::Field,
+            ThemeColor::Line,
         ],
     ),
-    ("Quieter text", &[ThemePart::DimText, ThemePart::FaintText]),
-    ("Messages", &[ThemePart::Success, ThemePart::Error]),
+    (
+        "Quieter text",
+        &[ThemeColor::DimText, ThemeColor::FaintText],
+    ),
+    ("Messages", &[ThemeColor::Success, ThemeColor::Error]),
 ];
 
 /// The window, which keeps what it shows until it has faded out.
@@ -62,7 +63,7 @@ struct Draft {
 
 /// What a button in the window does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Choice {
+enum EditorAction {
     Save,
     Delete,
     Discard,
@@ -72,7 +73,7 @@ enum Choice {
 impl ThemeEditor {
     /// Opens the window with a new theme that looks like the one in use.
     pub(super) fn create(&mut self, settings: &Settings) {
-        self.open(None, new_custom_theme(settings), settings);
+        self.open(None, settings.new_custom_theme(), settings);
     }
 
     /// Opens the window with the theme in use, if it is one of the user's own.
@@ -90,7 +91,7 @@ impl ThemeEditor {
             index,
             original: theme.clone(),
             theme,
-            is_light: look::is_light(settings),
+            is_light: settings.is_light(),
             asks_to_discard: false,
         });
     }
@@ -133,16 +134,16 @@ impl ThemeEditor {
         }
 
         match dialog.inner {
-            Some(Choice::Save) => {
+            Some(EditorAction::Save) => {
                 draft.save(settings);
                 self.is_open = false;
             }
-            Some(Choice::Delete) => {
+            Some(EditorAction::Delete) => {
                 draft.delete(settings);
                 self.is_open = false;
             }
-            Some(Choice::Discard) => self.is_open = false,
-            Some(Choice::KeepEditing) => draft.asks_to_discard = false,
+            Some(EditorAction::Discard) => self.is_open = false,
+            Some(EditorAction::KeepEditing) => draft.asks_to_discard = false,
             None if dialog.close_requested => {
                 // A slip of the mouse must not throw work away.
                 draft.asks_to_discard = draft.has_changes();
@@ -165,7 +166,7 @@ impl Draft {
             ..self.theme.clone()
         };
 
-        let is_light = look::is_light(settings);
+        let is_light = settings.is_light();
         let list = &mut settings.custom_themes.list;
         let index = self.index.unwrap_or(list.len());
 
@@ -175,7 +176,7 @@ impl Draft {
             list.push(theme);
         }
 
-        look::use_custom_theme(settings, index, is_light);
+        settings.use_custom_theme(index, is_light);
     }
 
     /// Takes the theme off the list. The one it is based on takes its place on screen.
@@ -184,10 +185,10 @@ impl Draft {
             return;
         };
 
-        let is_light = look::is_light(settings);
+        let is_light = settings.is_light();
         let base = self.original.palette(is_light).base;
 
-        use_built_in_theme(settings, look::theme_kind(base).family(), is_light);
+        settings.use_built_in_theme(base.family(), is_light);
         settings.custom_themes.list.remove(index);
     }
 
@@ -196,7 +197,7 @@ impl Draft {
         ui: &mut Ui<'_>,
         view: &LibraryView<'_>,
         account: Option<&Account>,
-    ) -> Option<Choice> {
+    ) -> Option<EditorAction> {
         const FOOTER: f32 = 64.0;
         const GAP: f32 = 14.0;
 
@@ -220,7 +221,7 @@ impl Draft {
                     ui.set_spacing(GAP);
                     self.show_name_and_base(ui, preview_width);
 
-                    let theme = look::palette_theme(self.theme.palette(self.is_light));
+                    let theme = self.theme.palette(self.is_light).theme();
                     show_preview(ui, preview_width, theme, view, account);
                 });
 
@@ -281,12 +282,10 @@ impl Draft {
 
     /// The theme that the other colours come from. Both modes start from the same one.
     fn show_base(&mut self, ui: &mut Ui<'_>) {
-        let base = self.theme.palette(self.is_light).base;
-        let before = look::theme_kind(base).family();
+        let before = self.theme.palette(self.is_light).base.family();
         let mut family = before;
 
-        let families = ThemeFamily::ALL.map(|family| (family, look::family_name(family)));
-        let choice = Dropdown::new("base", &mut family, families)
+        let choice = Dropdown::new("base", &mut family, ThemeFamily::labelled())
             .name("Based on")
             .width(ui.available_width())
             .height(FIELD_HEIGHT);
@@ -294,8 +293,8 @@ impl Draft {
         ui.add(choice);
 
         if family != before {
-            self.theme.dark.base = look::saved_theme(family.theme(false));
-            self.theme.light.base = look::saved_theme(family.theme(true));
+            self.theme.dark.base = family.theme(false);
+            self.theme.light.base = family.theme(true);
         }
     }
 
@@ -342,7 +341,7 @@ impl Draft {
     }
 
     /// Shows what can be done with the theme, or whether to throw the changes away after all.
-    fn show_buttons(&self, ui: &mut Ui<'_>) -> Option<Choice> {
+    fn show_buttons(&self, ui: &mut Ui<'_>) -> Option<EditorAction> {
         const HEIGHT: f32 = 36.0;
         const GAP: f32 = 10.0;
 
@@ -351,8 +350,8 @@ impl Draft {
             let buttons = vec![discard, Button::primary("Keep editing")];
 
             return match ui.button_row(HEIGHT, buttons) {
-                Some(0) => Some(Choice::Discard),
-                Some(_) => Some(Choice::KeepEditing),
+                Some(0) => Some(EditorAction::Discard),
+                Some(_) => Some(EditorAction::KeepEditing),
                 None => None,
             };
         }
@@ -362,7 +361,7 @@ impl Draft {
             if self.index.is_some() {
                 let delete = ConfirmButton::subtle("Delete", Icon::Trash).height(HEIGHT);
                 if ui.add(delete).clicked() {
-                    return Some(Choice::Delete);
+                    return Some(EditorAction::Delete);
                 }
             }
 
@@ -370,8 +369,8 @@ impl Draft {
             let save = Button::primary("Save theme").enabled(can_save);
 
             match ui.button_row(HEIGHT, vec![Button::neutral("Cancel"), save]) {
-                Some(0) => Some(Choice::Discard),
-                Some(_) => Some(Choice::Save),
+                Some(0) => Some(EditorAction::Discard),
+                Some(_) => Some(EditorAction::Save),
                 None => None,
             }
         })
@@ -381,11 +380,11 @@ impl Draft {
 
 // ---- The colours ------------------------------------------------------------------------------
 
-fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemePart]) {
+fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemeColor]) {
     const COLUMNS: usize = 2;
     const COLUMN_GAP: f32 = 14.0;
 
-    let theme = look::palette_theme(palette);
+    let theme = palette.theme();
 
     for pair in parts.chunks(COLUMNS) {
         ui.columns(COLUMNS, COLUMN_GAP, |column, ui| {
@@ -397,11 +396,11 @@ fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemePart]) {
 }
 
 /// One colour with its name, and the way back once it was changed.
-fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: ThemePart) {
+fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: ThemeColor) {
     const HEIGHT: f32 = 34.0;
     const NAME_GAP: f32 = 12.0;
 
-    let shown = look::theme_color(part).of(theme);
+    let shown = part.of(theme);
     let mut color = shown;
 
     ui.row(HEIGHT, |ui| {
@@ -423,7 +422,7 @@ fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: Theme
     });
 
     if color != shown {
-        palette.set_color(part, Some(look::rgba(color)));
+        palette.set_color(part, Some(color.into()));
     }
 }
 
@@ -615,13 +614,13 @@ mod tests {
         editor.create(&settings);
 
         let draft = draft(&mut editor);
-        draft.theme.dark.set_color(ThemePart::Window, Some(WINE));
+        draft.theme.dark.set_color(ThemeColor::Window, Some(WINE));
         assert!(draft.has_changes());
         assert_eq!(settings, Settings::default());
 
         draft.save(&mut settings);
         assert_eq!(settings.custom_themes.used, Some(0));
-        assert_eq!(look::theme(&settings).window, look::color(WINE));
+        assert_eq!(settings.current_theme().window, Color::from(WINE));
     }
 
     #[test]
@@ -634,7 +633,7 @@ mod tests {
             draft(&mut editor).save(&mut settings);
         }
 
-        look::use_custom_theme(&mut settings, 0, false);
+        settings.use_custom_theme(0, false);
         editor.edit(&settings);
         draft(&mut editor).theme.name = " Wine ".to_owned();
         draft(&mut editor).save(&mut settings);
@@ -646,7 +645,7 @@ mod tests {
     #[test]
     fn a_deleted_theme_makes_way_for_the_one_it_was_based_on() {
         let mut settings = Settings::default();
-        use_built_in_theme(&mut settings, ThemeFamily::Nord, true);
+        settings.use_built_in_theme(ThemeFamily::Nord, true);
 
         let mut editor = ThemeEditor::default();
         editor.create(&settings);
@@ -656,6 +655,6 @@ mod tests {
         draft(&mut editor).delete(&mut settings);
 
         assert_eq!(settings.custom_themes.list, []);
-        assert_eq!(look::theme(&settings), *ThemeKind::NordLight.theme());
+        assert_eq!(settings.current_theme(), *ThemeKind::NordLight.theme());
     }
 }

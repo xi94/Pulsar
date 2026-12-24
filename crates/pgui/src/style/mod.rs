@@ -5,18 +5,16 @@
 //! Changing a field restyles every widget from the next frame on.
 
 mod icons;
-mod palette;
 pub mod theme;
 pub mod visuals;
 
 pub use icons::Icon;
-pub use palette::ThemeColor;
-pub use theme::{Theme, ThemeFamily, ThemeKind};
+pub use theme::{Theme, ThemeColor, ThemeFamily, ThemeKind};
 
-use crate::Color;
 use crate::graphics::BackgroundStyle;
 use crate::text::{Font, FontSizes, Fonts};
 use crate::weather::Weather;
+use crate::{Color, choices};
 
 /// Everything besides colours that shapes how widgets look and move.
 #[derive(Debug, Clone, PartialEq)]
@@ -336,17 +334,19 @@ impl TextStyle {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum CaretShape {
-    /// A thin vertical line between characters.
-    #[default]
-    Bar,
+choices! {
+    /// The shape of the text caret.
+    pub enum CaretShape {
+        /// A thin vertical line between characters.
+        #[default]
+        Bar = "bar", "Bar";
 
-    /// A box over the character after the caret.
-    Block,
+        /// A box over the character after the caret.
+        Block = "block", "Block";
 
-    /// A line under the character after the caret.
-    Underline,
+        /// A line under the character after the caret.
+        Underline = "underline", "Underline";
+    }
 }
 
 /// How the text caret looks and moves.

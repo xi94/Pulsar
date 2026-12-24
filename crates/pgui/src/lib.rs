@@ -53,10 +53,12 @@
 //! - [`Response`] reports clicks, hover, drags, focus and changes.
 //! - [`widgets`], [`containers`] and [`overlays`] are the building blocks.
 //! - [`Theme`] holds the colours and [`Style`] every other design token.
+//! - [`choices!`] defines a set of choices, such as [`ThemeKind`], for lists to show and files to keep.
 //! - [`Painter`] and [`visuals`] draw custom widgets that match the built-in ones.
 
 mod animation;
 mod app;
+mod choice;
 mod color;
 pub mod containers;
 mod error;
@@ -77,6 +79,7 @@ pub use app::{
     App, AppContext, AppOptions, FilePicker, Flyout, ImageResult, ImageSource, ImageStore,
     OpenFilePicker, PickedFile, run,
 };
+pub use choice::Choice;
 pub use color::Color;
 pub use error::{Error, GraphicsError, Result};
 pub use geometry::{CornerRadii, Lerp, Rect, Vec2};

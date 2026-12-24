@@ -1,15 +1,20 @@
 //! The settings page: a list of sections with a search on the left, and the options on the right.
+//!
+//! Every [`Section`] has a module of its own.
 
-mod banner;
-mod behavior;
-mod looks;
-mod theme;
+mod accounts;
+mod app;
+mod appearance;
+mod background;
+mod banner_editor;
+mod security;
+mod theme_editor;
 
 use pgui::GraphicsApi;
 use pgui::prelude::*;
 
-use self::banner::BannerEditor;
-use self::theme::ThemeEditor;
+use self::banner_editor::BannerEditor;
+use self::theme_editor::ThemeEditor;
 use super::library::{LibraryView, SampleAccounts};
 use crate::command::{Command, Commands};
 use crate::settings::Settings;
@@ -23,6 +28,9 @@ const NAV_MARGIN: Margin = Margin {
 };
 
 const NAV_GAP: f32 = 12.0;
+
+/// The height of rows with buttons in them.
+const TOOL_HEIGHT: f32 = 30.0;
 
 /// What the page shows besides the settings themselves.
 pub(crate) struct SettingsView<'a> {
@@ -305,21 +313,11 @@ impl SettingsScreen {
 impl Options<'_, '_> {
     fn show_section(&mut self, page: &mut OptionsUi<'_>, section: Section) {
         match section {
-            Section::Appearance => {
-                self.show_theme(page);
-                self.show_text(page);
-                self.show_effects(page);
-            }
+            Section::Appearance => self.show_appearance(page),
             Section::Background => self.show_background(page),
-            Section::Accounts => {
-                self.show_accounts(page);
-                self.show_login(page);
-            }
+            Section::Accounts => self.show_accounts(page),
             Section::Security => self.show_security(page),
-            Section::App => {
-                self.show_app(page);
-                self.show_diagnostics(page);
-            }
+            Section::App => self.show_app(page),
         }
     }
 
@@ -356,10 +354,13 @@ impl Options<'_, '_> {
     }
 }
 
-/// The choices of a setting with their names, for a row that shows all of them.
-macro_rules! named {
-    ($choices:expr) => {
-        $choices.iter().map(|&choice| (choice, choice.label()))
-    };
+/// Words that the search finds a row by, together with the names of everything it offers.
+fn searchable<T: Choice>(words: &str) -> String {
+    let mut words = words.to_owned();
+    for choice in T::ALL {
+        words.push(' ');
+        words.push_str(&choice.id().replace('_', " "));
+    }
+
+    words
 }
-use named;

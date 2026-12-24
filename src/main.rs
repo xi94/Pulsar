@@ -19,12 +19,12 @@ mod demo;
 mod folders;
 mod identity;
 mod logging;
-mod look;
 mod ranks;
 mod screens;
 mod settings;
 mod setup;
 mod storage;
+mod style;
 mod text;
 
 use std::path::PathBuf;
@@ -205,10 +205,10 @@ fn run(folder: PathBuf, log: DiagnosticLog, instance: SingleInstance) -> anyhow:
         .with_min_size(min_width as f32, min_height as f32)
         .with_position(position)
         .with_icon(APP_ICON)
-        .with_theme(look::theme(&settings))
-        .with_style(look::style(&settings))
+        .with_theme(settings.current_theme())
+        .with_style(style::of(&settings))
         .with_renderer(RendererSettings {
-            preferred_api: look::graphics_api(settings.renderer),
+            preferred_api: settings.renderer,
             ..RendererSettings::default()
         })
         .with_instance(instance)

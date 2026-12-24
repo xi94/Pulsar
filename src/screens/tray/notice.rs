@@ -10,7 +10,7 @@ use crate::accounts::games::Game;
 use crate::art::Picture;
 use crate::command::{Command, Commands};
 use crate::screens::library::{LibraryView, tier_ringed_avatar};
-use crate::screens::login::{LoginState, LoginView};
+use crate::screens::login_card::{LoginState, LoginView};
 use crate::text::{ElapsedStyle, elapsed_time};
 
 /// The most room that the notice takes, with a message and the buttons under it.

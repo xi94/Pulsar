@@ -576,7 +576,7 @@ impl<'u> OptionsUi<'u> {
     ///     let row = OptionRow::new("Pattern");
     ///
     ///     page.gallery(row, pattern, BackgroundStyle::None, |pattern| {
-    ///         Gallery::new("pattern", pattern, &BackgroundStyle::ALL, |pattern, size| {
+    ///         Gallery::new("pattern", pattern, BackgroundStyle::ALL, |pattern, size| {
     ///             SelectableTile::pattern(pattern.label(), pattern, size)
     ///         })
     ///     });

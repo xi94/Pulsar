@@ -137,3 +137,41 @@ impl Widget for CaretSample<'_> {
         response
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::{Context, RawInput};
+
+    #[test]
+    fn a_caret_does_not_fly_over_to_a_sample() {
+        let mut ctx = Context::new();
+        let mut text = String::new();
+        let mut field = None;
+
+        ctx.run(RawInput::default(), |ui| {
+            field = Some(TextEdit::new(&mut text).show(ui).response.id);
+        });
+
+        ctx.request_focus(field.expect("the field was shown"));
+        ctx.run(RawInput::default(), |ui| {
+            TextEdit::new(&mut text).show(ui);
+        });
+
+        let mut sample = None;
+        ctx.run(RawInput::default(), |ui| {
+            ui.add_space(200.0);
+            sample = Some(
+                ui.add(CaretSample::new("Sample", Vec2::new(200.0, 30.0)))
+                    .id,
+            );
+        });
+
+        let caret = sample
+            .and_then(|id| ctx.memory_mut().take::<SampleState>(id))
+            .and_then(|state| state.edit.caret)
+            .expect("the sample always has a caret");
+
+        assert_eq!(caret.head, caret.target);
+    }
+}

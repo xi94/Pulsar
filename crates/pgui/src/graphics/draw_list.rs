@@ -13,7 +13,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
 use crate::graphics::texture::TextureId;
-use crate::{Color, CornerRadii, Rect, Vec2};
+use crate::{Color, CornerRadii, Rect, Vec2, choices};
 
 /// Straight segments used for each rounded corner.
 const CORNER_SEGMENTS: usize = 14;
@@ -81,77 +81,37 @@ impl ShaderKind {
     }
 }
 
-/// The pattern drawn over the window background. The backdrop shader numbers patterns in this order.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum BackgroundStyle {
-    #[default]
-    None,
-    Dots,
-    Grid,
-    Lines,
-    Polka,
-    Topography,
-    Starfield,
-    Scanlines,
-    Crosshatch,
-    BarbedWire,
-    Waves,
-    Checker,
-    Triangles,
-    Herringbone,
+choices! {
+    /// The pattern drawn over the window background. The backdrop shaders number patterns in this
+    /// order, so a new one goes to the end and gets the next number in each of them.
+    pub enum BackgroundStyle {
+        #[default]
+        None = "none", "None";
+        Dots = "dots", "Dots";
+        Grid = "grid", "Grid";
+        Lines = "lines", "Lines";
+        Polka = "polka", "Polka";
+        Topography = "topography", "Topography";
+        Starfield = "starfield", "Starfield";
+        Scanlines = "scanlines", "Scanlines";
+        Crosshatch = "crosshatch", "Crosshatch";
+        BarbedWire = "barbed_wire", "Barbed wire";
+        Waves = "waves", "Waves";
+        Checker = "checker", "Checker";
+        Triangles = "triangles", "Triangles";
+        Herringbone = "herringbone", "Herringbone";
 
-    /// Overlapping circles with arcs in them, known as seigaiha.
-    Scales,
+        /// Overlapping circles with arcs in them, known as seigaiha.
+        Scales = "scales", "Scales";
 
-    Bricks,
+        Bricks = "bricks", "Bricks";
+    }
 }
 
 impl BackgroundStyle {
-    /// Every style, in shader order.
-    pub const ALL: [Self; 16] = [
-        Self::None,
-        Self::Dots,
-        Self::Grid,
-        Self::Lines,
-        Self::Polka,
-        Self::Topography,
-        Self::Starfield,
-        Self::Scanlines,
-        Self::Crosshatch,
-        Self::BarbedWire,
-        Self::Waves,
-        Self::Checker,
-        Self::Triangles,
-        Self::Herringbone,
-        Self::Scales,
-        Self::Bricks,
-    ];
-
     /// The number the backdrop shader uses for this pattern.
     pub fn shader_index(self) -> u32 {
         self as u32
-    }
-
-    /// A human-readable name for settings screens.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::None => "None",
-            Self::Dots => "Dots",
-            Self::Grid => "Grid",
-            Self::Lines => "Lines",
-            Self::Polka => "Polka",
-            Self::Topography => "Topography",
-            Self::Starfield => "Starfield",
-            Self::Scanlines => "Scanlines",
-            Self::Crosshatch => "Crosshatch",
-            Self::BarbedWire => "Barbed wire",
-            Self::Waves => "Waves",
-            Self::Checker => "Checker",
-            Self::Triangles => "Triangles",
-            Self::Herringbone => "Herringbone",
-            Self::Scales => "Scales",
-            Self::Bricks => "Bricks",
-        }
     }
 }
 

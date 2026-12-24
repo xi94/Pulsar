@@ -1,0 +1,361 @@
+//! What is in the window, from the banner at the back to the window's own buttons at the front.
+
+use pgui::prelude::*;
+
+use super::updates::Updates;
+use super::{Pulsar, library_view};
+use crate::art::Picture;
+use crate::command::{Command, Commands};
+use crate::screens::account_search::AccountSearch;
+use crate::screens::library::{self, LibraryScreen, LibraryView};
+use crate::screens::lock::LockRequest;
+use crate::screens::login_card::LoginCard;
+use crate::screens::rail::{self, RailView};
+use crate::screens::settings::{SettingsScreen, SettingsView};
+use crate::screens::update_status;
+use crate::settings::Settings;
+use crate::style;
+
+/// The height of the window's buttons. Pages start below them.
+const TITLE_BAR: f32 = 34.0;
+
+/// The room that the system's own window buttons take on macOS.
+const NATIVE_TITLE_BAR: f32 = 40.0;
+
+/// Where everything goes in this frame, and how much there is to see of it.
+struct Scene {
+    window: Rect,
+    title_bar: Rect,
+
+    /// The room at the top that the system's own window buttons take.
+    top_margin: f32,
+
+    /// How far the window is on its way from the library to the settings, from 0 to 1.
+    settings_shown: f32,
+
+    /// How much the lock screen covers, from 0 to 1.
+    covered: f32,
+}
+
+impl Scene {
+    fn library_shown(&self) -> f32 {
+        (1.0 - self.settings_shown) * (1.0 - self.covered)
+    }
+
+    /// How visible the library and the settings are. One is gone before the other comes. Two pages of
+    /// text on top of each other look like one that jumps up and down.
+    fn page_opacities(&self) -> (f32, f32) {
+        let library = 1.0 - self.settings_shown * 2.0;
+        let settings = self.settings_shown * 2.0 - 1.0;
+        let uncovered = 1.0 - self.covered;
+
+        (library.max(0.0) * uncovered, settings.max(0.0) * uncovered)
+    }
+
+    /// The space of a page, beside the rail and below the title bar.
+    fn page<'a>(&self, ui: &'a mut Ui<'_>, opacity: f32) -> Ui<'a> {
+        let mut area = self.window;
+        area.split_left(rail::WIDTH);
+        area.split_top(self.title_bar.h);
+
+        let mut page = ui.child(area, Layout::top_down());
+        page.multiply_opacity(opacity);
+        page
+    }
+}
+
+/// The screens that show accounts or settings, with everything about them that is not saved.
+#[derive(Debug, Default)]
+pub(super) struct Screens {
+    pub(super) library: LibraryScreen,
+    pub(super) settings: SettingsScreen,
+    pub(super) account_search: AccountSearch,
+    pub(super) login_card: LoginCard,
+}
+
+impl Screens {
+    /// Shows the art of the game behind everything, also below the rail and the title bar.
+    fn show_banner(&mut self, ui: &mut Ui<'_>, scene: &Scene, view: &LibraryView<'_>) {
+        let shown = scene.library_shown();
+        if shown <= 0.0 {
+            return;
+        }
+
+        let mut backdrop = ui.child(scene.window, Layout::top_down());
+        backdrop.multiply_opacity(shown);
+        self.library.show_banner(&mut backdrop, view, scene.window);
+    }
+
+    fn show_library(
+        &mut self,
+        ui: &mut Ui<'_>,
+        scene: &Scene,
+        view: &LibraryView<'_>,
+        commands: &mut Commands,
+    ) {
+        if scene.library_shown() <= 0.0 {
+            return;
+        }
+
+        let (opacity, _) = scene.page_opacities();
+        let mut page = scene.page(ui, opacity);
+        page.set_inert(scene.library_shown() < 1.0);
+
+        let look = view.settings.banner_look(view.game);
+        let glass = style::library_glass(page.style().glass, look);
+
+        page.with_glass(glass, |page| {
+            self.library.show(page, view, scene.window, commands);
+        });
+    }
+
+    /// Shows the settings and returns them with what the user changed. The page edits a copy, since
+    /// its samples still show the settings of this frame.
+    fn show_settings(
+        &mut self,
+        ui: &mut Ui<'_>,
+        scene: &Scene,
+        view: &SettingsView<'_>,
+        is_usable: bool,
+        commands: &mut Commands,
+    ) -> Option<Settings> {
+        if scene.settings_shown <= 0.0 || scene.covered >= 1.0 {
+            return None;
+        }
+
+        let (_, opacity) = scene.page_opacities();
+        let mut page = scene.page(ui, opacity);
+        page.set_inert(!is_usable);
+
+        let mut settings = view.library.settings.clone();
+        self.settings.show(&mut page, view, &mut settings, commands);
+
+        Some(settings)
+    }
+}
+
+impl Pulsar {
+    /// Shows everything. What comes later lies on top, unless a comment says otherwise.
+    pub(super) fn show(&mut self, ui: &mut Ui<'_>) {
+        let scene = self.set_scene(ui);
+        let is_locked = self.lock.is_active();
+
+        // Everything after this keeps its clicks.
+        ui.window_drag_area(scene.title_bar);
+
+        let view = library_view(
+            &self.vault,
+            &self.settings,
+            &self.art,
+            &self.banners,
+            &self.ranks,
+        );
+
+        self.screens.show_banner(ui, &scene, &view);
+
+        let update_summary = update_status::summary(self.updates.updater.stage());
+        show_rail(ui, &scene, &view, update_summary, &mut self.commands);
+
+        // It lies over the page, but comes first so it gets the keys before the page does.
+        if !is_locked {
+            let mut area = scene.window;
+            area.split_top(scene.title_bar.h);
+
+            self.screens
+                .account_search
+                .show(ui, &view, area, scene.window, &mut self.commands);
+        }
+
+        self.screens
+            .show_library(ui, &scene, &view, &mut self.commands);
+
+        let settings_view = SettingsView {
+            library: view,
+            graphics: self.graphics,
+            wanted_graphics: self.wanted_graphics,
+            starts_with_system: self.starts_with_system,
+        };
+
+        let edited_settings = self.screens.show_settings(
+            ui,
+            &scene,
+            &settings_view,
+            self.shows_settings && !is_locked,
+            &mut self.commands,
+        );
+
+        // The login goes on behind the lock screen, but nobody gets to see whose it is.
+        let login = self
+            .logins
+            .view(self.settings.launch_game)
+            .filter(|_| !is_locked);
+
+        self.screens
+            .login_card
+            .show(ui, &settings_view.library, login, &mut self.commands);
+
+        if let Some(settings) = edited_settings {
+            self.settings = settings;
+        }
+
+        self.show_lock_screen(ui, scene.title_bar.h);
+        self.show_update_status(ui, scene.top_margin);
+        show_window_buttons(ui, scene.title_bar);
+    }
+
+    fn set_scene(&mut self, ui: &mut Ui<'_>) -> Scene {
+        let window = ui.max_rect();
+        let top_margin = if ui.ctx().window().native_buttons {
+            NATIVE_TITLE_BAR
+        } else {
+            0.0
+        };
+
+        self.lock.animate(ui);
+        let settings_id = ui.make_id("settings_page");
+
+        Scene {
+            window,
+            title_bar: window.with_size(window.w, TITLE_BAR.max(top_margin)),
+            top_margin,
+            settings_shown: ui.ctx_mut().animate_bool(settings_id, self.shows_settings),
+            covered: self.lock.cover(),
+        }
+    }
+
+    /// Shows the update status beside the button of the app menu, and the window about it.
+    fn show_update_status(&mut self, ui: &mut Ui<'_>, top_margin: f32) {
+        const GAP: f32 = 2.0;
+        const TOP: f32 = 10.0;
+
+        let mut place = ui.max_rect();
+        place.split_left(rail::WIDTH + GAP);
+        place.split_top(top_margin + TOP);
+
+        let Updates {
+            updater, status, ..
+        } = &mut self.updates;
+
+        // An update in progress keeps new logins from starting, so it never has to step aside.
+        status.hold(self.logins.is_running() && !status.blocks_app(updater.stage()));
+        status.show(ui, place, updater, &self.art, &mut self.commands);
+    }
+
+    fn show_lock_screen(&mut self, ui: &mut Ui<'_>, top: f32) {
+        let mut area = ui.max_rect();
+        area.split_top(top);
+
+        let is_busy = self.vault.deriving.is_some();
+        let mut screen = ui.child(area, Layout::top_down());
+        let logo = self.art.get(&Picture::Logo);
+        let request = self.lock.show(&mut screen, logo, is_busy);
+
+        match request {
+            Some(LockRequest::Unlock(password)) => self.unlock(password),
+            Some(LockRequest::SetPassword(password)) => self.set_password(password),
+            Some(LockRequest::DeleteVault) => self.delete_vault(),
+            None => {}
+        }
+    }
+
+    // ---- Shortcuts ----------------------------------------------------------------------------
+
+    pub(super) fn take_shortcuts(&mut self, ui: &mut Ui<'_>) {
+        if self.lock.is_active() || self.updates.status.is_open() {
+            return;
+        }
+
+        if ui.input_mut().consume_shortcut(Key::Letter('l')) {
+            self.commands.push(Command::Lock);
+        }
+
+        // The login card covers everything else.
+        if self.logins.is_card_open() {
+            return;
+        }
+
+        if ui.input_mut().consume_shortcut(Key::Comma) {
+            self.commands.push(if self.shows_settings {
+                Command::CloseSettings
+            } else {
+                Command::OpenSettings
+            });
+        }
+
+        let is_on_library = !self.shows_settings && self.screens.library.is_free();
+        if is_on_library && ui.input_mut().consume_shortcut(Key::Letter('f')) {
+            self.commands.push(Command::ToggleSearch);
+        }
+
+        let is_free = ui.ctx().focused().is_none()
+            && !ui.ctx().any_popup_open()
+            && !ui.ctx().is_dialog_open();
+
+        if is_free && is_on_library {
+            if ui.input_mut().consume_key(Key::Up) {
+                self.select_neighbour(-1);
+            } else if ui.input_mut().consume_key(Key::Down) {
+                self.select_neighbour(1);
+            }
+        }
+    }
+
+    fn select_neighbour(&mut self, offset: isize) {
+        let games = self.settings.ordered_games();
+        let selected = self.settings.game();
+
+        let neighbour = games
+            .iter()
+            .position(|&game| game == selected)
+            .and_then(|position| position.checked_add_signed(offset))
+            .and_then(|position| games.get(position));
+
+        if let Some(&game) = neighbour {
+            self.commands.push(Command::SelectGame(game));
+        }
+    }
+}
+
+/// Shows the games along the left edge. They slide out of the window as the lock screen comes in.
+fn show_rail(
+    ui: &mut Ui<'_>,
+    scene: &Scene,
+    view: &LibraryView<'_>,
+    update_summary: &str,
+    commands: &mut Commands,
+) {
+    if scene.covered >= 1.0 {
+        return;
+    }
+
+    let rail = RailView {
+        games: &view.settings.ordered_games(),
+        selected: view.game,
+        art: view.art,
+        top_margin: scene.top_margin,
+        games_top: scene.title_bar.bottom() + library::toolbar_top(ui),
+        library_shown: scene.library_shown(),
+        settings_shown: scene.settings_shown,
+        update_summary,
+    };
+
+    let strip = scene
+        .window
+        .with_size(rail::WIDTH, scene.window.h)
+        .translate(Vec2::new(-rail::WIDTH * scene.covered, 0.0));
+
+    let mut side = ui.child(strip, Layout::top_down());
+    side.set_inert(scene.covered > 0.0);
+    rail.show(&mut side, commands);
+}
+
+/// The window's own buttons, above everything that opens in the window.
+fn show_window_buttons(ui: &mut Ui<'_>, title_bar: Rect) {
+    let id = ui.make_id("window_buttons");
+
+    ui.on_layer(Layer::Foreground, id, title_bar, |ui| {
+        ui.with_layout(Layout::right_to_left().with_spacing(0.0), |ui| {
+            ui.add(WindowControls::default());
+        });
+    });
+}

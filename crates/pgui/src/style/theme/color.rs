@@ -1,58 +1,55 @@
 //! The colours of a theme that people can choose.
 
-use crate::Color;
-use crate::style::Theme;
-use crate::style::theme::hovered;
+use super::{Theme, hovered};
+use crate::{Color, choices};
 
-/// A colour of a [`Theme`] that makes sense to choose on its own. The shades that belong to it, such
-/// as the one of a button under the pointer, follow it.
-///
-/// ```
-/// use pgui::prelude::*;
-///
-/// // A theme like Nord, on black.
-/// let night = Theme::from(ThemeKind::Nord).with_color(ThemeColor::Window, Color::rgb(0, 0, 0));
-///
-/// assert_eq!(ThemeColor::Window.of(&night), Color::rgb(0, 0, 0));
-/// assert_eq!(night.text, ThemeKind::Nord.theme().text);
-/// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ThemeColor {
-    /// The window behind everything.
-    Window,
+choices! {
+    /// A colour of a [`Theme`] that makes sense to choose on its own. The shades that belong to it, such
+    /// as the one of a button under the pointer, follow it.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// // A theme like Nord, on black.
+    /// let night = Theme::from(ThemeKind::Nord).with_color(ThemeColor::Window, Color::rgb(0, 0, 0));
+    ///
+    /// assert_eq!(ThemeColor::Window.of(&night), Color::rgb(0, 0, 0));
+    /// assert_eq!(night.text, ThemeKind::Nord.theme().text);
+    /// ```
+    pub enum ThemeColor {
+        /// The window behind everything.
+        #[default]
+        Window = "background", "Background";
 
-    /// The solid panels that hold options.
-    Panel,
+        /// The solid panels that hold options.
+        Panel = "panels", "Panels";
 
-    /// Cards, menus and dialogs, and what glass is tinted with.
-    Popup,
+        /// Cards, menus and dialogs, and what glass is tinted with.
+        Popup = "cards", "Cards";
 
-    /// Buttons.
-    Control,
+        Control = "buttons", "Buttons";
+        Field = "fields", "Fields";
 
-    /// Text fields.
-    Field,
+        /// The outlines of controls, and the lines between things.
+        Line = "lines", "Lines";
 
-    /// The outlines of controls, and the lines between things.
-    Line,
+        /// What is chosen, focused or most important.
+        Accent = "accent", "Accent";
 
-    /// What is chosen, focused or most important.
-    Accent,
+        Text = "text", "Main text";
 
-    /// Most text.
-    Text,
+        /// Descriptions and other text that matters less.
+        DimText = "details", "Details";
 
-    /// Descriptions and other text that matters less.
-    DimText,
+        /// Hints and text that is switched off.
+        FaintText = "hints", "Hints";
 
-    /// Hints and text that is switched off.
-    FaintText,
+        /// Good news.
+        Success = "success", "Success";
 
-    /// Good news.
-    Success,
-
-    /// Problems, and buttons that delete something.
-    Error,
+        /// Problems, and buttons that delete something.
+        Error = "error", "Error";
+    }
 }
 
 impl ThemeColor {
@@ -199,32 +196,18 @@ fn between(from: Color, to: Color, share: f32) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Choice;
     use crate::style::ThemeKind;
-
-    const PLACES: [ThemeColor; 12] = [
-        ThemeColor::Window,
-        ThemeColor::Panel,
-        ThemeColor::Popup,
-        ThemeColor::Control,
-        ThemeColor::Field,
-        ThemeColor::Line,
-        ThemeColor::Accent,
-        ThemeColor::Text,
-        ThemeColor::DimText,
-        ThemeColor::FaintText,
-        ThemeColor::Success,
-        ThemeColor::Error,
-    ];
 
     #[test]
     fn a_chosen_colour_changes_its_own_place_only() {
         let chosen = Color::rgb(1, 2, 3);
         let base = Theme::from(ThemeKind::Forest);
 
-        for place in PLACES {
+        for &place in ThemeColor::ALL {
             let theme = base.with_color(place, chosen);
 
-            for other in PLACES {
+            for &other in ThemeColor::ALL {
                 let expected = if other == place {
                     chosen
                 } else {

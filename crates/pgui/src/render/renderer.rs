@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use crate::Color;
 use crate::error::{Error, Result};
 use crate::graphics::DrawList;
 use crate::graphics::texture::{ImageData, TexelRect, Texture, TextureHost, TextureId};
@@ -11,6 +10,7 @@ use crate::render::backend::{Backend, SurfaceId, SurfaceTarget};
 use crate::render::pacing::Pacing;
 use crate::render::plan::{Backdrop, FrameSize};
 use crate::weather::{Particle, WeatherKind};
+use crate::{Choice, Color};
 
 /// The graphics API that draws the window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -21,6 +21,21 @@ pub enum GraphicsApi {
 
     /// OpenGL, for drivers that have trouble with the native one. macOS does not offer it.
     OpenGl,
+}
+
+impl Choice for GraphicsApi {
+    const ALL: &'static [Self] = &[Self::Native, Self::OpenGl];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::OpenGl => "opengl",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        self.name()
+    }
 }
 
 impl GraphicsApi {
