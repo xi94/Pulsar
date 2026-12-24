@@ -47,7 +47,7 @@ impl Scene {
         match place {
             PatternPlace::Everywhere => 1.0,
             PatternPlace::Library => self.library_shown(),
-            PatternPlace::Settings => self.settings_shown * (1.0 - self.covered),
+            PatternPlace::Settings => self.settings_shown.max(self.covered),
         }
     }
 

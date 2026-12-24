@@ -284,14 +284,25 @@ impl Draft {
                 ui.text_block(text_width, &styles, LINE_GAP, |ui| {
                     ui.add(Label::new(title).style(TextStyle::TitleStrong));
 
-                    let hint = "Only the preview changes until you save.";
-                    ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+                    self.show_hint(ui);
                 });
 
                 let buttons = Layout::right_to_left().with_spacing(GAP);
                 ui.with_layout(buttons, |ui| self.show_sharing(ui, commands));
             });
         });
+    }
+
+    /// The line below the title. A warning takes the place of the hint, so that nothing moves while a
+    /// colour is being picked.
+    fn show_hint(&self, ui: &mut Ui<'_>) {
+        if is_readable(&self.theme.palette(self.is_light).theme()) {
+            let hint = "Only the preview changes until you save.";
+            ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+        } else {
+            let warning = "The text is hard to read on this background.";
+            ui.add(Notice::alert(warning).style(TextStyle::Secondary));
+        }
     }
 
     /// The buttons for giving the theme to others and for taking one from them.
@@ -388,7 +399,6 @@ impl Draft {
 
         ui.add_space(TITLE_GAP);
         show_parts(ui, palette, &MAIN_PARTS);
-        show_readability(ui, &palette.theme());
 
         for (title, parts) in GROUPS {
             ui.add_space(GROUP_GAP);
@@ -483,14 +493,7 @@ fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: Theme
     }
 }
 
-/// Says so when the main text can hardly be told from what is behind it.
-fn show_readability(ui: &mut Ui<'_>, theme: &Theme) {
-    if !is_readable(theme) {
-        let warning = "The text is hard to read on this background.";
-        ui.add(Notice::alert(warning).style(TextStyle::Caption));
-    }
-}
-
+/// Whether the main text can be told from what is behind it.
 fn is_readable(theme: &Theme) -> bool {
     const LEAST_CONTRAST: f32 = 3.0;
 

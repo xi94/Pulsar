@@ -4,7 +4,7 @@
 use pgui::choices;
 
 choices! {
-    /// Which pages have a pattern behind them.
+    /// Which pages have a pattern behind them. The lock screen goes with the settings.
     pub(crate) enum PatternPlace {
         #[default]
         Everywhere = "everywhere", "Everywhere";

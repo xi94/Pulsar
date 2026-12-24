@@ -1,7 +1,7 @@
 [package]
 name = "pulsar"
 description = "Every account of every Riot game in one place, one click away from playing."
-version.workspace = true
+version = "2.0.1"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -45,14 +45,13 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "2.0.1"
 edition = "2024"
 rust-version = "1.100"
 authors = ["xi94"]
 publish = false
 
 [workspace.dependencies]
-# Internal crates. Every crate refers to its siblings through these entries so versions move together.
+# Internal crates. Each has a version of its own, which only changes when the crate does.
 crash-report = { path = "crates/crash-report" }
 http-client = { path = "crates/http-client" }
 installer = { path = "crates/installer" }

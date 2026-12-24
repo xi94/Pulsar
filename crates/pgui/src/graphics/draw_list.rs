@@ -138,6 +138,10 @@ pub struct RoundedBoxParams {
 
     /// How much of its pattern the window's background shows, from 0 to 1.
     pub pattern_shown: f32,
+
+    /// Whether this is a sample of a pattern, which looks the same whatever size the window's own
+    /// pattern has.
+    pub is_swatch: bool,
 }
 
 impl RoundedBoxParams {
@@ -150,6 +154,14 @@ impl RoundedBoxParams {
             line_width: 0.0,
             backdrop_scale: scale,
             pattern_shown,
+            is_swatch: false,
+        }
+    }
+
+    const fn swatch(scale: f32) -> Self {
+        Self {
+            is_swatch: true,
+            ..Self::backdrop(scale, 1.0)
         }
     }
 }
@@ -1071,11 +1083,7 @@ impl DrawList {
         let v = (center.y * self.pixel_scale).round();
 
         self.note_cover(rect, color);
-        self.target(
-            ShaderKind::Backdrop,
-            None,
-            RoundedBoxParams::backdrop(scale, 1.0),
-        );
+        self.target(ShaderKind::Backdrop, None, RoundedBoxParams::swatch(scale));
 
         self.push_rounded(
             rect,

@@ -339,6 +339,8 @@ impl EffectUniform {
     }
 
     fn backdrop(size: FrameSize, backdrop: Backdrop, params: RoundedBoxParams) -> Self {
+        let pattern_size = if params.is_swatch { 1.0 } else { backdrop.size };
+
         Self {
             a: [
                 size.physical_width as f32,
@@ -347,7 +349,7 @@ impl EffectUniform {
                 backdrop.style.shader_index() as f32,
             ],
             b: [
-                size.pixel_scale() * backdrop.size,
+                size.pixel_scale() * pattern_size,
                 backdrop.light,
                 backdrop.grain,
                 params.backdrop_scale,
@@ -424,6 +426,26 @@ mod tests {
                 height: 20
             }
         );
+    }
+
+    #[test]
+    fn samples_of_patterns_keep_their_size() {
+        let backdrop = Backdrop {
+            size: 2.0,
+            ..Backdrop::default()
+        };
+
+        let pattern_size = |is_swatch| {
+            let params = RoundedBoxParams {
+                is_swatch,
+                ..RoundedBoxParams::default()
+            };
+
+            EffectUniform::backdrop(size(200, 100, 1.0), backdrop, params).b[0]
+        };
+
+        assert_eq!(pattern_size(false), 2.0);
+        assert_eq!(pattern_size(true), 1.0);
     }
 
     #[test]

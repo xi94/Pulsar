@@ -63,7 +63,8 @@ impl Options<'_, '_> {
         );
 
         let place = OptionRow::new("Show on")
-            .keywords("pattern background page library settings only everywhere where")
+            .description("Settings includes the lock screen.")
+            .keywords("pattern background page library settings lock login only everywhere where")
             .detail()
             .shown(has_pattern);
 
