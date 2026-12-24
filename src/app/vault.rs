@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pgui::prelude::*;
+use vault::{DataKey, Error, KeyParams};
 use zeroize::Zeroizing;
 
 use super::{Pulsar, unix_now};
@@ -11,8 +12,6 @@ use crate::accounts::library::Library;
 use crate::background::{Background, Progress};
 use crate::demo;
 use crate::screens::lock::{LockProblem, Purpose};
-use crate::storage::Error;
-use crate::storage::crypto::{DataKey, KeyParams};
 
 /// What the key thread made out of a password.
 pub(super) enum NewKey {
@@ -33,7 +32,7 @@ pub(super) struct Vault {
     pub(super) library: Library,
 
     /// Turns a password into a key. That is slow on purpose.
-    pub(super) deriving: Option<Background<crate::storage::Result<NewKey>>>,
+    pub(super) deriving: Option<Background<vault::Result<NewKey>>>,
 }
 
 impl Pulsar {
@@ -55,7 +54,7 @@ impl Pulsar {
         }
     }
 
-    fn derive(&mut self, work: impl FnOnce() -> crate::storage::Result<NewKey> + Send + 'static) {
+    fn derive(&mut self, work: impl FnOnce() -> vault::Result<NewKey> + Send + 'static) {
         match Background::start("pulsar-key", self.waker.clone(), work) {
             Ok(work) => self.vault.deriving = Some(work),
             Err(error) => {

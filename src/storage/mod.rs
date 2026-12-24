@@ -4,9 +4,7 @@
 //! a crash or a full disk never costs more than the last change. When a file does not load, it is
 //! not written for the rest of the run, since saving would replace what might still be rescued.
 
-pub(crate) mod crypto;
 mod error;
-mod hex;
 mod themes;
 mod vault_file;
 
@@ -15,11 +13,11 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use vault::{DataKey, Sealed};
 
 use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::Library;
 use crate::settings::Settings;
-use crate::storage::crypto::{DataKey, NONCE_SIZE, Sealed, TAG_SIZE};
 
 pub(crate) use error::{Error, Result};
 use themes::ThemeFolder;
@@ -37,12 +35,8 @@ const PROFILE_PICTURES_FOLDER: &str = "profile_icons";
 struct Envelope {
     #[serde(default)]
     format_version: u32,
-    #[serde(rename = "nonce_hex", with = "hex")]
-    nonce: [u8; NONCE_SIZE],
-    #[serde(rename = "tag_hex", with = "hex")]
-    tag: [u8; TAG_SIZE],
-    #[serde(rename = "ciphertext_b64", with = "base64")]
-    ciphertext: Vec<u8>,
+    #[serde(flatten)]
+    accounts: Sealed,
 }
 
 /// Accounts that are encrypted and ready to be written.
@@ -195,12 +189,7 @@ impl Storage {
                     source,
                 })?;
 
-            let plain = key.open(&Sealed {
-                nonce: envelope.nonce,
-                tag: envelope.tag,
-                ciphertext: envelope.ciphertext,
-            })?;
-
+            let plain = key.open(&envelope.accounts)?;
             Ok((vault_file::decode(&plain)?, key.fingerprint(&plain)))
         };
 
@@ -237,16 +226,9 @@ impl Storage {
             return Ok(());
         }
 
-        let Sealed {
-            nonce,
-            tag,
-            ciphertext,
-        } = key.seal(&plain)?;
         let envelope = Envelope {
             format_version: FORMAT_VERSION,
-            nonce,
-            tag,
-            ciphertext,
+            accounts: key.seal(&plain)?,
         };
 
         self.unsaved_accounts = Some(SealedVault {
@@ -493,21 +475,6 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()
-}
-
-mod base64 {
-    use base64ct::{Base64, Encoding as _};
-    use serde::{Deserialize as _, Deserializer, Serializer, de::Error as _};
-
-    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&Base64::encode_string(bytes))
-    }
-
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Vec<u8>, D::Error> {
-        Base64::decode_vec(&String::deserialize(deserializer)?).map_err(D::Error::custom)
-    }
 }
 
 #[cfg(test)]

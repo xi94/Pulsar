@@ -19,9 +19,9 @@ use std::collections::BTreeMap;
 use pgui::{BackgroundStyle, CaretShape, GraphicsApi, ThemeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use vault::KeyParams;
 
 use crate::accounts::games::Game;
-use crate::storage::crypto::KeyParams;
 
 pub(crate) use self::banner::{BannerLayout, BannerLook, BannerPosition};
 pub(crate) use self::choices::{

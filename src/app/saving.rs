@@ -144,10 +144,11 @@ mod tests {
     use std::fs;
     use std::sync::Arc;
 
+    use vault::DataKey;
+
     use super::*;
     use crate::accounts::games::Game;
     use crate::accounts::library::{AccountDetails, Library};
-    use crate::storage::crypto::DataKey;
 
     #[test]
     fn changes_that_could_not_be_saved_survive_locking() {

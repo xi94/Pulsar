@@ -4,6 +4,7 @@ use std::fs;
 
 use pgui::ThemeKind;
 use tempfile::TempDir;
+use vault::DataKey;
 
 use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::{AccountDetails, Library};
@@ -11,7 +12,6 @@ use crate::accounts::stats::Tier;
 use crate::settings::{CustomTheme, Settings, Weather};
 use crate::storage::Error;
 use crate::storage::Storage;
-use crate::storage::crypto::DataKey;
 
 const PASSWORD: &str = "correct horse battery staple";
 const SETTINGS: &str = include_str!("fixtures/v1/settings.json");

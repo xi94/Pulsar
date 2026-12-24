@@ -63,25 +63,9 @@ pub(crate) enum Error {
     #[error("could not prepare the data for saving")]
     Encode(#[source] serde_json::Error),
 
-    /// The master password is wrong, or its wrapped key was changed.
-    #[error("the master password is wrong")]
-    WrongPassword,
-
-    /// Argon2 could not run, because of unusable limits or too little memory.
-    #[error("could not derive a key from the master password")]
-    KeyDerivation(#[source] argon2::Error),
-
-    /// The system could not give random numbers, which every key is made of.
-    #[error("the system has no random numbers")]
-    Randomness(#[source] getrandom::Error),
-
-    /// The data could not be encrypted.
-    #[error("could not encrypt the data")]
-    Encryption,
-
-    /// The data was changed, or was encrypted with another key.
-    #[error("the vault was changed or belongs to another key")]
-    Decryption,
+    /// The accounts could not be encrypted or decrypted.
+    #[error(transparent)]
+    Crypto(#[from] vault::Error),
 }
 
 impl Error {

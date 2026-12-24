@@ -17,13 +17,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
-argon2.workspace = true
-base16ct.workspace = true
-base64ct.workspace = true
-blake2.workspace = true
-chacha20poly1305.workspace = true
 crash-report.workspace = true
-getrandom.workspace = true
 http-client.workspace = true
 open.workspace = true
 pgui.workspace = true
@@ -34,6 +28,7 @@ thiserror.workspace = true
 tracing-subscriber.workspace = true
 tracing.workspace = true
 updater.workspace = true
+vault.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
@@ -63,6 +58,7 @@ installer = { path = "crates/installer" }
 pgui = { path = "crates/pgui" }
 riot-client = { path = "crates/riot-client" }
 updater = { path = "crates/updater" }
+vault = { path = "crates/vault" }
 
 # Third-party crates.
 anyhow = "1.0"

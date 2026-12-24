@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
+use vault::KeyParams;
 
 use super::{Rgba, Settings};
-use crate::storage::crypto::KeyParams;
 
 /// Saves a choice under its id. One that this version does not know reads as the default.
 pub(super) mod choice {

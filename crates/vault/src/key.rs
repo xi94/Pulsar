@@ -1,9 +1,4 @@
-//! The vault's encryption.
-//!
-//! A random data key encrypts the accounts. The master password, stretched with Argon2id, wraps
-//! that key, so nothing is ever encrypted with the password itself. Both steps use
-//! XChaCha20-Poly1305. Everything here gives the same results as libsodium, which older versions of
-//! Pulsar use for the same vault.
+//! The key that encrypts the data, and how a password wraps it.
 
 use std::fmt;
 
@@ -16,18 +11,16 @@ use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::storage::hex;
-use crate::storage::{Error, Result};
+use crate::sealed::{NONCE_SIZE, Sealed, TAG_SIZE};
+use crate::{Error, Result, hex};
 
-pub(crate) const KEY_SIZE: usize = 32;
-pub(crate) const SALT_SIZE: usize = 16;
-pub(crate) const NONCE_SIZE: usize = 24;
-pub(crate) const TAG_SIZE: usize = 16;
+const KEY_SIZE: usize = 32;
+const SALT_SIZE: usize = 16;
 
-/// Argon2id passes for new vaults, libsodium's "moderate" setting.
+/// Argon2id passes for new keys, libsodium's "moderate" setting.
 const NEW_PASSES: u32 = 3;
 
-/// Argon2id memory for new vaults in bytes, libsodium's "moderate" setting.
+/// Argon2id memory for new keys in bytes, libsodium's "moderate" setting.
 const NEW_MEMORY: u64 = 256 * 1024 * 1024;
 
 /// libsodium's "sensitive" setting. Saved limits are capped here, so a changed file cannot
@@ -36,9 +29,10 @@ const MAX_PASSES: u32 = 4;
 const MAX_MEMORY: u64 = 1024 * 1024 * 1024;
 const BYTES_PER_KIB: u64 = 1024;
 
-/// How the data key is wrapped. This is saved with the settings and holds no secret by itself.
+/// How a [`DataKey`] is wrapped. Keep it next to the encrypted data, since the password alone does not
+/// bring the key back. It holds no secret by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct KeyParams {
+pub struct KeyParams {
     #[serde(rename = "salt_hex", with = "hex")]
     salt: [u8; SALT_SIZE],
     #[serde(rename = "ops_limit")]
@@ -51,20 +45,12 @@ pub(crate) struct KeyParams {
     wrapped_key: [u8; KEY_SIZE + TAG_SIZE],
 }
 
-/// The key that opens the vault. Holding one means the vault is unlocked.
+/// The key that everything is encrypted with. Holding one means the vault is unlocked.
 ///
 /// It stays at one place in memory. Handing it on would otherwise leave copies on the stack, which is
 /// a part of every crash report.
 #[derive(Clone)]
-pub(crate) struct DataKey(Box<Zeroizing<[u8; KEY_SIZE]>>);
-
-/// Encrypted bytes, with what it takes besides the key to decrypt them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Sealed {
-    pub(crate) nonce: [u8; NONCE_SIZE],
-    pub(crate) tag: [u8; TAG_SIZE],
-    pub(crate) ciphertext: Vec<u8>,
-}
+pub struct DataKey(Box<Zeroizing<[u8; KEY_SIZE]>>);
 
 impl fmt::Debug for DataKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -73,21 +59,17 @@ impl fmt::Debug for DataKey {
 }
 
 impl DataKey {
-    /// Makes a new vault key and wraps it with `password`. This takes about a second on purpose,
+    /// Makes a new random key and wraps it with `password`. This takes about a second on purpose,
     /// so run it off the UI thread.
     ///
     /// # Errors
     ///
     /// Fails when there is not enough memory for Argon2, or when the system has no random numbers.
-    pub(crate) fn create(password: &str) -> Result<(Self, KeyParams)> {
+    pub fn create(password: &str) -> Result<(Self, KeyParams)> {
         Self::create_with(password, NEW_PASSES, NEW_MEMORY)
     }
 
-    pub(crate) fn create_with(
-        password: &str,
-        passes: u32,
-        memory: u64,
-    ) -> Result<(Self, KeyParams)> {
+    fn create_with(password: &str, passes: u32, memory: u64) -> Result<(Self, KeyParams)> {
         let mut key = Self::empty();
         getrandom::fill(key.0.as_mut_slice()).map_err(Error::Randomness)?;
 
@@ -95,13 +77,27 @@ impl DataKey {
         Ok((key, params))
     }
 
-    /// Wraps the same key with a new password. The vault itself stays as it is, so changing the
-    /// password only ever touches the settings file. As slow as [`DataKey::create`].
+    /// Wraps the same key with a new password. What it encrypted stays as it is and opens with either
+    /// password, so forget the old [`KeyParams`]. As slow as [`DataKey::create`].
+    ///
+    /// ```
+    /// use vault::DataKey;
+    ///
+    /// # fn main() -> vault::Result<()> {
+    /// let (key, _) = DataKey::create("old password")?;
+    /// let sealed = key.seal(b"a secret")?;
+    ///
+    /// let params = key.rewrap("new password")?;
+    /// let key = DataKey::unlock("new password", &params)?;
+    /// assert_eq!(key.open(&sealed)?.as_slice(), b"a secret");
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
     /// Fails when there is not enough memory for Argon2, or when the system has no random numbers.
-    pub(crate) fn rewrap(&self, password: &str) -> Result<KeyParams> {
+    pub fn rewrap(&self, password: &str) -> Result<KeyParams> {
         self.wrap(password, NEW_PASSES, NEW_MEMORY)
     }
 
@@ -126,13 +122,13 @@ impl DataKey {
         })
     }
 
-    /// Unwraps the vault key with `password`. As slow as [`DataKey::create`].
+    /// Unwraps the key with `password`. As slow as [`DataKey::create`].
     ///
     /// # Errors
     ///
     /// Fails with [`Error::WrongPassword`] when the password is wrong, and with
     /// [`Error::KeyDerivation`] when the saved limits are unusable.
-    pub(crate) fn unlock(password: &str, params: &KeyParams) -> Result<Self> {
+    pub fn unlock(password: &str, params: &KeyParams) -> Result<Self> {
         let wrapping_key = stretch(password, &params.salt, params.passes, params.memory)?;
         let plain = cipher(&wrapping_key)
             .decrypt(
@@ -152,8 +148,12 @@ impl DataKey {
         Self(Box::new(Zeroizing::new([0; KEY_SIZE])))
     }
 
-    /// Encrypts `plain` under a new random nonce.
-    pub(crate) fn seal(&self, plain: &[u8]) -> Result<Sealed> {
+    /// Encrypts `plain`. The result is another one every time, even for the same data.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the system has no random numbers.
+    pub fn seal(&self, plain: &[u8]) -> Result<Sealed> {
         let mut nonce = [0; NONCE_SIZE];
         getrandom::fill(&mut nonce).map_err(Error::Randomness)?;
 
@@ -171,8 +171,12 @@ impl DataKey {
         })
     }
 
-    /// Decrypts what [`DataKey::seal`] made.
-    pub(crate) fn open(&self, sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
+    /// Decrypts what [`DataKey::seal`] made. The result is wiped from memory when it is dropped.
+    ///
+    /// # Errors
+    ///
+    /// Fails with [`Error::Decryption`] when the data was changed or belongs to another key.
+    pub fn open(&self, sealed: &Sealed) -> Result<Zeroizing<Vec<u8>>> {
         let mut whole = Vec::with_capacity(sealed.ciphertext.len() + TAG_SIZE);
         whole.extend_from_slice(&sealed.ciphertext);
         whole.extend_from_slice(&sealed.tag);
@@ -185,7 +189,7 @@ impl DataKey {
 
     /// A fingerprint of `plain` that only this key can make, for noticing unchanged data without
     /// keeping a copy of it.
-    pub(crate) fn fingerprint(&self, plain: &[u8]) -> [u8; 32] {
+    pub fn fingerprint(&self, plain: &[u8]) -> [u8; 32] {
         let mut hash =
             <Blake2bMac<U32> as blake2::digest::KeyInit>::new_from_slice(self.0.as_slice())
                 .expect("BLAKE2b takes keys of up to 64 bytes");
@@ -195,7 +199,7 @@ impl DataKey {
     }
 
     #[cfg(test)]
-    pub(crate) fn bytes(&self) -> &[u8; KEY_SIZE] {
+    fn bytes(&self) -> &[u8; KEY_SIZE] {
         &self.0
     }
 }
@@ -224,15 +228,14 @@ fn stretch(
 }
 
 #[cfg(test)]
-pub(crate) fn quick_key(password: &str) -> (DataKey, KeyParams) {
-    DataKey::create_with(password, 1, 64 * BYTES_PER_KIB).expect("usable limits")
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
     const SECRET: &[u8] = b"hunter2 and a much longer secret";
+
+    fn quick_key(password: &str) -> (DataKey, KeyParams) {
+        DataKey::create_with(password, 1, 64 * BYTES_PER_KIB).expect("usable limits")
+    }
 
     #[test]
     fn encrypted_data_decrypts_to_the_original() {
@@ -289,24 +292,28 @@ mod tests {
     }
 
     #[test]
-    fn the_sample_keys_match_the_ones_the_file_format_promises() {
+    fn a_key_that_libsodium_wrapped_is_unwrapped_the_same_way() {
         const PASSWORD: &str = "correct horse battery staple";
-        let settings: serde_json::Value =
-            serde_json::from_str(include_str!("fixtures/v1/settings.json")).expect("json");
+        const WRAPPING_KEY: &str =
+            "590d7ddd37a1ed86417a3614be47c9f782828a38902390018d39bb6556fee029";
+        const DATA_KEY: &str = "c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7";
+        const SAVED: &str = r#"{
+            "salt_hex": "000102030405060708090a0b0c0d0e0f",
+            "ops_limit": 3,
+            "mem_limit": 1048576,
+            "wrap_nonce_hex": "6465666768696a6b6c6d6e6f707172737475767778797a7b",
+            "wrapped_dek_hex": "6d17455069cc665f652ada322571c84a0da93304e9b730c8e41355c15358634b0116d198be7aa60cb393d7d2659ab1e2"
+        }"#;
 
-        let keys: serde_json::Value =
-            serde_json::from_str(include_str!("fixtures/v1/expected_keys.json")).expect("json");
-
-        let params: KeyParams =
-            serde_json::from_value(settings["master_password"].clone()).expect("key block");
+        let params: KeyParams = serde_json::from_str(SAVED).expect("readable");
 
         let wrapping_key =
             stretch(PASSWORD, &params.salt, params.passes, params.memory).expect("usable limits");
 
-        assert_eq!(hex::encode(&*wrapping_key), keys["key_encryption_key_hex"]);
+        assert_eq!(hex::encode(&*wrapping_key), WRAPPING_KEY);
 
         let key = DataKey::unlock(PASSWORD, &params).expect("unlock");
-        assert_eq!(hex::encode(key.bytes()), keys["data_key_hex"]);
+        assert_eq!(hex::encode(key.bytes()), DATA_KEY);
     }
 
     #[test]

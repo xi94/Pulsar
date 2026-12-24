@@ -60,6 +60,7 @@ cargo run -- --demo
 | `src/accounts`, `src/settings`, `src/storage` | The accounts, the settings, and saving both |
 | `crates/pgui` | The UI library with its widgets, themes and patterns. It knows nothing about Pulsar |
 | `crates/riot-client` | Signing in to the Riot Client |
+| `crates/vault` | The encryption of the accounts, and the master password |
 
 Common changes:
 
