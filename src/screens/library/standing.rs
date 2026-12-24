@@ -152,11 +152,11 @@ fn with_level(view: &LibraryView<'_>, account: &Account, avatar: Avatar) -> Avat
     }
 }
 
+/// How wide the wings are, as a share of the picture between them.
+pub(super) const WINGS_WIDTH: f32 = 2.449;
+
 /// The profile picture in its rank's wings with the level, for a card.
 pub(super) fn winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32) -> Avatar {
-    /// How wide the wings are, as a share of the picture between them.
-    const WINGS_WIDTH: f32 = 2.449;
-
     /// How far down the wings the middle of the picture is.
     const WINGS_CENTER: f32 = 0.6813;
 
@@ -187,7 +187,7 @@ pub(crate) fn small_winged_avatar(view: &LibraryView<'_>, account: &Account) -> 
 
 /// How far a tier's wings reach above and below the middle of the profile picture, as multiples of
 /// its size. The pictures are all the same size, but higher tiers fill more of theirs.
-fn wings_reach(tier: Tier) -> (f32, f32) {
+pub(super) fn wings_reach(tier: Tier) -> (f32, f32) {
     match tier {
         Tier::Iron => (0.55, 0.55),
         Tier::Bronze => (0.55, 0.60),
@@ -364,24 +364,9 @@ pub(crate) fn show_small_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: 
 
     let rank = account.stats.main_rank(game);
 
-    let (tier, division, opacity, label, detail) = match account.standing(game) {
-        Standing::Ranked => {
-            let color = tier_color(rank.tier).unwrap_or(ui.theme().text);
-            let label = tier_label(rank.label(game), readable(ui, color));
-
-            (rank.tier, rank.division, 1.0, label, rank.detail(game))
-        }
-        Standing::Unranked => {
-            let label = tier_label(Tier::Unranked.name(), ui.theme().text_faint);
-            let level = view.level_of(account, game);
-            let detail = if level > 0 {
-                format!("Level {level}")
-            } else {
-                String::new()
-            };
-
-            (Tier::Unranked, 0, UNRANKED_OPACITY, label, detail)
-        }
+    let (tier, division, opacity) = match account.standing(game) {
+        Standing::Ranked => (rank.tier, rank.division, 1.0),
+        Standing::Unranked => (Tier::Unranked, 0, UNRANKED_OPACITY),
         Standing::LookingUp => {
             ui.add(Skeleton::new(PLACEHOLDER));
             return;
@@ -393,6 +378,39 @@ pub(crate) fn show_small_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: 
     if let Some(picture) = emblem(view, tier, division) {
         ui.add(emblem_image(picture, EMBLEM, opacity));
     }
+
+    show_rank_words(ui, view, account);
+}
+
+/// Shows the tier of an account and how it stands there, in one line of small text.
+pub(super) fn show_rank_words(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
+    const GAP: f32 = 5.0;
+
+    let Some(game) = view.ranked() else {
+        return;
+    };
+
+    let (label, detail) = if account.standing(game) == Standing::Ranked {
+        let rank = account.stats.main_rank(game);
+        let color = tier_color(rank.tier).unwrap_or(ui.theme().text);
+
+        (
+            tier_label(rank.label(game), readable(ui, color)),
+            rank.detail(game),
+        )
+    } else {
+        let level = view.level_of(account, game);
+        let detail = if level > 0 {
+            format!("Level {level}")
+        } else {
+            String::new()
+        };
+
+        (
+            tier_label(Tier::Unranked.name(), ui.theme().text_faint),
+            detail,
+        )
+    };
 
     let detail = Label::new(detail).style(TextStyle::Secondary).dim();
     ui.add(TextLine::new([label, detail]).gap(GAP));

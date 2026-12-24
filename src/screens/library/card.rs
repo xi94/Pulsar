@@ -96,7 +96,7 @@ pub(super) fn show(
         show_picture(ui, view, account);
         show_name(ui, view, account);
         ui.add_space(NAME_GAP);
-        show_details(ui, view, account);
+        ui.add(details(view, account).align(Align::Center));
 
         if let Some(game) = view.ranked() {
             ui.add_space(RANK_GAP);
@@ -206,7 +206,8 @@ pub(super) fn name_parts(view: &LibraryView<'_>, account: &Account) -> Vec<Label
     parts
 }
 
-fn show_details(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
+/// The note of an account and when it was played last.
+pub(super) fn details(view: &LibraryView<'_>, account: &Account) -> Label {
     let played = account.last_played_in(view.game).map_or_else(
         || "Never played here".to_owned(),
         |when| relative_time(when, view.now),
@@ -218,8 +219,7 @@ fn show_details(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
         format!("{} · {played}", account.note)
     };
 
-    let label = Label::new(text).style(TextStyle::Secondary).dim();
-    ui.add(label.align(Align::Center));
+    Label::new(text).style(TextStyle::Secondary).dim()
 }
 
 /// The rank, or what is missing to look it up.

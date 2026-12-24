@@ -142,6 +142,11 @@ impl Controls<'_, '_> {
         let mut arrangement = self.view.settings.arrangement;
         let switch = IconSwitch::new("arrangement", &mut arrangement)
             .option(Arrangement::Cards, Icon::Grid, Arrangement::Cards.label())
+            .option(
+                Arrangement::WideCards,
+                Icon::Rows,
+                Arrangement::WideCards.label(),
+            )
             .option(Arrangement::List, Icon::List, Arrangement::List.label());
 
         if ui.add(switch).changed() {
@@ -171,7 +176,7 @@ impl Controls<'_, '_> {
         (region, regions): (&mut Option<&'r str>, &'r [String]),
         sort: &mut AccountSort,
     ) -> bool {
-        const SWITCH_WIDTH: f32 = 64.0;
+        const SWITCH_WIDTH: f32 = 96.0;
 
         let tiers = tiers_in(self.view.library, self.view.game);
         let rank_filter = rank_filter(self.view, tier, &tiers);

@@ -6,6 +6,7 @@ mod sample;
 mod standing;
 mod table;
 mod toolbar;
+mod wide_card;
 
 use std::collections::HashSet;
 
@@ -508,6 +509,7 @@ impl LibraryScreen {
 
         let shown = match view.settings.arrangement {
             Arrangement::Cards => self.show_cards(ui, view, &rows, &ids),
+            Arrangement::WideCards => self.show_wide_cards(ui, view, &rows, &ids),
             Arrangement::List => self.show_table(ui, view, &rows, &ids, commands),
         };
 
@@ -535,6 +537,30 @@ impl LibraryScreen {
         let list = self.arranged(ui, cards).show(ui, ids, |ui, tile| {
             let account = rows[tile.index];
             let clicked = card::show(ui, view, account, tile.hover);
+            let chosen = show_account_menu(ui, view, account, tile);
+
+            if let Some(chosen) = clicked.or(chosen) {
+                action = Some((account.id, chosen));
+            }
+        });
+
+        ShownAccounts { list, action }
+    }
+
+    fn show_wide_cards(
+        &mut self,
+        ui: &mut Ui<'_>,
+        view: &LibraryView<'_>,
+        rows: &[&Account],
+        ids: &[AccountId],
+    ) -> ShownAccounts {
+        let width = wide_card::min_width(view);
+        let cards = TileList::cards(self.visit, width, wide_card::HEIGHT).contents(view.game);
+        let mut action = None;
+
+        let list = self.arranged(ui, cards).show(ui, ids, |ui, tile| {
+            let account = rows[tile.index];
+            let clicked = wide_card::show(ui, view, account, tile.hover);
             let chosen = show_account_menu(ui, view, account, tile);
 
             if let Some(chosen) = clicked.or(chosen) {

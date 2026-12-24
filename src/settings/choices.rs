@@ -59,6 +59,7 @@ choices! {
     pub(crate) enum Arrangement {
         #[default]
         Cards = "cards", "Cards";
+        WideCards = "wide_cards", "Wide cards";
         List = "list", "List";
     }
 }
