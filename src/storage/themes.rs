@@ -1,0 +1,132 @@
+//! The folder with the user's own themes, one file for each.
+
+use std::fs::{self, File};
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+
+use super::{Error, Result, remove_if_present, with_suffix, write_atomically};
+use crate::settings::{CustomTheme, CustomThemes, MAX_SHARED_THEME_BYTES};
+
+/// Where the themes are, and how they were when they were last read or written.
+///
+/// The files are the same as the ones people share, so one that is put into the folder shows up the next
+/// time Pulsar starts.
+#[derive(Debug)]
+pub(super) struct ThemeFolder {
+    folder: PathBuf,
+    saved: Vec<CustomTheme>,
+}
+
+impl ThemeFolder {
+    pub(super) fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            saved: Vec::new(),
+        }
+    }
+
+    /// Adds the themes in the folder to `themes`. Files that hold none are left alone.
+    pub(super) fn load_into(&mut self, themes: &mut CustomThemes) {
+        let files = self.files().unwrap_or_else(|error| {
+            tracing::warn!(
+                error = &error as &dyn std::error::Error,
+                "could not look for themes"
+            );
+
+            Vec::new()
+        });
+
+        let mut found = Vec::new();
+        let mut unreadable = Vec::new();
+
+        for file in files {
+            match read_theme(&self.folder.join(&file)) {
+                Ok(theme) => found.push(CustomTheme { file, ..theme }),
+                Err(error) => {
+                    tracing::warn!(file, error = &*error, "could not read a theme");
+                    unreadable.push(file);
+                }
+            }
+        }
+
+        self.saved.clone_from(&found);
+        themes.take_in(found, unreadable);
+    }
+
+    /// The names of the files that could be themes, in alphabetical order.
+    fn files(&self) -> Result<Vec<String>> {
+        let entries = match fs::read_dir(&self.folder) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            entries => entries.map_err(Error::file("read", &self.folder))?,
+        };
+
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(Error::file("read", &self.folder))?;
+            let path = entry.path();
+
+            let is_theme = path.extension().is_some_and(|extension| {
+                extension.eq_ignore_ascii_case(CustomTheme::FILE_EXTENSION)
+            });
+
+            if is_theme
+                && path.is_file()
+                && let Ok(name) = entry.file_name().into_string()
+            {
+                files.push(name);
+            }
+        }
+
+        files.sort_by_key(|name| name.to_lowercase());
+        Ok(files)
+    }
+
+    /// Writes the themes that changed, and deletes the files of those that are gone.
+    ///
+    /// # Errors
+    ///
+    /// Fails when a file cannot be written or deleted. The next call tries again.
+    pub(super) fn save(&mut self, themes: &[CustomTheme]) -> Result<()> {
+        if self.saved == themes {
+            return Ok(());
+        }
+
+        fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
+
+        for theme in themes.iter().filter(|theme| !self.saved.contains(theme)) {
+            let text = theme.to_shared_text().map_err(Error::Encode)?;
+            write_atomically(&self.folder.join(&theme.file), text.as_bytes())?;
+        }
+
+        let is_gone = |saved: &&CustomTheme| themes.iter().all(|theme| theme.file != saved.file);
+        for theme in self.saved.iter().filter(is_gone) {
+            let path = self.folder.join(&theme.file);
+            remove_if_present(&path)?;
+            remove_if_present(&with_suffix(&path, ".bak"))?;
+        }
+
+        self.saved = themes.to_vec();
+        Ok(())
+    }
+}
+
+/// Reads a theme from a file, which anyone may have written.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read or is no theme.
+pub(crate) fn read_theme(file: &Path) -> anyhow::Result<CustomTheme> {
+    // One byte more than allowed is enough to see that a file is too long.
+    let limit = MAX_SHARED_THEME_BYTES as u64 + 1;
+    let mut text = String::new();
+
+    File::open(file)
+        .context("the file could not be opened")?
+        .take(limit)
+        .read_to_string(&mut text)
+        .context("the file could not be read")?;
+
+    CustomTheme::from_shared_text(&text)
+}

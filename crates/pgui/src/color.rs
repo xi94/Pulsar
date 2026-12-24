@@ -83,6 +83,22 @@ impl Color {
         0.2126 * channel(self.r) + 0.7152 * channel(self.g) + 0.0722 * channel(self.b)
     }
 
+    /// How well `self` stands out from `other`, from 1 for the same colour to 21 for black on white.
+    /// Text gets hard to read below 3.
+    ///
+    /// ```
+    /// use pgui::Color;
+    ///
+    /// assert!(Color::BLACK.contrast_with(Color::WHITE) > 20.0);
+    /// assert!(Color::rgb(60, 60, 60).contrast_with(Color::BLACK) < 3.0);
+    /// ```
+    pub fn contrast_with(self, other: Self) -> f32 {
+        const GLARE: f32 = 0.05;
+
+        let (own, other) = (self.luminance() + GLARE, other.luminance() + GLARE);
+        own.max(other) / own.min(other)
+    }
+
     /// Near-black or near-white, whichever reads better on top of `self`.
     pub fn contrasting_text(self) -> Self {
         const DARK_TEXT: Color = Color::rgb(18, 18, 20);

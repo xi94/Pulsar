@@ -5,24 +5,15 @@ use std::time::Instant;
 use pgui::prelude::*;
 use riot_client::{Error, LeftToUser, Outcome, StepState, TimedStep, Timeline};
 
-use super::library::{LibraryView, large_avatar, show_rank_line};
+use super::library::{LibraryView, small_winged_avatar};
 use crate::accounts::games::Game;
-use crate::accounts::{Account, AccountId, Standing};
+use crate::accounts::{Account, AccountId};
+use crate::art::Picture;
 use crate::command::{Command, Commands};
 use crate::text::{ElapsedStyle, elapsed_time};
 
-const WIDTH: f32 = 380.0;
-
-/// The space around everything above the footer.
-const MARGIN: Margin = Margin {
-    left: 16.0,
-    right: 16.0,
-    top: 22.0,
-    bottom: STEPS_PADDING,
-};
-
-/// The space above and below the steps.
-const STEPS_PADDING: f32 = 6.0;
+/// The space between the edges of the card and what is in it.
+const PADDING: f32 = 24.0;
 
 /// A login as the card shows it.
 #[derive(Debug, Clone)]
@@ -61,6 +52,17 @@ impl LoginState {
             Some(Outcome::Failed(Error::PermissionMissing)) => Self::NeedsPermission,
             Some(Outcome::Failed(error)) => Self::Failed(explain(error)),
             Some(Outcome::Cancelled) => Self::Failed("Cancelled.".to_owned()),
+        }
+    }
+
+    /// How the login to `game` stands, in one line.
+    fn headline(&self, game: Game) -> String {
+        let game = game.title();
+
+        match self {
+            Self::Running => format!("Logging in to {game}"),
+            Self::Succeeded | Self::LeftToUser(_) => format!("Logged in to {game}"),
+            Self::Failed(_) | Self::NeedsPermission => format!("Not logged in to {game}"),
         }
     }
 
@@ -130,6 +132,8 @@ impl LoginCard {
         login: Option<LoginView>,
         commands: &mut Commands,
     ) {
+        const WIDTH: f32 = 440.0;
+
         let is_open = login.is_some();
         if is_open {
             self.shown = login;
@@ -146,17 +150,13 @@ impl LoginCard {
             .growing()
             .closes_beside(false)
             .show(ui, is_open, |ui| {
-                Frame::none().margin(MARGIN).show(ui, |ui| {
-                    ui.set_spacing(0.0);
+                if let Some(account) = view.library.get(login.account) {
+                    show_head(ui, view, login, account);
+                    ui.add(Separator::default().spacing(1.0));
+                }
 
-                    if let Some(account) = view.library.get(login.account) {
-                        show_account(ui, view, login.game, account);
-                    }
-
-                    show_steps(ui, login);
-                });
-
-                show_footer(ui, &login.state)
+                show_steps(ui, login);
+                show_buttons(ui, &login.state)
             });
 
         let Some(card) = card else {
@@ -176,46 +176,60 @@ impl LoginCard {
     }
 }
 
-/// The profile picture, the name and the rank under each other.
-fn show_account(ui: &mut Ui<'_>, view: &LibraryView<'_>, game: Game, account: &Account) {
-    const NAME_GAP: f32 = 14.0;
-    const RANK_GAP: f32 = 6.0;
+/// Whose login it is and how it stands, between the profile picture and the game.
+fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account: &Account) {
+    const MARGIN: Margin = Margin {
+        left: PADDING,
+        right: PADDING,
+        top: 20.0,
+        bottom: 18.0,
+    };
 
-    let view = LibraryView { game, ..*view };
+    const GAP: f32 = 16.0;
+    const LINE_GAP: f32 = 3.0;
+    const GAME_ICON: f32 = 28.0;
 
     // Games without ranks have no pictures of their players either, so League's stands in.
     let pictured = LibraryView {
-        game: game.ranked().map_or(Game::League, |_| game),
-        ..view
+        game: login.game.ranked().map_or(Game::League, |_| login.game),
+        ..*view
     };
 
-    let layout = Layout::top_down()
-        .with_cross_align(Align::Center)
-        .with_spacing(0.0);
+    let avatar = small_winged_avatar(&pictured, account);
+    let height = avatar.size().y;
 
-    ui.with_layout(layout, |ui| {
-        ui.add(large_avatar(&pictured, account));
-        ui.add_space(NAME_GAP);
-        ui.add(TextLine::new(name_parts(account)));
+    Frame::none().margin(MARGIN).show(ui, |ui| {
+        ui.row(height, |ui| {
+            ui.set_spacing(GAP);
 
-        let has_rank = game.ranked().is_some_and(|game| {
-            matches!(
-                account.standing(game),
-                Standing::Ranked | Standing::Unranked
-            )
+            let place = ui
+                .cut(Side::Right, GAME_ICON)
+                .centered(GAME_ICON, GAME_ICON);
+
+            if let Some(icon) = view.art.get(&Picture::GameIcon(login.game)) {
+                ui.put(place, Image::new(icon, Vec2::new(GAME_ICON, GAME_ICON)));
+            }
+
+            ui.add(avatar);
+
+            let width = ui.available_width();
+            let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
+            let progress = login.state.headline(login.game);
+
+            ui.text_block(width, &styles, LINE_GAP, |ui| {
+                ui.add(TextLine::new(name_parts(account)));
+                ui.fading_in(&progress, |ui| {
+                    ui.add(Label::new(&progress).style(TextStyle::Secondary).dim());
+                });
+            });
         });
-
-        if has_rank {
-            ui.add_space(RANK_GAP);
-            show_rank_line(ui, &view, account);
-        }
     });
 }
 
 fn name_parts(account: &Account) -> Vec<Label> {
     let (name, tag) = account.display_name();
 
-    let mut parts = vec![Label::new(name).style(TextStyle::Title)];
+    let mut parts = vec![Label::new(name).style(TextStyle::TitleStrong)];
     if let Some(tag) = tag {
         let tag = Label::new(format!("#{tag}")).style(TextStyle::Title);
         parts.push(tag.faint());
@@ -225,7 +239,12 @@ fn name_parts(account: &Account) -> Vec<Label> {
 }
 
 fn show_steps(ui: &mut Ui<'_>, login: &LoginView) {
-    const GAP_ABOVE: f32 = 16.0;
+    const MARGIN: Margin = Margin {
+        left: PADDING,
+        right: PADDING,
+        top: 10.0,
+        bottom: 12.0,
+    };
 
     let steps: Vec<TimedStep> = login.timeline.steps(Instant::now()).collect();
     let last_reached = steps
@@ -233,23 +252,23 @@ fn show_steps(ui: &mut Ui<'_>, login: &LoginView) {
         .rposition(|step| step.state != StepState::Waiting)
         .unwrap_or(0);
 
-    ui.add_space(GAP_ABOVE);
-    ui.add(Separator::default().spacing(1.0));
-    ui.add_space(STEPS_PADDING - 1.0);
+    Frame::none().margin(MARGIN).show(ui, |ui| {
+        ui.set_spacing(0.0);
 
-    for (index, step) in steps.into_iter().enumerate() {
-        let mut row = TaskRow::new(step.step.label(step.state), status_of(step.state));
+        for (index, step) in steps.into_iter().enumerate() {
+            let mut row = TaskRow::new(step.step.label(step.state), status_of(step.state));
 
-        if let Some(time) = time_of(step) {
-            row = row.detail(time);
+            if let Some(time) = time_of(step) {
+                row = row.detail(time);
+            }
+
+            if let Some(message) = login.state.message().filter(|_| index == last_reached) {
+                row = row.message(message);
+            }
+
+            ui.add(row);
         }
-
-        if let Some(message) = login.state.message().filter(|_| index == last_reached) {
-            row = row.message(message);
-        }
-
-        ui.add(row);
-    }
+    });
 }
 
 fn status_of(state: StepState) -> TaskStatus {
@@ -274,70 +293,28 @@ fn time_of(step: TimedStep) -> Option<String> {
 }
 
 /// The buttons that fit the state. Returns what the clicked one does.
-fn show_footer(ui: &mut Ui<'_>, state: &LoginState) -> Option<Command> {
-    const MIN_HEIGHT: f32 = 56.0;
-    const TEXT_ROOM: f32 = 20.0;
-    const PADDING: f32 = 20.0;
-    const GAP: f32 = 16.0;
-
-    let height = (ui.ctx().line_height(TextStyle::Body) + TEXT_ROOM).max(MIN_HEIGHT);
-    ui.add(Separator::default().spacing(1.0));
-
-    let margin = Margin::symmetric(PADDING, 0.0);
-    let row = Frame::none().margin(margin).show(ui, |ui| {
-        ui.row(height - 1.0, |ui| {
-            if *state == LoginState::Running {
-                ui.add(KeyHint::new("Esc", "cancels"));
-            }
-
-            let buttons = Layout::right_to_left().with_spacing(GAP);
-            ui.with_layout(buttons, |ui| show_buttons(ui, state)).inner
-        })
-        .inner
-    });
-
-    row.inner
-}
-
 fn show_buttons(ui: &mut Ui<'_>, state: &LoginState) -> Option<Command> {
-    const MIN_WIDTH: f32 = 108.0;
-    const MIN_HEIGHT: f32 = 32.0;
-    const TEXT_ROOM: f32 = 10.0;
+    let back = (Button::neutral("Back"), Command::LeaveLogin);
 
-    let height = (ui.ctx().line_height(TextStyle::Body) + TEXT_ROOM).max(MIN_HEIGHT);
-    let back = Button::new("Back").kind(ButtonKind::Ghost);
-
-    // The first one is the main button, at the end of the row.
+    // The main button comes last.
     let buttons = match state {
-        LoginState::Running => {
-            let cancel = Button::new("Cancel").kind(ButtonKind::Ghost);
-            vec![(cancel.min_width(MIN_WIDTH), Command::LeaveLogin)]
-        }
+        LoginState::Running => vec![(Button::neutral("Cancel"), Command::LeaveLogin)],
         LoginState::Succeeded | LoginState::LeftToUser(_) => {
-            let back = Button::neutral("Back").min_width(MIN_WIDTH);
-            vec![(back, Command::LeaveLogin)]
+            vec![(Button::primary("Done"), Command::LeaveLogin)]
         }
         LoginState::Failed(_) => {
-            let retry = Button::primary("Try again").min_width(MIN_WIDTH);
-            vec![(retry, Command::RetryLogin), (back, Command::LeaveLogin)]
+            vec![back, (Button::primary("Try again"), Command::RetryLogin)]
         }
         LoginState::NeedsPermission => {
-            let open = Button::primary("Open settings").min_width(MIN_WIDTH);
-            vec![
-                (open, Command::OpenPermissionSettings),
-                (back, Command::LeaveLogin),
-            ]
+            let open = Button::primary("Open settings");
+            vec![back, (open, Command::OpenPermissionSettings)]
         }
     };
 
-    let mut clicked = None;
-    for (button, command) in buttons {
-        if ui.add(button.height(height)).clicked() {
-            clicked = Some(command);
-        }
-    }
+    let (buttons, mut commands): (Vec<_>, Vec<_>) = buttons.into_iter().unzip();
+    let clicked = ui.dialog_buttons(PADDING, buttons);
 
-    clicked
+    clicked.map(|index| commands.swap_remove(index))
 }
 
 #[cfg(test)]

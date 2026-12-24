@@ -13,6 +13,9 @@ pub(crate) const ANIMATION_SPEED: RangeInclusive<f32> = 0.25..=3.0;
 /// How round corners can be, 1 being normal.
 pub(crate) const ROUNDNESS: RangeInclusive<f32> = 0.0..=1.5;
 
+/// How large a pattern can be, 1 being normal.
+pub(crate) const PATTERN_SIZE: RangeInclusive<f32> = 0.5..=2.0;
+
 /// How opaque glass can be. Text on anything clearer is hard to read.
 pub(crate) const GLASS_TINT: RangeInclusive<f32> = 0.3..=1.0;
 
@@ -43,6 +46,7 @@ impl Settings {
         for (value, range) in [
             (&mut self.roundness, ROUNDNESS),
             (&mut self.pattern_strength, SHARE),
+            (&mut self.pattern_size, PATTERN_SIZE),
             (&mut self.light_strength, SHARE),
             (&mut self.grain_strength, SHARE),
             (&mut self.snow_speed, WEATHER_SPEED),
@@ -75,10 +79,6 @@ impl Settings {
             ] {
                 *value = value.clamp(*range.start(), *range.end());
             }
-        }
-
-        if self.custom_themes.current().is_none() {
-            self.custom_themes.used = None;
         }
 
         self.window_width = self.window_width.max(MIN_WINDOW_SIZE.0);

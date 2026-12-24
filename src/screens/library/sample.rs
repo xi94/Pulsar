@@ -2,14 +2,14 @@
 
 use pgui::prelude::*;
 
-use super::{LibraryView, card, standing};
+use super::{LibraryView, standing};
 use crate::accounts::games::{Game, RankedGame};
 use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::{AccountStats, QueueRank, Tier};
 use crate::accounts::{Account, Standing};
 use crate::settings::{RankBorder, RankEmblem};
 
-/// A made-up account, for showing how ranks look to someone who has no ranked account.
+/// Made-up accounts, for showing how things look to someone who has none like that.
 #[derive(Debug, Default)]
 pub(crate) struct SampleAccounts {
     library: Library,
@@ -27,18 +27,39 @@ impl SampleAccounts {
         own.or_else(|| self.made_up())
     }
 
-    fn made_up(&mut self) -> Option<&Account> {
-        if self.library.belonging_to(Game::League).is_empty() {
-            self.make_up();
+    /// Accounts for showing how the library looks: the user's own, or else made-up ones.
+    pub(crate) fn library<'a>(&'a mut self, own: &'a Library) -> &'a Library {
+        if own.visible_in(Game::League).is_empty() {
+            self.make_up_once();
+            &self.library
+        } else {
+            own
         }
+    }
 
+    fn made_up(&mut self) -> Option<&Account> {
+        self.make_up_once();
         self.library.belonging_to(Game::League).first()
     }
 
-    fn make_up(&mut self) {
+    fn make_up_once(&mut self) {
+        const SAMPLES: [(&str, Tier, u16); 3] = [
+            ("Pulsar", Tier::Diamond, 64),
+            ("Quasar", Tier::Gold, 21),
+            ("Nebula", Tier::Emerald, 87),
+        ];
+
+        if self.library.belonging_to(Game::League).is_empty() {
+            for (name, tier, lp) in SAMPLES {
+                self.make_up(name, tier, lp);
+            }
+        }
+    }
+
+    fn make_up(&mut self, name: &str, tier: Tier, lp: u16) {
         let details = AccountDetails {
-            username: "Pulsar".to_owned(),
-            riot_id: "Pulsar#EUW".to_owned(),
+            username: name.to_owned(),
+            riot_id: format!("{name}#EUW"),
             region: "EUW".to_owned(),
             ..AccountDetails::default()
         };
@@ -52,9 +73,9 @@ impl SampleAccounts {
             level: 212,
             fetched_at: 1,
             solo: QueueRank {
-                tier: Tier::Diamond,
+                tier,
                 division: 2,
-                lp: 64,
+                lp,
                 wins: 118,
                 losses: 97,
             },
@@ -107,16 +128,6 @@ pub(crate) fn show_border_sample(
     });
 }
 
-/// Shows an account as the card it is in the library.
-pub(crate) fn show_card_sample(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
-    let size = Vec2::new(card::min_width(ui, view), card::height(ui, view));
-
-    Frame::card()
-        .margin(Margin::default())
-        .size(size)
-        .show(ui, |ui| card::show(ui, view, account, 0.0));
-}
-
 /// Shows something in the middle of a card that fills the space.
 fn show_centered(ui: &mut Ui<'_>, add: impl FnOnce(&mut Ui<'_>)) {
     let size = ui.available_size();
@@ -133,7 +144,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_made_up_account_is_ranked_and_only_made_up_once() {
+    fn made_up_accounts_are_ranked_and_only_made_up_once() {
         let library = Library::default();
         let mut samples = SampleAccounts::default();
 
@@ -144,6 +155,7 @@ mod tests {
             assert_eq!(standing, Some(Standing::Ranked));
         }
 
-        assert_eq!(samples.library.belonging_to(Game::League).len(), 1);
+        assert_eq!(samples.library.belonging_to(Game::League).len(), 3);
+        assert!(!std::ptr::eq(samples.library(&library), &raw const library));
     }
 }

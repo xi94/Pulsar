@@ -12,7 +12,8 @@ const INSET: f32 = 3.0;
 const GAP: f32 = 2.0;
 const PADDING: f32 = 12.0;
 
-/// A row of labels with a marker that slides under the chosen one.
+/// A row of labels with a marker that slides under the chosen one. None of them is marked while the value
+/// is not one of the options.
 #[derive(Debug)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Segmented<'a, T> {
@@ -63,11 +64,10 @@ impl<'a, T: PartialEq + Copy + Hash> Segmented<'a, T> {
             .collect()
     }
 
-    fn chosen_index(&self) -> usize {
+    fn chosen_index(&self) -> Option<usize> {
         self.options
             .iter()
             .position(|(value, _)| *value == *self.selected)
-            .unwrap_or(0)
     }
 }
 
@@ -117,7 +117,17 @@ impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
         }
 
         let chosen = self.chosen_index();
-        let slot = ui.ctx_mut().animate(id.with("marker"), chosen as f32);
+        let is_chosen = ui
+            .ctx_mut()
+            .animate_bool(id.with("chosen"), chosen.is_some());
+
+        // A marker without an option fades out where it was.
+        let slot_id = id.with("slot");
+        let last_slot = ui.ctx().memory().get::<usize>(slot_id).unwrap_or(0);
+        let next_slot = chosen.unwrap_or(last_slot);
+
+        ui.ctx_mut().memory_mut().insert(slot_id, next_slot);
+        let slot = ui.ctx_mut().animate(id.with("marker"), next_slot as f32);
 
         let theme = *ui.theme();
         let radius = ui.style().radii.control;
@@ -133,13 +143,17 @@ impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
         );
 
         if let Some(marker) = between_segments(&segments, slot) {
-            let shadow = theme.shadow.faded_by(SHADOW_SHARE);
+            let shadow = theme.shadow.faded_by(SHADOW_SHARE * is_chosen);
             painter.shadow(marker, radius, SHADOW_BLUR, shadow);
-            painter.rect(marker, radius, theme.control_hover);
+            painter.rect(marker, radius, theme.control_hover.faded_by(is_chosen));
         }
 
         for (index, (_, label)) in self.options.iter().enumerate() {
-            let lit = if index == chosen { 1.0 } else { lit[index] };
+            let lit = if Some(index) == chosen {
+                1.0
+            } else {
+                lit[index]
+            };
 
             painter.text_in(
                 segments[index].inset_xy(SQUEEZED_PADDING, 0.0),

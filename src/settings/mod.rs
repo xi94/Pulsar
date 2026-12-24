@@ -11,6 +11,7 @@ mod choices;
 mod format;
 mod limits;
 mod older_versions;
+mod shared_theme;
 mod theme;
 
 use std::collections::BTreeMap;
@@ -22,12 +23,15 @@ use serde_json::{Map, Value};
 use crate::accounts::games::Game;
 use crate::storage::crypto::KeyParams;
 
-pub(crate) use self::banner::{BannerLook, BannerPosition};
-pub(crate) use self::choices::{AccountSort, Arrangement, RankBorder, RankEmblem, Weather};
+pub(crate) use self::banner::{BannerLayout, BannerLook, BannerPosition};
+pub(crate) use self::choices::{
+    AccountSort, Arrangement, PatternPlace, RankBorder, RankEmblem, Weather,
+};
 pub(crate) use self::limits::{
     ANIMATION_SPEED, BANNER_HEIGHT, BANNER_STRENGTH, FONT_SIZE, GLASS_TINT, MIN_WINDOW_SIZE,
-    ROUNDNESS, SECONDARY_FONT_SIZE, SHARE, WEATHER_ANGLE, WEATHER_SPEED,
+    PATTERN_SIZE, ROUNDNESS, SECONDARY_FONT_SIZE, SHARE, WEATHER_ANGLE, WEATHER_SPEED,
 };
+pub(crate) use self::shared_theme::MAX_SHARED_THEME_BYTES;
 pub(crate) use self::theme::{CustomTheme, CustomThemes, Palette, Rgba};
 
 const FORMAT_VERSION: u32 = 1;
@@ -69,6 +73,18 @@ pub(crate) struct Settings {
     /// How strong the pattern is, from 0 to 1.
     #[serde(rename = "background_intensity")]
     pub(crate) pattern_strength: f32,
+
+    /// How large the pattern is, within [`PATTERN_SIZE`].
+    #[serde(rename = "background_size")]
+    pub(crate) pattern_size: f32,
+
+    /// The pages with the pattern behind them.
+    #[serde(rename = "background_place", with = "format::choice")]
+    pub(crate) pattern_place: PatternPlace,
+
+    /// Whether the pattern goes over the images of games, or only shows beside them.
+    #[serde(rename = "background_over_banners")]
+    pub(crate) pattern_over_banners: bool,
 
     /// Whether the background is lit from above.
     #[serde(rename = "background_light")]
@@ -239,6 +255,9 @@ pub(crate) struct Settings {
     #[serde(rename = "carousel_order")]
     pub(crate) game_order: Vec<String>,
 
+    /// Whether games have an image behind their accounts.
+    pub(crate) show_banners: bool,
+
     /// How far down the part of a game's banner that shows is, by title, for the banners the user
     /// moved.
     pub(crate) banner_positions: BTreeMap<String, f32>,
@@ -271,6 +290,9 @@ impl Default for Settings {
             roundness: 1.0,
             pattern: BackgroundStyle::None,
             pattern_strength: 0.5,
+            pattern_size: 1.0,
+            pattern_place: PatternPlace::Everywhere,
+            pattern_over_banners: true,
             light: true,
             light_strength: 0.5,
             grain: true,
@@ -317,6 +339,7 @@ impl Default for Settings {
             release_notes: String::new(),
             selected_game: 0,
             game_order: Vec::new(),
+            show_banners: true,
             banner_positions: BTreeMap::new(),
             banner_positions_across: BTreeMap::new(),
             banner_looks: BTreeMap::new(),

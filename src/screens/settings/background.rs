@@ -6,15 +6,22 @@ use super::{Options, searchable};
 use crate::accounts::games::Game;
 use crate::art::Picture;
 use crate::screens::library::LibraryView;
-use crate::settings::{SHARE, WEATHER_ANGLE, WEATHER_SPEED, Weather};
+use crate::settings::{PATTERN_SIZE, PatternPlace, SHARE, WEATHER_ANGLE, WEATHER_SPEED, Weather};
 
 const MAX_COLUMNS: usize = 5;
 
 impl Options<'_, '_> {
     pub(super) fn show_background(&mut self, page: &mut OptionsUi<'_>) {
+        self.show_pattern(page);
+        self.show_light(page);
+        self.show_weather(page);
+        self.show_banners(page);
+    }
+
+    fn show_pattern(&mut self, page: &mut OptionsUi<'_>) {
         let (settings, defaults) = (&mut *self.settings, &self.defaults);
 
-        page.group("Window");
+        page.group("Pattern");
         let pattern = OptionRow::new("Pattern")
             .description("A texture behind everything.")
             .keywords(searchable::<BackgroundStyle>(
@@ -28,10 +35,11 @@ impl Options<'_, '_> {
             })
         });
 
+        let has_pattern = settings.pattern != BackgroundStyle::None;
         let strength = OptionRow::new("Strength")
             .keywords("pattern background intensity opacity subtle")
             .detail()
-            .shown(settings.pattern != BackgroundStyle::None);
+            .shown(has_pattern);
 
         page.slider(
             strength,
@@ -41,6 +49,49 @@ impl Options<'_, '_> {
             ValueFormat::Percent,
         );
 
+        let size = OptionRow::new("Size")
+            .keywords("pattern background scale zoom large small dense")
+            .detail()
+            .shown(has_pattern);
+
+        page.slider(
+            size,
+            &mut settings.pattern_size,
+            defaults.pattern_size,
+            PATTERN_SIZE,
+            ValueFormat::Multiplier(2),
+        );
+
+        let place = OptionRow::new("Show on")
+            .keywords("pattern background page library settings only everywhere where")
+            .detail()
+            .shown(has_pattern);
+
+        page.choice(
+            place,
+            &mut settings.pattern_place,
+            defaults.pattern_place,
+            PatternPlace::labelled(),
+        );
+
+        let has_banner = settings.show_banners && settings.pattern_place != PatternPlace::Settings;
+        let over_banners = OptionRow::new("Over game images")
+            .description("Turn it off to keep the pattern to the part without an image.")
+            .keywords("pattern background banner image picture behind beside dark part")
+            .detail()
+            .shown(has_pattern && has_banner);
+
+        page.toggle(
+            over_banners,
+            &mut settings.pattern_over_banners,
+            defaults.pattern_over_banners,
+        );
+    }
+
+    fn show_light(&mut self, page: &mut OptionsUi<'_>) {
+        let (settings, defaults) = (&mut *self.settings, &self.defaults);
+
+        page.group("Light");
         let light = OptionRow::new("Soft light")
             .description("A gentle glow from the top of the window.")
             .keywords("background backdrop glow gradient top light depth");
@@ -78,9 +129,6 @@ impl Options<'_, '_> {
             SHARE,
             ValueFormat::Percent,
         );
-
-        self.show_weather(page);
-        self.show_banners(page);
     }
 
     fn show_weather(&mut self, page: &mut OptionsUi<'_>) {
@@ -158,7 +206,20 @@ impl Options<'_, '_> {
         const HEIGHT: f32 = 86.0;
         const EDIT: &str = "Edit";
 
-        page.group("Games");
+        page.group("Game images");
+
+        let images = OptionRow::new("Show images")
+            .description(
+                "Art behind the accounts of each game. Without it there is only the background.",
+            )
+            .keywords("banner image picture wallpaper hide none off no plain art game");
+
+        page.toggle(
+            images,
+            &mut self.settings.show_banners,
+            self.defaults.show_banners,
+        );
+
         let grid = Grid::new("banners", 100.0, HEIGHT)
             .gap(10.0)
             .max_columns(MAX_COLUMNS);
@@ -167,13 +228,14 @@ impl Options<'_, '_> {
 
         let row = OptionRow::new("Banners")
             .description(
-                "Pick an image of your own for any game, move it into place and set how it fades.",
+                "Pick a game to change its image, how it fills the window and how it fades.",
             )
             .keywords(
                 "banner image picture wallpaper custom png jpeg jpg gif animated art background \
                  game position fade shade brightness gradient",
             )
-            .block(height);
+            .block(height)
+            .shown(self.settings.show_banners);
 
         let library = &self.view.library;
         let editor = &mut *self.banner_editor;
@@ -189,7 +251,9 @@ impl Options<'_, '_> {
                         .icon(view.art.get(&Picture::GameIcon(game)))
                         .action(EDIT);
 
-                    if view.has_custom_banner() {
+                    if !view.settings.shows_banner(game) {
+                        tile = tile.badge("HIDDEN");
+                    } else if view.has_custom_banner() {
                         tile = tile.badge("CUSTOM");
                     }
 

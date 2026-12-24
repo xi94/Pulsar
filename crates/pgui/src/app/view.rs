@@ -101,6 +101,7 @@ impl View {
             backdrop: Backdrop {
                 style: backdrop.pattern,
                 intensity: backdrop.intensity,
+                size: backdrop.size,
                 light: backdrop.light,
                 grain: backdrop.grain,
             },

@@ -2,11 +2,9 @@
 
 use pgui::prelude::*;
 
-use crate::accounts::Account;
-use crate::accounts::games::Game;
-use crate::command::Commands;
-use crate::screens::library::{LibraryView, SampleAccounts, show_card_sample};
-use crate::screens::rail::{self, RailView};
+use super::theme_preview::{PreviewScene, ShownTheme, ThemePreview};
+use crate::command::{Command, Commands, SharePlace};
+use crate::screens::library::{LibraryView, SampleAccounts};
 use crate::settings::{CustomTheme, Palette, Settings};
 
 const PADDING: f32 = 20.0;
@@ -18,7 +16,7 @@ const FIELD_HEIGHT: f32 = 34.0;
 const MAIN_PARTS: [ThemeColor; 3] = [ThemeColor::Window, ThemeColor::Text, ThemeColor::Accent];
 
 /// The other colours that can be chosen, by what they are for.
-const GROUPS: [(&str, &[ThemeColor]); 3] = [
+const GROUPS: [(&str, &[ThemeColor]); 2] = [
     (
         "Surfaces",
         &[
@@ -30,10 +28,14 @@ const GROUPS: [(&str, &[ThemeColor]); 3] = [
         ],
     ),
     (
-        "Quieter text",
-        &[ThemeColor::DimText, ThemeColor::FaintText],
+        "Quieter text and messages",
+        &[
+            ThemeColor::DimText,
+            ThemeColor::FaintText,
+            ThemeColor::Success,
+            ThemeColor::Error,
+        ],
     ),
-    ("Messages", &[ThemeColor::Success, ThemeColor::Error]),
 ];
 
 /// The window, which keeps what it shows until it has faded out.
@@ -59,6 +61,8 @@ struct Draft {
 
     /// Whether the window was about to close with changes in it.
     asks_to_discard: bool,
+
+    preview: ThemePreview,
 }
 
 /// What a button in the window does.
@@ -81,7 +85,22 @@ impl ThemeEditor {
         let themes = &settings.custom_themes;
 
         if let Some(theme) = themes.current() {
-            self.open(themes.used, theme.clone(), settings);
+            self.open(themes.used_index(), theme.clone(), settings);
+        }
+    }
+
+    /// Shows a theme that somebody shared. It takes the place of the colours in an open window, where
+    /// it can still be discarded, and is a new theme otherwise.
+    pub(super) fn import(&mut self, theme: CustomTheme, settings: &Settings) {
+        if self.is_open
+            && let Some(draft) = &mut self.draft
+        {
+            let file = std::mem::take(&mut draft.theme.file);
+            draft.theme = CustomTheme { file, ..theme };
+            draft.asks_to_discard = false;
+        } else {
+            let name = settings.custom_themes.free_name(&theme.name);
+            self.open(None, CustomTheme { name, ..theme }, settings);
         }
     }
 
@@ -93,6 +112,7 @@ impl ThemeEditor {
             theme,
             is_light: settings.is_light(),
             asks_to_discard: false,
+            preview: ThemePreview::default(),
         });
     }
 
@@ -107,6 +127,7 @@ impl ThemeEditor {
         view: &LibraryView<'_>,
         settings: &mut Settings,
         samples: &mut SampleAccounts,
+        commands: &mut Commands,
     ) {
         const WIDTH: f32 = 1040.0;
 
@@ -120,8 +141,7 @@ impl ThemeEditor {
             .spacing(0.0)
             .growing()
             .show(ui, self.is_open, |ui| {
-                let account = samples.ranked(view.library);
-                draft.show(ui, view, account)
+                draft.show(ui, view, samples, commands)
             });
 
         let Some(dialog) = dialog else {
@@ -167,14 +187,14 @@ impl Draft {
         };
 
         let is_light = settings.is_light();
-        let list = &mut settings.custom_themes.list;
-        let index = self.index.unwrap_or(list.len());
+        let themes = &mut settings.custom_themes;
 
-        if let Some(saved) = list.get_mut(index) {
-            *saved = theme;
+        let index = if let Some(index) = self.index {
+            themes.replace(index, theme);
+            index
         } else {
-            list.push(theme);
-        }
+            themes.add(theme)
+        };
 
         settings.use_custom_theme(index, is_light);
     }
@@ -189,14 +209,15 @@ impl Draft {
         let base = self.original.palette(is_light).base;
 
         settings.use_built_in_theme(base.family(), is_light);
-        settings.custom_themes.list.remove(index);
+        settings.custom_themes.remove(index);
     }
 
     fn show(
         &mut self,
         ui: &mut Ui<'_>,
         view: &LibraryView<'_>,
-        account: Option<&Account>,
+        samples: &mut SampleAccounts,
+        commands: &mut Commands,
     ) -> Option<EditorAction> {
         const FOOTER: f32 = 64.0;
         const GAP: f32 = 14.0;
@@ -208,7 +229,7 @@ impl Draft {
             bottom: PADDING,
         };
 
-        self.show_head(ui);
+        self.show_head(ui, commands);
 
         ui.dialog_body(FOOTER, body, |ui| {
             let preview_width = ui.available_width() - COLUMN_GAP - COLORS_WIDTH;
@@ -219,10 +240,15 @@ impl Draft {
             ui.with_layout(columns, |ui| {
                 ui.vertical(|ui| {
                     ui.set_spacing(GAP);
-                    self.show_name_and_base(ui, preview_width);
+                    self.show_scene_and_mode(ui, preview_width);
 
-                    let theme = self.theme.palette(self.is_light).theme();
-                    show_preview(ui, preview_width, theme, view, account);
+                    let shown = ShownTheme {
+                        name: &self.theme.name,
+                        is_light: self.is_light,
+                        colors: self.theme.palette(self.is_light).theme(),
+                    };
+
+                    self.preview.show(ui, preview_width, &shown, view, samples);
                 });
 
                 ui.vertical(|ui| self.show_colors(ui));
@@ -232,14 +258,16 @@ impl Draft {
         ui.dialog_footer(FOOTER, PADDING, |ui| self.show_buttons(ui))
     }
 
-    fn show_head(&self, ui: &mut Ui<'_>) {
-        const TITLE_GAP: f32 = 2.0;
+    fn show_head(&self, ui: &mut Ui<'_>, commands: &mut Commands) {
+        const HEIGHT: f32 = 40.0;
+        const LINE_GAP: f32 = 2.0;
+        const GAP: f32 = 8.0;
 
         let margin = Margin {
             left: PADDING,
             right: PADDING,
             top: 18.0,
-            bottom: 6.0,
+            bottom: 8.0,
         };
 
         let title = if self.index.is_some() {
@@ -249,35 +277,69 @@ impl Draft {
         };
 
         Frame::none().margin(margin).show(ui, |ui| {
-            ui.set_spacing(TITLE_GAP);
-            ui.add(Label::new(title).style(TextStyle::TitleStrong));
+            ui.row(HEIGHT, |ui| {
+                let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
+                let text_width = ui.available_width() * 0.5;
 
-            let hint = "Only the preview changes until you save.";
-            ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+                ui.text_block(text_width, &styles, LINE_GAP, |ui| {
+                    ui.add(Label::new(title).style(TextStyle::TitleStrong));
+
+                    let hint = "Only the preview changes until you save.";
+                    ui.add(Label::new(hint).style(TextStyle::Secondary).dim());
+                });
+
+                let buttons = Layout::right_to_left().with_spacing(GAP);
+                ui.with_layout(buttons, |ui| self.show_sharing(ui, commands));
+            });
         });
     }
 
-    fn show_name_and_base(&mut self, ui: &mut Ui<'_>, width: f32) {
-        const GAP: f32 = 10.0;
-        const NAME_MAX: usize = 32;
+    /// The buttons for giving the theme to others and for taking one from them.
+    fn show_sharing(&self, ui: &mut Ui<'_>, commands: &mut Commands) {
+        let export = [
+            (Icon::File, "Save as a file", SharePlace::File),
+            (Icon::Copy, "Copy as text", SharePlace::Clipboard),
+        ];
 
-        ui.allocate_ui(Vec2::new(width, FIELD_HEIGHT), Layout::top_down(), |ui| {
-            ui.columns(2, GAP, |column, ui| {
-                if column == 0 {
-                    let has_name = self.has_name();
+        if let Some(place) = show_share_menu(ui, "Export", Icon::Open, export) {
+            commands.push(Command::ExportTheme(Box::new(self.theme.clone()), place));
+        }
 
-                    TextEdit::new(&mut self.theme.name)
-                        .id_salt("name")
-                        .hint("Name")
-                        .max_length(NAME_MAX)
-                        .failed(!has_name)
-                        .height(FIELD_HEIGHT)
-                        .show(ui);
-                } else {
-                    self.show_base(ui);
-                }
+        let import = [
+            (Icon::FolderOpen, "Open a file", SharePlace::File),
+            (Icon::Copy, "Paste copied text", SharePlace::Clipboard),
+        ];
+
+        if let Some(place) = show_share_menu(ui, "Import", Icon::Download, import) {
+            commands.push(Command::ImportTheme(place));
+        }
+    }
+
+    /// What the preview shows, and in which of the theme's two modes.
+    fn show_scene_and_mode(&mut self, ui: &mut Ui<'_>, width: f32) {
+        let modes = [(false, "Dark"), (true, "Light")];
+        let across = Layout::left_to_right();
+
+        ui.allocate_ui(Vec2::new(width, FIELD_HEIGHT), across, |ui| {
+            let scenes = PreviewScene::labelled();
+            ui.add(Segmented::new("scene", &mut self.preview.scene, scenes));
+
+            ui.with_layout(Layout::right_to_left(), |ui| {
+                ui.add(Segmented::new("mode", &mut self.is_light, modes));
             });
         });
+    }
+
+    fn show_name(&mut self, ui: &mut Ui<'_>) {
+        let has_name = self.has_name();
+
+        TextEdit::new(&mut self.theme.name)
+            .id_salt("name")
+            .hint("Name")
+            .max_length(CustomTheme::MAX_NAME)
+            .failed(!has_name)
+            .height(FIELD_HEIGHT)
+            .show(ui);
     }
 
     /// The theme that the other colours come from. Both modes start from the same one.
@@ -299,13 +361,14 @@ impl Draft {
     }
 
     fn show_colors(&mut self, ui: &mut Ui<'_>) {
-        const GROUP_GAP: f32 = 12.0;
-        const HINT_GAP: f32 = 2.0;
-
-        let modes = [(false, "Dark"), (true, "Light")];
+        const FIELD_GAP: f32 = 8.0;
+        const GROUP_GAP: f32 = 10.0;
+        const TITLE_GAP: f32 = 2.0;
 
         ui.set_spacing(0.0);
-        ui.add(Segmented::new("mode", &mut self.is_light, modes).fill_width());
+        self.show_name(ui);
+        ui.add_space(FIELD_GAP);
+        self.show_base(ui);
         ui.add_space(GROUP_GAP);
 
         let palette = self.theme.palette_mut(self.is_light);
@@ -323,15 +386,14 @@ impl Draft {
             });
         });
 
-        ui.add_space(HINT_GAP);
-
-        let hint = "The rest goes with these until you pick it yourself.";
-        ui.add(Label::new(hint).style(TextStyle::Caption).faint());
+        ui.add_space(TITLE_GAP);
         show_parts(ui, palette, &MAIN_PARTS);
+        show_readability(ui, &palette.theme());
 
         for (title, parts) in GROUPS {
             ui.add_space(GROUP_GAP);
             ui.add(Label::new(title).style(TextStyle::SecondaryStrong));
+            ui.add_space(TITLE_GAP);
             show_parts(ui, palette, parts);
         }
     }
@@ -381,40 +443,35 @@ impl Draft {
 // ---- The colours ------------------------------------------------------------------------------
 
 fn show_parts(ui: &mut Ui<'_>, palette: &mut Palette, parts: &[ThemeColor]) {
-    const COLUMNS: usize = 2;
-    const COLUMN_GAP: f32 = 14.0;
-
     let theme = palette.theme();
 
-    for pair in parts.chunks(COLUMNS) {
-        ui.columns(COLUMNS, COLUMN_GAP, |column, ui| {
-            if let Some(&part) = pair.get(column) {
-                show_color(ui, &theme, palette, part);
-            }
-        });
+    for &part in parts {
+        show_color(ui, &theme, palette, part);
     }
 }
 
-/// One colour with its name, and the way back once it was changed.
+/// One colour with its name and its code, and the way back once it was changed.
 fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: ThemeColor) {
-    const HEIGHT: f32 = 34.0;
-    const NAME_GAP: f32 = 12.0;
+    const HEIGHT: f32 = 30.0;
+    const GAP: f32 = 10.0;
 
     let shown = part.of(theme);
     let mut color = shown;
 
     ui.row(HEIGHT, |ui| {
-        ui.set_spacing(NAME_GAP);
+        ui.set_spacing(GAP);
 
         // It opens away from the preview, which people watch while they pick.
         let picker = ColorPicker::new(part.id(), &mut color);
         ui.add(picker.opaque().from_left());
-
         ui.add(Label::new(part.label()).style(TextStyle::Secondary));
 
         ui.with_layout(Layout::right_to_left(), |ui| {
-            let undo = UndoButton::new(palette.color(part).is_some());
+            let Color { r, g, b, .. } = shown;
+            let code = Label::new(format!("#{r:02X}{g:02X}{b:02X}")).style(TextStyle::Caption);
+            ui.add(code.faint());
 
+            let undo = UndoButton::new(palette.color(part).is_some());
             if ui.add(undo.tooltip("Back to the original")).clicked() {
                 palette.set_color(part, None);
             }
@@ -426,174 +483,51 @@ fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: Theme
     }
 }
 
-// ---- The preview ------------------------------------------------------------------------------
+/// Says so when the main text can hardly be told from what is behind it.
+fn show_readability(ui: &mut Ui<'_>, theme: &Theme) {
+    if !is_readable(theme) {
+        let warning = "The text is hard to read on this background.";
+        ui.add(Notice::alert(warning).style(TextStyle::Caption));
+    }
+}
 
-/// A small Pulsar made of its real parts, which has every colour in it somewhere.
-fn show_preview(
+fn is_readable(theme: &Theme) -> bool {
+    const LEAST_CONTRAST: f32 = 3.0;
+
+    [theme.window, theme.popup]
+        .into_iter()
+        .all(|background| theme.text.contrast_with(background) >= LEAST_CONTRAST)
+}
+
+// ---- Sharing ----------------------------------------------------------------------------------
+
+/// A button with a menu of places. Returns the one that was chosen.
+fn show_share_menu(
     ui: &mut Ui<'_>,
-    width: f32,
-    theme: Theme,
-    view: &LibraryView<'_>,
-    account: Option<&Account>,
-) {
-    const SIZE: Vec2 = Vec2::new(666.0, 470.0);
-    const PAGE_MARGIN: f32 = 18.0;
-    const TITLE_GAP: f32 = 12.0;
-    const TOOLBAR_GAP: f32 = 14.0;
-
-    let view = LibraryView {
-        game: Game::League,
-        ..*view
-    };
-
-    Preview::new(SIZE)
-        .fit_width(width)
-        .on_window(1.0)
-        .theme(theme)
-        .show(ui, |ui| {
-            let games = view.settings.ordered_games();
-            let strip = ui.cut(Side::Left, rail::WIDTH);
-            let rail = RailView {
-                games: &games,
-                selected: view.game,
-                art: view.art,
-                top_margin: 0.0,
-                games_top: strip.y + RAIL_GAMES_TOP,
-                library_shown: 1.0,
-                settings_shown: 0.0,
-                update_summary: "",
-            };
-
-            // Nothing in a preview can be clicked, so there will be no commands.
-            rail.show(
-                &mut ui.child(strip, Layout::top_down()),
-                &mut Commands::default(),
-            );
-
-            let page = Frame::none().margin(Margin::same(PAGE_MARGIN));
-            page.show(ui, |ui| {
-                ui.set_spacing(0.0);
-                ui.display(view.game.title());
-                ui.add_space(TITLE_GAP);
-                show_sample_toolbar(ui);
-                ui.add_space(TOOLBAR_GAP);
-                show_sample_page(ui, &view, account);
-            });
-        });
-}
-
-/// How far down the games of the rail in the preview start.
-const RAIL_GAMES_TOP: f32 = 64.0;
-
-fn show_sample_toolbar(ui: &mut Ui<'_>) {
+    label: &str,
+    icon: Icon,
+    places: [(Icon, &str, SharePlace); 2],
+) -> Option<SharePlace> {
     const HEIGHT: f32 = 32.0;
-    const GAP: f32 = 8.0;
 
-    let add = Button::new("Add account").icon(Icon::Add).height(HEIGHT);
-    let search_width = ui.available_width() - GAP - add.natural_width(ui);
+    let button = ui.add(Button::new(label).icon(icon).height(HEIGHT));
+    let menu = button.id.with("menu");
+    if button.clicked() {
+        ui.ctx_mut().toggle_popup(menu);
+    }
 
-    ui.row(HEIGHT, |ui| {
-        ui.set_spacing(GAP);
+    let mut chosen = None;
+    Popup::below(menu, button.rect).show(ui, |ui| {
+        ui.set_spacing(0.0);
 
-        TextEdit::new(&mut String::new())
-            .search()
-            .look(visuals::FieldLook::Toolbar)
-            .hint("Search accounts")
-            .width(search_width)
-            .height(HEIGHT)
-            .show(ui);
-
-        ui.add(add);
-    });
-}
-
-/// An account next to some settings, a menu and messages.
-fn show_sample_page(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: Option<&Account>) {
-    const GAP: f32 = 14.0;
-
-    let side_by_side = Layout::left_to_right()
-        .with_cross_align(Align::Start)
-        .with_spacing(GAP);
-
-    ui.with_layout(side_by_side, |ui| {
-        if let Some(account) = account {
-            show_card_sample(ui, view, account);
+        for (icon, name, place) in places {
+            if ui.menu_item_with_icon(icon, name).clicked() {
+                chosen = Some(place);
+            }
         }
-
-        ui.vertical(|ui| {
-            ui.set_spacing(GAP);
-            show_sample_options(ui);
-            show_sample_menu(ui);
-            show_sample_messages(ui);
-        });
-    });
-}
-
-fn show_sample_options(ui: &mut Ui<'_>) {
-    const EDGE: f32 = 0.06;
-    const ROW: f32 = 28.0;
-    const SLIDER_WIDTH: f32 = 130.0;
-    const STRENGTH: f32 = 0.6;
-
-    let panel = Frame::none()
-        .fill(FrameFill::Solid(ui.theme().surface, EDGE))
-        .margin(Margin::symmetric(14.0, 8.0));
-
-    panel.show(ui, |ui| {
-        ui.set_spacing(0.0);
-
-        ui.row(ROW, |ui| {
-            ui.label("Soft light");
-            ui.with_layout(Layout::right_to_left(), |ui| ui.toggle(&mut true));
-        });
-
-        ui.add(Separator::default());
-
-        ui.row(ROW, |ui| {
-            ui.add(Label::new("Strength").style(TextStyle::Secondary).dim());
-
-            ui.with_layout(Layout::right_to_left(), |ui| {
-                ui.add(Slider::new(&mut { STRENGTH }, 0.0..=1.0).width(SLIDER_WIDTH));
-            });
-        });
-    });
-}
-
-fn show_sample_menu(ui: &mut Ui<'_>) {
-    Frame::popup().show(ui, |ui| {
-        ui.set_spacing(0.0);
-
-        ui.add(MenuItem::new("Edit").icon(Icon::Edit).shortcut("E"));
-        ui.menu_separator();
-        ui.add(MenuItem::new("Delete").icon(Icon::Trash).destructive());
-    });
-}
-
-fn show_sample_messages(ui: &mut Ui<'_>) {
-    const HEIGHT: f32 = 32.0;
-    const BUTTONS: usize = 2;
-    const BUTTON_GAP: f32 = 8.0;
-    const LINE: f32 = 20.0;
-
-    ui.columns(BUTTONS, BUTTON_GAP, |index, ui| {
-        let button = if index == 0 {
-            Button::neutral("Cancel")
-        } else {
-            Button::primary("Save")
-        };
-
-        ui.add(button.height(HEIGHT).fill_width());
     });
 
-    ui.columns(BUTTONS, BUTTON_GAP, |index, ui| {
-        ui.row(LINE, |ui| {
-            ui.add(if index == 0 {
-                Notice::success("Logged in")
-            } else {
-                Notice::alert("Wrong password")
-            });
-        });
-    });
+    chosen
 }
 
 #[cfg(test)]
@@ -619,8 +553,42 @@ mod tests {
         assert_eq!(settings, Settings::default());
 
         draft.save(&mut settings);
-        assert_eq!(settings.custom_themes.used, Some(0));
+        assert_eq!(settings.custom_themes.used_index(), Some(0));
         assert_eq!(settings.current_theme().window, Color::from(WINE));
+    }
+
+    #[test]
+    fn an_imported_theme_changes_nothing_before_it_is_saved() {
+        let mut settings = Settings::default();
+        let mut editor = ThemeEditor::default();
+        let shared = CustomTheme {
+            name: "Shared".to_owned(),
+            ..CustomTheme::default()
+        };
+
+        editor.import(shared.clone(), &settings);
+        assert_eq!(settings, Settings::default());
+        draft(&mut editor).save(&mut settings);
+
+        // In an open window it takes the place of what is being edited.
+        editor.edit(&settings);
+        draft(&mut editor).theme.name = "Mine".to_owned();
+        editor.import(shared, &settings);
+        draft(&mut editor).save(&mut settings);
+
+        assert_eq!(settings.custom_themes.list().len(), 1);
+        assert_eq!(settings.custom_themes.list()[0].name, "Shared");
+    }
+
+    #[test]
+    fn text_that_looks_like_its_background_is_noticed() {
+        for &kind in ThemeKind::ALL {
+            assert!(is_readable(kind.theme()), "{kind:?}");
+        }
+
+        let mut palette = Palette::new(ThemeKind::Dark);
+        palette.set_color(ThemeColor::Text, Some(WINE));
+        assert!(!is_readable(&palette.theme()));
     }
 
     #[test]
@@ -638,7 +606,12 @@ mod tests {
         draft(&mut editor).theme.name = " Wine ".to_owned();
         draft(&mut editor).save(&mut settings);
 
-        let names = settings.custom_themes.list.iter().map(|theme| &*theme.name);
+        let names = settings
+            .custom_themes
+            .list()
+            .iter()
+            .map(|theme| &*theme.name);
+
         assert_eq!(names.collect::<Vec<_>>(), ["Wine", "My theme 2"]);
     }
 
@@ -654,7 +627,7 @@ mod tests {
         editor.edit(&settings);
         draft(&mut editor).delete(&mut settings);
 
-        assert_eq!(settings.custom_themes.list, []);
+        assert_eq!(settings.custom_themes.list(), []);
         assert_eq!(settings.current_theme(), *ThemeKind::NordLight.theme());
     }
 }

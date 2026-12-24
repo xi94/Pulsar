@@ -176,6 +176,13 @@ pub struct Backdrop {
     /// How strongly the pattern shows, 0 to 1.
     pub intensity: f32,
 
+    /// How large the pattern is, 1 being the size it was drawn for.
+    pub size: f32,
+
+    /// How much of the pattern the window shows right now, 0 to 1, for pages that go without it.
+    /// Previews of the background always show all of it.
+    pub shown: f32,
+
     /// A soft glow from the top of the window, 0 (off) to 1.
     pub light: f32,
 
@@ -191,6 +198,8 @@ impl Default for Backdrop {
         Self {
             pattern: BackgroundStyle::None,
             intensity: 0.5,
+            size: 1.0,
+            shown: 1.0,
             light: 0.0,
             grain: 0.0,
             weather: None,

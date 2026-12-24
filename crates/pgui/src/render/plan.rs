@@ -46,6 +46,9 @@ pub(crate) struct Backdrop {
     /// How strongly the pattern shows, from 0 to 1.
     pub intensity: f32,
 
+    /// How large the pattern is, 1 being the size it was drawn for.
+    pub size: f32,
+
     /// How strong the soft light from the top of the window is, from 0 to 1.
     pub light: f32,
 
@@ -59,6 +62,7 @@ impl Default for Backdrop {
         Self {
             style: BackgroundStyle::None,
             intensity: 0.5,
+            size: 1.0,
             light: 0.5,
             grain: 0.5,
         }
@@ -299,7 +303,7 @@ impl ViewportUniform {
 /// The second uniform block: two vectors whose meaning depends on the shader reading them.
 ///
 /// - Shadow: `a = (quad width, quad height, corner radius, blur)`, `b = (line width, 0, 0, 0)`.
-/// - Backdrop: `a = (target width, target height, intensity, style)`, `b = (pixel scale, light, grain, shrink)`.
+/// - Backdrop: `a = (target width, target height, intensity, style)`, `b = (pattern scale, light, grain, shrink)`.
 /// - Glass and blur passes: `a = (target width, target height, step x, step y)`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Pod, Zeroable)]
@@ -314,11 +318,7 @@ impl EffectUniform {
         match command.shader {
             ShaderKind::Solid | ShaderKind::Textured | ShaderKind::ColorPicker => None,
             ShaderKind::Shadow => Some(Self::shadow(command.rounded_box)),
-            ShaderKind::Backdrop => Some(Self::backdrop(
-                size,
-                backdrop,
-                command.rounded_box.backdrop_scale,
-            )),
+            ShaderKind::Backdrop => Some(Self::backdrop(size, backdrop, command.rounded_box)),
             ShaderKind::BackdropBlur => {
                 let plan = blur_plan(size, command.rounded_box.edge_width);
                 Some(Self::glass(size, plan))
@@ -338,15 +338,20 @@ impl EffectUniform {
         }
     }
 
-    fn backdrop(size: FrameSize, backdrop: Backdrop, scale: f32) -> Self {
+    fn backdrop(size: FrameSize, backdrop: Backdrop, params: RoundedBoxParams) -> Self {
         Self {
             a: [
                 size.physical_width as f32,
                 size.physical_height as f32,
-                backdrop.intensity,
+                backdrop.intensity * params.pattern_shown,
                 backdrop.style.shader_index() as f32,
             ],
-            b: [size.pixel_scale(), backdrop.light, backdrop.grain, scale],
+            b: [
+                size.pixel_scale() * backdrop.size,
+                backdrop.light,
+                backdrop.grain,
+                params.backdrop_scale,
+            ],
         }
     }
 

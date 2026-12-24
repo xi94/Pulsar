@@ -6,6 +6,7 @@ mod client_search;
 mod logins;
 mod ranks;
 mod saving;
+mod themes;
 mod tray_icon;
 mod updates;
 mod vault;
@@ -33,6 +34,7 @@ use self::banners::Banners;
 use self::client_search::ClientSearch;
 use self::logins::{Logins, Target};
 use self::ranks::Ranks;
+use self::themes::ThemeFiles;
 use self::tray_icon::TrayState;
 use self::updates::Updates;
 use self::vault::Vault;
@@ -76,6 +78,7 @@ pub(crate) struct Pulsar {
 
     art: Art,
     banners: Banners,
+    theme_files: ThemeFiles,
     client_search: ClientSearch,
     logins: Logins,
     screens: Screens,
@@ -137,6 +140,7 @@ impl Pulsar {
             art: art::load(app.waker(), &launch.storage),
             ranks: Ranks::new(launch.storage.profile_pictures(), app.waker()),
             banners,
+            theme_files: ThemeFiles::default(),
             storage: launch.storage,
             client_search: ClientSearch::default(),
             logins: Logins::default(),
@@ -211,6 +215,8 @@ impl Pulsar {
             Command::MoveBanner(game, position) => self.settings.move_banner(game, position),
             Command::ChooseBanner(game) => self.banners.choose(game),
             Command::RemoveBanner(game) => self.remove_banner(ctx, game),
+            Command::ImportTheme(place) => self.import_theme(ctx, place),
+            Command::ExportTheme(theme, place) => self.export_theme(ctx, theme, place),
 
             Command::OpenSettings => {
                 ctx.close_popup();
@@ -320,6 +326,7 @@ impl App for Pulsar {
 
         self.finish_deriving(ctx);
         self.take_chosen_banner(ctx, app);
+        self.follow_theme_files(ctx, app);
         self.take_chosen_client(ctx, app);
         self.undo_delete_on_click(ctx);
         self.clear_copied_password(ctx);

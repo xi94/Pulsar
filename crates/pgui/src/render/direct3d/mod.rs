@@ -42,7 +42,7 @@ use windows::core::{Error as DirectXError, Interface, Result as DirectXResult};
 use crate::error::{Error, GraphicsError, Result};
 use crate::graphics::draw_list::{DrawCommand, DrawList, ShaderKind, Vertex};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
-use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, has_weather_on_top};
+use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, below_weather};
 use crate::render::plan::{
     BlurPlan, BlurShader, EffectUniform, FrameSize, GlassRun, ViewportUniform, blur_plan,
     scissor_for,
@@ -171,7 +171,7 @@ impl Direct3D {
         }
 
         self.draw_commands(&surface.targets, frame, size);
-        surface.present(&self.context, waits_for_display)
+        surface.present(&self.context, clear, waits_for_display)
     }
 
     fn upload(&mut self, list: &DrawList) -> DirectXResult<()> {
@@ -184,6 +184,7 @@ impl Direct3D {
 
     fn draw_commands(&self, targets: &Targets, frame: &Frame<'_>, size: FrameSize) {
         let mut glass = GlassRun::default();
+        let below_weather = below_weather(frame.draw_list.commands());
 
         for (index, command) in frame.draw_list.commands().iter().enumerate() {
             if let Some(plan) = glass.blur_before(command, size) {
@@ -193,7 +194,7 @@ impl Direct3D {
 
             self.draw_command(targets, command, frame, size);
 
-            if has_weather_on_top(index, command)
+            if below_weather == Some(index)
                 && let Some((kind, particles)) = frame.weather
             {
                 self.draw_weather(kind, particles.len() as u32, size);

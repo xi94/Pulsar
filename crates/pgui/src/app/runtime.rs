@@ -295,7 +295,7 @@ impl Host {
     fn main_window_event<A: App>(&mut self, app: &mut A, event: WindowEvent) {
         match event {
             WindowEvent::Input(input) => self.input(input),
-            WindowEvent::Resized => self.main.follow_size(&mut self.renderer),
+            WindowEvent::Resized => self.follow_size(app),
             WindowEvent::ScaleFactorChanged => {
                 self.reload_fonts();
                 self.main.follow_size(&mut self.renderer);
@@ -307,6 +307,17 @@ impl Host {
                 self.is_occluded = is_occluded;
                 self.main.schedule_frame();
             }
+        }
+    }
+
+    /// Draws at the new size at once where the system would not ask for that.
+    ///
+    /// Windows only gets to it once the user holds still, as every movement of the mouse comes first.
+    fn follow_size<A: App>(&mut self, app: &mut A) {
+        self.main.follow_size(&mut self.renderer);
+
+        if cfg!(windows) && self.is_main_on_screen() {
+            self.redraw(app);
         }
     }
 

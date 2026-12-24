@@ -9,7 +9,7 @@ use pgui::ThemeKind;
 use crate::accounts::games::{Game, GameSet};
 use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::Tier;
-use crate::settings::{Settings, Weather};
+use crate::settings::{CustomTheme, Settings, Weather};
 use crate::storage::Error;
 use crate::storage::Storage;
 use crate::storage::crypto::DataKey;
@@ -320,4 +320,89 @@ fn a_backup_that_may_be_needed_is_not_renewed() {
     ));
 
     assert_eq!(folder.read("settings.json.bak"), "damaged as well");
+}
+
+const OLDER_THEMES: &str = r#"{"custom_themes": {"used": 0, "list": [
+    {"name": "Wine", "dark": {"base": "nord", "colors": {"background": [48, 12, 20, 255]}}}
+]}}"#;
+
+#[test]
+fn themes_move_out_of_the_settings_into_files_of_their_own() {
+    let folder = Folder::empty();
+    folder.write("settings.json", OLDER_THEMES);
+
+    let mut storage = folder.open();
+    let settings = storage.load_settings().expect("settings");
+    storage.save_settings(&settings).expect("save");
+
+    assert!(folder.read("themes/Wine.json").contains("background"));
+    assert!(!folder.read("settings.json").contains("\"list\""));
+
+    let again = folder.open().load_settings().expect("settings");
+    assert_eq!(again.custom_themes, settings.custom_themes);
+    assert_eq!(again.custom_themes.used_index(), Some(0));
+}
+
+#[test]
+fn themes_stay_in_the_settings_when_their_files_cannot_be_written() {
+    let folder = Folder::empty();
+    folder.write("settings.json", OLDER_THEMES);
+    folder.write("themes", "a file where the folder should be");
+
+    let mut storage = folder.open();
+    let settings = storage.load_settings().expect("settings");
+
+    assert!(storage.save_settings(&settings).is_err());
+    assert_eq!(folder.read("settings.json"), OLDER_THEMES);
+}
+
+#[test]
+fn theme_files_follow_the_themes_and_other_files_stay() {
+    let folder = Folder::empty();
+    folder.write("settings.json", OLDER_THEMES);
+
+    let mut storage = folder.open();
+    let mut settings = storage.load_settings().expect("settings");
+    storage.save_settings(&settings).expect("save");
+    folder.write("themes/Broken.json", "not a theme");
+    folder.write(
+        "themes/From a friend.json",
+        &folder.read("themes/Wine.json"),
+    );
+
+    let mut storage = folder.open();
+    settings.custom_themes = storage.load_settings().expect("settings").custom_themes;
+    assert_eq!(settings.custom_themes.list().len(), 2);
+
+    let wine = settings.custom_themes.used_index().expect("a theme in use");
+    let renamed = CustomTheme {
+        name: "Broken".to_owned(),
+        ..settings.custom_themes.list()[wine].clone()
+    };
+
+    settings.custom_themes.replace(wine, renamed);
+    storage.save_settings(&settings).expect("save");
+
+    let mut files: Vec<String> = fs::read_dir(folder.0.join("themes"))
+        .expect("the folder")
+        .map(|entry| {
+            entry
+                .expect("a file")
+                .file_name()
+                .into_string()
+                .expect("a name")
+        })
+        .collect();
+
+    files.sort();
+    assert_eq!(
+        files,
+        ["Broken 2.json", "Broken.json", "From a friend.json"]
+    );
+
+    assert_eq!(folder.read("themes/Broken.json"), "not a theme");
+
+    let again = folder.open().load_settings().expect("settings");
+    let used = again.custom_themes.current().map(|theme| &*theme.name);
+    assert_eq!(used, Some("Broken"));
 }

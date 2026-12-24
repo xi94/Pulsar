@@ -27,6 +27,7 @@ pub struct Preview {
     edge: f32,
     is_raised: bool,
     window_scale: Option<f32>,
+    has_pattern: bool,
     theme: Option<Theme>,
 }
 
@@ -38,6 +39,7 @@ impl Preview {
             edge: HAIR,
             is_raised: false,
             window_scale: None,
+            has_pattern: true,
             theme: None,
         }
     }
@@ -76,6 +78,12 @@ impl Preview {
     /// size, for something that will lie on it.
     pub fn on_window(mut self, scale: f32) -> Self {
         self.window_scale = Some(scale);
+        self
+    }
+
+    /// Sets whether the window's background has its pattern here, for pages that go without it.
+    pub fn pattern(mut self, has_pattern: bool) -> Self {
+        self.has_pattern = has_pattern;
         self
     }
 
@@ -121,7 +129,9 @@ impl Preview {
         }
 
         match self.window_scale {
-            Some(scale) => painter.window_miniature(area, radius, scale * self.scale),
+            Some(scale) => {
+                painter.window_miniature(area, radius, scale * self.scale, self.has_pattern);
+            }
             None => painter.rect(area, radius, window),
         }
 
@@ -137,8 +147,10 @@ impl Preview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::input::{InputEvent, Modifiers};
     use crate::style::ThemeKind;
     use crate::ui::{Context, RawInput};
+    use crate::widgets::Button;
 
     /// Where a preview of `size` lies in a space of `width`, and the room its contents get.
     fn shown_in(width: f32, size: Vec2) -> (Rect, Rect) {
@@ -180,6 +192,40 @@ mod tests {
 
             assert_eq!((*ui.theme(), ui.style().accent), usual);
         });
+    }
+
+    #[test]
+    fn a_shrunk_preview_leaves_the_widgets_around_it_alone() {
+        let position = Vec2::new(20.0, 10.0);
+        let mut ctx = Context::new();
+        let mut was_clicked = false;
+
+        let events = [
+            InputEvent::PointerMove { position },
+            InputEvent::PointerDown {
+                position,
+                modifiers: Modifiers::default(),
+            },
+            InputEvent::PointerUp { position },
+        ];
+
+        for event in events {
+            let input = RawInput {
+                events: vec![event],
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                was_clicked |= ui.button("Above the preview").clicked();
+
+                let page = Preview::new(Vec2::new(800.0, 800.0)).fit_width(200.0);
+                page.show(ui, |ui| {
+                    ui.add(Button::new("In the preview").height(800.0).fill_width());
+                });
+            });
+        }
+
+        assert!(was_clicked);
     }
 
     #[test]

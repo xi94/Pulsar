@@ -7,7 +7,7 @@ use std::thread;
 
 use crate::app::AppContext;
 
-/// The system's dialog for choosing a file to open.
+/// The system's dialog for choosing a file to open, or where to save one.
 ///
 /// It runs next to the application, which keeps drawing and asks the [`OpenFilePicker`] for the
 /// answer once per frame.
@@ -46,7 +46,17 @@ pub struct FilePicker {
     title: String,
     folder: Option<PathBuf>,
     filters: Vec<(String, Vec<String>)>,
-    picks_folder: bool,
+    purpose: Purpose,
+}
+
+/// What the user chooses in the dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Purpose {
+    OpenFile,
+    OpenFolder,
+
+    /// Where to save something, with a name to start from.
+    SaveFile(String),
 }
 
 /// A [`FilePicker`] that is on screen.
@@ -73,13 +83,32 @@ impl FilePicker {
             title: title.into(),
             folder: None,
             filters: Vec::new(),
-            picks_folder: false,
+            purpose: Purpose::OpenFile,
         }
     }
 
     /// Asks for a folder instead of a file.
     pub fn folder(mut self) -> Self {
-        self.picks_folder = true;
+        self.purpose = Purpose::OpenFolder;
+        self
+    }
+
+    /// Asks where to save a file instead, and suggests a name for it. The system asks before the user
+    /// picks a file that exists.
+    ///
+    /// ```no_run
+    /// use pgui::prelude::*;
+    /// use pgui::{FilePicker, OpenFilePicker};
+    ///
+    /// fn save_report(app: &AppContext<'_>) -> OpenFilePicker {
+    ///     FilePicker::new("Save the report")
+    ///         .save_as("report.txt")
+    ///         .filter("Text", &["txt"])
+    ///         .open(app)
+    /// }
+    /// ```
+    pub fn save_as(mut self, name: impl Into<String>) -> Self {
+        self.purpose = Purpose::SaveFile(name.into());
         self
     }
 
@@ -113,10 +142,10 @@ impl FilePicker {
         // macOS only shows dialogs that were created on the main thread. Waiting for the answer can
         // happen anywhere.
         let picked: Pin<Box<dyn Future<Output = Option<rfd::FileHandle>> + Send>> =
-            if self.picks_folder {
-                Box::pin(dialog.pick_folder())
-            } else {
-                Box::pin(dialog.pick_file())
+            match self.purpose {
+                Purpose::OpenFile => Box::pin(dialog.pick_file()),
+                Purpose::OpenFolder => Box::pin(dialog.pick_folder()),
+                Purpose::SaveFile(name) => Box::pin(dialog.set_file_name(name).save_file()),
             };
 
         let (sender, answer) = mpsc::channel();

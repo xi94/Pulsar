@@ -4,6 +4,16 @@
 use pgui::choices;
 
 choices! {
+    /// Which pages have a pattern behind them.
+    pub(crate) enum PatternPlace {
+        #[default]
+        Everywhere = "everywhere", "Everywhere";
+        Library = "library", "Library";
+        Settings = "settings", "Settings";
+    }
+}
+
+choices! {
     /// What falls in front of the background.
     pub(crate) enum Weather {
         #[default]

@@ -71,6 +71,10 @@ pub struct Ui<'a> {
     /// Contents that are on their way out keep their look but no longer react.
     inert: bool,
 
+    /// Whether this is drawn at another size than it is laid out at. The pointer cannot reach it then,
+    /// as it would find things where nobody sees them.
+    is_scaled: bool,
+
     opacity: f32,
 
     /// The namespace automatic ids are made in. Unique per child, so siblings never collide, while
@@ -122,6 +126,7 @@ impl<'a> Ui<'a> {
             used: None,
             enabled: true,
             inert: false,
+            is_scaled: false,
             opacity: 1.0,
             auto_base: id,
             auto_ids: 0,
@@ -251,8 +256,7 @@ impl<'a> Ui<'a> {
     /// Whether the pointer is over `rect` and not covered by a higher layer. Unlike a response's
     /// `hovered`, widgets inside `rect` do not take it away.
     pub fn rect_contains_pointer(&self, rect: Rect) -> bool {
-        self.ctx
-            .pointer_inside(rect.intersect(self.clip), self.layer)
+        self.ctx.pointer_inside(self.reachable(rect), self.layer)
     }
 
     pub fn layout(&self) -> Layout {
@@ -379,11 +383,20 @@ impl<'a> Ui<'a> {
         self.ctx.layer_list(self.layer).end_fill(filling);
     }
 
+    /// The part of `rect` where the pointer finds it.
+    fn reachable(&self, rect: Rect) -> Rect {
+        if self.is_scaled {
+            Rect::ZERO
+        } else {
+            rect.intersect(self.clip)
+        }
+    }
+
     fn target(&self, rect: Rect, id: Id, sense: Sense) -> InteractTarget {
         InteractTarget {
             id,
             rect,
-            visible: rect.intersect(self.clip),
+            visible: self.reachable(rect),
             sense,
             layer: self.layer,
             enabled: self.enabled && !self.inert,
@@ -453,6 +466,7 @@ impl<'a> Ui<'a> {
             used: None,
             enabled: self.enabled,
             inert: self.inert,
+            is_scaled: self.is_scaled,
             opacity: self.opacity,
             auto_base,
             auto_ids: 0,
@@ -500,6 +514,7 @@ impl<'a> Ui<'a> {
         child.clip = room;
         child.set_clip_rect(room);
         child.set_inert(true);
+        child.is_scaled = true;
         add(&mut child);
         drop(child);
 
@@ -542,9 +557,7 @@ impl<'a> Ui<'a> {
     /// A response for `rect` that reports hover without registering it, so it blocks nothing.
     pub fn hover_response(&mut self, rect: Rect, id: Id) -> Response {
         let mut response = Response::inert(id, rect);
-        response.contains_pointer = self
-            .ctx
-            .pointer_inside(rect.intersect(self.clip), self.layer);
+        response.contains_pointer = self.ctx.pointer_inside(self.reachable(rect), self.layer);
 
         response.hovered = response.contains_pointer;
         response
@@ -1171,6 +1184,7 @@ impl<'a> Ui<'a> {
         let mut child = Ui::new(self.ctx, id, layer, region, screen, Layout::top_down());
         child.opacity = self.opacity;
         child.inert = self.inert;
+        child.is_scaled = self.is_scaled;
         add(&mut child)
     }
 

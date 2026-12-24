@@ -1,6 +1,6 @@
 //! The renderer: puts a [`DrawList`] on the window through one of the system's graphics APIs.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use crate::error::{Error, Result};
@@ -122,6 +122,9 @@ pub(crate) struct Renderer {
     surfaces: HashMap<SurfaceId, SurfaceTarget>,
     next_surface: u32,
 
+    /// The windows that the backend still has images of the old size for.
+    resized: HashSet<SurfaceId>,
+
     /// The window whose geometry the backend holds. A frame with only new weather draws it again.
     has_geometry_of: Option<SurfaceId>,
     pacing: Pacing,
@@ -151,6 +154,7 @@ impl Renderer {
             settings,
             surfaces: HashMap::from([(SurfaceId::MAIN, main)]),
             next_surface: SurfaceId::MAIN.0 + 1,
+            resized: HashSet::new(),
             has_geometry_of: None,
             pacing: Pacing::default(),
         };
@@ -201,6 +205,7 @@ impl Renderer {
 
         self.backend = Some(backend);
         self.api = api;
+        self.resized.clear();
 
         Ok(())
     }
@@ -256,6 +261,7 @@ impl Renderer {
     /// Stops drawing into a window, before it closes.
     pub(crate) fn close_surface(&mut self, surface: SurfaceId) {
         self.surfaces.remove(&surface);
+        self.resized.remove(&surface);
         self.pacing.forget(surface);
 
         if let Some(backend) = &mut self.backend {
@@ -263,7 +269,10 @@ impl Renderer {
         }
     }
 
-    /// Adapts to a new window size or display scale.
+    /// Adapts to a new window size or display scale with the next frame.
+    ///
+    /// New images start out black, so the window keeps its old picture until there is a new one to
+    /// show. That can take a while when the size changes faster than frames are drawn.
     pub(crate) fn resize(&mut self, surface: SurfaceId, size: FrameSize) {
         let Some(target) = self.surfaces.get_mut(&surface) else {
             return;
@@ -274,17 +283,8 @@ impl Renderer {
 
         target.size = size;
 
-        if has_new_pixels
-            && !size.is_empty()
-            && let Some(backend) = &mut self.backend
-            && let Err(error) = backend.resize(surface, size)
-        {
-            tracing::error!(
-                error = &*error as &dyn std::error::Error,
-                "graphics stopped while resizing"
-            );
-
-            self.backend = None;
+        if has_new_pixels {
+            self.resized.insert(surface);
         }
     }
 
@@ -313,8 +313,16 @@ impl Renderer {
             ..*frame
         };
 
-        let waits = self.settings.vsync && self.pacing.has_to_wait(surface);
-        let result = backend.render(surface, &frame, target.size, waits);
+        let is_resized = self.resized.remove(&surface);
+        let ready = if is_resized {
+            backend.resize(surface, target.size)
+        } else {
+            Ok(())
+        };
+
+        // The next size may be there already, and a window that waits falls behind the mouse.
+        let waits = self.settings.vsync && !is_resized && self.pacing.has_to_wait(surface);
+        let result = ready.and_then(|()| backend.render(surface, &frame, target.size, waits));
 
         // A skipped frame may not have got as far as uploading its geometry.
         let was_presented = matches!(result, Ok(FrameStatus::Presented));

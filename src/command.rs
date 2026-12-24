@@ -7,7 +7,7 @@
 use crate::accounts::AccountId;
 use crate::accounts::games::Game;
 use crate::accounts::library::AccountDetails;
-use crate::settings::{AccountSort, Arrangement, BannerPosition};
+use crate::settings::{AccountSort, Arrangement, BannerPosition, CustomTheme};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {
@@ -50,6 +50,10 @@ pub(crate) enum Command {
     MoveBanner(Game, Option<BannerPosition>),
     ChooseBanner(Game),
     RemoveBanner(Game),
+
+    /// Opens a theme that somebody shared in the editor.
+    ImportTheme(SharePlace),
+    ExportTheme(Box<CustomTheme>, SharePlace),
 
     /// Opens the search over all accounts, or closes it.
     ToggleSearch,
@@ -97,6 +101,13 @@ pub(crate) struct SavedAccount {
     pub(crate) game: Game,
 
     pub(crate) details: AccountDetails,
+}
+
+/// Where a shared theme comes from or goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SharePlace {
+    File,
+    Clipboard,
 }
 
 /// Where an account form was filled in.

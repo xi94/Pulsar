@@ -3,6 +3,7 @@
 use pgui::prelude::*;
 
 use super::{Options, searchable};
+use crate::command::{Command, SharePlace};
 use crate::screens::library::LibraryView;
 use crate::settings::{
     ANIMATION_SPEED, FONT_SIZE, GLASS_TINT, ROUNDNESS, SECONDARY_FONT_SIZE, SHARE,
@@ -52,7 +53,7 @@ impl Options<'_, '_> {
     fn show_theme_choice(&mut self, page: &mut OptionsUi<'_>) {
         let was_light = self.settings.is_light();
         let themes = &self.settings.custom_themes;
-        let before = match themes.used {
+        let before = match themes.used_index() {
             Some(index) => ThemeChoice::Custom(index),
             None => ThemeChoice::BuiltIn(self.settings.theme.family()),
         };
@@ -81,7 +82,7 @@ impl Options<'_, '_> {
             .map(|(family, name)| (ThemeChoice::BuiltIn(family), name.to_owned()));
 
         let own = themes
-            .list
+            .list()
             .iter()
             .enumerate()
             .map(|(index, theme)| (ThemeChoice::Custom(index), theme.name.clone()));
@@ -96,7 +97,7 @@ impl Options<'_, '_> {
         let edit = OptionRow::new("Name and colors")
             .keywords("theme own custom palette edit change rename delete editor")
             .detail()
-            .shown(themes.used.is_some());
+            .shown(themes.used_index().is_some());
 
         if page.button(edit, "Edit", Icon::Edit) {
             self.theme_editor.edit(self.settings);
@@ -108,6 +109,14 @@ impl Options<'_, '_> {
 
         if page.button(create, "New theme", Icon::Add) {
             self.theme_editor.create(self.settings);
+        }
+
+        let import = OptionRow::new("Shared theme")
+            .description("Opens a theme file, and shows it to you before anything changes.")
+            .keywords("import load file custom palette friend download colour");
+
+        if page.button(import, "Import", Icon::FolderOpen) {
+            self.commands.push(Command::ImportTheme(SharePlace::File));
         }
 
         if (is_light, choice) == (was_light, before) {

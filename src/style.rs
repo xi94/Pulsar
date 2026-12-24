@@ -13,7 +13,11 @@ const NORMAL_SNOW_SPEED: f32 = 1.5;
 
 /// Applies the settings from this frame on. A changed theme fades in.
 pub(crate) fn apply(settings: &Settings, ctx: &mut Context) {
-    let style = of(settings);
+    let mut style = of(settings);
+
+    // Which page is open decides about this one, not the settings alone.
+    style.backdrop.shown = ctx.style().backdrop.shown;
+
     if *ctx.style() != style {
         *ctx.style_mut() = style;
     }
@@ -43,9 +47,11 @@ pub(crate) fn of(settings: &Settings) -> Style {
         backdrop: Backdrop {
             pattern: settings.pattern,
             intensity: settings.pattern_strength,
+            size: settings.pattern_size,
             light: strength(settings.light, settings.light_strength),
             grain: strength(settings.grain, settings.grain_strength),
             weather: weather(settings),
+            ..Backdrop::default()
         },
         font: (settings.font != DEFAULT_FONT).then(|| settings.font.clone()),
         font_sizes: FontSizes {
@@ -78,13 +84,16 @@ pub(crate) fn library_glass(usual: Glass, look: BannerLook) -> Glass {
 }
 
 /// How the banner of a game shows behind the library.
-pub(crate) fn banner(look: BannerLook) -> ArtLook {
+pub(crate) fn banner(look: BannerLook, settings: &Settings) -> ArtLook {
+    let has_pattern = settings.pattern != BackgroundStyle::None;
+
     ArtLook {
         strength: look.strength,
         fade_top: look.fade_top,
         fade_bottom: look.fade_bottom,
         fade_left: look.fade_left,
         fade_right: look.fade_right,
+        hides_pattern: has_pattern && !settings.pattern_over_banners,
     }
 }
 

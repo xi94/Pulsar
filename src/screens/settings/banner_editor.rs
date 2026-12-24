@@ -7,7 +7,9 @@ use pgui::prelude::*;
 use crate::accounts::games::Game;
 use crate::command::{Command, Commands};
 use crate::screens::library::{self, LibraryView};
-use crate::settings::{BANNER_HEIGHT, BANNER_STRENGTH, BannerLook, SHARE, Settings};
+use crate::settings::{
+    BANNER_HEIGHT, BANNER_STRENGTH, BannerLayout, BannerLook, PatternPlace, SHARE, Settings,
+};
 
 const PADDING: f32 = 20.0;
 const ROW_GAP: f32 = 8.0;
@@ -83,6 +85,7 @@ fn show_content(
     const TITLE_GAP: f32 = 2.0;
     const COLUMN_GAP: f32 = 24.0;
     const CONTROLS_WIDTH: f32 = 310.0;
+    const HIDDEN_OPACITY: f32 = 0.35;
 
     /// The body cuts off what sticks out of it, and the first button has a shadow.
     const SHADOW_ROOM: f32 = 10.0;
@@ -120,7 +123,18 @@ fn show_content(
 
             ui.vertical(|ui| {
                 ui.set_spacing(ROW_GAP);
+                show_switch(ui, view.game, settings);
+
+                // Without an image there is nothing to change about it.
+                let is_shown = settings.banner_look(view.game).is_shown;
+                let id = ui.make_id("image_options");
+                let shown = ui.ctx_mut().animate_bool(id, is_shown);
+
+                ui.set_inert(!is_shown);
+                ui.multiply_opacity(HIDDEN_OPACITY + (1.0 - HIDDEN_OPACITY) * shown);
+
                 show_image_buttons(ui, view, commands);
+                show_layouts(ui, view.game, settings);
                 show_sliders(ui, view.game, settings);
             });
         });
@@ -150,21 +164,67 @@ fn show_preview(ui: &mut Ui<'_>, width: f32, view: &LibraryView<'_>, settings: &
     let mut focus = view.banner_focus();
     let mut art = Rect::default();
 
-    let area = Preview::new(size).on_window(scale).show(ui, |ui| {
-        art = view.banner_area(ui.max_rect());
+    let preview = Preview::new(size)
+        .on_window(scale)
+        .pattern(settings.pattern_place != PatternPlace::Settings);
+
+    let area = preview.show(ui, |ui| {
+        let frame = ui.max_rect();
+        art = view.banner_area(frame);
+
+        let id = ui.make_id("image_shown");
+        let is_shown = settings.banner_look(view.game).is_shown;
+        let shown = ui.ctx_mut().animate_bool(id, is_shown);
+        ui.multiply_opacity(shown);
 
         HeroArt::new((view.game, view.has_custom_banner()), view.banner())
             .focus(focus)
             .look(view.banner_look())
-            .radius(ui.style().radii.panel)
+            .framed(frame, ui.style().radii.panel)
+            .window_scale(scale)
             .show(ui, art);
     });
 
-    if let Some(picture) = view.banner()
+    if settings.banner_look(view.game).is_shown
+        && let Some(picture) = view.banner()
         && HeroArt::reposition(ui, picture, art, area, &mut focus)
     {
         let position = library::banner_position(focus);
         settings.move_banner(view.game, Some(position));
+    }
+}
+
+/// Whether the game has an image at all.
+fn show_switch(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
+    const HEIGHT: f32 = 28.0;
+
+    let mut look = settings.banner_look(game);
+    let was_shown = look.is_shown;
+
+    ui.row(HEIGHT, |ui| {
+        ui.add(Label::new("Show an image").style(TextStyle::SecondaryStrong));
+        ui.with_layout(Layout::right_to_left(), |ui| ui.toggle(&mut look.is_shown));
+    });
+
+    if look.is_shown != was_shown {
+        settings.set_banner_look(game, look);
+    }
+}
+
+/// The ready-made layouts, none of which is marked once the user changed something themselves.
+fn show_layouts(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
+    const GROUP_GAP: f32 = 6.0;
+
+    let before = settings.banner_look(game).layout();
+    let mut layout = before;
+    let options = BannerLayout::labelled().map(|(layout, label)| (Some(layout), label));
+
+    ui.add_space(GROUP_GAP);
+    ui.add(Label::new("Layout").style(TextStyle::SecondaryStrong));
+    ui.add(Segmented::new("layout", &mut layout, options).fill_width());
+
+    if let Some(layout) = layout.filter(|_| layout != before) {
+        settings.set_banner_look(game, BannerLook::of(layout));
     }
 }
 
@@ -228,18 +288,18 @@ fn show_sliders(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
         show_slider(ui, side, fade, usual, SHARE);
     }
 
-    ui.add_space(GROUP_GAP);
-    let fill = Button::new("Fill the window, no fades")
-        .height(BUTTON_HEIGHT)
-        .enabled(look != BannerLook::FULL_WINDOW)
-        .fill_width();
-
-    if ui.add(fill).clicked() {
-        look = BannerLook::FULL_WINDOW;
-    }
-
     if look != before {
         settings.set_banner_look(game, look);
+    }
+
+    ui.add_space(GROUP_GAP);
+    let share = Button::new("Use this look for all games")
+        .height(BUTTON_HEIGHT)
+        .enabled(!settings.is_banner_look_shared(game))
+        .fill_width();
+
+    if ui.add(share).clicked() {
+        settings.share_banner_look(game);
     }
 }
 

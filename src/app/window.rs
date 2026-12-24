@@ -13,7 +13,7 @@ use crate::screens::login_card::LoginCard;
 use crate::screens::rail::{self, RailView};
 use crate::screens::settings::{SettingsScreen, SettingsView};
 use crate::screens::update_status;
-use crate::settings::Settings;
+use crate::settings::{PatternPlace, Settings};
 use crate::style;
 
 /// The height of the window's buttons. Pages start below them.
@@ -40,6 +40,15 @@ struct Scene {
 impl Scene {
     fn library_shown(&self) -> f32 {
         (1.0 - self.settings_shown) * (1.0 - self.covered)
+    }
+
+    /// How much of the pattern there is to see behind the pages that `place` asks for.
+    fn pattern_shown(&self, place: PatternPlace) -> f32 {
+        match place {
+            PatternPlace::Everywhere => 1.0,
+            PatternPlace::Library => self.library_shown(),
+            PatternPlace::Settings => self.settings_shown * (1.0 - self.covered),
+        }
     }
 
     /// How visible the library and the settings are. One is gone before the other comes. Two pages of
@@ -101,8 +110,12 @@ impl Screens {
         let mut page = scene.page(ui, opacity);
         page.set_inert(scene.library_shown() < 1.0);
 
-        let look = view.settings.banner_look(view.game);
-        let glass = style::library_glass(page.style().glass, look);
+        let usual = page.style().glass;
+        let glass = if view.settings.shows_banner(view.game) {
+            style::library_glass(usual, view.settings.banner_look(view.game))
+        } else {
+            usual
+        };
 
         page.with_glass(glass, |page| {
             self.library.show(page, view, scene.window, commands);
@@ -214,13 +227,24 @@ impl Pulsar {
         self.lock.animate(ui);
         let settings_id = ui.make_id("settings_page");
 
-        Scene {
+        let scene = Scene {
             window,
             title_bar: window.with_size(window.w, TITLE_BAR.max(top_margin)),
             top_margin,
             settings_shown: ui.ctx_mut().animate_bool(settings_id, self.shows_settings),
             covered: self.lock.cover(),
+        };
+
+        let pattern_shown = scene.pattern_shown(self.settings.pattern_place);
+        let backdrop = &mut ui.ctx_mut().style_mut().backdrop;
+
+        // The background is already drawn when the page is known, so it follows a frame later.
+        if backdrop.shown != pattern_shown {
+            backdrop.shown = pattern_shown;
+            ui.ctx().request_repaint();
         }
+
+        scene
     }
 
     /// Shows the update status beside the button of the app menu, and the window about it.

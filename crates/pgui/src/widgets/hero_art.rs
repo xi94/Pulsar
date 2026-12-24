@@ -52,6 +52,9 @@ pub struct ArtLook {
     pub fade_bottom: f32,
     pub fade_left: f32,
     pub fade_right: f32,
+
+    /// Keeps the window's pattern off the art. It only shows where the art fades out.
+    pub hides_pattern: bool,
 }
 
 impl Default for ArtLook {
@@ -63,6 +66,7 @@ impl Default for ArtLook {
             fade_bottom: 1.0,
             fade_left: 0.55,
             fade_right: 0.0,
+            hides_pattern: false,
         }
     }
 }
@@ -76,6 +80,7 @@ impl ArtLook {
             fade_bottom: 0.0,
             fade_left: 0.0,
             fade_right: 0.0,
+            hides_pattern: false,
         }
     }
 
@@ -146,7 +151,8 @@ pub struct HeroArt {
     picture: Option<Texture>,
     focus: Vec2,
     look: ArtLook,
-    radius: f32,
+    frame: Option<(Rect, f32)>,
+    window_scale: f32,
 }
 
 /// A picture, where it is, and the part of it that is shown.
@@ -174,7 +180,8 @@ impl HeroArt {
             picture,
             focus: Vec2::new(0.5, 0.5),
             look: ArtLook::default(),
-            radius: 0.0,
+            frame: None,
+            window_scale: 1.0,
         }
     }
 
@@ -191,9 +198,31 @@ impl HeroArt {
         self
     }
 
-    /// Rounds the corners, for art inside a frame that has round ones.
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
+    /// Rounds the corners that lie in those of `frame`, which are round themselves.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn art_in_a_preview(ui: &mut Ui<'_>, picture: Option<Texture>) {
+    ///     Preview::new(Vec2::new(320.0, 200.0)).show(ui, |ui| {
+    ///         let frame = ui.max_rect();
+    ///         let upper_half = Rect::new(frame.x, frame.y, frame.w, frame.h * 0.5);
+    ///         let radius = ui.style().radii.panel;
+    ///
+    ///         HeroArt::new("art", picture)
+    ///             .framed(frame, radius)
+    ///             .show(ui, upper_half);
+    ///     });
+    /// }
+    /// ```
+    pub fn framed(mut self, frame: Rect, radius: f32) -> Self {
+        self.frame = Some((frame, radius));
+        self
+    }
+
+    /// Fits the art to a [preview](crate::containers::Preview::on_window) that shows the window at another scale.
+    pub fn window_scale(mut self, scale: f32) -> Self {
+        self.window_scale = scale;
         self
     }
 
@@ -226,8 +255,21 @@ impl HeroArt {
 
         let mut painter = ui.painter();
         let opacity = self.look.opacity(&painter);
-        let radii = painter.radii(self.radius);
+        let radii = self.frame.map_or(CornerRadii::SQUARE, |(frame, radius)| {
+            corners_in(area, frame, painter.radii(radius))
+        });
+
         let arriving = ease_in_out(state.progress);
+
+        // The pattern has to be gone below both pictures before the first of them is drawn.
+        if let Some((leaving, amount)) = state.leaving {
+            let cover = amount * (1.0 - arriving);
+            hide_pattern(&mut painter, radii, leaving, cover, self.window_scale);
+        }
+
+        if let Some(current) = state.current {
+            hide_pattern(&mut painter, radii, current, arriving, self.window_scale);
+        }
 
         if let Some((leaving, amount)) = state.leaving {
             let under = amount * amount_under(arriving, opacity);
@@ -330,6 +372,113 @@ fn focus_per_pixel(picture: Texture, area: Rect) -> Vec2 {
     )
 }
 
+/// A piece of the art between two cuts in each direction, small enough for its fades to look smooth.
+#[derive(Debug, Clone, Copy)]
+struct Cell {
+    rect: Rect,
+    radii: CornerRadii,
+
+    /// Where it is within the art, from 0 to 1 in both directions.
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+}
+
+impl Cell {
+    /// Blends between the colours that `color` has at the corners, for the opacity there.
+    fn shade(&self, look: ArtLook, color: Color, opacity: f32) -> Gradient {
+        let shade = |x, y| color.with_alpha(to_alpha(opacity * look.mask_at(x, y)));
+
+        Gradient {
+            top_left: shade(self.left, self.top),
+            top_right: shade(self.right, self.top),
+            bottom_left: shade(self.left, self.bottom),
+            bottom_right: shade(self.right, self.bottom),
+        }
+    }
+}
+
+/// The corners of `area` that are also corners of `frame` get its `radii`, and the others are square.
+fn corners_in(area: Rect, frame: Rect, radii: CornerRadii) -> CornerRadii {
+    const TOLERANCE: f32 = 0.5;
+
+    let meets = |own: f32, edge: f32| (own - edge).abs() <= TOLERANCE;
+    let (left, right) = (meets(area.x, frame.x), meets(area.right(), frame.right()));
+    let (top, bottom) = (meets(area.y, frame.y), meets(area.bottom(), frame.bottom()));
+
+    let at = |x: bool, y: bool, radius: f32| if x && y { radius } else { 0.0 };
+    CornerRadii::new(
+        at(left, top, radii.top_left),
+        at(right, top, radii.top_right),
+        at(right, bottom, radii.bottom_right),
+        at(left, bottom, radii.bottom_left),
+    )
+}
+
+fn cells(shown: Shown, corners: CornerRadii) -> Vec<Cell> {
+    let (look, area) = (shown.look, shown.area);
+    let columns = cuts(look.fade_left, look.fade_right);
+    let rows = cuts(look.fade_top, look.fade_bottom);
+
+    let mut cells = Vec::with_capacity(columns.len() * rows.len());
+    for row in rows.windows(2) {
+        for column in columns.windows(2) {
+            let (left, right) = (column[0], column[1]);
+            let (top, bottom) = (row[0], row[1]);
+
+            // Only the cells in the corners of the art have a round one.
+            let at = |x: bool, y: bool, radius: f32| if x && y { radius } else { 0.0 };
+            let (is_first, is_last) = (left <= 0.0, right >= 1.0);
+            let (is_top, is_bottom) = (top <= 0.0, bottom >= 1.0);
+
+            cells.push(Cell {
+                rect: Rect::new(
+                    area.x + area.w * left,
+                    area.y + area.h * top,
+                    area.w * (right - left),
+                    area.h * (bottom - top),
+                ),
+                radii: CornerRadii {
+                    top_left: at(is_first, is_top, corners.top_left),
+                    top_right: at(is_last, is_top, corners.top_right),
+                    bottom_left: at(is_first, is_bottom, corners.bottom_left),
+                    bottom_right: at(is_last, is_bottom, corners.bottom_right),
+                },
+                left,
+                right,
+                top,
+                bottom,
+            });
+        }
+    }
+
+    cells
+}
+
+/// Takes the window's pattern away below the art, as far as the art covers it.
+fn hide_pattern(
+    painter: &mut Painter<'_>,
+    corners: CornerRadii,
+    shown: Shown,
+    amount: f32,
+    window_scale: f32,
+) {
+    if !shown.look.hides_pattern || amount <= 0.0 {
+        return;
+    }
+
+    let window = painter.theme().window;
+    let start = Vec2::new(shown.area.x, shown.area.y);
+
+    painter.clipped(shown.area, |painter| {
+        for cell in cells(shown, corners) {
+            let cover = cell.shade(shown.look, window, amount);
+            painter.cover_pattern(cell.rect, cell.radii, cover, start, window_scale);
+        }
+    });
+}
+
 fn paint_art(painter: &mut Painter<'_>, corners: CornerRadii, shown: Shown, opacity: f32) {
     if opacity <= 0.0 {
         return;
@@ -337,55 +486,18 @@ fn paint_art(painter: &mut Painter<'_>, corners: CornerRadii, shown: Shown, opac
 
     let (picture, area) = (shown.picture, shown.area);
     let crop = UvRect::cover_focused(area.w / area.h.max(1.0), picture.aspect(), shown.focus);
-    let tint_at = |x: f32, y: f32| {
-        let mask = shown.look.mask_at(x, y);
-        Color::WHITE.with_alpha(to_alpha(opacity * mask))
-    };
-
-    let columns = cuts(shown.look.fade_left, shown.look.fade_right);
-    let rows = cuts(shown.look.fade_top, shown.look.fade_bottom);
 
     painter.clipped(area, |painter| {
-        for row in rows.windows(2) {
-            for column in columns.windows(2) {
-                let (left, right) = (column[0], column[1]);
-                let (top, bottom) = (row[0], row[1]);
+        for cell in cells(shown, corners) {
+            let shade = cell.shade(shown.look, Color::WHITE, opacity);
+            let uv = UvRect {
+                u0: lerp(crop.u0, crop.u1, cell.left),
+                v0: lerp(crop.v0, crop.v1, cell.top),
+                u1: lerp(crop.u0, crop.u1, cell.right),
+                v1: lerp(crop.v0, crop.v1, cell.bottom),
+            };
 
-                let cell = Rect::new(
-                    area.x + area.w * left,
-                    area.y + area.h * top,
-                    area.w * (right - left),
-                    area.h * (bottom - top),
-                );
-
-                let uv = UvRect {
-                    u0: lerp(crop.u0, crop.u1, left),
-                    v0: lerp(crop.v0, crop.v1, top),
-                    u1: lerp(crop.u0, crop.u1, right),
-                    v1: lerp(crop.v0, crop.v1, bottom),
-                };
-
-                let shade = Gradient {
-                    top_left: tint_at(left, top),
-                    top_right: tint_at(right, top),
-                    bottom_left: tint_at(left, bottom),
-                    bottom_right: tint_at(right, bottom),
-                };
-
-                // Only the cells in the corners of the art have a round one.
-                let at = |x: bool, y: bool, radius: f32| if x && y { radius } else { 0.0 };
-                let (is_first, is_last) = (left <= 0.0, right >= 1.0);
-                let (is_top, is_bottom) = (top <= 0.0, bottom >= 1.0);
-
-                let radii = CornerRadii {
-                    top_left: at(is_first, is_top, corners.top_left),
-                    top_right: at(is_last, is_top, corners.top_right),
-                    bottom_left: at(is_first, is_bottom, corners.bottom_left),
-                    bottom_right: at(is_last, is_bottom, corners.bottom_right),
-                };
-
-                painter.shaded_image(cell, picture.id, radii, uv, shade);
-            }
+            painter.shaded_image(cell.rect, picture.id, cell.radii, uv, shade);
         }
     });
 }
@@ -415,6 +527,19 @@ mod tests {
         }
 
         assert_eq!(cuts(look.fade_left, look.fade_right), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn only_corners_in_the_corners_of_the_frame_are_round() {
+        let frame = Rect::new(10.0, 10.0, 200.0, 100.0);
+        let upper_half = Rect::new(10.0, 10.0, 200.0, 50.0);
+        let radii = CornerRadii::all(8.0);
+
+        assert_eq!(corners_in(frame, frame, radii), radii);
+        assert_eq!(
+            corners_in(upper_half, frame, radii),
+            CornerRadii::new(8.0, 8.0, 0.0, 0.0)
+        );
     }
 
     #[test]

@@ -19,12 +19,10 @@ use pgui::containers::TileListResponse;
 use pgui::prelude::*;
 
 use self::form::FormDialog;
-pub(crate) use self::sample::{
-    SampleAccounts, show_border_sample, show_card_sample, show_emblem_sample,
-};
+pub(crate) use self::sample::{SampleAccounts, show_border_sample, show_emblem_sample};
 pub(crate) use self::standing::{
-    avatar, compact_rank_width, large_avatar, plain_avatar, show_compact_rank, show_rank_line,
-    show_small_rank, tier_ringed_avatar,
+    avatar, compact_rank_width, plain_avatar, show_compact_rank, show_small_rank,
+    small_winged_avatar, tier_ringed_avatar,
 };
 use crate::art::{Art, Picture};
 use crate::command::{Command, Commands, ProfileSite};
@@ -106,7 +104,7 @@ impl LibraryView<'_> {
     }
 
     pub(crate) fn banner_look(&self) -> ArtLook {
-        style::banner(self.settings.banner_look(self.game))
+        style::banner(self.settings.banner_look(self.game), self.settings)
     }
 
     /// The part of the window that the banner covers.
@@ -261,6 +259,14 @@ impl LibraryScreen {
 
     /// Shows the game's art behind the page.
     pub(crate) fn show_banner(&self, ui: &mut Ui<'_>, view: &LibraryView<'_>, window: Rect) {
+        let id = ui.make_id("banner_shown");
+        let is_shown = view.settings.shows_banner(view.game);
+        let shown = ui.ctx_mut().animate_bool(id, is_shown);
+        if shown <= 0.0 {
+            return;
+        }
+
+        ui.multiply_opacity(shown);
         let key = (view.game, view.has_custom_banner());
         let focus = self.moving_banner.unwrap_or_else(|| view.banner_focus());
 
@@ -394,10 +400,11 @@ impl LibraryScreen {
         view: &LibraryView<'_>,
         commands: &mut Commands,
     ) {
-        if ui
-            .menu_item_with_icon(Icon::Image, "Reposition banner")
-            .clicked()
-        {
+        let reposition = MenuItem::new("Reposition banner")
+            .icon(Icon::Image)
+            .enabled(view.settings.shows_banner(view.game));
+
+        if ui.add(reposition).clicked() {
             self.moving_banner = Some(view.banner_focus());
         }
 

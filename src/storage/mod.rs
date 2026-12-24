@@ -1,4 +1,4 @@
-//! The files Pulsar keeps: the settings, the encrypted accounts and the user's own banners.
+//! The files Pulsar keeps: the settings, the encrypted accounts and the user's own themes and banners.
 //!
 //! Every file is replaced in one step and the version before it stays next to it as a `.bak`, so
 //! a crash or a full disk never costs more than the last change. When a file does not load, it is
@@ -7,6 +7,7 @@
 pub(crate) mod crypto;
 mod error;
 mod hex;
+mod themes;
 mod vault_file;
 
 use std::fs::{self, File};
@@ -21,10 +22,13 @@ use crate::settings::Settings;
 use crate::storage::crypto::{DataKey, NONCE_SIZE, Sealed, TAG_SIZE};
 
 pub(crate) use error::{Error, Result};
+use themes::ThemeFolder;
+pub(crate) use themes::read_theme;
 
 const FORMAT_VERSION: u32 = 1;
 const SETTINGS_FILE: &str = "settings.json";
 const VAULT_FILE: &str = "accounts.vault";
+const THEMES_FOLDER: &str = "themes";
 const BANNERS_FOLDER: &str = "banners";
 const PROFILE_PICTURES_FOLDER: &str = "profile_icons";
 
@@ -45,6 +49,7 @@ struct Envelope {
 #[derive(Debug)]
 pub(crate) struct Storage {
     folder: PathBuf,
+    themes: ThemeFolder,
     settings_are_safe: bool,
     vault_is_safe: bool,
 
@@ -62,6 +67,7 @@ impl Storage {
     pub(crate) fn open(folder: PathBuf) -> Result<Self> {
         fs::create_dir_all(&folder).map_err(Error::file("create", &folder))?;
         Ok(Self {
+            themes: ThemeFolder::new(folder.join(THEMES_FOLDER)),
             folder,
             settings_are_safe: true,
             vault_is_safe: true,
@@ -92,7 +98,8 @@ impl Storage {
         self.folder.join(VAULT_FILE)
     }
 
-    /// Reads the settings, or gives the defaults when there are none yet.
+    /// Reads the settings and the user's themes, or gives the defaults when there are none yet. A theme
+    /// that cannot be read is left out, and its file stays as it is.
     ///
     /// # Errors
     ///
@@ -109,11 +116,12 @@ impl Storage {
         });
 
         let settings = loaded.and_then(|settings| {
-            let settings = settings.unwrap_or_default();
+            let mut settings = settings.unwrap_or_default();
             if settings.master_key.is_none() && self.vault_path().exists() {
                 return Err(Error::VaultWithoutKey);
             }
 
+            self.themes.load_into(&mut settings.custom_themes);
             Ok(settings)
         });
 
@@ -122,17 +130,20 @@ impl Storage {
         settings
     }
 
-    /// Saves the settings.
+    /// Saves the user's themes and then the settings, which may be the last place that still has a theme
+    /// from an older version.
     ///
     /// # Errors
     ///
-    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when the file
+    /// Fails with [`Error::SavingPaused`] after the settings did not load, and when one of the files
     /// cannot be written.
-    pub(crate) fn save_settings(&self, settings: &Settings) -> Result<()> {
+    pub(crate) fn save_settings(&mut self, settings: &Settings) -> Result<()> {
         let path = self.settings_path();
         if !self.settings_are_safe {
             return Err(Error::SavingPaused { path });
         }
+
+        self.themes.save(settings.custom_themes.list())?;
 
         let text = serde_json::to_vec_pretty(settings).map_err(Error::Encode)?;
         write_atomically(&path, &text)

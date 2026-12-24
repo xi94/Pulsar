@@ -178,16 +178,11 @@ pub(super) fn winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32
     with_level(view, account, winged)
 }
 
-/// The profile picture for a dialog that is about this account alone.
-pub(crate) fn large_avatar(view: &LibraryView<'_>, account: &Account) -> Avatar {
-    const PLAIN_SIZE: f32 = 84.0;
-    const WINGED_SIZE: f32 = 76.0;
+/// The profile picture for the head of a window, beside a few lines of text.
+pub(crate) fn small_winged_avatar(view: &LibraryView<'_>, account: &Account) -> Avatar {
+    const SIZE: f32 = 48.0;
 
-    if framed_tier(view, account).is_some() {
-        winged_avatar(view, account, WINGED_SIZE).with_ornament_room()
-    } else {
-        avatar(view, Some(account), PLAIN_SIZE).framed()
-    }
+    winged_avatar(view, account, SIZE).with_ornament_room()
 }
 
 /// How far a tier's wings reach above and below the middle of the profile picture, as multiples of
@@ -281,59 +276,6 @@ pub(super) fn show_rank(
             show_unranked_text(ui, view.level_of(account, game));
         }
     }
-}
-
-/// Shows an account's rank on one line in the middle: the emblem, the tier, and how it stands there.
-/// Shows nothing for an account whose rank is not known.
-pub(crate) fn show_rank_line(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
-    const EMBLEM: f32 = 39.0;
-    const GAP: f32 = 8.0;
-    const UNRANKED_OPACITY: f32 = 0.55;
-
-    let Some(game) = view.ranked() else {
-        return;
-    };
-
-    let rank = account.stats.main_rank(game);
-
-    let (opacity, color) = match account.standing(game) {
-        Standing::Ranked => (1.0, tier_color(rank.tier).unwrap_or(ui.theme().text)),
-        Standing::Unranked => (UNRANKED_OPACITY, ui.theme().text_faint),
-        _ => return,
-    };
-
-    let picture = emblem(view, rank.tier, rank.division);
-    let mut words = vec![tier_label(rank.label(game), readable(ui, color))];
-    if let Some(detail) = rank_line_detail(game, rank) {
-        words.push(Label::new(detail).style(TextStyle::Secondary).dim());
-    }
-
-    ui.centered_row(GAP, |ui| {
-        let size = Vec2::new(EMBLEM, EMBLEM);
-
-        match picture {
-            Some(picture) => {
-                ui.add(emblem_image(picture, size, opacity));
-            }
-            None => {
-                ui.allocate_space(size);
-            }
-        }
-
-        ui.add(TextLine::new(words).gap(GAP));
-    });
-}
-
-/// The points and the win rate, such as "64 LP · 54% win rate". Valorant shares neither.
-fn rank_line_detail(game: RankedGame, rank: &QueueRank) -> Option<String> {
-    let share = match game {
-        RankedGame::League => "win rate",
-        RankedGame::Tactics => "top 4",
-        RankedGame::Valorant => return None,
-    };
-
-    let percent = rank.win_rate()?;
-    Some(format!("{} LP · {percent}% {share}", rank.lp))
 }
 
 const COMPACT_EMBLEM: f32 = 28.0;

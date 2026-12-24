@@ -9,6 +9,7 @@ mod background;
 mod banner_editor;
 mod security;
 mod theme_editor;
+mod theme_preview;
 
 use pgui::GraphicsApi;
 use pgui::prelude::*;
@@ -17,7 +18,7 @@ use self::banner_editor::BannerEditor;
 use self::theme_editor::ThemeEditor;
 use super::library::{LibraryView, SampleAccounts};
 use crate::command::{Command, Commands};
-use crate::settings::Settings;
+use crate::settings::{CustomTheme, Settings};
 
 const NAV_WIDTH: f32 = 236.0;
 const NAV_MARGIN: Margin = Margin {
@@ -139,6 +140,11 @@ impl SettingsScreen {
         self.theme_editor.close();
     }
 
+    /// Opens the theme editor with a theme that somebody shared.
+    pub(crate) fn import_theme(&mut self, theme: CustomTheme, settings: &Settings) {
+        self.theme_editor.import(theme, settings);
+    }
+
     /// Shows the page in the space of `ui`. Changes go into `settings` right away.
     pub(crate) fn show(
         &mut self,
@@ -152,7 +158,7 @@ impl SettingsScreen {
             .show(ui, &view.library, settings, commands);
 
         self.theme_editor
-            .show(ui, &view.library, settings, &mut self.samples);
+            .show(ui, &view.library, settings, &mut self.samples, commands);
 
         self.take_shortcuts(ui);
         self.show_nav(ui, commands);

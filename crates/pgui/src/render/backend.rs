@@ -66,12 +66,17 @@ pub(crate) trait Backend {
     fn destroy_texture(&mut self, id: TextureId);
 }
 
-/// Whether the weather goes on top of the command at `index`.
+/// The command that the weather goes on top of, if there is any background to fall in front of.
 ///
-/// It falls between the window's background, which is always drawn first, and everything else. Later
-/// commands with the same shader are only samples of patterns.
-pub(crate) fn has_weather_on_top(index: usize, command: &DrawCommand) -> bool {
-    index == 0 && command.shader == ShaderKind::Backdrop
+/// The window's background is always drawn first. What covers its pattern comes right after it, and
+/// later commands with the same shader are only samples of patterns.
+pub(crate) fn below_weather(commands: &[DrawCommand]) -> Option<usize> {
+    let is_background = |command: &DrawCommand| command.shader == ShaderKind::Backdrop;
+    let covers_pattern =
+        |command: &&DrawCommand| is_background(command) && command.rounded_box.pattern_shown <= 0.0;
+
+    let (first, rest) = commands.split_first()?;
+    is_background(first).then(|| rest.iter().take_while(covers_pattern).count())
 }
 
 /// The textures of a backend by their id. The slots of freed textures are used again.
@@ -117,6 +122,31 @@ impl<T> TextureSlots<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::graphics::{DrawList, Gradient};
+    use crate::{Color, CornerRadii, Rect, Vec2};
+
+    #[test]
+    fn weather_falls_in_front_of_what_covers_the_pattern() {
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let corners = CornerRadii::default();
+        let color = Gradient::flat(Color::BLACK);
+
+        let mut list = DrawList::default();
+        assert_eq!(below_weather(list.commands()), None);
+
+        list.add_backdrop(area, color, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(0));
+
+        list.add_plain_backdrop(area, corners, color, Vec2::ZERO, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(1));
+
+        // A preview of the background is a part of the page.
+        list.add_backdrop_miniature(area, corners, Color::BLACK, 0.5, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(1));
+    }
 
     #[test]
     fn slots_are_used_again_once_freed() {

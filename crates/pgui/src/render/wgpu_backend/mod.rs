@@ -16,7 +16,7 @@ use textures::TextureEntry;
 use crate::error::{Error, GraphicsError, Result};
 use crate::graphics::draw_list::{DrawList, ShaderKind};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
-use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, has_weather_on_top};
+use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, below_weather};
 use crate::render::plan::{
     BlurPass, BlurPlan, BlurShader, EffectUniform, FrameSize, GlassRun, ViewportUniform, blur_plan,
     scissor_for,
@@ -316,6 +316,7 @@ impl WgpuBackend {
         let no_effect = self.arena.push(&EffectUniform::default());
 
         let mut glass = GlassRun::default();
+        let below_weather = below_weather(frame.draw_list.commands());
 
         for (index, command) in frame.draw_list.commands().iter().enumerate() {
             if let Some(plan) = glass.blur_before(command, size) {
@@ -330,7 +331,7 @@ impl WgpuBackend {
                 effect,
             });
 
-            if has_weather_on_top(index, command) {
+            if below_weather == Some(index) {
                 self.steps.push(Step::Weather);
             }
         }

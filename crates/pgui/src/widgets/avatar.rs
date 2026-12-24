@@ -3,7 +3,7 @@
 use crate::graphics::{Texture, UvRect};
 use crate::style::{TextStyle, Theme};
 use crate::ui::{Align2, Painter, Response, Sense, Ui, Widget};
-use crate::{Color, Rect};
+use crate::{Color, Rect, Vec2};
 
 /// Where an ornament lies around an [`Avatar`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -109,6 +109,21 @@ impl Avatar {
         self.is_framed = true;
         self
     }
+
+    /// The space it takes, for a row that is as tall as its avatar.
+    pub fn size(&self) -> Vec2 {
+        let (_, room) = self.face_and_room();
+        room.size()
+    }
+
+    /// The picture in the origin, and the space around it.
+    fn face_and_room(&self) -> (Rect, Rect) {
+        let face = Rect::new(0.0, 0.0, self.size, self.size);
+        let ornament = self.ornament.filter(|_| self.has_ornament_room);
+        let room = ornament.map_or(face, |ornament| ornament_room(face, ornament));
+
+        (face, room)
+    }
 }
 
 impl Widget for Avatar {
@@ -119,11 +134,7 @@ impl Widget for Avatar {
         const RING_OPACITY: f32 = 0.9;
 
         // Where everything is around a face in the origin, which only the room around it moves.
-        let face = Rect::new(0.0, 0.0, self.size, self.size);
-        let room = match self.ornament.filter(|_| self.has_ornament_room) {
-            Some(ornament) => ornament_room(face, ornament),
-            None => face,
-        };
+        let (face, room) = self.face_and_room();
 
         let response = ui.allocate(room.size(), Sense::DISPLAY);
         let face = ui
@@ -194,8 +205,9 @@ fn ornament_room(face: Rect, ornament: AvatarOrnament) -> Rect {
     let middle = face.center().y;
     let top = middle - ornament.above.max(0.5) * face.h;
     let bottom = middle + ornament.below.max(0.5) * face.h;
+    let width = ornament.width.max(1.0) * face.w;
 
-    Rect::new(face.x, top, face.w, bottom - top)
+    Rect::new(face.center().x - width * 0.5, top, width, bottom - top)
 }
 
 fn ornament_area(face: Rect, ornament: AvatarOrnament) -> Rect {

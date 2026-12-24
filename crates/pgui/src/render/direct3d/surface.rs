@@ -10,7 +10,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
-    DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
+    DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_RGBA, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
     DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_DISCARD,
     DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISwapChain1,
 };
@@ -121,13 +121,25 @@ impl Surface {
         Ok(())
     }
 
-    /// Shows what was drawn into the window's targets.
+    /// Shows what was drawn into the window's targets. Where the window has already grown past the
+    /// picture, `behind` shows.
     pub(super) fn present(
         &self,
         context: &ID3D11DeviceContext,
+        behind: [f32; 4],
         waits_for_display: bool,
     ) -> DirectXResult<FrameStatus> {
         self.targets.resolve_to_window(context, &self.swap_chain)?;
+
+        if self.composition.is_none() {
+            let [r, g, b, a] = behind;
+
+            // SAFETY: The colour is copied.
+            unsafe {
+                self.swap_chain
+                    .SetBackgroundColor(&DXGI_RGBA { r, g, b, a })?;
+            }
+        }
 
         let interval = u32::from(waits_for_display);
         // SAFETY: Nothing has to stay valid after the call.

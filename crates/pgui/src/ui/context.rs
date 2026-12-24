@@ -366,8 +366,13 @@ impl Context {
 
         if self.flyout.is_none() {
             let window = self.theme.current().window;
-            self.layers[Layer::Background.index()]
-                .add_backdrop(self.screen, Gradient::flat(window));
+            let pattern_shown = self.style.backdrop.shown;
+
+            self.layers[Layer::Background.index()].add_backdrop(
+                self.screen,
+                Gradient::flat(window),
+                pattern_shown,
+            );
         }
     }
 

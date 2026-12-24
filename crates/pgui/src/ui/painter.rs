@@ -280,12 +280,29 @@ impl<'a> Painter<'a> {
     }
 
     /// The upper left part of the window's own background at another `scale`, such as 0.5 for half its
-    /// size.
-    pub fn window_miniature(&mut self, rect: Rect, radius: f32, scale: f32) {
+    /// size, with or without its pattern.
+    pub fn window_miniature(&mut self, rect: Rect, radius: f32, scale: f32, has_pattern: bool) {
+        let pattern_shown = if has_pattern { 1.0 } else { 0.0 };
         let color = self.fade(self.theme().window);
         let radii = self.radii(radius);
         self.list()
-            .add_backdrop_miniature(rect, radii, color, scale);
+            .add_backdrop_miniature(rect, radii, color, scale, pattern_shown);
+    }
+
+    /// Covers the pattern of the window's background with the same background without one, as far as
+    /// the opacities in `cover` say. `start` and `scale` are those of the background: zero and 1 for
+    /// the window itself.
+    pub(crate) fn cover_pattern(
+        &mut self,
+        rect: Rect,
+        radii: CornerRadii,
+        cover: Gradient,
+        start: Vec2,
+        scale: f32,
+    ) {
+        let cover = self.fade_gradient(cover);
+        self.list()
+            .add_plain_backdrop(rect, radii, cover, start, scale);
     }
 
     // ---- Depth ------------------------------------------------------------------------------------

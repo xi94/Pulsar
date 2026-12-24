@@ -135,10 +135,13 @@ pub struct RoundedBoxParams {
 
     /// How large the window's background is drawn, up to 1 for its real size.
     pub backdrop_scale: f32,
+
+    /// How much of its pattern the window's background shows, from 0 to 1.
+    pub pattern_shown: f32,
 }
 
 impl RoundedBoxParams {
-    const fn backdrop(scale: f32) -> Self {
+    const fn backdrop(scale: f32, pattern_shown: f32) -> Self {
         Self {
             quad_width: 0.0,
             quad_height: 0.0,
@@ -146,6 +149,7 @@ impl RoundedBoxParams {
             edge_width: 0.0,
             line_width: 0.0,
             backdrop_scale: scale,
+            pattern_shown,
         }
     }
 }
@@ -1031,8 +1035,13 @@ impl DrawList {
     }
 
     /// The window background: the backdrop shader adds the user's pattern, light and grain on top of the gradient.
-    pub fn add_backdrop(&mut self, rect: Rect, gradient: Gradient) {
-        self.target(ShaderKind::Backdrop, None, RoundedBoxParams::backdrop(1.0));
+    pub fn add_backdrop(&mut self, rect: Rect, gradient: Gradient, pattern_shown: f32) {
+        self.target(
+            ShaderKind::Backdrop,
+            None,
+            RoundedBoxParams::backdrop(1.0, pattern_shown),
+        );
+
         self.push_gradient_quad(rect, UvRect::everywhere(Vec2::ZERO), gradient);
 
         let weakest = gradient
@@ -1065,7 +1074,7 @@ impl DrawList {
         self.target(
             ShaderKind::Backdrop,
             None,
-            RoundedBoxParams::backdrop(scale),
+            RoundedBoxParams::backdrop(scale, 1.0),
         );
 
         self.push_rounded(
@@ -1084,21 +1093,56 @@ impl DrawList {
         radii: CornerRadii,
         color: Color,
         scale: f32,
+        pattern_shown: f32,
     ) {
-        let start = self.transform.point(Vec2::new(rect.x, rect.y));
-        let start = Vec2::new(
-            (start.x * self.pixel_scale).round(),
-            (start.y * self.pixel_scale).round(),
-        );
+        let start = self.backdrop_start(Vec2::new(rect.x, rect.y));
 
         self.note_cover(rect, color);
         self.target(
             ShaderKind::Backdrop,
             None,
-            RoundedBoxParams::backdrop(scale),
+            RoundedBoxParams::backdrop(scale, pattern_shown),
         );
 
         self.push_rounded(rect, radii, UvRect::everywhere(start), color.to_packed());
+    }
+
+    /// Covers the pattern of a window background at `scale` that starts at `start`, with the same
+    /// background without one. The opacities of `gradient` say how much of the pattern goes.
+    pub fn add_plain_backdrop(
+        &mut self,
+        rect: Rect,
+        radii: CornerRadii,
+        gradient: Gradient,
+        start: Vec2,
+        scale: f32,
+    ) {
+        let uv = UvRect::everywhere(self.backdrop_start(start));
+        let scale = scale * self.transform.factor;
+
+        self.target(
+            ShaderKind::Backdrop,
+            None,
+            RoundedBoxParams::backdrop(scale, 0.0),
+        );
+
+        if radii.is_square() {
+            self.push_gradient_quad(rect, uv, gradient);
+        } else {
+            self.push_rounded_fan(rect, radii, uv, |point| {
+                gradient.at(rect, point).to_packed()
+            });
+        }
+    }
+
+    /// Where a window background that starts at `point` does so on the screen, in whole pixels.
+    fn backdrop_start(&self, point: Vec2) -> Vec2 {
+        let start = self.transform.point(point);
+
+        Vec2::new(
+            (start.x * self.pixel_scale).round(),
+            (start.y * self.pixel_scale).round(),
+        )
     }
 
     /// Frosted glass: a copy of everything drawn so far, inside the shape, blurred with a Gaussian whose

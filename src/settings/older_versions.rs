@@ -90,10 +90,10 @@ fn migrate_custom_themes(themes: &mut Value) {
 /// Whoever still has a former accent of a default theme gets the new one.
 fn migrate_accent(values: &mut Map<String, Value>) {
     // A theme of the user's own is newer than those accents, so one in there was picked on purpose.
-    let has_custom_theme = values
-        .get("custom_themes")
-        .and_then(|themes| themes.get("used"))
-        .is_some_and(|used| !used.is_null());
+    let has_custom_theme = values.get("custom_themes").is_some_and(|themes| {
+        let is_set = |key| themes.get(key).is_some_and(|used: &Value| !used.is_null());
+        is_set("current") || is_set("used")
+    });
 
     if has_custom_theme {
         return;
@@ -157,13 +157,10 @@ mod tests {
 
     #[test]
     fn a_former_accent_stays_when_it_was_picked_for_a_custom_theme() {
-        let mut settings = Settings {
-            accent: FORMER_DARK_ACCENTS[0],
-            ..Settings::default()
-        };
-
-        settings.custom_themes.list.push(CustomTheme::default());
-        settings.custom_themes.used = Some(0);
+        let mut settings = Settings::default();
+        settings.custom_themes.add(CustomTheme::default());
+        settings.use_custom_theme(0, false);
+        settings.accent = FORMER_DARK_ACCENTS[0];
 
         let saved = serde_json::to_string(&settings).expect("encode");
         assert_eq!(read(&saved).accent, FORMER_DARK_ACCENTS[0]);
