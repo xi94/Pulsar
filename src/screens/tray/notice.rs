@@ -11,7 +11,7 @@ use crate::art::Picture;
 use crate::command::{Command, Commands};
 use crate::screens::library::{LibraryView, tier_ringed_avatar};
 use crate::screens::login_card::{LoginState, LoginView};
-use crate::text::{ElapsedStyle, elapsed_time};
+use crate::text::elapsed_time;
 
 /// The most room that the notice takes, with a message and the buttons under it.
 pub(crate) const NOTICE_SIZE: Vec2 = Vec2::new(300.0, 180.0);
@@ -292,7 +292,7 @@ fn show_status(ui: &mut Ui<'_>, state: &LoginState, steps: &[TimedStep]) {
         }
         LoginState::Succeeded => {
             let total: Duration = steps.iter().map(|step| step.time).sum();
-            let time = elapsed_time(total.as_secs_f32(), ElapsedStyle::Tenths);
+            let time = elapsed_time(total.as_secs_f32());
             ui.add(Notice::success(format!("{status} · {time}")));
         }
         LoginState::LeftToUser(_) => {

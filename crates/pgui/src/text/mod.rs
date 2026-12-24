@@ -226,6 +226,42 @@ pub(crate) fn wrap_within<'a>(
     lines
 }
 
+/// Like [`wrap_within`], with lines of about the same length. No word is left alone on the last one,
+/// which stands out in centred text.
+pub(crate) fn wrap_evenly<'a>(
+    font: &Font,
+    text: &'a str,
+    max_width: f32,
+    max_lines: usize,
+) -> Vec<&'a str> {
+    const PRECISION: f32 = 1.0;
+
+    let count = wrap(font, text, max_width).len();
+    if count < 2 || count > max_lines {
+        return wrap_within(font, text, max_width, max_lines);
+    }
+
+    // The narrowest width with as many lines makes them the most alike. No word is broken for it.
+    let mut too_narrow = text
+        .split_whitespace()
+        .map(|word| measure(font, word))
+        .fold(0.0, f32::max);
+
+    let mut wide_enough = max_width;
+
+    while wide_enough - too_narrow > PRECISION {
+        let width = too_narrow.midpoint(wide_enough);
+
+        if wrap(font, text, width).len() > count {
+            too_narrow = width;
+        } else {
+            wide_enough = width;
+        }
+    }
+
+    wrap(font, text, wide_enough)
+}
+
 fn wrap_paragraph<'a>(font: &Font, paragraph: &'a str, max_width: f32, lines: &mut Vec<&'a str>) {
     let mut rest = paragraph;
 
@@ -285,4 +321,47 @@ pub(crate) fn draw_wrapped(
     }
 
     font.line_height() * lines.len() as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::system_fonts;
+
+    const MESSAGE: &str = "The disk is used by another program. Close it there first.";
+
+    fn fonts() -> Fonts {
+        let sources = FontSources {
+            regular: system_fonts().expect("the system has a font").regular,
+            strong: None,
+            fallbacks: Vec::new(),
+        };
+
+        let em_share = EmShare::of(&sources.regular).expect("it can be read");
+
+        Fonts::load(&sources, em_share, FontSizes::default(), 1.0).expect("it can be used")
+    }
+
+    #[test]
+    fn even_lines_leave_no_word_alone() {
+        let fonts = fonts();
+        let font = &fonts.body;
+
+        // Only the last word does not fit on the first line.
+        let width = measure(font, MESSAGE) - 1.0;
+        assert_eq!(wrap(font, MESSAGE, width).last(), Some(&"first."));
+
+        let lines = wrap_evenly(font, MESSAGE, width, 3);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines.join(" "), MESSAGE);
+        assert!(measure(font, lines[1]) > width * 0.4, "{lines:?}");
+    }
+
+    #[test]
+    fn a_text_that_fits_on_one_line_stays_there() {
+        let fonts = fonts();
+        let width = measure(&fonts.body, MESSAGE);
+
+        assert_eq!(wrap_evenly(&fonts.body, MESSAGE, width, 3), [MESSAGE]);
+    }
 }

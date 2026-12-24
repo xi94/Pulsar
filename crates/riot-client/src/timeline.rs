@@ -109,6 +109,23 @@ impl Timeline {
             .map(move |step| self.timed(step, now))
     }
 
+    /// The step that the login is at, or the one it ended with. Before it starts, that is the first.
+    ///
+    /// ```
+    /// use std::time::Instant;
+    ///
+    /// use riot_client::{Step, StepState, Timeline};
+    ///
+    /// let mut timeline = Timeline::new(true);
+    /// timeline.begin(Step::SignIn, Instant::now());
+    ///
+    /// let current = timeline.current(Instant::now());
+    /// assert_eq!(current.step.label(current.state), "Signing in");
+    /// ```
+    pub fn current(&self, now: Instant) -> TimedStep {
+        self.timed(self.running.unwrap_or(Step::ALL[0]), now)
+    }
+
     /// Goes on to `step`. Going on to the running one changes nothing, so a retry keeps counting.
     pub fn begin(&mut self, step: Step, now: Instant) {
         if self.running == Some(step) || self.finished.is_some() {
@@ -219,6 +236,25 @@ mod tests {
                 (StepState::Waiting, 0.0),
             ]
         );
+    }
+
+    #[test]
+    fn the_current_step_is_the_one_a_login_ended_with() {
+        let start = Instant::now();
+        let current = |timeline: &Timeline| {
+            let current = timeline.current(start + seconds(9.0));
+            (current.step, current.state)
+        };
+
+        let mut timeline = Timeline::new(true);
+        assert_eq!(current(&timeline), (Step::StartClient, StepState::Waiting));
+
+        timeline.begin(Step::StartClient, start);
+        timeline.begin(Step::SignIn, start + seconds(2.0));
+        assert_eq!(current(&timeline), (Step::SignIn, StepState::Running));
+
+        timeline.finish(StepState::Failed, start + seconds(3.0));
+        assert_eq!(current(&timeline), (Step::SignIn, StepState::Failed));
     }
 
     #[test]

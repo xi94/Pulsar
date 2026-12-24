@@ -103,25 +103,13 @@ pub(crate) fn longest_relative_times() -> Vec<String> {
         .collect()
 }
 
-/// How finely [`elapsed_time`] counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ElapsedStyle {
-    /// "6s".
-    WholeSeconds,
-
-    /// "6.7s".
-    Tenths,
-}
-
 /// A running time, such as "6.7s" or "1m 05s".
-pub(crate) fn elapsed_time(seconds: f32, style: ElapsedStyle) -> String {
+pub(crate) fn elapsed_time(seconds: f32) -> String {
     let tenths = (seconds.max(0.0) * 10.0) as i64;
     let whole = tenths / 10;
 
     if whole >= MINUTE {
         format!("{}m {:02}s", whole / MINUTE, whole % MINUTE)
-    } else if style == ElapsedStyle::WholeSeconds {
-        format!("{whole}s")
     } else {
         format!("{whole}.{}s", tenths % 10)
     }
@@ -169,11 +157,9 @@ mod tests {
 
     #[test]
     fn elapsed_time_reads_in_seconds_then_in_minutes_and_seconds() {
-        assert_eq!(elapsed_time(0.0, ElapsedStyle::WholeSeconds), "0s");
-        assert_eq!(elapsed_time(8.9, ElapsedStyle::WholeSeconds), "8s");
-        assert_eq!(elapsed_time(6.75, ElapsedStyle::Tenths), "6.7s");
-        assert_eq!(elapsed_time(59.99, ElapsedStyle::Tenths), "59.9s");
-        assert_eq!(elapsed_time(65.2, ElapsedStyle::Tenths), "1m 05s");
-        assert_eq!(elapsed_time(-3.0, ElapsedStyle::WholeSeconds), "0s");
+        assert_eq!(elapsed_time(6.75), "6.7s");
+        assert_eq!(elapsed_time(59.99), "59.9s");
+        assert_eq!(elapsed_time(65.2), "1m 05s");
+        assert_eq!(elapsed_time(-3.0), "0.0s");
     }
 }

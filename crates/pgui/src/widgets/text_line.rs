@@ -47,6 +47,17 @@ impl TextLine {
         self.gap = gap;
         self
     }
+
+    /// How wide the line is when nothing of it is cut.
+    pub fn natural_width(&self, ui: &Ui<'_>) -> f32 {
+        let parts: f32 = self
+            .parts
+            .iter()
+            .map(|part| part.natural_width(ui.ctx()))
+            .sum();
+
+        parts + self.gap * self.parts.len().saturating_sub(1) as f32
+    }
 }
 
 impl Widget for TextLine {

@@ -15,7 +15,7 @@ use crate::graphics::{BackgroundStyle, DrawList, Gradient, TextureId, UvRect};
 use crate::style::{Glass, GlassSurface, Icon, Style, TextStyle, Theme, visuals};
 use crate::text::FontSample;
 use crate::ui::context::PaintParts;
-use crate::ui::{Align2, Context, Layer};
+use crate::ui::{Align, Align2, Context, Layer};
 use crate::{Color, Rect, Vec2};
 
 const WINDOW_GLYPH_STROKE: f32 = 1.5;
@@ -609,6 +609,37 @@ impl<'a> Painter<'a> {
         let first = Rect::new(position.x, position.y, width, font.line_height());
         let baseline = Vec2::new(position.x, font.centered_baseline(first));
         crate::text::draw_wrapped(parts.list, font, baseline, width, text, color, max_lines)
+    }
+
+    /// Like [`Painter::text_wrapped`], with lines of about the same length, each aligned within
+    /// `width`.
+    pub fn text_wrapped_aligned(
+        &mut self,
+        position: Vec2,
+        width: f32,
+        align: Align,
+        style: TextStyle,
+        text: &str,
+        color: Color,
+        max_lines: usize,
+    ) {
+        let Some(fonts) = self.parts().fonts else {
+            return;
+        };
+
+        let font = style.font(fonts);
+        let lines = crate::text::wrap_evenly(font, text, width, max_lines);
+        let mut row = Rect::new(position.x, position.y, width, font.line_height());
+
+        let align = Align2 {
+            x: align,
+            y: Align::Center,
+        };
+
+        for line in lines {
+            self.text_in(row, align, style, line, color);
+            row.y += row.h;
+        }
     }
 
     /// A sample of another font, centred vertically in `rect`.

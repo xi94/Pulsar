@@ -3,7 +3,7 @@
 use std::f32::consts::TAU;
 
 use crate::style::TextStyle;
-use crate::ui::{Align2, Painter, Response, Sense, Ui, Widget};
+use crate::ui::{Align, Align2, Painter, Response, Sense, Ui, Widget};
 use crate::{Color, Rect, Vec2};
 
 const HEIGHT: f32 = 34.0;
@@ -86,6 +86,7 @@ pub struct TaskRow {
     label: String,
     status: TaskStatus,
     detail: String,
+    align: Align,
     message: Option<String>,
 }
 
@@ -95,6 +96,7 @@ impl TaskRow {
             label: label.into(),
             status,
             detail: String::new(),
+            align: Align::Start,
             message: None,
         }
     }
@@ -102,6 +104,21 @@ impl TaskRow {
     /// Shows a few words at the end of the row, such as how long the task took.
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = detail.into();
+        self
+    }
+
+    /// Aligns the row and its message within the width. The middle suits a task that is shown on its
+    /// own.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn install(ui: &mut Ui<'_>) {
+    ///     ui.add(TaskRow::new("Installing", TaskStatus::Running).align(Align::Center));
+    /// }
+    /// ```
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
         self
     }
 
@@ -127,7 +144,15 @@ impl TaskRow {
 impl Widget for TaskRow {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         let width = ui.available_width();
-        let message_width = (width - MARK - LABEL_GAP).max(0.0);
+
+        // Under a row that starts at the edge, the message starts where the label does.
+        let message_inset = if self.align == Align::Start {
+            MARK + LABEL_GAP
+        } else {
+            0.0
+        };
+
+        let message_width = (width - message_inset).max(0.0);
 
         let unfolded = self.unfold(ui);
         let message = self.message.unwrap_or_default();
@@ -160,16 +185,18 @@ impl Widget for TaskRow {
             &self.label,
             label_color,
             &self.detail,
+            self.align,
         );
 
         if message_room > 0.0 {
-            let start = Vec2::new(row.x + MARK + LABEL_GAP, row.bottom() - MESSAGE_RISE);
+            let start = Vec2::new(row.x + message_inset, row.bottom() - MESSAGE_RISE);
 
             painter.clipped(response.rect, |painter| {
                 painter.faded(unfolded, |painter| {
-                    painter.text_wrapped(
+                    painter.text_wrapped_aligned(
                         start,
                         message_width,
+                        self.align,
                         MESSAGE_STYLE,
                         &message,
                         message_color,
@@ -195,6 +222,7 @@ fn paint_row(
     label: &str,
     label_color: Color,
     detail: &str,
+    align: Align,
 ) {
     const DETAIL_STYLE: TextStyle = TextStyle::Caption;
 
@@ -212,11 +240,6 @@ fn paint_row(
     };
 
     let mut rest = row;
-    let mark = rest.split_left(MARK).centered(MARK, MARK);
-    let mark = painter.snapped(mark);
-    paint_mark(painter, mark, status, seconds);
-
-    rest.split_left(LABEL_GAP);
     painter.text_in(
         rest,
         Align2::RIGHT_CENTER,
@@ -225,7 +248,19 @@ fn paint_row(
         detail_color,
     );
 
-    rest.split_right(painter.text_width(DETAIL_STYLE, detail) + LABEL_GAP);
+    if !detail.is_empty() {
+        rest.split_right(painter.text_width(DETAIL_STYLE, detail) + LABEL_GAP);
+    }
+
+    let needed = MARK + LABEL_GAP + painter.text_width(label_style, label);
+    let start = align.place(rest.x, rest.w, needed.min(rest.w));
+    rest.split_left(start - rest.x);
+
+    let mark = rest.split_left(MARK).centered(MARK, MARK);
+    let mark = painter.snapped(mark);
+    paint_mark(painter, mark, status, seconds);
+
+    rest.split_left(LABEL_GAP);
     painter.text_in(rest, Align2::LEFT_CENTER, label_style, label, label_color);
 }
 

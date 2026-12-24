@@ -3,14 +3,12 @@
 use std::time::Instant;
 
 use pgui::prelude::*;
-use riot_client::{Error, LeftToUser, Outcome, StepState, TimedStep, Timeline};
+use riot_client::{Error, LeftToUser, Outcome, StepState, Timeline};
 
 use super::library::{LibraryView, small_winged_avatar};
 use crate::accounts::games::Game;
 use crate::accounts::{Account, AccountId};
-use crate::art::Picture;
 use crate::command::{Command, Commands};
-use crate::text::{ElapsedStyle, elapsed_time};
 
 /// The space between the edges of the card and what is in it.
 const PADDING: f32 = 24.0;
@@ -155,7 +153,7 @@ impl LoginCard {
                     ui.add(Separator::default().spacing(1.0));
                 }
 
-                show_steps(ui, login);
+                show_step(ui, login);
                 show_buttons(ui, &login.state)
             });
 
@@ -176,7 +174,7 @@ impl LoginCard {
     }
 }
 
-/// Whose login it is and how it stands, between the profile picture and the game.
+/// Whose login it is and how it stands, in the middle.
 fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account: &Account) {
     const MARGIN: Margin = Margin {
         left: PADDING,
@@ -187,7 +185,7 @@ fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account
 
     const GAP: f32 = 16.0;
     const LINE_GAP: f32 = 3.0;
-    const GAME_ICON: f32 = 28.0;
+    const HEADLINE_STYLE: TextStyle = TextStyle::Secondary;
 
     // Games without ranks have no pictures of their players either, so League's stands in.
     let pictured = LibraryView {
@@ -195,31 +193,27 @@ fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account
         ..*view
     };
 
-    let avatar = small_winged_avatar(&pictured, account);
-    let height = avatar.size().y;
+    let name = TextLine::new(name_parts(account));
+    let headline = login.state.headline(login.game);
+
+    // There is always room for the longest headline, so nothing moves when the login ends.
+    let longest = LoginState::NeedsPermission.headline(login.game);
+    let width = ui
+        .ctx()
+        .text_width(HEADLINE_STYLE, &longest)
+        .max(name.natural_width(ui));
 
     Frame::none().margin(MARGIN).show(ui, |ui| {
-        ui.row(height, |ui| {
-            ui.set_spacing(GAP);
+        ui.centered_row(GAP, |ui| {
+            ui.add(small_winged_avatar(&pictured, account));
 
-            let place = ui
-                .cut(Side::Right, GAME_ICON)
-                .centered(GAME_ICON, GAME_ICON);
-
-            if let Some(icon) = view.art.get(&Picture::GameIcon(login.game)) {
-                ui.put(place, Image::new(icon, Vec2::new(GAME_ICON, GAME_ICON)));
-            }
-
-            ui.add(avatar);
-
-            let width = ui.available_width();
-            let styles = [TextStyle::TitleStrong, TextStyle::Secondary];
-            let progress = login.state.headline(login.game);
+            let width = width.min(ui.available_width());
+            let styles = [TextStyle::TitleStrong, HEADLINE_STYLE];
 
             ui.text_block(width, &styles, LINE_GAP, |ui| {
-                ui.add(TextLine::new(name_parts(account)));
-                ui.fading_in(&progress, |ui| {
-                    ui.add(Label::new(&progress).style(TextStyle::Secondary).dim());
+                ui.add(name);
+                ui.fading_in(&headline, |ui| {
+                    ui.add(Label::new(&headline).style(HEADLINE_STYLE).dim());
                 });
             });
         });
@@ -238,7 +232,8 @@ fn name_parts(account: &Account) -> Vec<Label> {
     parts
 }
 
-fn show_steps(ui: &mut Ui<'_>, login: &LoginView) {
+/// The step that the login is at, in the middle.
+fn show_step(ui: &mut Ui<'_>, login: &LoginView) {
     const MARGIN: Margin = Margin {
         left: PADDING,
         right: PADDING,
@@ -246,28 +241,16 @@ fn show_steps(ui: &mut Ui<'_>, login: &LoginView) {
         bottom: 12.0,
     };
 
-    let steps: Vec<TimedStep> = login.timeline.steps(Instant::now()).collect();
-    let last_reached = steps
-        .iter()
-        .rposition(|step| step.state != StepState::Waiting)
-        .unwrap_or(0);
+    let current = login.timeline.current(Instant::now());
+    let label = current.step.label(current.state);
+    let mut row = TaskRow::new(label, status_of(current.state)).align(Align::Center);
+
+    if let Some(message) = login.state.message() {
+        row = row.message(message);
+    }
 
     Frame::none().margin(MARGIN).show(ui, |ui| {
-        ui.set_spacing(0.0);
-
-        for (index, step) in steps.into_iter().enumerate() {
-            let mut row = TaskRow::new(step.step.label(step.state), status_of(step.state));
-
-            if let Some(time) = time_of(step) {
-                row = row.detail(time);
-            }
-
-            if let Some(message) = login.state.message().filter(|_| index == last_reached) {
-                row = row.message(message);
-            }
-
-            ui.add(row);
-        }
+        ui.fading_in(label, |ui| ui.add(row));
     });
 }
 
@@ -279,17 +262,6 @@ fn status_of(state: StepState) -> TaskStatus {
         StepState::LeftToUser => TaskStatus::NeedsAttention,
         StepState::Failed => TaskStatus::Failed,
     }
-}
-
-/// How long a step took. The time of a running one would flicker with tenths.
-fn time_of(step: TimedStep) -> Option<String> {
-    let style = match step.state {
-        StepState::Waiting => return None,
-        StepState::Running => ElapsedStyle::WholeSeconds,
-        StepState::Done | StepState::Failed | StepState::LeftToUser => ElapsedStyle::Tenths,
-    };
-
-    Some(elapsed_time(step.time.as_secs_f32(), style))
 }
 
 /// The buttons that fit the state. Returns what the clicked one does.
