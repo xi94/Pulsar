@@ -817,7 +817,7 @@ impl<'a> Ui<'a> {
     /// Runs `add` and fades it in whenever `key` changes, such as the title of a page that shows
     /// something else.
     pub fn fading_in<R>(&mut self, key: impl Hash, add: impl FnOnce(&mut Ui<'_>) -> R) -> R {
-        let id = self.make_id("fading_in");
+        let id = self.next_auto_id().with("fading_in");
         let key = Id::new(key);
 
         let (shown_key, progress) = self.ctx.memory().get::<(Id, f32)>(id).unwrap_or((key, 0.0));
@@ -1264,6 +1264,33 @@ mod tests {
         assert_eq!(placed.center().x, 400.0);
         assert_eq!(placed.y, ABOVE);
         assert_eq!(below, ABOVE + WIDGET.y);
+    }
+
+    #[test]
+    fn several_texts_fade_in_beside_each_other() {
+        const FRAME: Duration = Duration::from_millis(16);
+        const FRAMES: u32 = 60;
+
+        let start = Instant::now();
+        let mut ctx = Context::new();
+        let mut shown = [0.0; 2];
+
+        for frame in 0..FRAMES {
+            let input = RawInput {
+                time: start + FRAME * frame,
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                for (opacity, text) in shown.iter_mut().zip(["Copying", "3 files left"]) {
+                    ui.vertical(|ui| {
+                        *opacity = ui.fading_in(text, |ui| ui.opacity);
+                    });
+                }
+            });
+        }
+
+        assert_eq!(shown, [1.0, 1.0]);
     }
 
     #[test]

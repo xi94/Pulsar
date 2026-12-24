@@ -56,9 +56,11 @@ impl ThemePreview {
             ..*view
         };
 
+        // The colours are easier to judge without the pattern.
         let preview = Preview::new(SIZE)
             .fit_width(width)
             .on_window(1.0)
+            .pattern(false)
             .theme(theme.colors);
 
         preview.show(ui, |ui| {

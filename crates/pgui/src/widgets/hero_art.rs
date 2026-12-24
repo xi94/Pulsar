@@ -53,7 +53,7 @@ pub struct ArtLook {
     pub fade_left: f32,
     pub fade_right: f32,
 
-    /// Keeps the window's pattern off the art. It only shows where the art fades out.
+    /// Keeps the window's pattern off the art. It fades in where the last of the art fades out.
     pub hides_pattern: bool,
 }
 
@@ -101,6 +101,16 @@ impl ArtLook {
             * faded(1.0 - x, self.fade_right)
             * faded(y, self.fade_top)
             * faded(1.0 - y, self.fade_bottom)
+    }
+
+    /// How much of the window's pattern is hidden `x` and `y` of the way across the art.
+    ///
+    /// Even faint art hides all of it, or the pattern would run across everything that fades.
+    fn pattern_cover_at(self, x: f32, y: f32) -> f32 {
+        /// The opacity of the art from which none of the pattern is left.
+        const CLEAR_FROM: f32 = 0.175;
+
+        (self.mask_at(x, y) / CLEAR_FROM).min(1.0)
     }
 }
 
@@ -386,9 +396,9 @@ struct Cell {
 }
 
 impl Cell {
-    /// Blends between the colours that `color` has at the corners, for the opacity there.
-    fn shade(&self, look: ArtLook, color: Color, opacity: f32) -> Gradient {
-        let shade = |x, y| color.with_alpha(to_alpha(opacity * look.mask_at(x, y)));
+    /// Blends between the colours that `color` has at the corners, with the `opacity` there.
+    fn shade(&self, color: Color, opacity: impl Fn(f32, f32) -> f32) -> Gradient {
+        let shade = |x, y| color.with_alpha(to_alpha(opacity(x, y)));
 
         Gradient {
             top_left: shade(self.left, self.top),
@@ -456,7 +466,7 @@ fn cells(shown: Shown, corners: CornerRadii) -> Vec<Cell> {
     cells
 }
 
-/// Takes the window's pattern away below the art, as far as the art covers it.
+/// Takes the window's pattern away below the art, up to where the art is almost gone.
 fn hide_pattern(
     painter: &mut Painter<'_>,
     corners: CornerRadii,
@@ -473,7 +483,7 @@ fn hide_pattern(
 
     painter.clipped(shown.area, |painter| {
         for cell in cells(shown, corners) {
-            let cover = cell.shade(shown.look, window, amount);
+            let cover = cell.shade(window, |x, y| amount * shown.look.pattern_cover_at(x, y));
             painter.cover_pattern(cell.rect, cell.radii, cover, start, window_scale);
         }
     });
@@ -489,7 +499,7 @@ fn paint_art(painter: &mut Painter<'_>, corners: CornerRadii, shown: Shown, opac
 
     painter.clipped(area, |painter| {
         for cell in cells(shown, corners) {
-            let shade = cell.shade(shown.look, Color::WHITE, opacity);
+            let shade = cell.shade(Color::WHITE, |x, y| opacity * shown.look.mask_at(x, y));
             let uv = UvRect {
                 u0: lerp(crop.u0, crop.u1, cell.left),
                 v0: lerp(crop.v0, crop.v1, cell.top),
@@ -553,6 +563,22 @@ mod tests {
         assert!((look.mask_at(1.0 - 0.4 * BEND, 0.5) - BEND_OPACITY).abs() < 1e-5);
         assert_eq!(look.mask_at(0.5, 0.0), 1.0);
         assert_eq!(look.mask_at(0.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn the_pattern_only_shows_where_the_art_is_almost_gone() {
+        const RIGHT: f32 = 1.0;
+        const FAINT: f32 = 0.8;
+        const NEARLY_GONE: f32 = 0.95;
+
+        let look = ArtLook::default();
+
+        assert!(look.mask_at(RIGHT, FAINT) < 0.5);
+        assert_eq!(look.pattern_cover_at(RIGHT, FAINT), 1.0);
+        assert_eq!(look.pattern_cover_at(RIGHT, 1.0), 0.0);
+
+        let on_the_way = look.pattern_cover_at(RIGHT, NEARLY_GONE);
+        assert!(on_the_way > 0.0 && on_the_way < 1.0);
     }
 
     /// How much two pictures on top of each other cover, as a share of one at full opacity.

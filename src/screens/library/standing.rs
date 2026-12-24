@@ -157,10 +157,6 @@ pub(super) const WINGS_WIDTH: f32 = 2.449;
 
 /// The profile picture in its rank's wings with the level, for a card.
 pub(super) fn winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32) -> Avatar {
-    with_level(view, account, plain_winged_avatar(view, account, size))
-}
-
-fn plain_winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32) -> Avatar {
     /// How far down the wings the middle of the picture is.
     const WINGS_CENTER: f32 = 0.6813;
 
@@ -168,23 +164,25 @@ fn plain_winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32) -> 
         .and_then(|tier| Some((view.art.get(&Picture::Wings(tier))?, wings_reach(tier))));
 
     let Some((picture, (above, below))) = wings else {
-        return plain_avatar(view, account, size);
+        return avatar(view, Some(account), size);
     };
 
-    plain_avatar(view, account, size).ornament(AvatarOrnament {
+    let winged = plain_avatar(view, account, size).ornament(AvatarOrnament {
         picture,
         width: WINGS_WIDTH,
         center: WINGS_CENTER,
         above,
         below,
-    })
+    });
+
+    with_level(view, account, winged)
 }
 
-/// The profile picture for the head of a window, in its rank's wings but without the level.
+/// The profile picture for the head of a window, beside a few lines of text.
 pub(crate) fn small_winged_avatar(view: &LibraryView<'_>, account: &Account) -> Avatar {
     const SIZE: f32 = 48.0;
 
-    plain_winged_avatar(view, account, SIZE).with_ornament_room()
+    winged_avatar(view, account, SIZE).with_ornament_room()
 }
 
 /// How far a tier's wings reach above and below the middle of the profile picture, as multiples of
