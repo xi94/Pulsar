@@ -283,11 +283,6 @@ impl Ui<'_> {
         self.add(Label::new(text))
     }
 
-    /// Body text that wraps to the available width.
-    pub fn label_wrapped(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text).wrap())
-    }
-
     /// Dim secondary text.
     pub fn weak(&mut self, text: impl Into<String>) -> Response {
         self.add(Label::new(text).style(TextStyle::Secondary).dim())

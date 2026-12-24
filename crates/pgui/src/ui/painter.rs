@@ -173,13 +173,6 @@ impl<'a> Painter<'a> {
         }
     }
 
-    /// A dashed rounded outline, for drop targets and placeholders.
-    pub fn dashed_outline(&mut self, rect: Rect, radius: f32, thickness: f32, color: Color) {
-        let color = self.fade(color);
-        self.list()
-            .add_dashed_outline(rect, radius, thickness, 5.0, 4.0, color);
-    }
-
     /// The dashed box drawn around things to pick several at once.
     pub fn selection_box(&mut self, rect: Rect) {
         const RADIUS: f32 = 6.0;

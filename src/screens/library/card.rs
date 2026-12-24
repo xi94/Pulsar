@@ -6,6 +6,7 @@ use super::standing::{self, EMBLEM_GAP, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
 use crate::accounts::{Account, Standing};
+use crate::screens::account_name::name_parts;
 use crate::text::relative_time;
 
 const MIN_WIDTH: f32 = 210.0;
@@ -187,23 +188,19 @@ fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
 }
 
 fn show_name(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
-    ui.add(TextLine::new(name_parts(view, account)).align(Align::Center));
+    ui.add(TextLine::new(shown_name(view, account)).align(Align::Center));
 }
 
-/// The account's name, with the tag of a Riot ID fainter after it.
-pub(super) fn name_parts(view: &LibraryView<'_>, account: &Account) -> Vec<Label> {
+/// The name that the account goes by in the game, or else its username.
+pub(super) fn shown_name(view: &LibraryView<'_>, account: &Account) -> Vec<Label> {
     let (name, tag) = if view.ranked().is_some() {
         account.display_name()
     } else {
         (account.username.as_str(), None)
     };
 
-    let mut parts = vec![Label::new(name).style(TextStyle::BodyStrong)];
-    if let Some(tag) = tag {
-        parts.push(Label::new(format!("#{tag}")).faint());
-    }
-
-    parts
+    let name = Label::new(name).style(TextStyle::BodyStrong);
+    name_parts(name, tag, TextStyle::Body)
 }
 
 /// The note of an account and when it was played last.

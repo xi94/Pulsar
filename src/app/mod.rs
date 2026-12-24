@@ -34,6 +34,7 @@ use self::banners::Banners;
 use self::client_search::ClientSearch;
 use self::logins::{Logins, Target};
 use self::ranks::Ranks;
+use self::saving::Saving;
 use self::themes::ThemeFiles;
 use self::tray_icon::TrayState;
 use self::updates::Updates;
@@ -53,17 +54,11 @@ pub(crate) struct Launch {
 
 pub(crate) struct Pulsar {
     adds_demo_accounts: bool,
-    storage: Storage,
     log: DiagnosticLog,
     waker: Waker,
 
     settings: Settings,
-
-    /// The settings as they are on disk.
-    saved_settings: Settings,
-    save_due: Option<Instant>,
-    has_told_saving_failed: bool,
-    has_told_unreadable: bool,
+    saving: Saving,
 
     vault: Vault,
     deleted: Option<DeletedAccounts>,
@@ -124,13 +119,9 @@ impl Pulsar {
             adds_demo_accounts: launch.adds_demo_accounts,
             log: launch.log,
             waker: app.waker(),
-            saved_settings,
             graphics: app.graphics_api(),
             wanted_graphics: launch.settings.renderer,
             settings: launch.settings,
-            save_due: None,
-            has_told_saving_failed: false,
-            has_told_unreadable: false,
             vault: Vault::default(),
             deleted: None,
             copied_password: None,
@@ -141,7 +132,7 @@ impl Pulsar {
             ranks: Ranks::new(launch.storage.profile_pictures(), app.waker()),
             banners,
             theme_files: ThemeFiles::default(),
-            storage: launch.storage,
+            saving: Saving::new(launch.storage, saved_settings),
             client_search: ClientSearch::default(),
             logins: Logins::default(),
             screens: Screens::default(),
@@ -270,7 +261,7 @@ impl Pulsar {
     }
 
     fn open_data_folder(&self, ctx: &mut Context) {
-        if let Err(error) = open::that_detached(self.storage.folder()) {
+        if let Err(error) = open::that_detached(self.saving.storage.folder()) {
             tracing::warn!(%error, "could not open the data folder");
             ctx.toast(Toast::new("The data folder could not be opened."));
         }
@@ -382,8 +373,7 @@ impl App for Pulsar {
     fn on_ending(&mut self, ctx: &mut Context, app: &mut AppContext<'_>) {
         self.follow_window(app);
         self.forget_copied_password(ctx);
-        self.save_accounts();
-        self.save_settings();
+        self.save_before_ending();
     }
 
     fn on_graphics_restored(&mut self, _app: &mut AppContext<'_>) {

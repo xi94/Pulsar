@@ -42,10 +42,10 @@ use windows::core::{Error as DirectXError, Interface, Result as DirectXResult};
 use crate::error::{Error, GraphicsError, Result};
 use crate::graphics::draw_list::{DrawCommand, DrawList, ShaderKind, Vertex};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
-use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, below_weather};
+use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
 use crate::render::plan::{
-    BlurPlan, BlurShader, EffectUniform, FrameSize, GlassRun, ViewportUniform, blur_plan,
-    scissor_for,
+    BlurPlan, BlurShader, EffectUniform, FrameSize, Step, ViewportUniform, blur_plan, scissor_for,
+    steps,
 };
 use crate::render::renderer::{Frame, FrameStatus, RendererSettings};
 use crate::weather::{Particle, WeatherKind};
@@ -183,22 +183,19 @@ impl Direct3D {
     }
 
     fn draw_commands(&self, targets: &Targets, frame: &Frame<'_>, size: FrameSize) {
-        let mut glass = GlassRun::default();
-        let below_weather = below_weather(frame.draw_list.commands());
-
-        for (index, command) in frame.draw_list.commands().iter().enumerate() {
-            if let Some(plan) = glass.blur_before(command, size) {
-                self.blur(targets, plan, size);
-                self.bind_frame(targets, size);
-            }
-
-            self.draw_command(targets, command, frame, size);
-
-            if below_weather == Some(index)
-                && let Some((kind, particles)) = frame.weather
-            {
-                self.draw_weather(kind, particles.len() as u32, size);
-                self.bind_frame(targets, size);
+        for step in steps(frame.draw_list.commands(), size) {
+            match step {
+                Step::Draw(command) => self.draw_command(targets, command, frame, size),
+                Step::Blur(plan) => {
+                    self.blur(targets, plan, size);
+                    self.bind_frame(targets, size);
+                }
+                Step::Weather => {
+                    if let Some((kind, particles)) = frame.weather {
+                        self.draw_weather(kind, particles.len() as u32, size);
+                        self.bind_frame(targets, size);
+                    }
+                }
             }
         }
     }

@@ -5,7 +5,8 @@
 //!
 //! `--demo` adds a few made-up accounts after unlocking, and the `PULSAR_DATA_DIR` environment
 //! variable moves the data folder, so the app can be tried out without touching real accounts.
-//! `--startup` says that the system started Pulsar and not the user, so it can stay out of the way.
+//! On Windows, `--startup` says that the system started Pulsar and not the user, so it can stay out of
+//! the way.
 //! `--setup` and `--uninstall` open the window that installs and removes Pulsar instead.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -43,11 +44,8 @@ use crate::logging::DiagnosticLog;
 use crate::settings::{MIN_WINDOW_SIZE, Settings};
 use crate::storage::Storage;
 
-/// The version of this build. The workspace's manifest is the only place that sets it.
+/// The version of this build. Only the manifest sets it.
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// Says that the system started Pulsar.
-const STARTUP_ARGUMENT: &str = "--startup";
 
 /// The folder for crash reports, inside the data folder.
 const CRASH_FOLDER: &str = "crashes";
@@ -63,7 +61,8 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    if finish_interrupted_update() == Startup::Leave {
+    let update = updater::finish_interrupted_update();
+    if matches!(update, Ok(Startup::Leave)) {
         return Ok(());
     }
 
@@ -87,7 +86,7 @@ fn main() -> anyhow::Result<()> {
 
     setup::refresh_registration();
 
-    run(folder, log, instance).inspect_err(|error| {
+    run(folder, log, instance, update.err()).inspect_err(|error| {
         let error: &(dyn std::error::Error + 'static) = error.as_ref();
         tracing::error!(error, "pulsar could not run");
     })
@@ -109,11 +108,6 @@ fn report_crashes(folder: PathBuf) {
     }
 }
 
-/// Cleans up after an update. When that does not work, the copy that runs is still a good one.
-fn finish_interrupted_update() -> Startup {
-    updater::finish_interrupted_update().unwrap_or(Startup::Continue)
-}
-
 /// Why the setup window is to be shown instead of Pulsar, if it is.
 #[cfg(windows)]
 fn setup_purpose() -> Option<setup::Purpose> {
@@ -126,7 +120,7 @@ fn setup_purpose() -> Option<setup::Purpose> {
     }
 
     // Nobody waits for a question when Windows started Pulsar, or when it runs already.
-    let is_asked = !has_argument(STARTUP_ARGUMENT)
+    let is_asked = !is_autostart()
         && !has_argument(SKIP_SETUP_ARGUMENT)
         && setup::is_undecided()
         && RunningCopy::find(&identity::of_app()).is_none();
@@ -179,11 +173,27 @@ fn show_setup(purpose: setup::Purpose, folder: PathBuf) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Whether the system started Pulsar and not the user. Only the installer sets that up.
+fn is_autostart() -> bool {
+    #[cfg(windows)]
+    return has_argument(installer::STARTUP_ARGUMENT);
+
+    #[cfg(not(windows))]
+    false
+}
+
 fn has_argument(name: &str) -> bool {
     std::env::args().any(|argument| argument == name)
 }
 
-fn run(folder: PathBuf, log: DiagnosticLog, instance: SingleInstance) -> anyhow::Result<()> {
+/// Runs Pulsar until its window closes. `update_problem` is what went wrong while cleaning up after
+/// an update, before there was a log to write it to.
+fn run(
+    folder: PathBuf,
+    log: DiagnosticLog,
+    instance: SingleInstance,
+    update_problem: Option<updater::Error>,
+) -> anyhow::Result<()> {
     let mut storage = Storage::open(folder).context("could not open the data folder")?;
 
     // The defaults are enough to start with. The app says that nothing will be saved.
@@ -197,6 +207,14 @@ fn run(folder: PathBuf, log: DiagnosticLog, instance: SingleInstance) -> anyhow:
     });
 
     log.set_enabled(settings.diagnostic_log);
+
+    // The copy that runs is a good one all the same.
+    if let Some(error) = update_problem {
+        tracing::warn!(
+            error = &error as &dyn std::error::Error,
+            "could not clean up after an update"
+        );
+    }
 
     let (min_width, min_height) = MIN_WINDOW_SIZE;
     let position = settings.window_position.map(|(x, y)| ScreenPoint { x, y });
@@ -216,7 +234,7 @@ fn run(folder: PathBuf, log: DiagnosticLog, instance: SingleInstance) -> anyhow:
 
     let launch = Launch {
         adds_demo_accounts: has_argument("--demo"),
-        is_autostart: has_argument(STARTUP_ARGUMENT),
+        is_autostart: is_autostart(),
         storage,
         settings,
         log,

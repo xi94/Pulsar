@@ -6,6 +6,7 @@
 //! Entries that go unused for a while are dropped, so memory follows what is on screen.
 
 use std::any::{Any, TypeId};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::time::{Duration, Instant};
@@ -20,10 +21,18 @@ const KEEP_FRAMES: u64 = 120;
 /// state far too long or drop it while it is still needed.
 const KEEP_TIME: Duration = Duration::from_secs(10);
 
+/// When an entry was last used.
+#[derive(Clone, Copy)]
+struct Usage {
+    frame: u64,
+    at: Instant,
+}
+
 struct Entry {
     value: Box<dyn Any>,
-    used_frame: u64,
-    used_at: Instant,
+
+    /// Reading counts as well, and that only has a shared reference.
+    last_used: Cell<Usage>,
 }
 
 /// Where one kind of state of one widget is kept.
@@ -50,24 +59,24 @@ impl std::fmt::Debug for Memory {
 impl Memory {
     /// The state of type `T` stored for `id`, inserting `T::default()` first if there is none.
     pub fn data_mut<T: Default + 'static>(&mut self, id: Id) -> &mut T {
-        let (frame, now) = (self.frame, self.now());
+        let usage = self.usage_now();
         let entry = self.entries.entry(slot::<T>(id)).or_insert_with(|| Entry {
             value: Box::new(T::default()),
-            used_frame: frame,
-            used_at: now,
+            last_used: Cell::new(usage),
         });
 
-        entry.used_frame = frame;
-        entry.used_at = now;
+        entry.last_used.set(usage);
         entry
             .value
             .downcast_mut::<T>()
             .unwrap_or_else(|| unreachable!("a slot only holds its own type"))
     }
 
-    /// A copy of the state stored for `id`, if any of type `T`. Reading does not keep the entry alive.
+    /// A copy of the state stored for `id`, if any of type `T`. An entry that is read in every frame
+    /// stays, also when it never changes.
     pub fn get<T: Clone + 'static>(&self, id: Id) -> Option<T> {
         let entry = self.entries.get(&slot::<T>(id))?;
+        entry.last_used.set(self.usage_now());
         entry.value.downcast_ref::<T>().cloned()
     }
 
@@ -80,15 +89,12 @@ impl Memory {
 
     /// Stores `value` for `id`, replacing the last value of the same type.
     pub fn insert<T: 'static>(&mut self, id: Id, value: T) {
-        let (frame, now) = (self.frame, self.now());
-        self.entries.insert(
-            slot::<T>(id),
-            Entry {
-                value: Box::new(value),
-                used_frame: frame,
-                used_at: now,
-            },
-        );
+        let entry = Entry {
+            value: Box::new(value),
+            last_used: Cell::new(self.usage_now()),
+        };
+
+        self.entries.insert(slot::<T>(id), entry);
     }
 
     /// Forgets the state of type `T` stored for `id`.
@@ -114,10 +120,12 @@ impl Memory {
 
     /// Drops entries that have not been used recently.
     pub(crate) fn collect_garbage(&mut self) {
-        let (frame, now) = (self.frame, self.now());
+        let now = self.usage_now();
         self.entries.retain(|_, entry| {
-            frame.saturating_sub(entry.used_frame) <= KEEP_FRAMES
-                || now.duration_since(entry.used_at) <= KEEP_TIME
+            let last_used = entry.last_used.get();
+
+            now.frame.saturating_sub(last_used.frame) <= KEEP_FRAMES
+                || now.at.duration_since(last_used.at) <= KEEP_TIME
         });
     }
 
@@ -125,8 +133,11 @@ impl Memory {
         self.frame
     }
 
-    fn now(&self) -> Instant {
-        self.now.unwrap_or_else(Instant::now)
+    fn usage_now(&self) -> Usage {
+        Usage {
+            frame: self.frame,
+            at: self.now.unwrap_or_else(Instant::now),
+        }
     }
 }
 
@@ -160,6 +171,24 @@ mod tests {
         memory.remove::<f32>(id);
         assert_eq!(memory.get::<f32>(id), None);
         assert_eq!(memory.take::<String>(id).as_deref(), Some("typed"));
+    }
+
+    #[test]
+    fn state_that_is_only_read_stays() {
+        let mut memory = Memory::default();
+        let start = Instant::now();
+        let id = Id::new("size");
+
+        memory.begin_frame(start);
+        memory.insert(id, 1_u8);
+
+        for _ in 0..=KEEP_FRAMES {
+            memory.begin_frame(start + KEEP_TIME * 2);
+            assert_eq!(memory.get::<u8>(id), Some(1));
+            memory.collect_garbage();
+        }
+
+        assert_eq!(memory.len(), 1);
     }
 
     #[test]

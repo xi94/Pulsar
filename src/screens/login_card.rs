@@ -5,6 +5,7 @@ use std::time::Instant;
 use pgui::prelude::*;
 use riot_client::{Error, LeftToUser, Outcome, StepState, Timeline};
 
+use super::account_name::name_parts;
 use super::library::{LibraryView, small_winged_avatar};
 use crate::accounts::games::Game;
 use crate::accounts::{Account, AccountId};
@@ -193,7 +194,9 @@ fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account
         ..*view
     };
 
-    let name = TextLine::new(name_parts(account));
+    let (name, tag) = account.display_name();
+    let name = Label::new(name).style(TextStyle::TitleStrong);
+    let name = TextLine::new(name_parts(name, tag, TextStyle::Title));
     let headline = login.state.headline(login.game);
 
     // There is always room for the longest headline, so nothing moves when the login ends.
@@ -218,18 +221,6 @@ fn show_head(ui: &mut Ui<'_>, view: &LibraryView<'_>, login: &LoginView, account
             });
         });
     });
-}
-
-fn name_parts(account: &Account) -> Vec<Label> {
-    let (name, tag) = account.display_name();
-
-    let mut parts = vec![Label::new(name).style(TextStyle::TitleStrong)];
-    if let Some(tag) = tag {
-        let tag = Label::new(format!("#{tag}")).style(TextStyle::Title);
-        parts.push(tag.faint());
-    }
-
-    parts
 }
 
 /// The step that the login is at, in the middle.

@@ -35,23 +35,26 @@ pub enum Startup {
 /// ```no_run
 /// use updater::{Startup, finish_interrupted_update};
 ///
-/// fn main() -> updater::Result<()> {
-///     if finish_interrupted_update()? == Startup::Leave {
-///         return Ok(());
+/// fn main() {
+///     match finish_interrupted_update() {
+///         Ok(Startup::Leave) => return,
+///         Ok(Startup::Continue) => {}
+///         Err(error) => eprintln!("could not clean up after an update: {error}"),
 ///     }
+///
 ///     // Start the program.
-///     Ok(())
 /// }
 /// ```
 ///
 /// # Errors
 ///
-/// Fails when the program cannot be put back or started.
+/// Fails when the program cannot be put back or started, or when the old version is still there. The
+/// copy that runs is a good one in each case, so it can go on.
 pub fn finish_interrupted_update() -> Result<Startup> {
     let running = env::current_exe().map_err(Error::UnknownProgram)?;
 
     let Some(program) = original_of(&running) else {
-        remove_when_possible(&sibling(&running, OLD));
+        remove_when_possible(&sibling(&running, OLD))?;
         return Ok(Startup::Continue);
     };
 
@@ -154,19 +157,24 @@ fn original_of(program: &Path) -> Option<PathBuf> {
 }
 
 /// Deletes the old version. It may still be on its way out, so this tries for a second.
-fn remove_when_possible(old: &Path) {
-    const ATTEMPTS: u32 = 20;
+fn remove_when_possible(old: &Path) -> Result<()> {
+    const RETRIES: u32 = 20;
     const PAUSE: Duration = Duration::from_millis(50);
 
-    for _ in 0..ATTEMPTS {
-        match fs::remove_file(old) {
-            Ok(()) => return,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return,
-            Err(_) => thread::sleep(PAUSE),
+    let remove = || match fs::remove_file(old) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        removed => removed,
+    };
+
+    for _ in 0..RETRIES {
+        if remove().is_ok() {
+            return Ok(());
         }
+
+        thread::sleep(PAUSE);
     }
 
-    tracing::warn!("the old version could not be deleted");
+    remove().map_err(Error::file("delete", old))
 }
 
 #[cfg(test)]
@@ -183,6 +191,21 @@ mod tests {
 
         assert_eq!(fs::read(&program).expect("it is there"), b"new");
         assert!(!sibling(&program, NEW).exists());
+    }
+
+    #[test]
+    fn an_old_version_that_stays_is_reported() {
+        let folder = tempfile::tempdir().expect("a temporary folder");
+        let old = folder.path().join("Program.old.exe");
+
+        remove_when_possible(&old).expect("there is nothing to delete");
+
+        // A folder cannot be deleted like a file, much like a program that still runs.
+        fs::create_dir(&old).expect("it is writable");
+        assert!(matches!(
+            remove_when_possible(&old),
+            Err(Error::File { .. })
+        ));
     }
 
     #[test]
@@ -240,7 +263,7 @@ mod tests {
         assert!(still_runs);
         assert_eq!(fs::read(&program).expect("it is there"), b"new");
 
-        remove_when_possible(&sibling(&program, OLD));
+        remove_when_possible(&sibling(&program, OLD)).expect("nothing keeps it");
         assert!(!sibling(&program, OLD).exists());
     }
 

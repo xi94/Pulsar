@@ -16,6 +16,9 @@ pub(crate) const IS_RELEASED: bool = !cfg!(debug_assertions);
 /// What the window, the data folder and the entry in the list of installed programs are called.
 pub(crate) const NAME: &str = if IS_RELEASED { "Pulsar" } else { "Pulsar Dev" };
 
+/// Where Pulsar is published.
+pub(crate) const WEBSITE: &str = "https://github.com/xi94/Pulsar";
+
 /// The identity of the application. Every version since the first one uses these names, so they all
 /// notice each other.
 pub(crate) fn of_app() -> AppIdentity {

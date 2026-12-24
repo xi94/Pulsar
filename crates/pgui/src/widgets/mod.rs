@@ -21,6 +21,7 @@ mod image;
 mod intro;
 mod keycaps;
 mod label;
+mod list_arrow;
 mod list_cursor;
 mod nav_list;
 mod notes;

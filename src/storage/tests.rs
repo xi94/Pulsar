@@ -17,6 +17,9 @@ const PASSWORD: &str = "correct horse battery staple";
 const SETTINGS: &str = include_str!("fixtures/v1/settings.json");
 const VAULT: &str = include_str!("fixtures/v1/accounts.vault");
 
+/// What a new vault is written to first.
+const VAULT_TEMPORARY: &str = "accounts.vault.tmp";
+
 /// A folder of its own for each test, deleted afterwards.
 struct Folder(TempDir);
 
@@ -42,6 +45,15 @@ impl Folder {
 
     fn read(&self, name: &str) -> String {
         fs::read_to_string(self.0.path().join(name)).expect("read")
+    }
+
+    /// Keeps the vault from being written, like a full disk would.
+    fn block_vault(&self) {
+        fs::create_dir(self.0.path().join(VAULT_TEMPORARY)).expect("block");
+    }
+
+    fn unblock_vault(&self) {
+        fs::remove_dir(self.0.path().join(VAULT_TEMPORARY)).expect("unblock");
     }
 }
 
@@ -172,6 +184,76 @@ fn saving_unchanged_accounts_leaves_the_file_and_its_backup_alone() {
     storage.save_library(&library, &key).expect("save again");
     assert_eq!(folder.read("accounts.vault"), saved);
     assert_eq!(folder.read("accounts.vault.bak"), VAULT);
+}
+
+#[test]
+fn accounts_that_could_not_be_saved_are_there_after_unlocking() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    folder.block_vault();
+    add_account(&mut library, "new");
+    assert!(storage.save_library(&library, &key).is_err());
+
+    let again = storage.load_library(&key).expect("library");
+    assert_eq!(again.len(), 4);
+}
+
+#[test]
+fn accounts_that_could_not_be_saved_can_be_saved_later_without_the_key() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    folder.block_vault();
+    add_account(&mut library, "new");
+    assert!(storage.save_library(&library, &key).is_err());
+    assert!(storage.save_unsaved_accounts().is_err());
+
+    folder.unblock_vault();
+    storage.save_unsaved_accounts().expect("save");
+
+    let (_, _, again) = load(&mut folder.open());
+    assert_eq!(again.len(), 4);
+}
+
+#[test]
+fn accounts_that_changed_back_are_not_replaced_by_the_ones_that_could_not_be_saved() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, unchanged) = load(&mut storage);
+    let (_, _, mut changed) = load(&mut folder.open());
+
+    storage.save_library(&unchanged, &key).expect("save");
+    let saved = folder.read("accounts.vault");
+
+    folder.block_vault();
+    add_account(&mut changed, "new");
+    assert!(storage.save_library(&changed, &key).is_err());
+
+    folder.unblock_vault();
+    storage.save_library(&unchanged, &key).expect("save");
+    storage.save_unsaved_accounts().expect("nothing to save");
+
+    assert_eq!(folder.read("accounts.vault"), saved);
+}
+
+#[test]
+fn deleting_the_vault_also_drops_the_accounts_that_could_not_be_saved() {
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+    let (_, key, mut library) = load(&mut storage);
+
+    folder.block_vault();
+    add_account(&mut library, "new");
+    assert!(storage.save_library(&library, &key).is_err());
+    folder.unblock_vault();
+
+    storage.delete_vault().expect("delete");
+    storage.save_unsaved_accounts().expect("nothing to save");
+
+    assert!(!folder.0.path().join("accounts.vault").exists());
 }
 
 #[test]

@@ -305,26 +305,6 @@ impl CornerRadii {
             && self.bottom_left <= 0.0
     }
 
-    /// Every radius multiplied by `factor`.
-    pub fn scaled(self, factor: f32) -> Self {
-        Self::new(
-            self.top_left * factor,
-            self.top_right * factor,
-            self.bottom_right * factor,
-            self.bottom_left * factor,
-        )
-    }
-
-    /// Every radius reduced by `amount`, stopping at zero. Used for the inside of a border.
-    pub fn shrunk(self, amount: f32) -> Self {
-        Self::new(
-            (self.top_left - amount).max(0.0),
-            (self.top_right - amount).max(0.0),
-            (self.bottom_right - amount).max(0.0),
-            (self.bottom_left - amount).max(0.0),
-        )
-    }
-
     /// The radii as an array, clockwise from the top left.
     pub fn to_array(self) -> [f32; 4] {
         [

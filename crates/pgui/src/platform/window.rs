@@ -362,12 +362,6 @@ impl Window {
         self.native.set_title(title);
     }
 
-    /// Changes the smallest size the user can resize to, in logical pixels.
-    pub fn set_min_size(&self, size: Vec2) {
-        self.native
-            .set_min_inner_size(Some(LogicalSize::new(size.x, size.y)));
-    }
-
     /// Shows `cursor` while the pointer is over the window.
     pub fn set_cursor(&self, cursor: CursorKind) {
         self.set_cursor_icon(match cursor {

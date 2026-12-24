@@ -8,14 +8,9 @@ use updater::{Source, Stage, Updater, Version};
 
 use super::Pulsar;
 use crate::VERSION;
-use crate::identity::IS_RELEASED;
+use crate::identity::{IS_RELEASED, WEBSITE};
 use crate::screens::update_status::{ReleaseNotes, UpdateStatus};
 use crate::settings::Settings;
-
-const RELEASES_PAGE: &str = "https://github.com/xi94/Pulsar/releases/latest";
-
-/// Where the newest release describes itself.
-const MANIFEST_URL: &str = "https://github.com/xi94/Pulsar/releases/latest/download/update.json";
 
 /// The public half of the key releases are signed with.
 const RELEASE_KEY: [u8; 32] = [
@@ -25,6 +20,16 @@ const RELEASE_KEY: [u8; 32] = [
 
 /// Where a debug build looks for updates instead, to try them out without a real release.
 const TEST_MANIFEST_VARIABLE: &str = "PULSAR_UPDATE_MANIFEST";
+
+/// The page of the newest release.
+fn newest_release() -> String {
+    format!("{WEBSITE}/releases/latest")
+}
+
+/// Where the newest release describes itself.
+fn manifest_url() -> String {
+    format!("{}/download/update.json", newest_release())
+}
 
 /// Everything about updates that outlives a frame.
 #[derive(Debug)]
@@ -56,7 +61,7 @@ impl Updates {
         let is_test = test_manifest.is_some();
         let follows_releases = is_test || IS_RELEASED;
         let source = Source {
-            manifest_url: test_manifest.unwrap_or_else(|| MANIFEST_URL.to_owned()),
+            manifest_url: test_manifest.unwrap_or_else(manifest_url),
             user_agent: format!("Pulsar/{VERSION}"),
             key: RELEASE_KEY,
             current,
@@ -108,7 +113,7 @@ impl Pulsar {
         ctx.close_popup();
         self.updates.status.close();
 
-        if let Err(error) = open::that_detached(RELEASES_PAGE) {
+        if let Err(error) = open::that_detached(newest_release()) {
             tracing::warn!(%error, "could not open the releases page");
             ctx.toast(Toast::new("The page could not be opened."));
         }

@@ -229,7 +229,6 @@ pub struct Popup {
     gap: f32,
     radius: Option<f32>,
     starts_with_widget: bool,
-    eases_height: bool,
 }
 
 impl Popup {
@@ -258,7 +257,6 @@ impl Popup {
             gap: ANCHOR_GAP,
             radius: None,
             starts_with_widget: false,
-            eases_height: false,
         }
     }
 
@@ -277,12 +275,6 @@ impl Popup {
     /// Puts the left edges of the panel and its widget in line, instead of the right ones.
     pub fn from_left(mut self) -> Self {
         self.starts_with_widget = true;
-        self
-    }
-
-    /// Eases into a new height when the contents change, instead of jumping to it.
-    pub fn ease_height(mut self) -> Self {
-        self.eases_height = true;
         self
     }
 
@@ -363,7 +355,6 @@ impl Popup {
         let id = self.id.with("fade");
         let was_shown = ui.ctx().animated_value(id).unwrap_or(0.0);
         if !is_open && was_shown <= HIDDEN {
-            ui.ctx_mut().forget_animation(self.height_id());
             return None;
         }
 
@@ -385,22 +376,12 @@ impl Popup {
             .with_spacing(0.0);
 
         let mut column = ui.child(region.inset(self.padding), layout);
-        if self.eases_height
-            && let Some(height) = column.ctx().animated_value(self.height_id())
-        {
-            column.set_clip_rect(region.with_size(region.w, height));
-        }
-
         let inner = add(&mut column);
         let used = column.min_rect();
         drop(column);
 
         let width = region.w.max(used.right() + self.padding - region.x);
-        let mut height = used.bottom() + self.padding - region.y;
-        if self.eases_height {
-            height = ui.ctx_mut().animate(self.height_id(), height);
-        }
-
+        let height = used.bottom() + self.padding - region.y;
         let panel = region.with_size(width, height);
 
         let radius = self.radius.unwrap_or(ui.style().radii.popup);
@@ -416,10 +397,6 @@ impl Popup {
         );
 
         (inner, panel)
-    }
-
-    fn height_id(&self) -> Id {
-        self.id.with("height")
     }
 
     /// Stores where the popup is, for next frame's layout and for telling presses outside it.

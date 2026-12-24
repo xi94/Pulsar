@@ -1,6 +1,7 @@
 //! The screens. Each one shows a part of the app and reports what the user asked for.
 
 mod account_form;
+mod account_name;
 pub(crate) mod account_search;
 pub(crate) mod library;
 pub(crate) mod lock;

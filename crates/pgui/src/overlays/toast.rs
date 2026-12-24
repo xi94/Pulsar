@@ -25,7 +25,6 @@ const MAX_RADIUS: f32 = 22.0;
 const SLIDE: f32 = 14.0;
 const ICON: f32 = 15.0;
 const ICON_GAP: f32 = 8.0;
-const ICON_TURNS_PER_SECOND: f32 = 0.2;
 const BAR_HEIGHT: f32 = 3.0;
 const BAR_GAP: f32 = 7.0;
 const BREATHING_ROOM: f32 = 26.0;
@@ -58,7 +57,6 @@ pub struct ToastId(u64);
 pub struct Toast {
     text: String,
     icon: Option<Icon>,
-    spins: bool,
     lifetime: Duration,
     clickable: bool,
 }
@@ -69,7 +67,6 @@ impl Toast {
         Self {
             text: text.into(),
             icon: None,
-            spins: false,
             lifetime: LIFETIME,
             clickable: true,
         }
@@ -87,13 +84,6 @@ impl Toast {
     /// Shows `icon` before the text.
     pub fn icon(mut self, icon: Icon) -> Self {
         self.icon = Some(icon);
-        self
-    }
-
-    /// Shows `icon` before the text and keeps it turning, for work that is still going on.
-    pub fn spinning_icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(icon);
-        self.spins = true;
         self
     }
 
@@ -283,14 +273,8 @@ fn paint(painter: &mut Painter<'_>, live: &LiveToast, card: Rect, seconds: f32) 
 
     if let Some(icon) = toast.icon {
         let line = painter.line_height(TextStyle::Secondary);
-        let turns = if toast.spins {
-            (seconds * ICON_TURNS_PER_SECOND).fract()
-        } else {
-            0.0
-        };
-
         let area = content.split_left(ICON).with_size(ICON, line);
-        painter.rotated_icon(area.centered(ICON, ICON), icon, turns, accent);
+        painter.icon(area.centered(ICON, ICON), icon, accent);
         content.split_left(ICON_GAP);
     }
 

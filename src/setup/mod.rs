@@ -30,7 +30,7 @@ pub(crate) fn installer() -> Installer {
         file_name: "Pulsar.exe".to_owned(),
         version: VERSION.to_owned(),
         description: "Riot account manager".to_owned(),
-        website: "https://github.com/xi94/Pulsar".to_owned(),
+        website: identity::WEBSITE.to_owned(),
         taskbar_id: identity::of_app().taskbar_id,
     })
 }

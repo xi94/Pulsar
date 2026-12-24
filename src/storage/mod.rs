@@ -45,6 +45,13 @@ struct Envelope {
     ciphertext: Vec<u8>,
 }
 
+/// Accounts that are encrypted and ready to be written.
+#[derive(Debug)]
+struct SealedVault {
+    text: Vec<u8>,
+    fingerprint: [u8; 32],
+}
+
 /// Pulsar's data folder.
 #[derive(Debug)]
 pub(crate) struct Storage {
@@ -56,6 +63,10 @@ pub(crate) struct Storage {
     /// The fingerprint of the accounts as they were last loaded or saved. Every encryption gives
     /// other bytes, so this is how unchanged accounts are noticed.
     saved_accounts: Option<[u8; 32]>,
+
+    /// The accounts that could not be written. They are newer than the ones on disk, and still there
+    /// after the vault was locked, since nobody can read them without the key.
+    unsaved_accounts: Option<SealedVault>,
 }
 
 impl Storage {
@@ -72,6 +83,7 @@ impl Storage {
             settings_are_safe: true,
             vault_is_safe: true,
             saved_accounts: None,
+            unsaved_accounts: None,
         })
     }
 
@@ -167,7 +179,8 @@ impl Storage {
         Ok(())
     }
 
-    /// Decrypts the accounts, or gives an empty library when there is no vault yet.
+    /// Decrypts the accounts, or gives an empty library when there is no vault yet. Accounts that could
+    /// not be saved come before the ones on disk.
     ///
     /// # Errors
     ///
@@ -175,7 +188,7 @@ impl Storage {
     /// from then on.
     pub(crate) fn load_library(&mut self, key: &DataKey) -> Result<Library> {
         let path = self.vault_path();
-        let loaded = load_with_backup(&path, |bytes| {
+        let open = |bytes: &[u8]| {
             let envelope: Envelope =
                 serde_json::from_slice(bytes).map_err(|source| Error::Damaged {
                     path: path.clone(),
@@ -189,7 +202,13 @@ impl Storage {
             })?;
 
             Ok((vault_file::decode(&plain)?, key.fingerprint(&plain)))
-        });
+        };
+
+        if let Some(unsaved) = &self.unsaved_accounts {
+            return open(&unsaved.text).map(|(library, _)| library);
+        }
+
+        let loaded = load_with_backup(&path, open);
 
         self.vault_is_safe = loaded.is_ok();
         let (library, fingerprint) = loaded?.unzip();
@@ -197,21 +216,24 @@ impl Storage {
         Ok(library.unwrap_or_default())
     }
 
-    /// Encrypts and saves the accounts. Does nothing when they are as they were last saved.
+    /// Encrypts and saves the accounts. Does nothing when they are as they were last saved. When they
+    /// cannot be written, [`save_unsaved_accounts`](Self::save_unsaved_accounts) tries again.
     ///
     /// # Errors
     ///
     /// Fails with [`Error::SavingPaused`] after the vault or the settings did not load, and when
     /// the file cannot be written.
     pub(crate) fn save_library(&mut self, library: &Library, key: &DataKey) -> Result<()> {
-        let path = self.vault_path();
         if !self.vault_is_safe {
-            return Err(Error::SavingPaused { path });
+            return Err(Error::SavingPaused {
+                path: self.vault_path(),
+            });
         }
 
         let plain = vault_file::encode(library)?;
         let fingerprint = key.fingerprint(&plain);
         if self.saved_accounts == Some(fingerprint) {
+            self.unsaved_accounts = None;
             return Ok(());
         }
 
@@ -227,12 +249,29 @@ impl Storage {
             ciphertext,
         };
 
-        write_atomically(
-            &path,
-            &serde_json::to_vec(&envelope).map_err(Error::Encode)?,
-        )?;
+        self.unsaved_accounts = Some(SealedVault {
+            text: serde_json::to_vec(&envelope).map_err(Error::Encode)?,
+            fingerprint,
+        });
 
-        self.saved_accounts = Some(fingerprint);
+        self.save_unsaved_accounts()
+    }
+
+    /// Tries once more to write the accounts that could not be saved, if there are any. It does not need
+    /// the key, so it also works while the vault is locked.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the file still cannot be written.
+    pub(crate) fn save_unsaved_accounts(&mut self) -> Result<()> {
+        let path = self.vault_path();
+
+        if let Some(unsaved) = &self.unsaved_accounts {
+            write_atomically(&path, &unsaved.text)?;
+            self.saved_accounts = Some(unsaved.fingerprint);
+            self.unsaved_accounts = None;
+        }
+
         Ok(())
     }
 
@@ -246,6 +285,7 @@ impl Storage {
         remove_if_present(&self.vault_path())?;
 
         self.saved_accounts = None;
+        self.unsaved_accounts = None;
         self.settings_are_safe = true;
         self.vault_is_safe = true;
         Ok(())

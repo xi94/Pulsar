@@ -3,6 +3,7 @@
 //! Overlays live on layers of their own, so they draw over widgets that are added after them and
 //! take the pointer before those widgets do.
 
+mod hover_wait;
 mod menu;
 mod modal;
 mod palette;

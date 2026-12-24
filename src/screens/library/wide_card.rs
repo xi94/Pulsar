@@ -2,7 +2,7 @@
 
 use pgui::prelude::*;
 
-use super::card::{details, name_parts, show_edit_button, show_not_found};
+use super::card::{details, show_edit_button, show_not_found, shown_name};
 use super::standing::{self, WINGS_WIDTH};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
@@ -116,7 +116,7 @@ fn show_text(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) -> Opti
     let styles = if game.is_some() { RANKED } else { UNRANKED };
 
     ui.text_block(ui.available_width(), styles, LINE_GAP, |ui| {
-        ui.add(TextLine::new(name_parts(view, account)));
+        ui.add(TextLine::new(shown_name(view, account)));
         let action = game.and_then(|game| show_standing(ui, view, account, game));
         ui.add(details(view, account));
 

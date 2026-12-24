@@ -123,11 +123,6 @@ impl AppContext<'_> {
         self.requests.close_flyout(name);
     }
 
-    /// Whether the flyout with this name is open, or is about to be.
-    pub fn is_flyout_open(&self, name: &str) -> bool {
-        self.requests.open_flyouts.contains(&name)
-    }
-
     /// The icon in the notification area or the menu bar.
     pub fn tray(&mut self) -> &mut Tray {
         self.tray

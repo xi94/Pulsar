@@ -9,6 +9,7 @@ use crate::accounts::Account;
 use crate::accounts::games::Game;
 use crate::art::Picture;
 use crate::command::{Command, Commands};
+use crate::screens::account_name::name_parts;
 use crate::screens::library::{LibraryView, tier_ringed_avatar};
 use crate::screens::login_card::{LoginState, LoginView};
 use crate::text::elapsed_time;
@@ -240,9 +241,12 @@ fn show_summary(
                 show_picture(ui, view, account);
                 ui.add_space(RING_ROOM + TEXT_GAP);
 
+                let (name, tag) = account.display_name();
+                let name = Label::new(name).style(TextStyle::BodyStrong).over_picture();
+
                 let styles = [TextStyle::BodyStrong, TextStyle::Secondary];
                 ui.text_block(ui.available_width(), &styles, LINE_GAP, |ui| {
-                    ui.add(TextLine::new(name_parts(account)));
+                    ui.add(TextLine::new(name_parts(name, tag, TextStyle::Body)));
                     show_status(ui, state, steps);
                 });
             });
@@ -264,17 +268,6 @@ fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     } else {
         ui.allocate_space(size);
     }
-}
-
-fn name_parts(account: &Account) -> Vec<Label> {
-    let (name, tag) = account.display_name();
-
-    let mut parts = vec![Label::new(name).style(TextStyle::BodyStrong).over_picture()];
-    if let Some(tag) = tag {
-        parts.push(Label::new(format!("#{tag}")).faint());
-    }
-
-    parts
 }
 
 fn show_status(ui: &mut Ui<'_>, state: &LoginState, steps: &[TimedStep]) {

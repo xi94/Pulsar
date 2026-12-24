@@ -252,22 +252,59 @@ impl BlurPlan {
     }
 }
 
+/// One thing that a frame draws.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Step<'a> {
+    Draw(&'a DrawCommand),
+
+    /// Blur everything drawn so far, for the glass that follows.
+    Blur(BlurPlan),
+
+    /// Draw the weather in front of the window's background, if there is any.
+    Weather,
+}
+
+/// Everything that a frame of `size` with these commands draws, in order.
+pub(crate) fn steps(commands: &[DrawCommand], size: FrameSize) -> impl Iterator<Item = Step<'_>> {
+    let below_weather = below_weather(commands);
+    let mut glass = GlassRun::default();
+
+    commands
+        .iter()
+        .enumerate()
+        .flat_map(move |(index, command)| {
+            let blur = glass.blur_before(command, size).map(Step::Blur);
+            let weather = (below_weather == Some(index)).then_some(Step::Weather);
+
+            blur.into_iter().chain([Step::Draw(command)]).chain(weather)
+        })
+}
+
+/// The command that the weather goes on top of, if there is any background to fall in front of.
+///
+/// The window's background is always drawn first. What covers its pattern comes right after it, and
+/// later commands with the same shader are only samples of patterns.
+fn below_weather(commands: &[DrawCommand]) -> Option<usize> {
+    let is_background = |command: &DrawCommand| command.shader == ShaderKind::Backdrop;
+    let covers_pattern =
+        |command: &&DrawCommand| is_background(command) && command.rounded_box.pattern_shown <= 0.0;
+
+    let (first, rest) = commands.split_first()?;
+    is_background(first).then(|| rest.iter().take_while(covers_pattern).count())
+}
+
 /// Finds the glass that needs a new blur of the frame.
 ///
 /// Glass shows what is drawn before it. Pieces that follow each other directly and blur alike share
 /// one blur.
 #[derive(Debug, Default)]
-pub(crate) struct GlassRun {
+struct GlassRun {
     blurred: Option<BlurPlan>,
 }
 
 impl GlassRun {
     /// The blur to do before `command` is drawn. It has to be asked about every command, in order.
-    pub(crate) fn blur_before(
-        &mut self,
-        command: &DrawCommand,
-        size: FrameSize,
-    ) -> Option<BlurPlan> {
+    fn blur_before(&mut self, command: &DrawCommand, size: FrameSize) -> Option<BlurPlan> {
         if command.shader != ShaderKind::BackdropBlur {
             self.blurred = None;
             return None;
@@ -382,7 +419,8 @@ impl EffectUniform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Choice;
+    use crate::graphics::{DrawList, Gradient};
+    use crate::{Choice, Color, CornerRadii, Vec2};
 
     fn size(physical_width: u32, physical_height: u32, scale: f32) -> FrameSize {
         FrameSize {
@@ -488,6 +526,64 @@ mod tests {
         }
 
         assert_eq!(passes.last().map(|pass| pass.target), Some(plan.result()));
+    }
+
+    #[test]
+    fn weather_falls_in_front_of_what_covers_the_pattern() {
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let corners = CornerRadii::default();
+        let color = Gradient::flat(Color::BLACK);
+
+        let mut list = DrawList::default();
+        assert_eq!(below_weather(list.commands()), None);
+
+        list.add_backdrop(area, color, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(0));
+
+        list.add_plain_backdrop(area, corners, color, Vec2::ZERO, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(1));
+
+        // A preview of the background is a part of the page.
+        list.add_backdrop_miniature(area, corners, Color::BLACK, 0.5, 1.0);
+        list.finish();
+        assert_eq!(below_weather(list.commands()), Some(1));
+    }
+
+    #[test]
+    fn a_frame_draws_the_weather_behind_the_page_and_blurs_before_glass() {
+        let frame = size(100, 100, 1.0);
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let color = Gradient::flat(Color::BLACK);
+
+        let mut list = DrawList::default();
+        list.add_backdrop(area, color, 1.0);
+        list.add_rounded_rect(area, CornerRadii::default(), Color::WHITE);
+        list.finish();
+
+        let [background, page] = list.commands() else {
+            panic!("expected the background and the page");
+        };
+
+        let glass = DrawCommand {
+            shader: ShaderKind::BackdropBlur,
+            ..*page
+        };
+
+        let commands = [*background, glass, *page];
+        let blur = blur_plan(frame, glass.rounded_box.edge_width);
+
+        assert_eq!(
+            steps(&commands, frame).collect::<Vec<_>>(),
+            [
+                Step::Draw(background),
+                Step::Weather,
+                Step::Blur(blur),
+                Step::Draw(&glass),
+                Step::Draw(page),
+            ]
+        );
     }
 
     #[test]

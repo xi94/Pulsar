@@ -114,11 +114,6 @@ impl Color {
         }
     }
 
-    /// An outline colour that stays visible against a fill of `self`.
-    pub fn contrasting_outline(self) -> Self {
-        self.mix(self.contrasting_text(), 0.6)
-    }
-
     /// The colour packed as `0xAABBGGRR`, the byte order GPU vertex formats read as RGBA.
     pub const fn to_packed(self) -> u32 {
         (self.r as u32) | ((self.g as u32) << 8) | ((self.b as u32) << 16) | ((self.a as u32) << 24)

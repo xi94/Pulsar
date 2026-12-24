@@ -332,12 +332,6 @@ impl<'a> Ui<'a> {
         self.interact(rect, id, sense)
     }
 
-    /// Makes an arbitrary rectangle interactive and counts it as used, without moving the cursor.
-    pub fn allocate_rect(&mut self, rect: Rect, id: Id, sense: Sense) -> Response {
-        self.extend_used(rect);
-        self.interact(rect, id, sense)
-    }
-
     /// Adds empty space along the main axis.
     pub fn add_space(&mut self, amount: f32) {
         self.cursor = self.layout.advance(self.cursor, amount);
@@ -1051,18 +1045,6 @@ impl<'a> Ui<'a> {
         self.hover_response(used, id)
     }
 
-    /// Runs `add` with its widgets disabled when `enabled` is false.
-    pub fn add_enabled_ui<R>(
-        &mut self,
-        enabled: bool,
-        add: impl FnOnce(&mut Ui<'_>) -> R,
-    ) -> InnerResponse<R> {
-        self.scope(|ui| {
-            ui.set_enabled(enabled);
-            add(ui)
-        })
-    }
-
     /// Runs `add` with corners at a fixed roundness instead of the user's preference.
     pub fn with_roundness<R>(&mut self, roundness: f32, add: impl FnOnce(&mut Ui<'_>) -> R) -> R {
         let layer = self.layer;
@@ -1291,6 +1273,40 @@ mod tests {
         }
 
         assert_eq!(shown, [1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_centered_row_stays_visible_for_as_long_as_it_is_shown() {
+        const FRAME: Duration = Duration::from_millis(16);
+        const SHOWN_FOR: Duration = Duration::from_secs(25);
+        const WIDGET: Vec2 = Vec2::new(80.0, 24.0);
+
+        let start = Instant::now();
+        let mut ctx = Context::new();
+        let mut frame_with = |time: Duration| {
+            let input = RawInput {
+                time: start + time,
+                ..RawInput::default()
+            };
+
+            let mut opacity = 0.0;
+            ctx.run(input, |ui| {
+                ui.centered_row(0.0, |ui| {
+                    ui.allocate_space(WIDGET);
+                    opacity = ui.opacity;
+                });
+            });
+
+            opacity
+        };
+
+        assert_eq!(frame_with(Duration::ZERO), 0.0, "it is not measured yet");
+
+        let mut time = FRAME;
+        while time < SHOWN_FOR {
+            assert_eq!(frame_with(time), 1.0, "it is gone after {time:?}");
+            time += FRAME;
+        }
     }
 
     #[test]

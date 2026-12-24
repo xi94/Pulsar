@@ -236,9 +236,4 @@ impl Ui<'_> {
     pub fn spinner(&mut self) -> Response {
         self.add(Spinner::default())
     }
-
-    /// A progress bar across the available width.
-    pub fn progress_bar(&mut self, fraction: f32) -> Response {
-        self.add(ProgressBar::new(fraction))
-    }
 }

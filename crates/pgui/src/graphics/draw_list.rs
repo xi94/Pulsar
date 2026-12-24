@@ -550,11 +550,6 @@ impl DrawList {
         CornerRadii::all(self.scaled_radius(radius))
     }
 
-    /// Individual corner radii adjusted for the current roundness.
-    pub fn rounded_corners(&self, radii: CornerRadii) -> CornerRadii {
-        radii.scaled(self.corner_roundness)
-    }
-
     // ---- Composition ------------------------------------------------------------------------------
 
     /// Appends every shape of `other` on top of this list's shapes.
@@ -905,19 +900,6 @@ impl DrawList {
 
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
         self.push_rounded_ring(rect, radii, thickness, color.to_packed());
-    }
-
-    /// A rounded rectangle with a border: the border colour underneath, the fill inset on top.
-    pub fn add_bordered_rect(
-        &mut self,
-        rect: Rect,
-        radii: CornerRadii,
-        fill: Color,
-        border: Color,
-        thickness: f32,
-    ) {
-        self.add_rounded_rect(rect, radii, border);
-        self.add_rounded_rect(rect.inset(thickness), radii.shrunk(thickness), fill);
     }
 
     /// Dashes just inside the edge of a rounded rectangle, stretched slightly so a whole number of

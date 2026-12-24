@@ -439,11 +439,6 @@ impl Context {
         self.interaction.current.moves_window(point)
     }
 
-    /// Whether `point` is over anything the UI registered last frame.
-    pub fn is_pointer_over_ui(&self, point: Vec2) -> bool {
-        self.interaction.current.topmost(point).is_some()
-    }
-
     /// Queues a request for the window.
     pub fn send_viewport_command(&mut self, command: ViewportCommand) {
         self.output.commands.push(command);

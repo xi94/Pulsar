@@ -9,16 +9,19 @@ use crate::overlays::Popup;
 use crate::style::visuals::{ACCENT_TINT, LIFT_STRONG, POPUP_ROUNDNESS, POPUP_ROW_LIFT};
 use crate::style::visuals::{FieldLook, FieldState};
 use crate::style::{TextStyle, visuals};
-use crate::ui::{Align2, Id, Painter, Pointing, Response, Sense, Ui, Widget};
+use crate::ui::{Align2, Id, Painter, Response, Sense, Ui, Widget};
 use crate::widgets::ListCursor;
 use crate::widgets::field_group::{mark_active_part, paint_wash};
+use crate::widgets::list_arrow::{ListArrow, paint_list_arrow};
 use crate::{Color, Rect, Vec2};
 
 const PADDING_LEFT: f32 = 11.0;
 const PADDING_RIGHT: f32 = 9.0;
 const WORD_GAP: f32 = 5.0;
-const CHEVRON: Vec2 = Vec2::new(8.0, 4.0);
-const CHEVRON_GAP: f32 = 7.0;
+const ARROW: ListArrow = ListArrow {
+    size: Vec2::new(8.0, 4.0),
+    gap: 7.0,
+};
 
 const LIST_PADDING: f32 = 6.0;
 const MAX_ROWS: usize = 12;
@@ -244,12 +247,11 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
 
         let texts = self.name_space(ui) + value;
 
-        (PADDING_LEFT + texts + CHEVRON_GAP + CHEVRON.x + PADDING_RIGHT).ceil()
+        (PADDING_LEFT + texts + ARROW.width() + PADDING_RIGHT).ceil()
     }
 
     fn show_button(&self, ui: &mut Ui<'_>, id: Id) -> Response {
-        const CHEVRON_STROKE: f32 = 1.5;
-        const CHEVRON_SHARE: f32 = 0.7;
+        const ARROW_SHARE: f32 = 0.7;
 
         let value = self.selected_label();
         let name_space = self.name_space(ui);
@@ -281,11 +283,7 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
         let mut content = response.rect;
         content.split_left(PADDING_LEFT);
         content.split_right(PADDING_RIGHT);
-        let chevron = content
-            .split_right(CHEVRON.x)
-            .centered(CHEVRON.x, CHEVRON.y);
-
-        content.split_right(CHEVRON_GAP);
+        let arrow = ARROW.split_from(&mut content);
         let name_area = content.split_left(name_space);
 
         let mut painter = ui.painter();
@@ -310,23 +308,17 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
             value_ink,
         );
 
-        let pointing = if is_open {
-            Pointing::Up
-        } else {
-            Pointing::Down
-        };
-
-        let chevron_ink = name_ink.faded_by(CHEVRON_SHARE);
-        painter.chevron(chevron, pointing, CHEVRON_STROKE, chevron_ink);
+        paint_list_arrow(&mut painter, arrow, is_open, name_ink.faded_by(ARROW_SHARE));
 
         response
     }
 
     fn show_field(&self, ui: &mut Ui<'_>, id: Id, field: &FieldButton) -> Response {
         const PADDING: f32 = 10.0;
-        const CHEVRON: Vec2 = Vec2::new(9.0, 5.0);
-        const CHEVRON_GAP: f32 = 8.0;
-        const CHEVRON_STROKE: f32 = 1.5;
+        const ARROW: ListArrow = ListArrow {
+            size: Vec2::new(9.0, 5.0),
+            gap: 8.0,
+        };
 
         let value = self.selected_label();
         let widest = [field.hint.as_str(), value]
@@ -334,7 +326,7 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
             .map(|text| ui.ctx().text_width(TextStyle::Body, text))
             .fold(0.0, f32::max);
 
-        let natural = (PADDING * 2.0 + widest + CHEVRON_GAP + CHEVRON.x).ceil();
+        let natural = (PADDING * 2.0 + widest + ARROW.width()).ceil();
 
         let size = Vec2::new(
             self.width.unwrap_or(natural),
@@ -374,11 +366,7 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
         }
 
         let mut content = response.rect.inset_xy(PADDING, 0.0);
-        let chevron = content
-            .split_right(CHEVRON.x)
-            .centered(CHEVRON.x, CHEVRON.y);
-
-        content.split_right(CHEVRON_GAP);
+        let arrow = ARROW.split_from(&mut content);
 
         let (text, ink) = if value.is_empty() {
             (field.hint.as_str(), theme.text_faint)
@@ -388,14 +376,8 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
 
         painter.text_in(content, Align2::LEFT_CENTER, TextStyle::Body, text, ink);
 
-        let pointing = if is_open {
-            Pointing::Up
-        } else {
-            Pointing::Down
-        };
-
-        let chevron_ink = theme.text_faint.mix(theme.text, hover.max(open));
-        painter.chevron(chevron, pointing, CHEVRON_STROKE, chevron_ink);
+        let arrow_ink = theme.text_faint.mix(theme.text, hover.max(open));
+        paint_list_arrow(&mut painter, arrow, is_open, arrow_ink);
 
         response
     }

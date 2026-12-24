@@ -111,14 +111,18 @@ impl Pulsar {
 
     fn open_vault(&mut self, key: DataKey) {
         // An unreadable vault opens empty and is never written, so nothing in it gets lost.
-        self.vault.library = self.storage.load_library(&key).unwrap_or_else(|error| {
-            tracing::error!(
-                error = &error as &dyn std::error::Error,
-                "could not read the vault"
-            );
+        self.vault.library = self
+            .saving
+            .storage
+            .load_library(&key)
+            .unwrap_or_else(|error| {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "could not read the vault"
+                );
 
-            Library::default()
-        });
+                Library::default()
+            });
 
         self.enter(key);
     }
@@ -129,7 +133,7 @@ impl Pulsar {
 
         // The vault can only be opened with what the settings say about its key, so they come
         // first. Without readable settings the app still works, it just does not save.
-        if self.storage.can_save_settings() && !self.save_settings() {
+        if self.saving.storage.can_save_settings() && !self.saving.save_settings(&self.settings) {
             self.settings.master_key = None;
             self.lock.fail(LockProblem::Failed);
             return;
@@ -156,12 +160,12 @@ impl Pulsar {
     fn change_password(&mut self, ctx: &mut Context, params: KeyParams) {
         let previous = self.settings.master_key.replace(params);
 
-        if !self.save_settings() {
+        if !self.saving.save_settings(&self.settings) {
             self.settings.master_key = previous;
             ctx.toast(Toast::new(
                 "Your vault could not be saved, so the password was not changed.",
             ));
-        } else if let Err(error) = self.storage.renew_settings_backup() {
+        } else if let Err(error) = self.saving.storage.renew_settings_backup() {
             tracing::warn!(
                 error = &error as &dyn std::error::Error,
                 "the old master password still fits the settings' backup"
@@ -185,7 +189,10 @@ impl Pulsar {
             return;
         }
 
+        // Whatever the last message was about, it is not for everybody. That saving failed is.
+        ctx.dismiss_toast();
         self.save_everything(ctx);
+
         self.logins.hide_accounts(&self.vault.library);
         self.vault.key = None;
         self.shows_settings = false;
@@ -198,13 +205,12 @@ impl Pulsar {
         self.deleted = None;
         ctx.close_popup();
         ctx.clear_focus();
-        ctx.dismiss_toast();
 
         tracing::info!("the vault is locked");
     }
 
     pub(super) fn delete_vault(&mut self) {
-        if let Err(error) = self.storage.delete_vault() {
+        if let Err(error) = self.saving.storage.delete_vault() {
             tracing::error!(
                 error = &error as &dyn std::error::Error,
                 "could not delete the vault"
@@ -216,7 +222,7 @@ impl Pulsar {
 
         self.vault = Vault::default();
         self.settings.master_key = None;
-        self.save_settings();
+        self.saving.save_settings(&self.settings);
         self.lock.arrive(Purpose::NewPassword);
     }
 

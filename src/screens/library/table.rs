@@ -2,7 +2,7 @@
 
 use pgui::prelude::*;
 
-use super::card::{name_parts, show_edit_button, show_not_found};
+use super::card::{show_edit_button, show_not_found, shown_name};
 use super::standing::{self, EMBLEM_BOX, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
@@ -150,7 +150,7 @@ fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
 
 /// The name over what tells the account apart: its username and note.
 fn show_name(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) -> Option<AccountAction> {
-    let name = TextLine::new(name_parts(view, account));
+    let name = TextLine::new(shown_name(view, account));
     let has_second_line = view.ranked().is_some() || !account.note.is_empty();
     if !has_second_line {
         ui.add(name);

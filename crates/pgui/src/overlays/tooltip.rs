@@ -3,18 +3,15 @@
 //! Widgets ask for a tooltip while they are hovered. The bubble itself is drawn once, at the end of
 //! the frame, so it can fade out after its widget let go of it.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::animation::STANDARD_RATE;
+use super::hover_wait::HoverWait;
 use crate::style::visuals::POPUP_ROUNDNESS;
 use crate::style::{GlassSurface, TextStyle};
 use crate::ui::{Align2, Id, Response, Ui};
 use crate::{Rect, Vec2};
 
 const DELAY: Duration = Duration::from_millis(350);
-
-/// The opacity a tooltip counts as gone at.
-const HIDDEN: f32 = 0.01;
 
 const PADDING: Vec2 = Vec2::new(10.0, 6.0);
 const RADIUS: f32 = 6.0;
@@ -39,10 +36,7 @@ struct TooltipState {
     /// Whether a widget asked for the tooltip this frame.
     requested: bool,
 
-    /// Since when a widget has been asking without a break.
-    waiting_since: Option<Instant>,
-
-    shown: f32,
+    wait: HoverWait,
 }
 
 fn state_id() -> Id {
@@ -75,14 +69,10 @@ fn request(ui: &mut Ui<'_>, response: &Response, text: &str, side: Side) {
 
     if state.text != text {
         text.clone_into(&mut state.text);
-
-        // Moving straight from one widget to the next swaps the text without waiting again.
-        if state.shown <= HIDDEN {
-            state.waiting_since = None;
-        }
+        state.wait.move_on();
     }
 
-    state.waiting_since.get_or_insert(now);
+    state.wait.rest(now);
     state.anchor = response.rect;
     state.side = side;
     state.requested = true;
@@ -103,49 +93,29 @@ pub(super) fn show_tooltip(ui: &mut Ui<'_>) {
     };
 
     if !std::mem::take(&mut state.requested) {
-        state.waiting_since = None;
+        state.wait.stop();
     }
 
-    let now = ui.input().time;
-    let waited = state
-        .waiting_since
-        .map(|since| now.saturating_duration_since(since));
-
-    let is_due = waited.is_some_and(|waited| waited >= DELAY);
-
-    if let Some(waited) = waited
-        && !is_due
-    {
-        ui.ctx().request_repaint_after(DELAY.saturating_sub(waited));
-    }
-
-    let target = if is_due { 1.0 } else { 0.0 };
-    let delta = ui.input().delta_seconds;
-    state.shown = ui
-        .ctx()
-        .animator()
-        .ease_toward(state.shown, target, STANDARD_RATE, delta);
-
-    if state.shown > HIDDEN {
-        paint(ui, &state);
+    if let Some(shown) = state.wait.advance(ui, DELAY) {
+        paint(ui, &state, shown);
     }
 
     ui.ctx_mut().memory_mut().insert(state_id(), state);
 }
 
-fn paint(ui: &mut Ui<'_>, state: &TooltipState) {
+fn paint(ui: &mut Ui<'_>, state: &TooltipState, shown: f32) {
     let text = Vec2::new(
         ui.ctx().text_width(TextStyle::Secondary, &state.text),
         ui.ctx().line_height(TextStyle::Secondary),
     );
 
-    let rise = ui.ctx().snap(RISE * (1.0 - state.shown));
+    let rise = ui.ctx().snap(RISE * (1.0 - shown));
     let bubble = place(state, text + PADDING * 2.0, rise, ui.ctx().screen_rect());
 
     let mut painter = ui.painter();
     let ink = painter.theme().text;
 
-    painter.faded(state.shown, |painter| {
+    painter.faded(shown, |painter| {
         painter.with_roundness(POPUP_ROUNDNESS, |painter| {
             painter.framed_glass(bubble, RADIUS, GlassSurface::Soft);
         });

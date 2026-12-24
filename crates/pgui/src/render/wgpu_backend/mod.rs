@@ -14,27 +14,32 @@ use targets::RenderTargets;
 use textures::TextureEntry;
 
 use crate::error::{Error, GraphicsError, Result};
-use crate::graphics::draw_list::{DrawList, ShaderKind};
+use crate::graphics::draw_list::{DrawCommand, DrawList, ShaderKind};
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
-use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots, below_weather};
+use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
 use crate::render::plan::{
-    BlurPass, BlurPlan, BlurShader, EffectUniform, FrameSize, GlassRun, ViewportUniform, blur_plan,
-    scissor_for,
+    BlurPass, BlurPlan, BlurShader, EffectUniform, FrameSize, Step, ViewportUniform, blur_plan,
+    scissor_for, steps,
 };
 use crate::render::renderer::{Frame, FrameStatus, GraphicsApi, RendererSettings};
 use crate::weather::{Particle, WeatherKind};
 
-/// One unit of work in a frame, in order.
+/// A [`Step`] whose uniforms are in the frame's buffer.
 #[derive(Debug, Clone, Copy)]
-enum Step {
-    /// Draw a command from the draw list with its effect uniforms at `effect`.
-    Draw { command: usize, effect: u32 },
+enum PreparedStep {
+    /// Draw the command with its effect uniforms at `effect`.
+    Draw {
+        command: DrawCommand,
+        effect: u32,
+    },
 
-    /// Draw the weather on top of the window background.
+    /// Run these passes of the frame's blurs.
+    Blur {
+        first_pass: usize,
+        passes: usize,
+    },
+
     Weather,
-
-    /// Blur everything drawn so far, for the glass that follows.
-    Blur { first_pass: usize, passes: usize },
 }
 
 /// Grow-only GPU buffer.
@@ -133,7 +138,7 @@ pub(crate) struct WgpuBackend {
     effect_bind_group: wgpu::BindGroup,
 
     arena: UniformArena,
-    steps: Vec<Step>,
+    steps: Vec<PreparedStep>,
 
     /// The passes of every blur in the frame, each with where its uniforms are.
     blur_passes: Vec<(BlurPass, u32)>,
@@ -300,8 +305,8 @@ impl WgpuBackend {
         self.format.remove_srgb_suffix()
     }
 
-    /// Decides the order of draws and blurs, and writes every uniform block the frame will bind.
-    fn plan_steps(&mut self, frame: &Frame<'_>, size: FrameSize) {
+    /// Puts every uniform block that the frame binds in one place, step by step.
+    fn prepare_steps(&mut self, frame: &Frame<'_>, size: FrameSize) {
         self.arena.clear();
         self.steps.clear();
         self.blur_passes.clear();
@@ -315,29 +320,22 @@ impl WgpuBackend {
 
         let no_effect = self.arena.push(&EffectUniform::default());
 
-        let mut glass = GlassRun::default();
-        let below_weather = below_weather(frame.draw_list.commands());
+        for step in steps(frame.draw_list.commands(), size) {
+            let prepared = match step {
+                Step::Draw(&command) => PreparedStep::Draw {
+                    command,
+                    effect: EffectUniform::of(&command, size, frame.backdrop)
+                        .map_or(no_effect, |effect| self.arena.push(&effect)),
+                },
+                Step::Blur(plan) => self.prepare_blur(plan, size),
+                Step::Weather => PreparedStep::Weather,
+            };
 
-        for (index, command) in frame.draw_list.commands().iter().enumerate() {
-            if let Some(plan) = glass.blur_before(command, size) {
-                self.plan_blur(plan, size);
-            }
-
-            let effect = EffectUniform::of(command, size, frame.backdrop)
-                .map_or(no_effect, |effect| self.arena.push(&effect));
-
-            self.steps.push(Step::Draw {
-                command: index,
-                effect,
-            });
-
-            if below_weather == Some(index) {
-                self.steps.push(Step::Weather);
-            }
+            self.steps.push(prepared);
         }
     }
 
-    fn plan_blur(&mut self, plan: BlurPlan, size: FrameSize) {
+    fn prepare_blur(&mut self, plan: BlurPlan, size: FrameSize) -> PreparedStep {
         let first_pass = self.blur_passes.len();
 
         for pass in plan.passes(size) {
@@ -345,10 +343,10 @@ impl WgpuBackend {
             self.blur_passes.push((pass, uniform));
         }
 
-        self.steps.push(Step::Blur {
+        PreparedStep::Blur {
             first_pass,
             passes: self.blur_passes.len() - first_pass,
-        });
+        }
     }
 
     fn upload(&mut self, list: &DrawList) {
@@ -399,10 +397,10 @@ impl WgpuBackend {
 
         for segment in self
             .steps
-            .split_inclusive(|step| matches!(step, Step::Blur { .. }))
+            .split_inclusive(|step| matches!(step, PreparedStep::Blur { .. }))
         {
             let (draws, blur) = match segment.split_last() {
-                Some((Step::Blur { first_pass, passes }, draws)) => {
+                Some((PreparedStep::Blur { first_pass, passes }, draws)) => {
                     let end = first_pass + passes;
                     (draws, &self.blur_passes[*first_pass..end])
                 }
@@ -437,7 +435,7 @@ impl WgpuBackend {
         targets: &RenderTargets,
         frame: &Frame<'_>,
         size: FrameSize,
-        steps: &[Step],
+        steps: &[PreparedStep],
         target: &wgpu::TextureView,
         load: wgpu::LoadOp<wgpu::Color>,
     ) {
@@ -464,13 +462,13 @@ impl WgpuBackend {
         pass.set_bind_group(0, &self.frame_bind_group, &[0]);
 
         for step in steps {
-            let (command, effect) = match *step {
-                Step::Draw { command, effect } => (&frame.draw_list.commands()[command], effect),
-                Step::Weather => {
+            let (command, effect) = match step {
+                PreparedStep::Draw { command, effect } => (command, *effect),
+                PreparedStep::Weather => {
                     self.draw_weather(&mut pass, frame.weather, size);
                     continue;
                 }
-                Step::Blur { .. } => continue,
+                PreparedStep::Blur { .. } => continue,
             };
 
             let scissor = scissor_for(size, command.clip);
@@ -611,7 +609,7 @@ impl Backend for WgpuBackend {
         }
 
         if !frame.only_weather_moved {
-            self.plan_steps(frame, size);
+            self.prepare_steps(frame, size);
             self.upload(frame.draw_list);
         }
 
@@ -657,7 +655,7 @@ impl Backend for WgpuBackend {
         let uses_glass = self
             .steps
             .iter()
-            .any(|step| matches!(step, Step::Blur { .. }));
+            .any(|step| matches!(step, PreparedStep::Blur { .. }));
 
         // Glass samples what is already drawn, which a window's own texture cannot provide, so frames
         // with glass resolve into an offscreen texture and copy it to the window at the end.
