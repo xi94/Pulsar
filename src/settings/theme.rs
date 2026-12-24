@@ -180,6 +180,22 @@ impl From<StoredThemes> for CustomThemes {
     }
 }
 
+impl CustomTheme {
+    /// The first file name after the theme's own name that is free, with a number if it takes one.
+    pub(crate) fn first_file_name(&self, is_free: impl Fn(&str) -> bool) -> String {
+        let with_extension = |stem: &str| format!("{stem}.{}", Self::FILE_EXTENSION);
+        let stem = numbered(&self.file_stem(), |stem| is_free(&with_extension(stem)));
+
+        with_extension(&stem)
+    }
+
+    /// Whether both have the same file. Most systems see no difference between small and capital
+    /// letters.
+    pub(crate) fn shares_file_with(&self, other: &Self) -> bool {
+        self.file.to_lowercase() == other.file.to_lowercase()
+    }
+}
+
 impl CustomThemes {
     pub(crate) fn list(&self) -> &[CustomTheme] {
         &self.list
@@ -274,12 +290,7 @@ impl CustomThemes {
             .map(|file| file.to_lowercase())
             .collect();
 
-        let with_extension = |stem: &str| format!("{stem}.{}", CustomTheme::FILE_EXTENSION);
-        let stem = numbered(&theme.file_stem(), |stem| {
-            !taken.contains(&with_extension(stem).to_lowercase())
-        });
-
-        with_extension(&stem)
+        theme.first_file_name(|file| !taken.contains(&file.to_lowercase()))
     }
 }
 

@@ -390,3 +390,52 @@ fn theme_files_follow_the_themes_and_other_files_stay() {
     let used = again.custom_themes.current().map(|theme| &*theme.name);
     assert_eq!(used, Some("Broken"));
 }
+
+#[test]
+fn a_new_theme_does_not_replace_a_file_that_was_put_into_the_folder() {
+    const FROM_A_FRIEND: &str = r#"{"pulsar_theme": 1, "name": "From a friend"}"#;
+
+    let folder = Folder::empty();
+    let mut storage = folder.open();
+    let mut settings = storage.load_settings().expect("settings");
+
+    fs::create_dir_all(folder.0.path().join("themes")).expect("the folder");
+    folder.write("themes/My theme.json", FROM_A_FRIEND);
+
+    let own = settings.custom_themes.add(CustomTheme::default());
+    storage.save_settings(&settings).expect("save");
+    assert_eq!(folder.read("themes/My theme 2.json"), FROM_A_FRIEND);
+
+    // Its own file is written again without moving anything.
+    let mut changed = settings.custom_themes.list()[own].clone();
+    changed.dark = changed.light.clone();
+    settings.custom_themes.replace(own, changed);
+    storage.save_settings(&settings).expect("save");
+
+    let again = folder.open().load_settings().expect("settings");
+    let names = again.custom_themes.list().iter().map(|theme| &*theme.name);
+    assert!(names.eq(["From a friend", "My theme"]));
+}
+
+#[test]
+fn a_new_theme_can_take_the_name_of_one_that_was_just_deleted() {
+    let named = |name: &str| CustomTheme {
+        name: name.to_owned(),
+        ..CustomTheme::default()
+    };
+
+    let folder = Folder::empty();
+    let mut storage = folder.open();
+    let mut settings = storage.load_settings().expect("settings");
+
+    let old = settings.custom_themes.add(named("Wine"));
+    storage.save_settings(&settings).expect("save");
+
+    settings.custom_themes.remove(old);
+    settings.custom_themes.add(named("wine"));
+    storage.save_settings(&settings).expect("save");
+
+    let again = folder.open().load_settings().expect("settings");
+    let names = again.custom_themes.list().iter().map(|theme| &*theme.name);
+    assert!(names.eq(["wine"]));
+}

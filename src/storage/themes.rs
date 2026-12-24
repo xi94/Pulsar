@@ -83,7 +83,8 @@ impl ThemeFolder {
         Ok(files)
     }
 
-    /// Writes the themes that changed, and deletes the files of those that are gone.
+    /// Writes the themes that changed, and deletes the files of those that are gone. A file that was put
+    /// into the folder in the meantime is kept under another name.
     ///
     /// # Errors
     ///
@@ -95,12 +96,33 @@ impl ThemeFolder {
 
         fs::create_dir_all(&self.folder).map_err(Error::file("create", &self.folder))?;
 
-        for theme in themes.iter().filter(|theme| !self.saved.contains(theme)) {
+        for theme in themes {
+            if self.saved.contains(theme) {
+                continue;
+            }
+
             let text = theme.to_shared_text().map_err(Error::Encode)?;
+            let known = self
+                .saved
+                .iter()
+                .position(|saved| saved.shares_file_with(theme));
+
+            if known.is_none() {
+                self.make_room(theme, &text, themes)?;
+            }
+
             write_atomically(&self.folder.join(&theme.file), text.as_bytes())?;
+
+            // From here on the file is known, even if a later one cannot be written.
+            match known {
+                Some(index) => self.saved[index] = theme.clone(),
+                None => self.saved.push(theme.clone()),
+            }
         }
 
-        let is_gone = |saved: &&CustomTheme| themes.iter().all(|theme| theme.file != saved.file);
+        let is_gone =
+            |saved: &&CustomTheme| !themes.iter().any(|theme| theme.shares_file_with(saved));
+
         for theme in self.saved.iter().filter(is_gone) {
             let path = self.folder.join(&theme.file);
             remove_if_present(&path)?;
@@ -108,6 +130,26 @@ impl ThemeFolder {
         }
 
         self.saved = themes.to_vec();
+        Ok(())
+    }
+
+    /// Moves a file that is not from here out of the way of a new `theme`, to a name that none of the
+    /// `themes` has. It shows up under that the next time Pulsar starts.
+    fn make_room(&self, theme: &CustomTheme, text: &str, themes: &[CustomTheme]) -> Result<()> {
+        let path = self.folder.join(&theme.file);
+        let is_same = || fs::read(&path).is_ok_and(|current| current == text.as_bytes());
+        if !path.exists() || is_same() {
+            return Ok(());
+        }
+
+        let free = theme.first_file_name(|file| {
+            let is_taken = |theme: &CustomTheme| theme.file.to_lowercase() == file.to_lowercase();
+            !self.folder.join(file).exists() && !themes.iter().any(is_taken)
+        });
+
+        fs::rename(&path, self.folder.join(&free)).map_err(Error::file("move", &path))?;
+        tracing::info!("kept a theme file under another name");
+
         Ok(())
     }
 }
