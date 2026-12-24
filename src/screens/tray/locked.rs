@@ -45,7 +45,7 @@ impl LockedPage {
             let caption = if is_checking.is_some() {
                 "Enter your master password to see your accounts."
             } else {
-                "Open Pulsar to choose a master password."
+                "Open Pulsar to set up your vault."
             };
 
             ui.add(Label::new(caption).style(TextStyle::Secondary).dim());

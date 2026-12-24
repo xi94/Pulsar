@@ -82,15 +82,23 @@ impl Updates {
             updater.check();
         }
 
-        let last_version = std::mem::replace(&mut settings.last_run_version, VERSION.to_owned());
-        Self {
+        let mut updates = Self {
             updater,
             status: UpdateStatus::default(),
             follows_releases,
-            was_just_updated: !last_version.is_empty() && last_version != VERSION,
+            was_just_updated: false,
             was_restarted: false,
             message: None,
-        }
+        };
+
+        updates.remember_version(settings);
+        updates
+    }
+
+    /// Notices from freshly loaded `settings` whether this version is new, and writes it into them.
+    pub(super) fn remember_version(&mut self, settings: &mut Settings) {
+        let last_version = std::mem::replace(&mut settings.last_run_version, VERSION.to_owned());
+        self.was_just_updated = !last_version.is_empty() && last_version != VERSION;
     }
 
     /// Looks for an update without telling the user about it.

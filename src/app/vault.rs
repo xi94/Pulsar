@@ -11,7 +11,9 @@ use super::{Pulsar, unix_now};
 use crate::accounts::library::Library;
 use crate::background::{Background, Progress};
 use crate::demo;
-use crate::screens::lock::{LockProblem, Purpose};
+use crate::screens::lock::{LockProblem, Purpose, SettingsProblem};
+use crate::settings::Settings;
+use crate::storage;
 
 /// What the key thread made out of a password.
 pub(super) enum NewKey {
@@ -33,6 +35,23 @@ pub(super) struct Vault {
 
     /// Turns a password into a key. That is slow on purpose.
     pub(super) deriving: Option<Background<vault::Result<NewKey>>>,
+}
+
+/// What the lock screen is there for with settings that did load.
+pub(super) fn purpose_for(settings: &Settings) -> Purpose {
+    if settings.master_key.is_some() {
+        Purpose::Unlock
+    } else {
+        Purpose::NewPassword
+    }
+}
+
+/// What the lock screen says about settings that did not load.
+pub(super) fn settings_problem(error: &storage::Error) -> SettingsProblem {
+    match error {
+        storage::Error::VaultWithoutKey => SettingsProblem::Missing,
+        _ => SettingsProblem::Unreadable,
+    }
 }
 
 impl Pulsar {
@@ -131,8 +150,8 @@ impl Pulsar {
         self.vault.library = Library::default();
 
         // The vault can only be opened with what the settings say about its key, so they come
-        // first. Without readable settings the app still works, it just does not save.
-        if self.saving.storage.can_save_settings() && !self.saving.save_settings(&self.settings) {
+        // first.
+        if !self.saving.save_settings(&self.settings) {
             self.settings.master_key = None;
             self.lock.fail(LockProblem::Failed);
             return;
@@ -223,6 +242,41 @@ impl Pulsar {
         self.settings.master_key = None;
         self.saving.save_settings(&self.settings);
         self.lock.arrive(Purpose::NewPassword);
+    }
+
+    /// Goes on with the saved settings if they load by now.
+    pub(super) fn load_settings_again(&mut self) {
+        match self.saving.load_settings_again() {
+            Ok(mut settings) => {
+                self.lock.arrive(purpose_for(&settings));
+                self.updates.remember_version(&mut settings);
+                self.settings = settings;
+            }
+            Err(error) => {
+                tracing::error!(
+                    error = &error as &dyn std::error::Error,
+                    "the settings still do not load"
+                );
+
+                self.lock.fail_rescue(settings_problem(&error));
+            }
+        }
+    }
+
+    /// Begins with a new vault, and keeps the one that cannot be opened in a folder of its own.
+    pub(super) fn start_fresh(&mut self) {
+        if let Err(error) = self.saving.storage.set_vault_aside() {
+            tracing::error!(
+                error = &error as &dyn std::error::Error,
+                "could not set the old vault aside"
+            );
+
+            self.lock.fail(LockProblem::Failed);
+            return;
+        }
+
+        tracing::info!("the old vault was set aside");
+        self.load_settings_again();
     }
 
     /// Forgets the accounts of a locked vault. They stay until the lock screen covers them, so

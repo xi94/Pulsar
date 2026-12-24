@@ -7,7 +7,7 @@ use pgui::prelude::*;
 use super::Pulsar;
 use super::vault::Vault;
 use crate::settings::Settings;
-use crate::storage::Storage;
+use crate::storage::{self, Storage};
 
 /// Changes are saved once they have settled for this long, so dragging a slider writes one file.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
@@ -37,6 +37,13 @@ impl Saving {
             has_told_failure: false,
             has_told_unreadable: false,
         }
+    }
+
+    /// Reads the settings once more, after they did not load.
+    pub(super) fn load_settings_again(&mut self) -> storage::Result<Settings> {
+        let settings = self.storage.load_settings()?;
+        self.saved_settings = settings.clone();
+        Ok(settings)
     }
 
     /// Saves the accounts and the settings, and tries again later if that does not work. Returns
@@ -126,11 +133,12 @@ impl Pulsar {
         self.saving.save(&self.vault, &self.settings);
     }
 
+    /// Warns about a vault that did not load. The lock screen says it when the settings did not.
     pub(super) fn tell_when_unreadable(&mut self, ctx: &mut Context) {
-        let storage = &self.saving.storage;
-        let is_readable = storage.can_save_settings() && storage.can_save_accounts();
+        let is_open = self.vault.key.is_some();
+        let is_readable = self.saving.storage.can_save_accounts();
 
-        if !is_readable && !self.saving.has_told_unreadable {
+        if is_open && !is_readable && !self.saving.has_told_unreadable {
             self.saving.has_told_unreadable = true;
             ctx.toast(Toast::new(
                 "Saved data could not be read - changes will not be kept",

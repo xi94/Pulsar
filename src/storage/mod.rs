@@ -30,6 +30,9 @@ const THEMES_FOLDER: &str = "themes";
 const BANNERS_FOLDER: &str = "banners";
 const PROFILE_PICTURES_FOLDER: &str = "profile_icons";
 
+/// Where a vault goes that cannot be opened when the user starts over.
+const OLD_VAULT_FOLDER: &str = "old-vault";
+
 /// The encrypted vault as it is on disk.
 #[derive(Serialize, Deserialize)]
 struct Envelope {
@@ -273,6 +276,53 @@ impl Storage {
         Ok(())
     }
 
+    /// Moves the vault, the settings and their backups into a folder of their own, for starting over
+    /// when the vault cannot be opened. Moving them back undoes it. Load the settings again afterwards.
+    ///
+    /// # Errors
+    ///
+    /// Fails when one of the files cannot be moved. All of them stay where they are then.
+    pub(crate) fn set_vault_aside(&mut self) -> Result<()> {
+        let folder = self.unused_folder(OLD_VAULT_FOLDER);
+        fs::create_dir_all(&folder).map_err(Error::file("create", &folder))?;
+
+        let mut moved = Vec::new();
+        for file in [self.vault_path(), self.settings_path()] {
+            for path in [with_suffix(&file, ".bak"), file] {
+                let Some(name) = path.file_name() else {
+                    continue;
+                };
+
+                let place = folder.join(name);
+                match fs::rename(&path, &place).map_err(Error::file("move", &path)) {
+                    Ok(()) => moved.push((path, place)),
+                    Err(error) if error.is_missing_file() => {}
+                    Err(error) => {
+                        put_back(&moved, &folder);
+                        return Err(error);
+                    }
+                }
+            }
+        }
+
+        self.saved_accounts = None;
+        self.unsaved_accounts = None;
+        Ok(())
+    }
+
+    /// A folder that is not there yet, called `name` or `name` with a number.
+    fn unused_folder(&self, name: &str) -> PathBuf {
+        let mut folder = self.folder.join(name);
+        let mut number = 1;
+
+        while folder.exists() {
+            number += 1;
+            folder = self.folder.join(format!("{name}-{number}"));
+        }
+
+        folder
+    }
+
     /// The banners the user chose.
     pub(crate) fn banners(&self) -> CustomBanners {
         CustomBanners {
@@ -469,6 +519,20 @@ fn write_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(bytes)?;
     file.sync_all()
+}
+
+/// Undoes moving files into `folder`, each given with where it was and where it is.
+fn put_back(moved: &[(PathBuf, PathBuf)], folder: &Path) {
+    for (path, place) in moved {
+        if let Err(error) = fs::rename(place, path) {
+            tracing::error!(path = %path.display(), %error, "could not put a file back");
+        }
+    }
+
+    // A folder that still has a file in it stays.
+    if let Err(error) = fs::remove_dir(folder) {
+        tracing::debug!(%error, "left a folder behind");
+    }
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {

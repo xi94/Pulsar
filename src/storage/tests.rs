@@ -325,6 +325,77 @@ fn a_vault_whose_settings_are_gone_is_not_taken_for_a_first_start() {
 }
 
 #[test]
+fn a_vault_opens_again_once_its_settings_are_back() {
+    let folder = Folder::with_sample();
+    fs::remove_file(folder.0.path().join("settings.json")).expect("delete");
+
+    let mut storage = folder.open();
+    assert!(storage.load_settings().is_err());
+
+    folder.write("settings.json", SETTINGS);
+    let (_, _, library) = load(&mut storage);
+
+    assert!(!library.is_empty());
+    assert!(storage.can_save_settings() && storage.can_save_accounts());
+}
+
+#[test]
+fn a_vault_that_is_set_aside_makes_room_and_can_be_brought_back() {
+    let folder = Folder::empty();
+    folder.write("settings.json", "damaged");
+    folder.write("accounts.vault", VAULT);
+    folder.write("accounts.vault.bak", VAULT);
+
+    let mut storage = folder.open();
+    assert!(storage.load_settings().is_err());
+    storage.set_vault_aside().expect("set aside");
+
+    assert_eq!(folder.read("old-vault/settings.json"), "damaged");
+    assert_eq!(folder.read("old-vault/accounts.vault"), VAULT);
+    assert_eq!(folder.read("old-vault/accounts.vault.bak"), VAULT);
+
+    let settings = storage.load_settings().expect("a fresh start");
+    assert_eq!(settings, Settings::default());
+    assert!(storage.can_save_settings() && storage.can_save_accounts());
+}
+
+#[test]
+fn a_vault_that_was_set_aside_before_is_kept() {
+    let folder = Folder::empty();
+    let mut storage = folder.open();
+
+    for vault in ["first", "second"] {
+        folder.write("accounts.vault", vault);
+        storage.set_vault_aside().expect("set aside");
+    }
+
+    assert_eq!(folder.read("old-vault/accounts.vault"), "first");
+    assert_eq!(folder.read("old-vault-2/accounts.vault"), "second");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_vault_that_cannot_be_set_aside_as_a_whole_stays_where_it_is() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    let folder = Folder::with_sample();
+    let mut storage = folder.open();
+
+    let in_use = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(folder.0.path().join("settings.json"))
+        .expect("open");
+
+    assert!(storage.set_vault_aside().is_err());
+    drop(in_use);
+
+    assert_eq!(folder.read("accounts.vault"), VAULT);
+    assert_eq!(folder.read("settings.json"), SETTINGS);
+    assert!(!folder.0.path().join("old-vault").exists());
+}
+
+#[test]
 fn a_new_folder_starts_with_the_defaults_and_no_accounts() {
     let folder = Folder::empty();
     assert_eq!(

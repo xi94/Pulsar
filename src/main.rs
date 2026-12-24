@@ -196,15 +196,18 @@ fn run(
 ) -> anyhow::Result<()> {
     let mut storage = Storage::open(folder).context("could not open the data folder")?;
 
-    // The defaults are enough to start with. The app says that nothing will be saved.
-    let settings = storage.load_settings().unwrap_or_else(|error| {
+    // The defaults are enough to show the window, which then says what is wrong.
+    let (settings, settings_error) = match storage.load_settings() {
+        Ok(settings) => (settings, None),
+        Err(error) => (Settings::default(), Some(error)),
+    };
+
+    if let Some(error) = &settings_error {
         tracing::error!(
-            error = &error as &dyn std::error::Error,
+            error = error as &dyn std::error::Error,
             "could not load the settings"
         );
-
-        Settings::default()
-    });
+    }
 
     log.set_enabled(settings.diagnostic_log);
 
@@ -237,6 +240,7 @@ fn run(
         is_autostart: is_autostart(),
         storage,
         settings,
+        settings_error,
         log,
     };
 

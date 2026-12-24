@@ -1,4 +1,5 @@
-//! The lock screen: choosing the master password, typing it, and starting over without it.
+//! The lock screen: choosing the master password, typing it, starting over without it, and what to do
+//! when the vault cannot be opened at all.
 
 use pgui::prelude::*;
 use zeroize::{Zeroize as _, Zeroizing};
@@ -30,6 +31,16 @@ pub(crate) enum Purpose {
 
     /// Protecting a vault, either a new one or the open one with a new password.
     NewPassword,
+
+    /// None yet. The settings did not load, and the vault cannot be opened without them.
+    Rescue(SettingsProblem),
+}
+
+/// Why the settings did not load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SettingsProblem {
+    Missing,
+    Unreadable,
 }
 
 /// What the user asked for.
@@ -38,6 +49,14 @@ pub(crate) enum LockRequest {
     Unlock(Zeroizing<String>),
     SetPassword(Zeroizing<String>),
     DeleteVault,
+
+    /// Reading the settings once more, after the user put them back.
+    TryAgain,
+
+    /// Beginning with an empty vault and keeping the old one in a folder of its own.
+    StartFresh,
+
+    OpenDataFolder,
 }
 
 /// Why the last attempt did not work.
@@ -45,6 +64,8 @@ pub(crate) enum LockRequest {
 pub(crate) enum LockProblem {
     WrongPassword,
     PasswordsDiffer,
+    StillMissing,
+    StillUnreadable,
     Failed,
 }
 
@@ -53,6 +74,8 @@ impl LockProblem {
         match self {
             Self::WrongPassword => "That password isn't right",
             Self::PasswordsDiffer => "The passwords don't match",
+            Self::StillMissing => "The file is still missing",
+            Self::StillUnreadable => "The file still can't be read",
             Self::Failed => "Something went wrong. Try again",
         }
     }
@@ -60,10 +83,14 @@ impl LockProblem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum View {
-    Passwords,
+    /// What the screen is there for.
+    Main,
 
     /// Deleting the vault after forgetting its password.
     Reset,
+
+    /// Leaving a vault behind that cannot be opened.
+    StartFresh,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,8 +132,8 @@ impl LockScreen {
         Self {
             purpose,
             is_active: true,
-            view: View::Passwords,
-            next_view: View::Passwords,
+            view: View::Main,
+            next_view: View::Main,
             password: empty_password(),
             confirmation: empty_password(),
             is_masked: true,
@@ -141,6 +168,17 @@ impl LockScreen {
         self.clear_passwords();
         self.shakes = problem != LockProblem::Failed;
         self.problem = Some(problem);
+    }
+
+    /// Tells the user that the settings still do not load.
+    pub(crate) fn fail_rescue(&mut self, problem: SettingsProblem) {
+        self.purpose = Purpose::Rescue(problem);
+        self.next_view = View::Main;
+
+        self.fail(match problem {
+            SettingsProblem::Missing => LockProblem::StillMissing,
+            SettingsProblem::Unreadable => LockProblem::StillUnreadable,
+        });
     }
 
     /// Whether the window belongs to the lock screen.
@@ -243,12 +281,33 @@ impl LockScreen {
         const SUBTITLE_GAP: f32 = 6.0;
         const FORM_GAP: f32 = 22.0;
 
-        let (title, subtitle) = match (self.view, self.purpose) {
-            (View::Reset, _) => ("Reset vault", None),
-            (View::Passwords, Purpose::Unlock) => ("Pulsar is locked", None),
-            (View::Passwords, Purpose::NewPassword) => (
+        let (title, subtitle): (_, &[&str]) = match (self.view, self.purpose) {
+            (View::Reset, _) => ("Reset vault", &[]),
+            (View::StartFresh, _) => (
+                "Start fresh",
+                &[
+                    "You begin with an empty vault and default settings.",
+                    "The old files are kept in a folder called old-vault.",
+                ],
+            ),
+            (View::Main, Purpose::Unlock) => ("Pulsar is locked", &[]),
+            (View::Main, Purpose::NewPassword) => (
                 "Create a master password",
-                Some("It can't be recovered, so pick something memorable."),
+                &["It can't be recovered, so pick something memorable."],
+            ),
+            (View::Main, Purpose::Rescue(SettingsProblem::Missing)) => (
+                "Your settings file is missing",
+                &[
+                    "Your vault can't be opened without settings.json.",
+                    "Put the file back and try again.",
+                ],
+            ),
+            (View::Main, Purpose::Rescue(SettingsProblem::Unreadable)) => (
+                "Your settings file can't be read",
+                &[
+                    "Your vault can't be opened without settings.json.",
+                    "Replace it with a working copy and try again.",
+                ],
             ),
         };
 
@@ -257,23 +316,39 @@ impl LockScreen {
         ui.add_space(LOGO_GAP);
 
         ui.display(title);
-        if let Some(subtitle) = subtitle {
+        if !subtitle.is_empty() {
             ui.add_space(SUBTITLE_GAP);
-            ui.add(Label::new(subtitle).dim());
+        }
+
+        for line in subtitle {
+            ui.add(Label::new(*line).dim());
         }
 
         ui.add_space(FORM_GAP);
 
-        match self.view {
-            View::Passwords => self.show_passwords(ui, is_busy),
-            View::Reset => self.show_reset(ui),
+        match (self.view, self.purpose) {
+            (View::Reset, _) => {
+                let delete = ConfirmButton::new("Delete vault")
+                    .fill_width()
+                    .height(FIELD_HEIGHT);
+
+                self.show_question(ui, &delete)
+                    .then_some(LockRequest::DeleteVault)
+            }
+            (View::StartFresh, _) => {
+                let start = Button::primary("Start fresh")
+                    .fill_width()
+                    .height(FIELD_HEIGHT);
+
+                self.show_question(ui, &start)
+                    .then_some(LockRequest::StartFresh)
+            }
+            (View::Main, Purpose::Rescue(_)) => self.show_rescue(ui),
+            (View::Main, _) => self.show_passwords(ui, is_busy),
         }
     }
 
     fn show_passwords(&mut self, ui: &mut Ui<'_>, is_busy: bool) -> Option<LockRequest> {
-        const NOTICE_GAP: f32 = 12.0;
-        const FORGOT_GAP: f32 = 14.0;
-
         let shakes = std::mem::take(&mut self.shakes);
         let is_submitted = ui
             .centered_column(FORM_WIDTH, |ui| {
@@ -290,28 +365,58 @@ impl LockScreen {
             })
             .inner;
 
-        ui.add_space(NOTICE_GAP);
         self.show_notice(ui);
 
-        if self.purpose == Purpose::Unlock {
-            let theme = *ui.theme();
-            let forgot = Link::new("Forgot your password?")
-                .style(TextStyle::Secondary)
-                .colors(theme.text_faint, theme.text_dim);
-
-            ui.add_space(FORGOT_GAP);
-            if ui.add(forgot).clicked() {
-                self.switch_to(View::Reset);
-            }
+        if self.purpose == Purpose::Unlock && show_link(ui, "Forgot your password?") {
+            self.switch_to(View::Reset);
         }
 
         if is_submitted { self.submit() } else { None }
+    }
+
+    /// Shows what can be done while the settings do not load.
+    fn show_rescue(&mut self, ui: &mut Ui<'_>) -> Option<LockRequest> {
+        let mut request = None;
+        let shakes = std::mem::take(&mut self.shakes);
+
+        ui.centered_column(FORM_WIDTH, |ui| {
+            ui.shaking("rescue", shakes, |ui| {
+                ui.columns(2, FIELD_GAP, |column, ui| {
+                    if column == 0 {
+                        let start_fresh = Button::neutral("Start fresh…")
+                            .fill_width()
+                            .height(FIELD_HEIGHT);
+
+                        if ui.add(start_fresh).clicked() {
+                            self.switch_to(View::StartFresh);
+                        }
+                    } else {
+                        let try_again = Button::primary("Try again")
+                            .fill_width()
+                            .height(FIELD_HEIGHT);
+
+                        if ui.add(try_again).clicked() {
+                            request = Some(LockRequest::TryAgain);
+                        }
+                    }
+                });
+            });
+        });
+
+        self.show_notice(ui);
+
+        if show_link(ui, "Open the data folder") {
+            request = Some(LockRequest::OpenDataFolder);
+        }
+
+        request
     }
 
     fn fields(&self) -> &'static [Field] {
         match self.purpose {
             Purpose::Unlock => &[Field::Password],
             Purpose::NewPassword => &[Field::Password, Field::Confirmation],
+            Purpose::Rescue(_) => &[],
         }
     }
 
@@ -397,8 +502,10 @@ impl LockScreen {
         output.submitted || output.inner
     }
 
-    /// The line under the fields. It keeps its height while it is empty, so nothing jumps.
+    /// The line under the form. It keeps its height while it is empty, so nothing jumps.
     fn show_notice(&self, ui: &mut Ui<'_>) {
+        const GAP: f32 = 12.0;
+
         let is_typing = ui.ctx().focused().is_some();
         let notice = match self.problem {
             Some(problem) => Some(Notice::alert(problem.message())),
@@ -412,6 +519,7 @@ impl LockScreen {
         let size = Vec2::new(ui.available_width(), line);
         let layout = Layout::top_down().with_cross_align(Align::Center);
 
+        ui.add_space(GAP);
         ui.allocate_ui(size, layout, |ui| {
             if let Some(notice) = notice {
                 ui.add(notice.style(TextStyle::Secondary));
@@ -439,33 +547,31 @@ impl LockScreen {
         Some(LockRequest::SetPassword(self.password.clone()))
     }
 
-    fn show_reset(&mut self, ui: &mut Ui<'_>) -> Option<LockRequest> {
-        let mut request = None;
+    /// Asks once more before something big, with `answer` as the button that goes on with it. Returns
+    /// whether it was clicked.
+    fn show_question<W: Widget + Clone>(&mut self, ui: &mut Ui<'_>, answer: &W) -> bool {
+        let mut is_confirmed = false;
 
         ui.centered_column(FORM_WIDTH, |ui| {
             ui.columns(2, FIELD_GAP, |column, ui| {
                 if column == 0 {
-                    let cancel = Button::new("Cancel").fill_width().height(FIELD_HEIGHT);
+                    let cancel = Button::neutral("Cancel").fill_width().height(FIELD_HEIGHT);
                     if ui.add(cancel).clicked() {
-                        self.switch_to(View::Passwords);
+                        self.switch_to(View::Main);
                     }
                 } else {
-                    let delete = ConfirmButton::new("Delete vault")
-                        .fill_width()
-                        .height(FIELD_HEIGHT);
-
-                    if ui.add(delete).clicked() {
-                        request = Some(LockRequest::DeleteVault);
-                    }
+                    is_confirmed = ui.add(answer.clone()).clicked();
                 }
             });
         });
 
+        self.show_notice(ui);
+
         if ui.input_mut().consume_key(Key::Escape) {
-            self.switch_to(View::Passwords);
+            self.switch_to(View::Main);
         }
 
-        request
+        is_confirmed
     }
 
     fn switch_to(&mut self, view: View) {
@@ -478,6 +584,19 @@ impl LockScreen {
         self.password.zeroize();
         self.confirmation.zeroize();
     }
+}
+
+/// Shows a quiet link under the form. Returns whether it was clicked.
+fn show_link(ui: &mut Ui<'_>, text: &'static str) -> bool {
+    const GAP: f32 = 14.0;
+
+    let theme = *ui.theme();
+    let link = Link::new(text)
+        .style(TextStyle::Secondary)
+        .colors(theme.text_faint, theme.text_dim);
+
+    ui.add_space(GAP);
+    ui.add(link).clicked()
 }
 
 /// An empty password with room for the longest one. Growing would leave copies in memory.
@@ -525,6 +644,18 @@ mod tests {
 
         assert!(screen.password.is_empty());
         assert!(!screen.is_active());
+    }
+
+    #[test]
+    fn a_failed_rescue_says_what_is_wrong_now() {
+        let mut screen = LockScreen::new(Purpose::Rescue(SettingsProblem::Missing));
+        screen.switch_to(View::StartFresh);
+        screen.fail_rescue(SettingsProblem::Unreadable);
+
+        assert_eq!(screen.purpose, Purpose::Rescue(SettingsProblem::Unreadable));
+        assert_eq!(screen.problem, Some(LockProblem::StillUnreadable));
+        assert_eq!(screen.next_view, View::Main);
+        assert!(screen.is_active());
     }
 
     #[test]

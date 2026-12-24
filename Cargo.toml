@@ -1,7 +1,7 @@
 [package]
 name = "pulsar"
 description = "Every account of every Riot game in one place, one click away from playing."
-version = "2.1.0"
+version = "2.1.1"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true

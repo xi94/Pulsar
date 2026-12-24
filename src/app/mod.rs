@@ -26,7 +26,7 @@ use crate::screens::library::LibraryView;
 use crate::screens::lock::{LockScreen, Purpose};
 use crate::settings::Settings;
 use crate::setup;
-use crate::storage::Storage;
+use crate::storage::{self, Storage};
 use crate::style;
 
 use self::account_commands::{CopiedPassword, DeletedAccounts};
@@ -49,6 +49,9 @@ pub(crate) struct Launch {
     pub(crate) is_autostart: bool,
     pub(crate) storage: Storage,
     pub(crate) settings: Settings,
+
+    /// Why `settings` are only the defaults, if the saved ones did not load.
+    pub(crate) settings_error: Option<storage::Error>,
     pub(crate) log: DiagnosticLog,
 }
 
@@ -100,10 +103,9 @@ impl Pulsar {
             "pulsar started"
         );
 
-        let purpose = if launch.settings.master_key.is_some() {
-            Purpose::Unlock
-        } else {
-            Purpose::NewPassword
+        let purpose = match &launch.settings_error {
+            Some(error) => Purpose::Rescue(vault::settings_problem(error)),
+            None => vault::purpose_for(&launch.settings),
         };
 
         // An earlier run may have ended while it kept the client out of sight.

@@ -278,6 +278,9 @@ impl Pulsar {
             Some(LockRequest::Unlock(password)) => self.unlock(password),
             Some(LockRequest::SetPassword(password)) => self.set_password(password),
             Some(LockRequest::DeleteVault) => self.delete_vault(),
+            Some(LockRequest::TryAgain) => self.load_settings_again(),
+            Some(LockRequest::StartFresh) => self.start_fresh(),
+            Some(LockRequest::OpenDataFolder) => self.commands.push(Command::OpenDataFolder),
             None => {}
         }
     }
