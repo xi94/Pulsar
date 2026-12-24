@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
-use windows::core::Result;
+use windows::core::Result as DirectXResult;
 
 use super::created;
 use crate::render::MULTISAMPLES;
@@ -45,7 +45,7 @@ pub(super) struct Targets {
 }
 
 impl Targets {
-    pub(super) fn new(device: &ID3D11Device, size: FrameSize) -> Result<Self> {
+    pub(super) fn new(device: &ID3D11Device, size: FrameSize) -> DirectXResult<Self> {
         let (width, height) = (size.physical_width.max(1), size.physical_height.max(1));
 
         let levels = (0..BLUR_LEVEL_COUNT)
@@ -56,7 +56,7 @@ impl Targets {
                     Image::new(device, width, height)?,
                 ])
             })
-            .collect::<Result<_>>()?;
+            .collect::<DirectXResult<_>>()?;
 
         Ok(Self {
             multisampled: Multisampled::new(device, width, height)?,
@@ -82,7 +82,7 @@ impl Targets {
         &self,
         context: &ID3D11DeviceContext,
         swap_chain: &IDXGISwapChain1,
-    ) -> Result<()> {
+    ) -> DirectXResult<()> {
         // SAFETY: The first image of a swap chain is always the one to draw into, and it is a texture.
         let window: ID3D11Texture2D = unsafe { swap_chain.GetBuffer(0)? };
         self.multisampled.resolve_to(context, &window);
@@ -92,7 +92,7 @@ impl Targets {
 }
 
 impl Multisampled {
-    fn new(device: &ID3D11Device, width: u32, height: u32) -> Result<Self> {
+    fn new(device: &ID3D11Device, width: u32, height: u32) -> DirectXResult<Self> {
         let texture = create_texture(
             device,
             width,
@@ -117,7 +117,7 @@ impl Multisampled {
 }
 
 impl Image {
-    fn new(device: &ID3D11Device, width: u32, height: u32) -> Result<Self> {
+    fn new(device: &ID3D11Device, width: u32, height: u32) -> DirectXResult<Self> {
         let usage = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
         let texture = create_texture(device, width, height, 1, usage)?;
 
@@ -140,7 +140,7 @@ fn create_texture(
     height: u32,
     samples: u32,
     usage: D3D11_BIND_FLAG,
-) -> Result<ID3D11Texture2D> {
+) -> DirectXResult<ID3D11Texture2D> {
     let description = D3D11_TEXTURE2D_DESC {
         Width: width,
         Height: height,
@@ -163,7 +163,7 @@ fn create_texture(
 fn render_target(
     device: &ID3D11Device,
     texture: &ID3D11Texture2D,
-) -> Result<ID3D11RenderTargetView> {
+) -> DirectXResult<ID3D11RenderTargetView> {
     // SAFETY: The texture was made to be drawn into.
     created(|out| unsafe { device.CreateRenderTargetView(texture, None, out) })
 }

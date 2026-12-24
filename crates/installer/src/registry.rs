@@ -4,11 +4,10 @@ use std::path::{Path, PathBuf};
 
 use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::core::Result as WindowsResult;
 use windows_registry::{CURRENT_USER, Key};
 
 use crate::{Installation, Program, SETUP_ARGUMENT, STARTUP_ARGUMENT, UNINSTALL_ARGUMENT};
-
-type Result<T> = windows::core::Result<T>;
 
 const UNINSTALL_KEY: &str = r"Microsoft\Windows\CurrentVersion\Uninstall";
 const RUN_KEY: &str = r"Microsoft\Windows\CurrentVersion\Run";
@@ -51,7 +50,11 @@ impl Registry {
         (!folder.is_empty()).then(|| folder.into())
     }
 
-    pub(crate) fn register(&self, program: &Program, installation: &Installation) -> Result<()> {
+    pub(crate) fn register(
+        &self,
+        program: &Program,
+        installation: &Installation,
+    ) -> WindowsResult<()> {
         let path = installation.program.display();
         let key = CURRENT_USER.create(&self.uninstall)?;
 
@@ -72,7 +75,11 @@ impl Registry {
         write_version(&key, program, installation)
     }
 
-    pub(crate) fn set_version(&self, program: &Program, installation: &Installation) -> Result<()> {
+    pub(crate) fn set_version(
+        &self,
+        program: &Program,
+        installation: &Installation,
+    ) -> WindowsResult<()> {
         let key = CURRENT_USER.create(&self.uninstall)?;
         write_version(&key, program, installation)
     }
@@ -84,7 +91,7 @@ impl Registry {
             .ok()
     }
 
-    pub(crate) fn set_startup_command(&self, program: &Path) -> Result<()> {
+    pub(crate) fn set_startup_command(&self, program: &Path) -> WindowsResult<()> {
         let command = format!("\"{}\" {STARTUP_ARGUMENT}", program.display());
 
         CURRENT_USER
@@ -92,7 +99,7 @@ impl Registry {
             .set_string(&self.name, command)
     }
 
-    pub(crate) fn remove_startup_command(&self) -> Result<()> {
+    pub(crate) fn remove_startup_command(&self) -> WindowsResult<()> {
         let removed = CURRENT_USER
             .create(&self.run)
             .and_then(|key| key.remove_value(&self.name));
@@ -107,12 +114,12 @@ impl Registry {
             .is_ok_and(|value| value != 0)
     }
 
-    pub(crate) fn mark_setup_complete(&self) -> Result<()> {
+    pub(crate) fn mark_setup_complete(&self) -> WindowsResult<()> {
         CURRENT_USER.create(&self.own)?.set_u32(SETUP_COMPLETE, 1)
     }
 
     /// Removes the program's own key and its entry in the list of installed apps.
-    pub(crate) fn forget(&self) -> Result<()> {
+    pub(crate) fn forget(&self) -> WindowsResult<()> {
         let uninstall = accept_missing(CURRENT_USER.remove_tree(&self.uninstall));
         let own = accept_missing(CURRENT_USER.remove_tree(&self.own));
 
@@ -121,7 +128,7 @@ impl Registry {
 }
 
 /// Writes what changes with every version.
-fn write_version(key: &Key, program: &Program, installation: &Installation) -> Result<()> {
+fn write_version(key: &Key, program: &Program, installation: &Installation) -> WindowsResult<()> {
     const KILOBYTE: u64 = 1024;
 
     let size = installation
@@ -134,7 +141,7 @@ fn write_version(key: &Key, program: &Program, installation: &Installation) -> R
 }
 
 /// Something that is to be removed may be gone already.
-fn accept_missing(removed: Result<()>) -> Result<()> {
+fn accept_missing(removed: WindowsResult<()>) -> WindowsResult<()> {
     match removed {
         Err(error) if error.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
         removed => removed,

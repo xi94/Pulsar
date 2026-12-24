@@ -10,6 +10,8 @@ use macos as system;
 #[cfg(windows)]
 use windows as system;
 
+#[cfg(any(windows, target_os = "macos"))]
+use crate::Error;
 use crate::platform::{ScreenRect, Waker};
 
 /// What the icon looks like.
@@ -167,7 +169,7 @@ impl Tray {
         // The application can do without, and asks whether there is an icon before it hides.
         if let Err(error) = shown {
             tracing::warn!(
-                error = &*error as &dyn std::error::Error,
+                error = &error as &dyn std::error::Error,
                 "the tray icon could not be shown"
             );
         }
@@ -219,4 +221,10 @@ impl Tray {
         #[cfg(not(any(windows, target_os = "macos")))]
         None
     }
+}
+
+/// Wraps what the system said when it did not take the icon.
+#[cfg(any(windows, target_os = "macos"))]
+fn refused(reason: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> Error {
+    Error::TrayIcon(reason.into())
 }

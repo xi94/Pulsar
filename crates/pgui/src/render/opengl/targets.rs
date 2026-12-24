@@ -2,6 +2,7 @@
 
 use glow::HasContext;
 
+use crate::error::GraphicsError;
 use crate::render::MULTISAMPLES;
 use crate::render::plan::{BLUR_LEVEL_COUNT, BlurImage, FrameSize, blur_level_size};
 
@@ -27,7 +28,7 @@ pub(super) struct Targets {
 }
 
 impl Targets {
-    pub(super) fn new(gl: &glow::Context, size: FrameSize) -> Result<Self, String> {
+    pub(super) fn new(gl: &glow::Context, size: FrameSize) -> Result<Self, GraphicsError> {
         let (width, height) = (
             size.physical_width.max(1) as i32,
             size.physical_height.max(1) as i32,
@@ -42,7 +43,7 @@ impl Targets {
                     Image::new(gl, width, height)?,
                 ])
             })
-            .collect::<Result<_, String>>()?;
+            .collect::<Result<_, GraphicsError>>()?;
 
         let frame = Image::new(gl, width, height)?;
 
@@ -103,7 +104,7 @@ impl Targets {
 }
 
 impl Image {
-    fn new(gl: &glow::Context, width: i32, height: i32) -> Result<Self, String> {
+    fn new(gl: &glow::Context, width: i32, height: i32) -> Result<Self, GraphicsError> {
         // SAFETY: The context is current, and every object that is bound was just created in it.
         unsafe {
             let texture = gl.create_texture()?;
@@ -143,15 +144,13 @@ impl Image {
     }
 }
 
-fn check_framebuffer(gl: &glow::Context) -> Result<(), String> {
+fn check_framebuffer(gl: &glow::Context) -> Result<(), GraphicsError> {
     // SAFETY: The context is current.
     let status = unsafe { gl.check_framebuffer_status(glow::FRAMEBUFFER) };
 
     if status == glow::FRAMEBUFFER_COMPLETE {
         Ok(())
     } else {
-        Err(format!(
-            "the driver can't draw into an image, status {status:#x}"
-        ))
+        Err(format!("the driver can't draw into an image, status {status:#x}").into())
     }
 }

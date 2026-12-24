@@ -19,7 +19,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_IsPasswordPropertyId, UIA_NamePropertyId, UIA_PATTERN_ID, UIA_PROPERTY_ID,
     UIA_TextControlTypeId, UIA_ValuePatternId,
 };
-use windows::core::{BOOL, BSTR, Interface, Result};
+use windows::core::{BOOL, BSTR, Interface, Result as WindowsResult};
 use zeroize::{Zeroize as _, Zeroizing};
 
 use super::window::Window;
@@ -42,7 +42,7 @@ pub(super) struct Automation {
 }
 
 impl Automation {
-    pub(super) fn new() -> Result<Self> {
+    pub(super) fn new() -> WindowsResult<Self> {
         /// Windows fails when several threads start UI Automation at the same moment.
         static STARTING: Mutex<()> = Mutex::new(());
 
@@ -104,7 +104,7 @@ impl Automation {
             .unwrap_or_default()
     }
 
-    fn read_buttons(&self, page: &Element) -> Result<Vec<Button>> {
+    fn read_buttons(&self, page: &Element) -> WindowsResult<Vec<Button>> {
         const ASKED: [UIA_PROPERTY_ID; 4] = [
             UIA_NamePropertyId,
             UIA_IsEnabledPropertyId,
@@ -175,7 +175,7 @@ impl Automation {
         }
     }
 
-    fn has_name(&self, name: &str) -> Result<IUIAutomationCondition> {
+    fn has_name(&self, name: &str) -> WindowsResult<IUIAutomationCondition> {
         // SAFETY: The value is copied before the call returns.
         unsafe {
             self.automation.CreatePropertyConditionEx(
@@ -186,11 +186,15 @@ impl Automation {
         }
     }
 
-    fn is_of(&self, kind: UIA_CONTROLTYPE_ID) -> Result<IUIAutomationCondition> {
+    fn is_of(&self, kind: UIA_CONTROLTYPE_ID) -> WindowsResult<IUIAutomationCondition> {
         self.has(UIA_ControlTypePropertyId, &VARIANT::from(kind.0))
     }
 
-    fn has(&self, property: UIA_PROPERTY_ID, value: &VARIANT) -> Result<IUIAutomationCondition> {
+    fn has(
+        &self,
+        property: UIA_PROPERTY_ID,
+        value: &VARIANT,
+    ) -> WindowsResult<IUIAutomationCondition> {
         // SAFETY: The value is copied before the call returns.
         unsafe { self.automation.CreatePropertyCondition(property, value) }
     }
@@ -199,7 +203,7 @@ impl Automation {
         &self,
         one: &IUIAutomationCondition,
         other: &IUIAutomationCondition,
-    ) -> Result<IUIAutomationCondition> {
+    ) -> WindowsResult<IUIAutomationCondition> {
         // SAFETY: The new condition keeps the two alive itself.
         unsafe { self.automation.CreateAndCondition(one, other) }
     }
@@ -248,7 +252,7 @@ fn find(page: &Element, condition: &IUIAutomationCondition) -> Option<Element> {
 
 impl Element {
     /// Replaces the text of a field. Not every field allows that.
-    pub(super) fn set_text(&self, text: &str) -> Result<()> {
+    pub(super) fn set_text(&self, text: &str) -> WindowsResult<()> {
         let _span = tracing::info_span!("fill in a field").entered();
 
         // This may be a password, so both copies of it are wiped. The first never has to grow,
@@ -268,7 +272,7 @@ impl Element {
     }
 
     /// Presses a button. That needs neither the mouse nor the keyboard.
-    pub(super) fn press(&self) -> Result<()> {
+    pub(super) fn press(&self) -> WindowsResult<()> {
         let _span = tracing::info_span!("press a button").entered();
 
         // SAFETY: A plain call into an object that lives long enough.
@@ -278,7 +282,7 @@ impl Element {
         }
     }
 
-    pub(super) fn focus(&self) -> Result<()> {
+    pub(super) fn focus(&self) -> WindowsResult<()> {
         let _span = tracing::info_span!("focus an element").entered();
 
         // SAFETY: A plain call into an object that lives long enough.
@@ -302,7 +306,7 @@ impl Element {
             .map(bounds_of)
     }
 
-    fn pattern<T: Interface>(&self, id: UIA_PATTERN_ID) -> Result<T> {
+    fn pattern<T: Interface>(&self, id: UIA_PATTERN_ID) -> WindowsResult<T> {
         // SAFETY: The callers ask for the interface that belongs to the pattern.
         unsafe { self.0.GetCurrentPatternAs(id) }
     }
@@ -320,7 +324,7 @@ pub(super) struct Button {
 }
 
 impl Button {
-    fn from_cache(element: IUIAutomationElement) -> Result<Self> {
+    fn from_cache(element: IUIAutomationElement) -> WindowsResult<Self> {
         // SAFETY: The element was read together with these properties.
         let button = unsafe {
             Self {
@@ -345,8 +349,8 @@ impl Button {
 
 /// Opens the apartment that UI Automation needs for the whole program, and keeps it open. Threads
 /// that never chose an apartment of their own are in this one.
-fn join_multithreaded_apartment() -> Result<()> {
-    static APARTMENT: OnceLock<Result<Cookie>> = OnceLock::new();
+fn join_multithreaded_apartment() -> WindowsResult<()> {
+    static APARTMENT: OnceLock<WindowsResult<Cookie>> = OnceLock::new();
 
     /// Would close the apartment, which never happens.
     struct Cookie(#[expect(dead_code, reason = "only kept")] CO_MTA_USAGE_COOKIE);

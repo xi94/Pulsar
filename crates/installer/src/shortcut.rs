@@ -12,12 +12,16 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PSCoerceToCanonicalValue};
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
-use windows::core::{HSTRING, Interface as _, Result};
+use windows::core::{HSTRING, Interface as _, Result as WindowsResult};
 
 use crate::{Installation, Program};
 
 /// Writes a shortcut to the installed program, replacing the one that is there.
-pub(crate) fn write(shortcut: &Path, installation: &Installation, program: &Program) -> Result<()> {
+pub(crate) fn write(
+    shortcut: &Path,
+    installation: &Installation,
+    program: &Program,
+) -> WindowsResult<()> {
     let _com = Com::start();
     let target = HSTRING::from(installation.program.as_path());
 

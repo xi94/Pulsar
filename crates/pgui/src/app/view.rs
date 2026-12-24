@@ -3,13 +3,13 @@
 use std::time::Instant;
 
 use super::schedule::NextFrame;
+use crate::Result;
 use crate::graphics::ImageData;
 use crate::input::InputEvent;
 use crate::platform::Window;
 use crate::render::{Backdrop, Frame, FrameSize, FrameStatus, Renderer, SurfaceId, SurfaceTarget};
 use crate::ui::{Context, RawInput, WindowState};
 use crate::weather::{Particle, WeatherKind};
-use crate::{Error, Result};
 
 /// A window, the interface it shows, and when that is drawn next.
 pub(super) struct View {
@@ -158,7 +158,7 @@ fn frame_size(window: &Window) -> FrameSize {
 }
 
 /// Decodes a PNG into an icon for a window.
-pub(super) fn decode_icon(png: &[u8]) -> Result<crate::platform::WindowIcon, Error> {
+pub(super) fn decode_icon(png: &[u8]) -> Result<crate::platform::WindowIcon> {
     let image = ImageData::decode(png)?;
 
     Ok(crate::platform::WindowIcon {

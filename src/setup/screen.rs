@@ -453,7 +453,7 @@ impl View<'_> {
         if page == Page::Failed {
             let result = self.job.and_then(Job::result);
             return match result {
-                Some(Err(problem)) => problem,
+                Some(Err(error)) => error.advice(),
                 _ => "",
             };
         }

@@ -5,9 +5,10 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 use std::{fs, thread};
 
-use installer::{Error, Installation, Installer, Options, PendingRemoval};
+use installer::{Installation, Installer, Options, PendingRemoval};
 use pgui::{RunningCopy, Waker};
 
+use super::error::{Error, Result};
 use crate::identity;
 
 /// How long Pulsar gets to save its work and close.
@@ -61,7 +62,7 @@ pub(super) struct Done {
 #[derive(Debug)]
 enum Progress {
     NextStep,
-    Finished(Result<Done, String>),
+    Finished(Result<Done>),
 }
 
 /// A task that is running or has finished.
@@ -72,7 +73,7 @@ pub(super) struct Job {
 
     /// How many steps are done.
     step: usize,
-    result: Option<Result<Done, String>>,
+    result: Option<Result<Done>>,
 }
 
 impl Job {
@@ -90,10 +91,9 @@ impl Job {
             .name("setup".to_owned())
             .spawn(move || worker.run(work));
 
-        let result = started.err().map(|error| {
-            tracing::error!(%error, "the setup thread could not start");
-            Err("Something went wrong. Try again.".to_owned())
-        });
+        let result = started
+            .err()
+            .map(|error| Err(error.into()).inspect_err(log_failure));
 
         Self {
             task,
@@ -103,19 +103,18 @@ impl Job {
         }
     }
 
-    /// Takes in what has happened. Returns the result once there is one.
-    pub(super) fn poll(&mut self) -> Option<&Result<Done, String>> {
+    /// Takes in what has happened since the last time.
+    pub(super) fn poll(&mut self) {
         for progress in self.progress.try_iter() {
             match progress {
                 Progress::NextStep => self.step += 1,
                 Progress::Finished(result) => self.result = Some(result),
             }
         }
-
-        self.result.as_ref()
     }
 
-    pub(super) fn result(&self) -> Option<&Result<Done, String>> {
+    /// How the task ended, once it has.
+    pub(super) fn result(&self) -> Option<&Result<Done>> {
         self.result.as_ref()
     }
 
@@ -163,17 +162,17 @@ impl Worker {
         };
 
         self.finish_step();
-        self.report(Progress::Finished(result));
+        self.report(Progress::Finished(result.inspect_err(log_failure)));
     }
 
-    fn install(&mut self, folder: &Path, options: Options) -> Result<Done, String> {
-        let installation = self.installer.copy_into(folder).map_err(explain)?;
+    fn install(&mut self, folder: &Path, options: Options) -> Result<Done> {
+        let installation = self.installer.copy_into(folder)?;
 
         self.next_step();
         self.set_options(&installation, options);
 
         self.next_step();
-        self.installer.register(&installation).map_err(explain)?;
+        self.installer.register(&installation)?;
         if let Err(error) = self.installer.mark_setup_complete() {
             warn(&error, "the setup will be offered again");
         }
@@ -184,18 +183,14 @@ impl Worker {
         })
     }
 
-    fn uninstall(
-        &mut self,
-        installation: &Installation,
-        data: Option<PathBuf>,
-    ) -> Result<Done, String> {
+    fn uninstall(&mut self, installation: &Installation, data: Option<PathBuf>) -> Result<Done> {
         if !close_pulsar(Some(installation)) {
-            return Err("Pulsar is still open. Close it and try again.".to_owned());
+            return Err(Error::StillOpen);
         }
 
         // The files go first. When they are in use, nothing else has been removed yet.
         self.next_step();
-        let removal = self.installer.remove_files(installation).map_err(explain)?;
+        let removal = self.installer.remove_files(installation)?;
 
         self.next_step();
         if let Err(error) = self.installer.unregister() {
@@ -271,46 +266,14 @@ fn delete_data(folder: &Path) {
     }
 }
 
-fn warn(error: &Error, message: &str) {
+fn log_failure(error: &Error) {
     let error: &dyn std::error::Error = error;
-    tracing::warn!(error, "{message}");
+    tracing::error!(error, "the setup did not work");
 }
 
-/// Says in the user's words why it did not work.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "it takes the place of the error"
-)]
-fn explain(error: Error) -> String {
-    use std::io::ErrorKind;
-
-    /// Another program has the file open, or a part of it.
-    const IN_USE: [i32; 2] = [32, 33];
-
-    tracing::error!(
-        error = &error as &dyn std::error::Error,
-        "the setup did not work"
-    );
-
-    let message = match &error {
-        Error::CreateFolder { .. } => "Pulsar can't create that folder. Pick another one.",
-        Error::Copy { source, .. } => match source.kind() {
-            ErrorKind::PermissionDenied => "Pulsar can't write to that folder. Pick another one.",
-            ErrorKind::StorageFull => "There isn't enough space on that drive.",
-            _ if source
-                .raw_os_error()
-                .is_some_and(|code| IN_USE.contains(&code)) =>
-            {
-                "Pulsar is open from that folder. Close it and try again."
-            }
-            _ => "Pulsar couldn't be copied there. Pick another folder.",
-        },
-        Error::Delete { .. } => "Pulsar's files are in use. Close it and try again.",
-        Error::Registry(_) => "Pulsar couldn't be added to your apps list.",
-        _ => "Something went wrong. Try again.",
-    };
-
-    message.to_owned()
+fn warn(error: &installer::Error, message: &str) {
+    let error: &dyn std::error::Error = error;
+    tracing::warn!(error, "{message}");
 }
 
 #[cfg(test)]
@@ -333,16 +296,38 @@ mod tests {
     }
 
     #[test]
-    fn a_program_in_use_is_told_apart_from_a_folder_without_access() {
-        let copy_error = |code: i32| {
-            explain(Error::Copy {
-                path: PathBuf::from("Pulsar.exe"),
-                source: std::io::Error::from_raw_os_error(code),
-            })
+    fn a_folder_that_cannot_be_made_ends_the_task_with_its_cause() {
+        const PATIENCE: Duration = Duration::from_secs(10);
+
+        let parent = tempfile::tempdir().expect("a temporary folder");
+        let file = parent.path().join("not a folder");
+        fs::write(&file, "").expect("the folder for temporary files is writable");
+
+        let installer = Installer::new(installer::Program {
+            name: "Pulsar Setup Test".to_owned(),
+            file_name: "Test.exe".to_owned(),
+            version: "1.0.0".to_owned(),
+            description: String::new(),
+            website: String::new(),
+            taskbar_id: String::new(),
+        });
+
+        let task = Task::Install {
+            folder: file.join("Pulsar"),
+            options: Options::default(),
         };
 
-        assert!(copy_error(32).contains("open from that folder"));
-        assert!(copy_error(5).contains("can't write"));
-        assert!(copy_error(112).contains("enough space"));
+        let mut job = Job::start(&installer, task, Waker::noop());
+        let started = Instant::now();
+        while job.result().is_none() && started.elapsed() < PATIENCE {
+            thread::sleep(Duration::from_millis(5));
+            job.poll();
+        }
+
+        let result = job.result().expect("the task ends at its first step");
+        assert!(matches!(
+            result,
+            Err(Error::Installer(installer::Error::CreateFolder { .. }))
+        ));
     }
 }

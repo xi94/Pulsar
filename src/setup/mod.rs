@@ -5,6 +5,8 @@
 //! where they want it, and the system has a list of what starts with it.
 
 #[cfg(windows)]
+mod error;
+#[cfg(windows)]
 mod job;
 #[cfg(windows)]
 mod screen;

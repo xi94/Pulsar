@@ -18,10 +18,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSData, NSInteger, NSObject, NSSize, NSString, ns_string};
 
-use super::{TrayEvent, TrayIcon, TrayMenuItem};
+use super::{TrayEvent, TrayIcon, TrayMenuItem, refused};
+use crate::Result;
 use crate::platform::Waker;
-
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// How large pictures in the menu bar and its menus are, in points.
 const ICON_SIZE: f64 = 18.0;
@@ -78,8 +77,8 @@ pub(super) struct SystemTray {
 
 impl SystemTray {
     pub(super) fn show(icon: &TrayIcon, waker: Waker) -> Result<Self> {
-        let main_thread =
-            MainThreadMarker::new().ok_or("the menu bar only works on the main thread")?;
+        let main_thread = MainThreadMarker::new()
+            .ok_or_else(|| refused("the menu bar only works on the main thread"))?;
 
         let choices = Rc::new(Choices {
             events: RefCell::default(),
@@ -103,10 +102,12 @@ impl SystemTray {
         let button = self
             .item
             .button(self.main_thread)
-            .ok_or("the menu bar gave the icon no button")?;
+            .ok_or_else(|| refused("the menu bar gave the icon no button"))?;
 
         // The menu bar draws a template in its own colour, light or dark.
-        let image = picture(icon.png, ICON_SIZE).ok_or("the icon is not a picture")?;
+        let image =
+            picture(icon.png, ICON_SIZE).ok_or_else(|| refused("the icon is not a picture"))?;
+
         image.setTemplate(true);
 
         button.setImage(Some(&image));

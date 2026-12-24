@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Direct3D11::{
     D3D11_MAP_WRITE_DISCARD, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC,
     ID3D11Buffer, ID3D11Device, ID3D11DeviceContext,
 };
-use windows::core::Result;
+use windows::core::Result as DirectXResult;
 
 use super::created;
 
@@ -19,7 +19,7 @@ pub(super) struct ConstantBuffer<T> {
 }
 
 impl<T: Pod> ConstantBuffer<T> {
-    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
+    pub(super) fn new(device: &ID3D11Device) -> DirectXResult<Self> {
         const {
             assert!(
                 size_of::<T>().is_multiple_of(16),
@@ -91,7 +91,7 @@ impl<T: Pod> DynamicBuffer<T> {
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
         items: &[T],
-    ) -> Result<()> {
+    ) -> DirectXResult<()> {
         if items.is_empty() {
             return Ok(());
         }
@@ -117,7 +117,7 @@ impl<T: Pod> DynamicBuffer<T> {
         Ok(())
     }
 
-    fn grow(&mut self, device: &ID3D11Device, needed: usize) -> Result<()> {
+    fn grow(&mut self, device: &ID3D11Device, needed: usize) -> DirectXResult<()> {
         /// Room for a simple window, so the first frames don't grow the buffer over and over.
         const SMALLEST: usize = 1024;
 

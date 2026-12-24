@@ -62,8 +62,8 @@ mod direct3d {
         Ok(())
     }
 
-    fn compile(source: &str, entry_point: &str, target: &CStr) -> Result<Vec<u8>, String> {
-        let name = CString::new(entry_point).map_err(|error| error.to_string())?;
+    fn compile(source: &str, entry_point: &str, target: &CStr) -> Result<Vec<u8>, Box<dyn Error>> {
+        let name = CString::new(entry_point)?;
         let mut code: Option<ID3DBlob> = None;
         let mut messages: Option<ID3DBlob> = None;
 
@@ -91,7 +91,8 @@ mod direct3d {
                 Err(format!(
                     "{entry_point} does not compile: {result:?}\n{}",
                     String::from_utf8_lossy(&messages)
-                ))
+                )
+                .into())
             }
         }
     }

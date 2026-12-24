@@ -27,13 +27,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Error as WindowsError, PCWSTR, Result as WindowsResult, w};
 
-use super::{TrayEvent, TrayIcon, TrayMenuItem};
-use crate::Error;
+use super::{TrayEvent, TrayIcon, TrayMenuItem, refused};
 use crate::color::to_alpha;
 use crate::graphics::ImageData;
 use crate::platform::{ScreenRect, Waker};
-
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+use crate::{Error, Result};
 
 const CLASS_NAME: PCWSTR = w!("PguiTray");
 
@@ -113,7 +111,7 @@ impl SystemTray {
             waker,
         });
 
-        let window = create_window()?;
+        let window = create_window().map_err(refused)?;
         state.window.set(window.0);
 
         // SAFETY: The state is boxed, so it stays where it is, and it outlives the window.
@@ -396,8 +394,9 @@ fn icon_handle(icon: &TrayIcon) -> Result<IconHandle> {
             32,
             mask.as_ptr(),
             image.pixels.as_ptr(),
-        )?
-    };
+        )
+    }
+    .map_err(refused)?;
 
     Ok(IconHandle(handle))
 }

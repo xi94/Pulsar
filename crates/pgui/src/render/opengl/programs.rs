@@ -3,6 +3,7 @@
 use glow::HasContext;
 
 use super::{EFFECT_BINDING, VIEWPORT_BINDING};
+use crate::error::GraphicsError;
 use crate::graphics::draw_list::ShaderKind;
 use crate::weather::WeatherKind;
 
@@ -32,7 +33,7 @@ pub(super) struct Programs {
 }
 
 impl Programs {
-    pub(super) fn new(gl: &glow::Context) -> Result<Self, String> {
+    pub(super) fn new(gl: &glow::Context) -> Result<Self, GraphicsError> {
         let compile = |vertex: &str, entry_point: &str| {
             link(gl, vertex, entry_point).map_err(|log| format!("{entry_point}: {log}"))
         };
@@ -73,7 +74,11 @@ impl Programs {
 }
 
 /// Builds a program whose fragments come from `entry_point`. Fails with what the driver has to say.
-fn link(gl: &glow::Context, vertex: &str, entry_point: &str) -> Result<glow::Program, String> {
+fn link(
+    gl: &glow::Context,
+    vertex: &str,
+    entry_point: &str,
+) -> Result<glow::Program, GraphicsError> {
     let vertex = format!("{VERSION}{vertex}");
     let fragment = format!("{VERSION}#define PS_MAIN {entry_point}\n{FRAGMENT}");
 
@@ -89,7 +94,7 @@ fn link(gl: &glow::Context, vertex: &str, entry_point: &str) -> Result<glow::Pro
             gl.shader_source(shader, source);
             gl.compile_shader(shader);
             if !gl.get_shader_compile_status(shader) {
-                return Err(gl.get_shader_info_log(shader));
+                return Err(gl.get_shader_info_log(shader).into());
             }
 
             gl.attach_shader(program, shader);
@@ -98,7 +103,7 @@ fn link(gl: &glow::Context, vertex: &str, entry_point: &str) -> Result<glow::Pro
 
         gl.link_program(program);
         if !gl.get_program_link_status(program) {
-            return Err(gl.get_program_info_log(program));
+            return Err(gl.get_program_info_log(program).into());
         }
 
         bind_block(gl, program, "ViewportConstants", VIEWPORT_BINDING);

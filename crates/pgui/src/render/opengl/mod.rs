@@ -371,7 +371,7 @@ impl OpenGl {
         }
     }
 
-    fn upload_texture(&self, image: &ImageData) -> Result<glow::Texture, String> {
+    fn upload_texture(&self, image: &ImageData) -> Result<glow::Texture, GraphicsError> {
         let levels = std::iter::once(&image.pixels)
             .chain(&image.smaller)
             .zip(0..);
@@ -476,9 +476,7 @@ impl Backend for OpenGl {
             });
         }
 
-        let texture = self
-            .upload_texture(image)
-            .map_err(|reason| Error::CreateTexture(reason.into()))?;
+        let texture = self.upload_texture(image).map_err(Error::CreateTexture)?;
 
         Ok(self.textures.insert(texture))
     }
@@ -514,7 +512,7 @@ impl Backend for OpenGl {
 }
 
 impl Shapes {
-    fn new(gl: &glow::Context) -> Result<Self, String> {
+    fn new(gl: &glow::Context) -> Result<Self, GraphicsError> {
         const STRIDE: i32 = size_of::<Vertex>() as i32;
 
         // SAFETY: The context is current, and the attributes describe the vertex as it is in memory.
@@ -556,7 +554,7 @@ impl Shapes {
 }
 
 impl Particles {
-    fn new(gl: &glow::Context) -> Result<Self, String> {
+    fn new(gl: &glow::Context) -> Result<Self, GraphicsError> {
         const STRIDE: i32 = size_of::<Particle>() as i32;
         const ATTRIBUTES: u32 = 5;
 
@@ -630,7 +628,7 @@ fn window_handle(window: &NativeHandle) -> Result<HWND, GraphicsError> {
 }
 
 /// Has every texture filtered smoothly, also between its smaller copies.
-fn create_sampler(gl: &glow::Context) -> Result<(), String> {
+fn create_sampler(gl: &glow::Context) -> Result<(), GraphicsError> {
     // SAFETY: The context is current.
     unsafe {
         let sampler = gl.create_sampler()?;
@@ -651,7 +649,10 @@ fn create_sampler(gl: &glow::Context) -> Result<(), String> {
 }
 
 /// Makes room for a `T` and has the uniform blocks of `binding` read it.
-fn create_uniform_buffer<T>(gl: &glow::Context, binding: u32) -> Result<glow::Buffer, String> {
+fn create_uniform_buffer<T>(
+    gl: &glow::Context,
+    binding: u32,
+) -> Result<glow::Buffer, GraphicsError> {
     // SAFETY: The context is current.
     unsafe {
         let buffer = gl.create_buffer()?;

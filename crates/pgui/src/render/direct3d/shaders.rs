@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT,
 };
-use windows::core::{PCSTR, Result, s};
+use windows::core::{PCSTR, Result as DirectXResult, s};
 
 use super::created;
 use crate::graphics::draw_list::ShaderKind;
@@ -89,7 +89,7 @@ pub(super) struct Shaders {
 }
 
 impl Shaders {
-    pub(super) fn new(device: &ID3D11Device) -> Result<Self> {
+    pub(super) fn new(device: &ID3D11Device) -> DirectXResult<Self> {
         let particles = geometry(
             device,
             compiled!("vs_particle"),
@@ -98,7 +98,7 @@ impl Shaders {
 
         let fullscreen = geometry(device, compiled!("vs_fullscreen"), None)?;
 
-        let program = |geometry: &Geometry, code: &[u8]| -> Result<Program> {
+        let program = |geometry: &Geometry, code: &[u8]| -> DirectXResult<Program> {
             Ok(Program {
                 geometry: geometry.clone(),
                 pixel_shader: pixel_shader(device, code)?,
@@ -154,7 +154,7 @@ fn geometry(
     device: &ID3D11Device,
     code: &[u8],
     input: Option<(&Attributes, Rate)>,
-) -> Result<Geometry> {
+) -> DirectXResult<Geometry> {
     // SAFETY: The code is a whole compiled shader, which the call copies.
     let vertex_shader = created(|out| unsafe { device.CreateVertexShader(code, None, out) })?;
 
@@ -173,7 +173,7 @@ fn input_layout(
     code: &[u8],
     attributes: &Attributes,
     rate: Rate,
-) -> Result<ID3D11InputLayout> {
+) -> DirectXResult<ID3D11InputLayout> {
     let (class, step) = match rate {
         Rate::Vertex => (D3D11_INPUT_PER_VERTEX_DATA, 0),
         Rate::Instance => (D3D11_INPUT_PER_INSTANCE_DATA, 1),
@@ -196,7 +196,7 @@ fn input_layout(
     created(|out| unsafe { device.CreateInputLayout(&elements, code, out) })
 }
 
-fn pixel_shader(device: &ID3D11Device, code: &[u8]) -> Result<ID3D11PixelShader> {
+fn pixel_shader(device: &ID3D11Device, code: &[u8]) -> DirectXResult<ID3D11PixelShader> {
     // SAFETY: The code is a whole compiled shader, which the call copies.
     created(|out| unsafe { device.CreatePixelShader(code, None, out) })
 }

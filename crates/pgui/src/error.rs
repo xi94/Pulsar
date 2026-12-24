@@ -25,6 +25,10 @@ pub enum Error {
     #[error("there is no display to open a window on")]
     NoDisplay,
 
+    /// The system did not take the icon for the notification area or the menu bar.
+    #[error("the system refused the tray icon")]
+    TrayIcon(#[source] Box<dyn std::error::Error + Send + Sync>),
+
     /// The window icon's pixels do not match its size.
     #[error("the window icon is invalid")]
     BadIcon(#[from] winit::window::BadIcon),

@@ -176,7 +176,8 @@ impl SetupWindow {
             return;
         };
 
-        let result = job.poll().cloned();
+        job.poll();
+        let result = job.result();
 
         if self.page == Page::Manage {
             if result.is_some() {
@@ -196,7 +197,7 @@ impl SetupWindow {
             None => {}
             Some(Err(_)) => self.page = Page::Failed,
             Some(Ok(done)) => {
-                self.ending.borrow_mut().removal = done.removal;
+                self.ending.borrow_mut().removal.clone_from(&done.removal);
 
                 if self.progress >= PROGRESS_FULL {
                     self.finish_when_seen(ctx);
