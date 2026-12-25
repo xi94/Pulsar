@@ -322,7 +322,7 @@ impl Popup {
 
         let slide = anchor.slide(resting) * (1.0 - shown);
         let region = Rect::new(
-            resting.x,
+            ui.ctx().snap(resting.x),
             ui.ctx().snap(resting.y + slide),
             size.x.max(self.min_width),
             window.h,
@@ -377,12 +377,17 @@ impl Popup {
             .with_cross_justify(true)
             .with_spacing(0.0);
 
-        let mut column = ui.child(region.inset(self.padding), layout);
+        // Items start on whole pixels, so the contents have to as well. Otherwise the rounding would
+        // count as extra width, and the popup would grow a little in every frame.
+        let mut contents = region.inset(self.padding);
+        contents.x = ui.ctx().snap(contents.x);
+
+        let mut column = ui.child(contents, layout);
         let inner = add(&mut column);
         let used = column.min_rect();
         drop(column);
 
-        let width = region.w.max(used.right() + self.padding - region.x);
+        let width = region.w.max(used.right() - contents.x + self.padding * 2.0);
         let height = used.bottom() + self.padding - region.y;
         let panel = region.with_size(width, height);
 
@@ -496,6 +501,47 @@ mod tests {
             Anchor::At(Vec2::new(395.0, 295.0)).place(Vec2::new(180.0, 100.0), ANCHOR_GAP, WINDOW);
 
         assert_eq!(place, Vec2::new(212.0, 192.0));
+    }
+
+    #[test]
+    fn a_popup_keeps_its_width_at_every_display_scale() {
+        const SCALES: [f32; 8] = [1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.25, 3.0];
+        const LEFT_EDGES: [f32; 4] = [50.0, 50.3, 51.7, 63.9];
+        const FRAMES: usize = 100;
+        const WIDTH: f32 = 256.0;
+        const TOLERANCE: f32 = 0.01;
+
+        for scale in SCALES {
+            for left in LEFT_EDGES {
+                let mut ctx = Context::new();
+                let id = Id::new("popup");
+                ctx.open_popup(id);
+
+                for _ in 0..FRAMES {
+                    let input = RawInput {
+                        screen_size: Vec2::new(1000.0, 800.0),
+                        pixel_scale: scale,
+                        ..RawInput::default()
+                    };
+
+                    ctx.run(input, |ui| {
+                        let widget = Rect::new(left, 10.0, 40.0, 40.0);
+                        Popup::beside(id, widget).min_width(WIDTH).show(ui, |ui| {
+                            ui.menu_item("Copy");
+                            ui.menu_separator();
+                            ui.menu_item("Paste");
+                        });
+                    });
+                }
+
+                let area = ctx.current_popup().and_then(|open| open.area);
+                let width = area.map_or(0.0, |area| area.w);
+                assert!(
+                    (width - WIDTH).abs() < TOLERANCE,
+                    "{width} wide at {left} with a scale of {scale}"
+                );
+            }
+        }
     }
 
     #[test]
