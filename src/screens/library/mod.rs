@@ -560,8 +560,11 @@ impl LibraryScreen {
         rows: &[&Account],
         ids: &[AccountId],
     ) -> ShownAccounts {
-        let width = wide_card::min_width(view);
-        let cards = TileList::cards(self.visit, width, wide_card::HEIGHT).contents(view.game);
+        let width = wide_card::min_width(ui, view);
+        let cards = TileList::cards(self.visit, width, wide_card::HEIGHT)
+            .max_width(width * wide_card::MAX_GROWTH)
+            .contents(view.game);
+
         let mut action = None;
 
         let list = self.arranged(ui, cards).show(ui, ids, |ui, tile| {

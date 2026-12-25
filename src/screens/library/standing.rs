@@ -345,11 +345,12 @@ pub(crate) fn show_compact_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account
     });
 }
 
+const SMALL_EMBLEM: Vec2 = Vec2::new(16.0, 16.0);
+const SMALL_GAP: f32 = 5.0;
+
 /// Shows an account's rank as one line of small text: the emblem, the tier, and how it stands
 /// there. Shows nothing for an account whose rank cannot be known.
 pub(crate) fn show_small_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
-    const EMBLEM: Vec2 = Vec2::new(16.0, 16.0);
-    const GAP: f32 = 5.0;
     const UNRANKED_OPACITY: f32 = 0.5;
     const PLACEHOLDER: Vec2 = Vec2::new(70.0, 8.0);
 
@@ -369,18 +370,21 @@ pub(crate) fn show_small_rank(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: 
         Standing::NoRiotId | Standing::NoRegion | Standing::NotFound => return,
     };
 
-    ui.set_spacing(GAP);
+    ui.set_spacing(SMALL_GAP);
     if let Some(picture) = emblem(view, tier, division) {
-        ui.add(emblem_image(picture, EMBLEM, opacity));
+        ui.add(emblem_image(picture, SMALL_EMBLEM, opacity));
     }
 
     show_rank_words(ui, view, account);
 }
 
+/// The width that fits every rank of `game` as [`show_small_rank`] shows it.
+pub(super) fn small_rank_width(ui: &Ui<'_>, game: RankedGame) -> f32 {
+    SMALL_EMBLEM.x + SMALL_GAP + rank_words_width(ui, game)
+}
+
 /// Shows the tier of an account and how it stands there, in one line of small text.
 pub(super) fn show_rank_words(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
-    const GAP: f32 = 5.0;
-
     let Some(game) = view.ranked() else {
         return;
     };
@@ -400,8 +404,35 @@ pub(super) fn show_rank_words(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: 
         )
     };
 
+    ui.add(rank_words(label, detail));
+}
+
+/// The width that fits every rank of `game` as [`show_rank_words`] shows it.
+pub(super) fn rank_words_width(ui: &Ui<'_>, game: RankedGame) -> f32 {
+    const MOST_POINTS: u16 = 1000;
+
+    let color = ui.theme().text;
+
+    Tier::ALL
+        .into_iter()
+        .flat_map(|tier| (0..=4).map(move |division| (tier, division)))
+        .map(|(tier, division)| {
+            let rank = QueueRank {
+                tier,
+                division,
+                lp: MOST_POINTS,
+                ..QueueRank::default()
+            };
+
+            let label = tier_label(rank.label(game), color);
+            rank_words(label, rank.detail(game)).natural_width(ui)
+        })
+        .fold(0.0, f32::max)
+}
+
+fn rank_words(label: Label, detail: String) -> TextLine {
     let detail = Label::new(detail).style(TextStyle::Secondary).dim();
-    ui.add(TextLine::new([label, detail]).gap(GAP));
+    TextLine::new([label, detail]).gap(SMALL_GAP)
 }
 
 /// The compact rank in the shapes of what is being looked up.

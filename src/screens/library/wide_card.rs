@@ -10,6 +10,9 @@ use crate::accounts::{Account, Standing};
 
 pub(super) const HEIGHT: f32 = 116.0;
 
+/// How much wider than necessary a card may get to fill the page.
+pub(super) const MAX_GROWTH: f32 = 1.15;
+
 const PADDING: f32 = 16.0;
 const GAP: f32 = 14.0;
 const LINE_GAP: f32 = 4.0;
@@ -21,11 +24,31 @@ const PLAIN_PICTURE: f32 = 56.0;
 const EDIT_GAP: f32 = 8.0;
 const LOGIN: f32 = 40.0;
 
-/// The smallest width at which most names fit.
-pub(super) fn min_width(view: &LibraryView<'_>) -> f32 {
-    const NAME: f32 = 170.0;
+const REGION_HINT: &str = "Pick a region to see the rank";
 
-    PADDING * 2.0 + picture_width(view) + GAP + NAME + EDIT_GAP + EDIT_SIZE + EDIT_GAP + LOGIN
+/// The smallest width at which every rank and most names fit.
+pub(super) fn min_width(ui: &Ui<'_>, view: &LibraryView<'_>) -> f32 {
+    let buttons = EDIT_GAP + EDIT_SIZE + EDIT_GAP + LOGIN;
+    PADDING * 2.0 + picture_width(view) + GAP + text_width(ui, view) + buttons
+}
+
+/// The room for the lines of text, which grows along with them.
+fn text_width(ui: &Ui<'_>, view: &LibraryView<'_>) -> f32 {
+    const NAME: f32 = 160.0;
+
+    let name = NAME * ui.ctx().text_scale();
+    let Some(game) = view.ranked() else {
+        return name.ceil();
+    };
+
+    let rank = if view.frames_ranks() {
+        standing::rank_words_width(ui, game)
+    } else {
+        standing::small_rank_width(ui, game)
+    };
+
+    let hint = ui.ctx().text_width(TextStyle::Secondary, REGION_HINT);
+    name.max(rank).max(hint).ceil()
 }
 
 /// The room for the picture, which is the same on all cards so that their names line up.
@@ -140,7 +163,7 @@ fn show_standing(
             .then_some(AccountAction::AddRiotId),
 
         Standing::NoRegion => {
-            let hint = Label::new("Pick a region to see the rank");
+            let hint = Label::new(REGION_HINT);
             ui.add(hint.style(TextStyle::Secondary).faint());
             None
         }

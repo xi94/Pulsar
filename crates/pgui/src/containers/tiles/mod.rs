@@ -213,6 +213,28 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         Self::new(id_salt, Shape::Cards(grid))
     }
 
+    /// Sets how far cards grow to fill the width. Space they leave stays empty beside the last
+    /// column. Rows always take the whole width.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn albums(ui: &mut Ui<'_>, ids: &[u32]) {
+    ///     TileList::cards("albums", 320.0, 96.0)
+    ///         .max_width(360.0)
+    ///         .show(ui, ids, |ui, tile| {
+    ///             ui.label(format!("Album {}", tile.key));
+    ///         });
+    /// }
+    /// ```
+    pub fn max_width(mut self, width: f32) -> Self {
+        if let Shape::Cards(grid) = self.shape {
+            self.shape = Shape::Cards(grid.max_item_width(width));
+        }
+
+        self
+    }
+
     /// Rows across the whole width.
     pub fn rows(id_salt: impl Hash, height: f32) -> Self {
         Self::new(id_salt, Shape::Rows { height })

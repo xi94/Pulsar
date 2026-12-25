@@ -1,8 +1,9 @@
 //! [`Grid`]: uniform items in as many columns as fit, drawn only when visible.
 //!
 //! Card libraries, galleries and tile pickers are grids of same-sized items. The grid works out the
-//! column count from a minimum item width, stretches the items to fill the row, and skips items
-//! outside the clip rectangle, so a scroll area over thousands of items costs only what is visible.
+//! column count from a minimum item width, stretches the items to fill the row as far as they may
+//! grow, and skips items outside the clip rectangle, so a scroll area over thousands of items costs
+//! only what is visible.
 
 use std::hash::Hash;
 
@@ -68,6 +69,7 @@ impl GridLayout {
 pub struct Grid {
     id: Id,
     min_item_width: f32,
+    max_item_width: f32,
     item_height: f32,
     gap: f32,
     row_gap: Option<f32>,
@@ -83,6 +85,7 @@ impl Grid {
         Self {
             id: Id::new(id_salt),
             min_item_width,
+            max_item_width: f32::INFINITY,
             item_height,
             gap: 12.0,
             row_gap: None,
@@ -100,6 +103,12 @@ impl Grid {
     /// Sets another space between rows than between columns.
     pub fn row_gap(mut self, gap: f32) -> Self {
         self.row_gap = Some(gap);
+        self
+    }
+
+    /// Sets how far items grow to fill a row. Space they leave stays empty at its end.
+    pub fn max_item_width(mut self, width: f32) -> Self {
+        self.max_item_width = width.max(self.min_item_width);
         self
     }
 
@@ -130,7 +139,8 @@ impl Grid {
 
         // Whole pixels, so the edges of every column are equally crisp.
         let gaps = self.gap * (columns as f32 - 1.0);
-        let item_width = ((width - gaps) / columns as f32).floor().max(0.0);
+        let share = (width - gaps) / columns as f32;
+        let item_width = share.min(self.max_item_width).floor().max(0.0);
 
         GridLayout {
             columns,
@@ -195,6 +205,22 @@ mod tests {
         assert_eq!(grid.layout_for(530.0).columns, 3);
         assert_eq!(grid.layout_for(210.0).columns, 2);
         assert_eq!(grid.layout_for(100.0).columns, 1);
+    }
+
+    #[test]
+    fn items_grow_no_further_than_their_maximum() {
+        let grid = Grid::new("cards", 200.0, 100.0)
+            .gap(10.0)
+            .max_item_width(230.0);
+
+        // One column that is too narrow, one with room to spare, and two that fill the width.
+        assert_eq!(grid.layout_for(180.0).item_width, 180.0);
+        assert_eq!(grid.layout_for(390.0).item_width, 230.0);
+        assert_eq!(grid.layout_for(440.0).item_width, 215.0);
+
+        let spread = grid.layout_for(600.0);
+        assert_eq!(spread.columns, 2);
+        assert_eq!(spread.item_rect(1), Rect::new(240.0, 0.0, 230.0, 100.0));
     }
 
     #[test]
