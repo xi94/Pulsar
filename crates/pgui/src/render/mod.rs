@@ -1,7 +1,7 @@
 //! The GPU renderer.
 //!
 //! It takes a finished draw list and puts it on screen. On Windows it talks to Direct3D 11 itself,
-//! with OpenGL as the way out for broken drivers. That keeps programs small and quick to start.
+//! or to Vulkan or OpenGL if it is asked to. That keeps programs small and quick to start.
 //! Everywhere else it goes through [wgpu](https://wgpu.rs), which draws with Metal on macOS and
 //! with Vulkan or OpenGL on Linux.
 //!
@@ -20,6 +20,8 @@ pub(crate) mod renderer;
 mod direct3d;
 #[cfg(windows)]
 mod opengl;
+#[cfg(windows)]
+mod vulkan;
 #[cfg(not(windows))]
 mod wgpu_backend;
 
@@ -43,6 +45,7 @@ fn start_backend(
 ) -> Result<Box<dyn Backend>, GraphicsError> {
     Ok(match api {
         GraphicsApi::Native => Box::new(direct3d::Direct3D::start(main, settings)?),
+        GraphicsApi::Vulkan => Box::new(vulkan::Vulkan::start(main, settings)?),
         GraphicsApi::OpenGl => Box::new(opengl::OpenGl::start(main)?),
     })
 }

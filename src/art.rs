@@ -23,6 +23,9 @@ pub(crate) enum Picture {
     /// Pulsar's logo in its own colours, for places where it is big.
     Logo,
 
+    /// The mark of GitHub, in white so that it can take the colour of a label.
+    GitHubMark,
+
     GameIcon(Game),
 
     /// The game's icon without its colours, for a game that is switched off.
@@ -57,6 +60,7 @@ fn read(picture: Picture, banners: &CustomBanners, profiles: &ProfilePictures) -
     let bytes: &'static [u8] = match picture {
         Picture::AppMark => include_bytes!("../assets/art/icons/app_mark.png"),
         Picture::Logo => LOGO,
+        Picture::GitHubMark => include_bytes!("../assets/art/icons/github_mark.png"),
         Picture::BlankProfile => include_bytes!("../assets/art/icons/default_profile_icon.jpg"),
 
         Picture::Profile(key) => {

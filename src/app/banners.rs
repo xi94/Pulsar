@@ -82,8 +82,8 @@ impl Pulsar {
             Ok(image) => image,
             Err(error) => {
                 tracing::warn!(error = &*error, "could not open the banner image");
-                ctx.toast(Toast::new(
-                    "That image couldn't be opened - pick a PNG, JPEG or GIF file.",
+                ctx.toast(Toast::error(
+                    "That image couldn't be opened. Pick a PNG, JPEG or GIF file.",
                 ));
 
                 return;
@@ -96,7 +96,7 @@ impl Pulsar {
                 "could not save the banner image"
             );
 
-            ctx.toast(Toast::new("The banner image couldn't be saved."));
+            ctx.toast(Toast::error("The banner image couldn't be saved"));
             return;
         }
 
@@ -112,7 +112,7 @@ impl Pulsar {
                 "could not delete the banner image"
             );
 
-            ctx.toast(Toast::new("The banner image couldn't be removed."));
+            ctx.toast(Toast::error("The banner image couldn't be removed"));
             return;
         }
 

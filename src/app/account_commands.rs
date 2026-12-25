@@ -32,7 +32,7 @@ impl Pulsar {
         };
 
         ctx.clipboard().set_text(&account.username);
-        self.notify(ctx, Toast::new("Username copied."));
+        self.notify(ctx, Toast::success("Username copied"));
     }
 
     /// Copies the password and takes it off the clipboard again after a while.
@@ -48,8 +48,8 @@ impl Pulsar {
             expires: Instant::now() + LIFETIME,
         });
 
-        let message = "Password copied - it clears itself in 30 seconds.";
-        self.notify(ctx, Toast::countdown(message, LIFETIME));
+        let message = Toast::success("Password copied").countdown("Clears in", LIFETIME);
+        self.notify(ctx, message);
     }
 
     pub(super) fn clear_copied_password(&mut self, ctx: &mut Context) {
@@ -95,7 +95,7 @@ impl Pulsar {
 
         if let Err(error) = open::that_detached(page) {
             tracing::warn!(%error, "could not open the browser");
-            ctx.toast(Toast::new("The page could not be opened."));
+            ctx.toast(Toast::error("The page could not be opened"));
         }
     }
 
@@ -115,7 +115,7 @@ impl Pulsar {
                 Ok(id) => id,
                 Err(error) => {
                     tracing::info!(%error, "could not add the account");
-                    ctx.toast(Toast::new("This game can't hold any more accounts."));
+                    ctx.toast(Toast::error("This game can't hold any more accounts"));
                     return;
                 }
             }
@@ -141,13 +141,18 @@ impl Pulsar {
         const TIME_TO_UNDO: Duration = Duration::from_secs(6);
 
         let accounts = self.vault.library.remove(accounts);
-        let message = match accounts.len() {
-            0 => return,
-            1 => "Account deleted. Click to undo.".to_owned(),
-            count => format!("{count} accounts deleted. Click to undo."),
+        let message = match accounts.as_slice() {
+            [] => return,
+            [removed] => format!("{} deleted", removed.account().display_name().0),
+            several => format!("{} accounts deleted", several.len()),
         };
 
-        let message = ctx.toast(Toast::new(message).lifetime(TIME_TO_UNDO));
+        let message = Toast::new(message)
+            .icon(Icon::Trash)
+            .action("Undo")
+            .lifetime(TIME_TO_UNDO);
+
+        let message = ctx.toast(message);
         self.deleted = Some(DeletedAccounts { message, accounts });
         self.request_save();
     }
@@ -171,10 +176,10 @@ impl Pulsar {
         let wanted = deleted.accounts.len();
         let restored = self.vault.library.restore(deleted.accounts);
         if restored.len() < wanted {
-            ctx.toast(Toast::new(if wanted == 1 {
-                "There's no room left to restore that account."
+            ctx.toast(Toast::error(if wanted == 1 {
+                "There's no room left to restore that account"
             } else {
-                "There's no room left to restore them all."
+                "There's no room left to restore them all"
             }));
         }
 

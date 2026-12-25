@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::time::{Duration, Instant};
 
 use crate::error::{Error, Result};
 use crate::graphics::DrawList;
@@ -12,6 +13,9 @@ use crate::render::plan::{Backdrop, FrameSize};
 use crate::weather::{Particle, WeatherKind};
 use crate::{Choice, Color};
 
+/// A device that is lost sooner than this after its start will most likely be lost again.
+const RELIABLE_AFTER: Duration = Duration::from_secs(10);
+
 /// The graphics API that draws the window.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum GraphicsApi {
@@ -19,16 +23,24 @@ pub enum GraphicsApi {
     #[default]
     Native,
 
+    /// Vulkan, which needs a driver with version 1.3. Only Windows offers it as a choice of its own.
+    Vulkan,
+
     /// OpenGL, for drivers that have trouble with the native one. macOS does not offer it.
     OpenGl,
 }
 
 impl Choice for GraphicsApi {
-    const ALL: &'static [Self] = &[Self::Native, Self::OpenGl];
+    const ALL: &'static [Self] = if cfg!(windows) {
+        &[Self::Native, Self::Vulkan, Self::OpenGl]
+    } else {
+        &[Self::Native, Self::OpenGl]
+    };
 
     fn id(self) -> &'static str {
         match self {
             Self::Native => "native",
+            Self::Vulkan => "vulkan",
             Self::OpenGl => "opengl",
         }
     }
@@ -44,23 +56,29 @@ impl GraphicsApi {
         match self {
             Self::Native if cfg!(windows) => "Direct3D 11",
             Self::Native if cfg!(target_os = "macos") => "Metal",
-            Self::Native => "Vulkan",
+            Self::Native | Self::Vulkan => "Vulkan",
             Self::OpenGl => "OpenGL",
         }
     }
 
-    fn other(self) -> Self {
-        match self {
-            Self::Native => Self::OpenGl,
-            Self::OpenGl => Self::Native,
-        }
+    /// Every API that can take over when this one does not start, in the order to try them.
+    fn fallbacks(self) -> impl Iterator<Item = Self> {
+        Self::ALL.iter().copied().filter(move |&api| api != self)
+    }
+
+    /// Every API in the order to start them in when this one is preferred. The `unreliable` ones
+    /// come last.
+    fn start_order(self, unreliable: &HashSet<Self>) -> Vec<Self> {
+        let mut order: Vec<_> = std::iter::once(self).chain(self.fallbacks()).collect();
+        order.sort_by_key(|api| unreliable.contains(api));
+        order
     }
 }
 
 /// Settings of the renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RendererSettings {
-    /// The API to try first. The other is tried if it fails.
+    /// The API to try first. The others are tried if it fails.
     pub preferred_api: GraphicsApi,
 
     /// Whether to wait for the display's refresh. Without it frames may tear.
@@ -119,6 +137,11 @@ pub(crate) struct Renderer {
     backend: Option<Box<dyn Backend>>,
 
     api: GraphicsApi,
+    started_at: Instant,
+
+    /// The APIs that started, but lost their device right after.
+    unreliable: HashSet<GraphicsApi>,
+
     settings: RendererSettings,
     surfaces: HashMap<SurfaceId, SurfaceTarget>,
     next_surface: u32,
@@ -143,16 +166,17 @@ impl fmt::Debug for Renderer {
 }
 
 impl Renderer {
-    /// Starts the renderer for `main`, trying the preferred API first and the other one if it
-    /// fails.
+    /// Starts the renderer for `main`, trying the preferred API first and the others if it fails.
     ///
     /// # Errors
     ///
-    /// Fails when neither API can draw into the window.
+    /// Fails when no API can draw into the window.
     pub(crate) fn new(main: SurfaceTarget, settings: RendererSettings) -> Result<Self> {
         let mut renderer = Self {
             backend: None,
             api: settings.preferred_api,
+            started_at: Instant::now(),
+            unreliable: HashSet::new(),
             settings,
             surfaces: HashMap::from([(SurfaceId::MAIN, main)]),
             next_surface: SurfaceId::MAIN.0 + 1,
@@ -167,27 +191,32 @@ impl Renderer {
     }
 
     /// Starts again after the graphics device was lost. Every texture has to be uploaded anew, and
-    /// every window except the main one has to be closed first.
+    /// every window except the main one has to be closed first. An API that keeps losing its device
+    /// makes way for another one.
     ///
     /// # Errors
     ///
-    /// Fails when neither API can draw into the window. It can be tried again later.
+    /// Fails when no API can draw into the window. It can be tried again later.
     pub(crate) fn restart(&mut self) -> Result<()> {
-        let preferred = self.settings.preferred_api;
-
         // A window can only have one device at a time, so the old one has to go first.
         self.backend = None;
         self.has_geometry_of = None;
 
-        self.start(preferred).or_else(|error| {
-            tracing::warn!(
-                fallback = preferred.other().name(),
-                error = &error as &dyn std::error::Error,
-                "a graphics system could not start, so another one is tried"
-            );
+        let mut started = Err(Error::NoGraphicsDevice);
+        for api in self.settings.preferred_api.start_order(&self.unreliable) {
+            started = self.start(api);
 
-            self.start(preferred.other())
-        })
+            let Err(error) = &started else {
+                break;
+            };
+
+            tracing::warn!(
+                error = error as &dyn std::error::Error,
+                "a graphics system could not start"
+            );
+        }
+
+        started
     }
 
     fn start(&mut self, api: GraphicsApi) -> Result<()> {
@@ -207,6 +236,7 @@ impl Renderer {
 
         self.backend = Some(backend);
         self.api = api;
+        self.started_at = Instant::now();
         self.resized.clear();
 
         Ok(())
@@ -337,6 +367,10 @@ impl Renderer {
 
         if result.is_err() {
             self.backend = None;
+
+            if self.started_at.elapsed() < RELIABLE_AFTER {
+                self.unreliable.insert(self.api);
+            }
         }
 
         result.map_err(Error::DeviceLost)
@@ -372,5 +406,22 @@ impl TextureHost for Renderer {
         if let Some(backend) = &mut self.backend {
             backend.destroy_texture(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_api_that_keeps_failing_makes_way_for_the_others() {
+        let preferred = GraphicsApi::OpenGl;
+        let order = preferred.start_order(&HashSet::new());
+        assert_eq!(order.first(), Some(&preferred));
+        assert_eq!(order.len(), GraphicsApi::ALL.len());
+
+        let order = preferred.start_order(&HashSet::from([preferred]));
+        assert_eq!(order.first(), Some(&GraphicsApi::Native));
+        assert_eq!(order.last(), Some(&preferred));
     }
 }

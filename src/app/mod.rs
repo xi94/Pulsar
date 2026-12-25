@@ -12,7 +12,7 @@ mod updates;
 mod vault;
 mod window;
 
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pgui::prelude::*;
 use pgui::tray::TrayEvent;
@@ -22,6 +22,7 @@ use crate::VERSION;
 use crate::art::{self, Art};
 use crate::command::{Command, Commands};
 use crate::logging::DiagnosticLog;
+use crate::renderer_trial::RendererTrial;
 use crate::screens::library::LibraryView;
 use crate::screens::lock::{LockScreen, Purpose};
 use crate::settings::Settings;
@@ -52,6 +53,7 @@ pub(crate) struct Launch {
 
     /// The error that kept the saved settings from loading, if `settings` are only the defaults.
     pub(crate) settings_error: Option<storage::Error>,
+    pub(crate) renderer_trial: RendererTrial,
     pub(crate) log: DiagnosticLog,
 }
 
@@ -92,6 +94,7 @@ pub(crate) struct Pulsar {
     /// The graphics API that draws the window, and the one that was asked for.
     graphics: GraphicsApi,
     wanted_graphics: GraphicsApi,
+    renderer_trial: RendererTrial,
     is_hidden_from_capture: Option<bool>,
 }
 
@@ -115,6 +118,9 @@ impl Pulsar {
         let saved_settings = launch.settings.clone();
         let updates = Updates::start(&mut launch.settings, app.waker());
 
+        // A renderer that failed its trial is not the choice any more.
+        launch.settings.renderer = launch.renderer_trial.renderer();
+
         let starts_out_of_sight = launch.is_autostart && launch.settings.start_minimized;
 
         let pulsar = Self {
@@ -123,6 +129,7 @@ impl Pulsar {
             waker: app.waker(),
             graphics: app.graphics_api(),
             wanted_graphics: launch.settings.renderer,
+            renderer_trial: launch.renderer_trial,
             settings: launch.settings,
             vault: Vault::default(),
             deleted: None,
@@ -231,7 +238,8 @@ impl Pulsar {
             Command::CheckForUpdates => self.check_for_updates(ctx),
             Command::InstallUpdate => self.updates.updater.install(),
             Command::CancelUpdate => self.updates.updater.cancel(),
-            Command::OpenReleases => self.open_releases(ctx),
+            Command::ShowAbout => self.screens.about.open(),
+            Command::OpenPage(page) => self.open_page(ctx, page),
             Command::OpenDataFolder => self.open_data_folder(ctx),
             Command::Lock => self.lock_vault(ctx),
 
@@ -244,7 +252,7 @@ impl Pulsar {
                 ctx.close_popup();
                 if let Err(error) = setup::open() {
                     tracing::warn!(%error, "could not open the setup");
-                    ctx.toast(Toast::new("The setup could not be opened."));
+                    ctx.toast(Toast::error("The setup could not be opened"));
                 }
             }
             Command::StartWithSystem(is_wanted) => self.start_with_system(ctx, is_wanted),
@@ -256,7 +264,7 @@ impl Pulsar {
         if let Err(error) = setup::set_starts_with_system(is_wanted) {
             let error: &(dyn std::error::Error + 'static) = error.as_ref();
             tracing::warn!(error, "could not change what starts with the system");
-            ctx.toast(Toast::new("That could not be changed."));
+            ctx.toast(Toast::error("That could not be changed"));
         }
 
         self.starts_with_system = setup::starts_with_system();
@@ -265,7 +273,7 @@ impl Pulsar {
     fn open_data_folder(&self, ctx: &mut Context) {
         if let Err(error) = open::that_detached(self.saving.storage.folder()) {
             tracing::warn!(%error, "could not open the data folder");
-            ctx.toast(Toast::new("The data folder could not be opened."));
+            ctx.toast(Toast::error("The data folder could not be opened"));
         }
     }
 
@@ -306,6 +314,26 @@ impl Pulsar {
     fn stays_in_tray(&self, app: &mut AppContext<'_>) -> bool {
         self.settings.close_to_tray && app.tray().is_visible()
     }
+
+    /// Lets the renderer prove itself while the window is on screen, and tells the user when the one
+    /// they picked was given up on.
+    fn follow_renderer_trial(&mut self, ctx: &mut Context) {
+        const TIME_TO_READ: Duration = Duration::from_secs(10);
+
+        if !self.is_on_screen {
+            return;
+        }
+
+        if let Some(left) = self.renderer_trial.drawn(Instant::now()) {
+            ctx.request_repaint_after(left);
+        }
+
+        if let Some(failed) = self.renderer_trial.take_failed() {
+            let (failed, running) = (failed.name(), self.graphics.name());
+            let message = format!("Pulsar didn't start with {failed}, so it uses {running} again");
+            ctx.toast(Toast::error(message).lifetime(TIME_TO_READ));
+        }
+    }
 }
 
 impl App for Pulsar {
@@ -339,6 +367,7 @@ impl App for Pulsar {
     fn ui(&mut self, ui: &mut Ui<'_>, app: &mut AppContext<'_>) {
         self.note_activity(ui);
         self.take_shortcuts(ui);
+        self.follow_renderer_trial(ui.ctx_mut());
         ui.opening(|ui| self.show(ui));
         self.run_commands(ui.ctx_mut(), app);
     }
@@ -376,9 +405,11 @@ impl App for Pulsar {
         self.follow_window(app);
         self.forget_copied_password(ctx);
         self.save_before_ending();
+        self.renderer_trial.pass();
     }
 
-    fn on_graphics_restored(&mut self, _app: &mut AppContext<'_>) {
+    fn on_graphics_restored(&mut self, app: &mut AppContext<'_>) {
+        self.graphics = app.graphics_api();
         self.art.reload();
     }
 }

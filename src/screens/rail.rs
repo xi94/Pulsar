@@ -6,6 +6,7 @@ use crate::VERSION;
 use crate::accounts::games::Game;
 use crate::art::{Art, Picture};
 use crate::command::{Command, Commands};
+use crate::screens::update_status::UpdateSummary;
 use crate::setup;
 
 /// The width of the rail.
@@ -31,8 +32,7 @@ pub(crate) struct RailView<'a> {
     pub(crate) library_shown: f32,
     pub(crate) settings_shown: f32,
 
-    /// A summary of the update state, or empty.
-    pub(crate) update_summary: &'a str,
+    pub(crate) update: UpdateSummary,
 }
 
 impl RailView<'_> {
@@ -59,12 +59,17 @@ impl RailView<'_> {
     }
 
     fn show_menu(&self, ui: &mut Ui<'_>, commands: &mut Commands) {
-        const MENU_WIDTH: f32 = 236.0;
+        const MENU_WIDTH: f32 = 256.0;
 
         /// From the tile to a little way past the rail.
         const MENU_GAP: f32 = 16.0;
 
-        let button = ui.add(RailButton::mark(self.art.get(&Picture::AppMark), "Menu"));
+        let mut button = RailButton::mark(self.art.get(&Picture::AppMark), "Menu");
+        if let Some(sign) = self.update.sign {
+            button = button.status(Some(sign)).hint(self.update.text);
+        }
+
+        let button = ui.add(button);
         let menu = button.id.with("menu");
         if button.clicked() {
             ui.ctx_mut().toggle_popup(menu);
@@ -75,16 +80,8 @@ impl RailView<'_> {
             .gap(MENU_GAP);
 
         popup.show(ui, |ui| {
-            let check = MenuItem::new("Check for updates").icon(Icon::Update);
-            if ui.add(check).clicked() {
-                commands.push(Command::CheckForUpdates);
-            }
-
-            ui.menu_separator();
-            let open_folder = MenuItem::new("Open data folder").icon(Icon::FolderOpen);
-            if ui.add(open_folder).clicked() {
-                commands.push(Command::OpenDataFolder);
-            }
+            let version = format!("Version {VERSION}");
+            ui.menu_header(self.art.get(&Picture::Logo), "Pulsar", &version);
 
             ui.menu_separator();
             let lock = MenuItem::new("Lock now")
@@ -95,16 +92,45 @@ impl RailView<'_> {
                 commands.push(Command::Lock);
             }
 
+            ui.menu_separator();
+            self.show_update_item(ui, commands);
+
+            let open_folder = MenuItem::new("Open data folder").icon(Icon::FolderOpen);
+            if ui.add(open_folder).clicked() {
+                commands.push(Command::OpenDataFolder);
+            }
+
             if setup::IS_SUPPORTED {
-                ui.menu_separator();
                 let setup = MenuItem::new("Setup").logo(self.art.get(&Picture::AppMark));
                 if ui.add(setup).clicked() {
                     commands.push(Command::OpenSetup);
                 }
             }
 
-            ui.menu_footer(&format!("Pulsar {VERSION}"), self.update_summary);
+            ui.menu_separator();
+            let about = MenuItem::new("About Pulsar").icon(Icon::Info);
+            if ui.add(about).clicked() {
+                commands.push(Command::ShowAbout);
+            }
         });
+    }
+
+    /// Leads to the update once there is one, and looks for one until then.
+    fn show_update_item(&self, ui: &mut Ui<'_>, commands: &mut Commands) {
+        let (item, command) = if self.update.has_offer {
+            let item = MenuItem::new(self.update.text).icon(Icon::Download);
+            (item, Command::ShowUpdate)
+        } else {
+            let item = MenuItem::new("Check for updates")
+                .icon(Icon::Update)
+                .detail(self.update.text);
+
+            (item, Command::CheckForUpdates)
+        };
+
+        if ui.add(item).clicked() {
+            commands.push(command);
+        }
     }
 
     fn show_settings_button(&self, ui: &mut Ui<'_>, place: Rect, commands: &mut Commands) {

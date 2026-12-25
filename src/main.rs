@@ -20,6 +20,7 @@ mod folders;
 mod identity;
 mod logging;
 mod ranks;
+mod renderer_trial;
 mod screens;
 mod settings;
 mod setup;
@@ -40,6 +41,7 @@ use updater::Startup;
 
 use crate::app::{Launch, Pulsar};
 use crate::logging::DiagnosticLog;
+use crate::renderer_trial::RendererTrial;
 use crate::settings::{MIN_WINDOW_SIZE, Settings};
 use crate::storage::Storage;
 
@@ -218,6 +220,8 @@ fn run(
         );
     }
 
+    let renderer_trial = RendererTrial::begin(storage.folder(), settings.renderer);
+
     let (min_width, min_height) = MIN_WINDOW_SIZE;
     let position = settings.window_position.map(|(x, y)| ScreenPoint { x, y });
     let options = AppOptions::new(identity::NAME)
@@ -228,7 +232,7 @@ fn run(
         .with_theme(settings.current_theme())
         .with_style(style::of(&settings))
         .with_renderer(RendererSettings {
-            preferred_api: settings.renderer,
+            preferred_api: renderer_trial.renderer(),
             ..RendererSettings::default()
         })
         .with_instance(instance)
@@ -240,6 +244,7 @@ fn run(
         storage,
         settings,
         settings_error,
+        renderer_trial,
         log,
     };
 

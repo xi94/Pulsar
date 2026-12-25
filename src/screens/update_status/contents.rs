@@ -7,7 +7,7 @@ use updater::{Error, Progress, Stage, Updater};
 
 use super::ReleaseNotes;
 use crate::VERSION;
-use crate::command::Command;
+use crate::command::{Command, WebPage};
 
 /// The subject of the status and the window.
 #[derive(Debug, Clone, Copy)]
@@ -169,7 +169,10 @@ fn manual_upgrade(version: &str) -> Content<'static> {
 
     Content {
         message: Some(Message::Hint(HINT)),
-        buttons: vec![close("Later"), run("Open GitHub", Command::OpenReleases)],
+        buttons: vec![
+            close("Later"),
+            run("Open GitHub", Command::OpenPage(WebPage::NewestRelease)),
+        ],
         ..available(version)
     }
 }

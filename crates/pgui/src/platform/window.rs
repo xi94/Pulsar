@@ -136,6 +136,10 @@ pub struct Window {
 
     is_visible: Cell<bool>,
     is_hidden_from_capture: Cell<bool>,
+
+    /// What the system was last told about captures. It learns of a change once the window is on
+    /// the screen.
+    is_capture_blocked: Cell<bool>,
 }
 
 impl Window {
@@ -200,6 +204,7 @@ impl Window {
             cursor: Cell::new(CursorIcon::Default),
             is_visible: Cell::new(options.visible),
             is_hidden_from_capture: Cell::new(false),
+            is_capture_blocked: Cell::new(false),
         })
     }
 
@@ -263,6 +268,7 @@ impl Window {
     /// Shows the window and gives it focus, unless it is one that does without.
     pub(crate) fn show(&self) {
         self.is_visible.set(true);
+        self.block_capture();
         self.native.set_visible(true);
 
         if self.kind != (WindowKind::Flyout { takes_focus: false }) {
@@ -292,7 +298,27 @@ impl Window {
     /// Works on Windows and macOS, and does nothing on Linux.
     pub fn set_hidden_from_capture(&self, hidden: bool) {
         self.is_hidden_from_capture.set(hidden);
-        self.native.set_content_protected(hidden);
+        self.follow_visibility();
+    }
+
+    /// Tells the system whether captures may show the window, if that changed.
+    ///
+    /// Only call this for a window that is on the screen or about to be. Windows draws the empty
+    /// frame and shadow of a hidden one as soon as it hears of this.
+    fn block_capture(&self) {
+        let is_hidden = self.is_hidden_from_capture.get();
+
+        if self.is_capture_blocked.replace(is_hidden) != is_hidden {
+            self.native.set_content_protected(is_hidden);
+        }
+    }
+
+    /// Catches up on what had to wait until the window is on the screen. The user can bring a
+    /// minimized one back without the application having a say in it.
+    pub(crate) fn follow_visibility(&self) {
+        if self.is_on_screen() {
+            self.block_capture();
+        }
     }
 
     pub(crate) fn is_hidden_from_capture(&self) -> bool {
@@ -320,6 +346,7 @@ impl Window {
     /// Restores a minimized window and brings it in front of other windows.
     pub(crate) fn bring_to_front(&self) {
         self.is_visible.set(true);
+        self.block_capture();
         self.native.set_minimized(false);
         self.native.set_visible(true);
         self.native.focus_window();

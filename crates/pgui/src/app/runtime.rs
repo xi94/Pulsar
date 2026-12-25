@@ -314,6 +314,7 @@ impl Host {
     /// Windows only gets to it once the user holds still, as every movement of the mouse comes
     /// first.
     fn follow_size<A: App>(&mut self, app: &mut A) {
+        self.main.window.follow_visibility();
         self.main.follow_size(&mut self.renderer);
 
         if cfg!(windows) && self.is_main_on_screen() {

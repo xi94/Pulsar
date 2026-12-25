@@ -773,7 +773,7 @@ mod tests {
         let shaders = [
             ("Direct3D", include_str!("direct3d/shaders.hlsl")),
             ("OpenGL", include_str!("opengl/shaders.frag")),
-            ("wgpu", include_str!("wgpu_backend/shaders.wgsl")),
+            ("WGSL", include_str!("shaders.wgsl")),
         ];
 
         let last = BackgroundStyle::ALL.len() - 1;

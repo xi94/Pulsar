@@ -3,6 +3,7 @@
 use std::hash::Hash;
 use std::time::Duration;
 
+use crate::graphics::{Texture, UvRect};
 use crate::style::theme::hovered;
 use crate::style::visuals::{ACCENT_TINT, HAIR, LIFT, LIFT_STRONG};
 use crate::style::{Icon, Radii, Spacing, TextStyle, visuals};
@@ -114,6 +115,10 @@ pub enum Leading {
 
     /// A play triangle.
     Play,
+
+    /// A white picture of the application's own, in the same colour as the label. Its place stays
+    /// empty while it is still loading.
+    Logo(Option<Texture>),
 }
 
 /// A clickable button with a label and optional leading glyph.
@@ -294,7 +299,7 @@ impl Button {
         let metrics = self.metrics(ui);
 
         match self.leading {
-            Some(Leading::Icon(_)) => metrics.icon + metrics.icon_gap,
+            Some(Leading::Icon(_) | Leading::Logo(_)) => metrics.icon + metrics.icon_gap,
             Some(Leading::Play) => PLAY_ADVANCE + metrics.icon_gap,
             None => 0.0,
         }
@@ -402,7 +407,7 @@ fn paint_leading(
     ink: Color,
 ) {
     let size = match leading {
-        Leading::Icon(_) => Vec2::new(icon_size, icon_size),
+        Leading::Icon(_) | Leading::Logo(_) => Vec2::new(icon_size, icon_size),
         Leading::Play => PLAY_TRIANGLE,
     };
 
@@ -411,6 +416,8 @@ fn paint_leading(
     match leading {
         Leading::Icon(icon) => painter.icon(glyph, icon, ink),
         Leading::Play => painter.play(glyph, ink),
+        Leading::Logo(Some(logo)) => painter.image(glyph, logo.id, ink, 0.0, UvRect::FULL),
+        Leading::Logo(None) => {}
     }
 }
 

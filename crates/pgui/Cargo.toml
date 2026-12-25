@@ -25,6 +25,7 @@ winit.workspace = true
 zeroize.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+ash.workspace = true
 glow.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
@@ -48,6 +49,7 @@ windows = { workspace = true, features = [
 ] }
 
 [target.'cfg(windows)'.build-dependencies]
+naga.workspace = true
 windows = { workspace = true, features = [
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D_Fxc",

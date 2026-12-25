@@ -8,6 +8,7 @@ use updater::{Source, Stage, Updater, Version};
 
 use super::Pulsar;
 use crate::VERSION;
+use crate::command::WebPage;
 use crate::identity::{IS_RELEASED, WEBSITE};
 use crate::screens::update_status::{ReleaseNotes, UpdateStatus};
 use crate::settings::Settings;
@@ -118,13 +119,18 @@ impl Pulsar {
         self.updates.status.begin_check();
     }
 
-    pub(super) fn open_releases(&mut self, ctx: &mut Context) {
-        ctx.close_popup();
+    pub(super) fn open_page(&mut self, ctx: &mut Context, page: WebPage) {
         self.updates.status.close();
+        self.screens.about.close();
 
-        if let Err(error) = open::that_detached(newest_release()) {
-            tracing::warn!(%error, "could not open the releases page");
-            ctx.toast(Toast::new("The page could not be opened."));
+        let address = match page {
+            WebPage::Repository => WEBSITE.to_owned(),
+            WebPage::NewestRelease => newest_release(),
+        };
+
+        if let Err(error) = open::that_detached(address) {
+            tracing::warn!(%error, ?page, "could not open the browser");
+            ctx.toast(Toast::error("The page could not be opened"));
         }
     }
 
@@ -172,10 +178,12 @@ impl Pulsar {
         let updater = &self.updates.updater;
         let message = match (updater.stage(), updater.manifest()) {
             (Stage::Available | Stage::ManualUpgrade, Some(manifest)) => {
-                Toast::new(format!("Version {} available", manifest.version)).icon(Icon::Download)
+                Toast::new(format!("Version {} is out", manifest.version))
+                    .icon(Icon::Download)
+                    .action("View")
             }
             (Stage::Failed(_), _) => {
-                Toast::new("The update could not be installed.").icon(Icon::Update)
+                Toast::error("The update could not be installed").action("View")
             }
             _ => return,
         };
@@ -198,7 +206,7 @@ impl Pulsar {
             let notes = ReleaseNotes { version, text };
             self.updates.status.show_release_notes(ctx, notes);
         } else {
-            let message = Toast::new(format!("Updated to {VERSION}")).icon(Icon::Update);
+            let message = Toast::success(format!("Updated to {VERSION}"));
             self.notify(ctx, message);
         }
     }

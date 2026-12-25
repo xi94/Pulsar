@@ -52,6 +52,7 @@ icons! {
     FolderOpen => "folder_open",
     Grid => "grid",
     Image => "image",
+    Info => "info",
     Key => "key",
     List => "list",
     Lock => "lock",

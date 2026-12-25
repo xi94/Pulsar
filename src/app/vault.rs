@@ -180,7 +180,7 @@ impl Pulsar {
 
         if !self.saving.save_settings(&self.settings) {
             self.settings.master_key = previous;
-            ctx.toast(Toast::new(
+            ctx.toast(Toast::error(
                 "Your vault could not be saved, so the password was not changed.",
             ));
         } else if let Err(error) = self.saving.storage.renew_settings_backup() {
@@ -215,6 +215,7 @@ impl Pulsar {
         self.vault.key = None;
         self.shows_settings = false;
         self.screens.account_search.close();
+        self.screens.about.close();
         self.updates.status.close();
         self.lock.arrive(Purpose::Unlock);
 

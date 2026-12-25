@@ -727,7 +727,7 @@ fn transparent_mode(offered: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlph
 fn backends(api: GraphicsApi) -> wgpu::Backends {
     match api {
         GraphicsApi::Native if cfg!(target_os = "macos") => wgpu::Backends::METAL,
-        GraphicsApi::Native => wgpu::Backends::VULKAN,
+        GraphicsApi::Native | GraphicsApi::Vulkan => wgpu::Backends::VULKAN,
         GraphicsApi::OpenGl => wgpu::Backends::GL,
     }
 }

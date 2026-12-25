@@ -227,6 +227,7 @@ impl Pulsar {
         ctx.close_popup();
         ctx.clear_focus();
         self.screens.account_search.close();
+        self.screens.about.close();
         self.shows_settings = false;
 
         if self.logins.request(target) {

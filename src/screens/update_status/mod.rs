@@ -1,4 +1,4 @@
-//! The update status beside the menu, and the window with everything about it.
+//! The update status on the button of the app menu, and the window with everything about it.
 
 mod contents;
 mod pace;
@@ -35,6 +35,9 @@ pub(crate) struct UpdateStatus {
     /// Whether the user asked for a check and has not seen its answer yet.
     awaits_answer: bool,
 
+    /// Whether a check is going on, as far as the user can tell.
+    is_checking: bool,
+
     /// Until when a check seems to go on. One that is answered at once would only flash up.
     checking_until: Option<Instant>,
 
@@ -54,16 +57,17 @@ pub(crate) struct UpdateStatus {
     cancelled_at: Option<Stage>,
 }
 
-/// The updater's stage in a few words, for the app menu.
-pub(crate) fn summary(stage: &Stage) -> &'static str {
-    match stage {
-        Stage::UpToDate => "Up to date",
-        Stage::Available | Stage::ManualUpgrade | Stage::Cancelled => "Update available",
-        Stage::Checking => "Checking...",
-        Stage::Downloading(_) | Stage::Verifying | Stage::Installing => "Updating...",
-        Stage::Installed { .. } => "Restart to update",
-        Stage::Idle | Stage::CheckFailed(_) | Stage::Failed(_) => "",
-    }
+/// The state of the updates, for the app menu and its button.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct UpdateSummary {
+    /// The state in a few words, or empty.
+    pub(crate) text: &'static str,
+
+    /// The sign on the button, while there is something to say.
+    pub(crate) sign: Option<RailStatus>,
+
+    /// Whether the window has something for the user to do.
+    pub(crate) has_offer: bool,
 }
 
 impl UpdateStatus {
@@ -149,17 +153,69 @@ impl UpdateStatus {
         is_under_way && !self.needs_restart
     }
 
-    /// Shows the status at `place`, and the window in the middle of everything.
+    /// The state of the updates at `stage`.
+    pub(crate) fn summary(&self, stage: &Stage) -> UpdateSummary {
+        let has_offer = self.needs_restart || stage.has_update();
+
+        UpdateSummary {
+            text: self.describe_briefly(stage),
+            sign: self.sign(stage).filter(|_| has_offer || self.is_watched()),
+            has_offer,
+        }
+    }
+
+    fn describe_briefly(&self, stage: &Stage) -> &'static str {
+        if self.is_checking {
+            return "Checking...";
+        }
+
+        if self.needs_restart {
+            return "Restart to update";
+        }
+
+        match stage {
+            Stage::Idle => "",
+            Stage::Checking => "Checking...",
+            Stage::UpToDate => "Up to date",
+            Stage::CheckFailed(_) => "Couldn't check",
+            Stage::Available | Stage::ManualUpgrade | Stage::Cancelled => "Update available",
+            Stage::Downloading(_)
+            | Stage::Verifying
+            | Stage::Installing
+            | Stage::Installed { .. } => "Updating...",
+            Stage::Failed(_) => "Update failed",
+        }
+    }
+
+    fn sign(&self, stage: &Stage) -> Option<RailStatus> {
+        if self.is_checking {
+            return Some(RailStatus::new(Icon::Update, TextTone::Accent).turning());
+        }
+
+        match stage {
+            Stage::Idle | Stage::Checking => None,
+            Stage::UpToDate => Some(RailStatus::new(Icon::Check, TextTone::Success)),
+            Stage::CheckFailed(_) => Some(RailStatus::new(Icon::Close, TextTone::Error)),
+            Stage::Failed(_) => Some(RailStatus::new(Icon::Download, TextTone::Error)),
+            Stage::Available
+            | Stage::ManualUpgrade
+            | Stage::Cancelled
+            | Stage::Downloading(_)
+            | Stage::Verifying
+            | Stage::Installing
+            | Stage::Installed { .. } => Some(RailStatus::new(Icon::Download, TextTone::Success)),
+        }
+    }
+
+    /// Shows the window in the middle of everything.
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui<'_>,
-        place: Rect,
         updater: &Updater,
         art: &Art,
         commands: &mut Commands,
     ) {
         let stage = updater.stage();
-        let is_checking = self.advance(ui.ctx_mut(), stage);
         let is_blocking = self.blocks_app(stage);
         self.is_open |= is_blocking;
 
@@ -177,28 +233,13 @@ impl UpdateStatus {
         let shown = self.cancelled_at.as_ref().or(paced.as_ref());
         let subject = match &self.release_notes {
             Some(notes) => Subject::ReleaseNotes(notes),
-            None if is_checking => Subject::Checking,
+            None if self.is_checking => Subject::Checking,
             None if self.needs_restart => Subject::NeedsRestart,
             None => Subject::Stage(shown.unwrap_or(stage)),
         };
 
-        let is_wanted = stage.has_update() || self.is_watched();
-
-        let id = ui.make_id("update_status");
-        let is_clicked = ui.on_layer(Layer::Foreground, id, place, |ui| {
-            // Another dialog has to be answered first.
-            ui.set_inert(ui.ctx().is_dialog_open());
-
-            let pill = pill(subject).selected(self.is_open).show(ui, is_wanted);
-            pill.is_some_and(|pill| pill.clicked())
-        });
-
         let content = describe(subject, updater);
         let event = show_window(ui, self.is_open, is_blocking, content, art);
-
-        if is_clicked {
-            self.open(ui.ctx());
-        }
 
         match event {
             WindowEvent::None => {}
@@ -220,8 +261,8 @@ impl UpdateStatus {
         }
     }
 
-    /// Moves on when it is time to. Returns whether a check should be shown.
-    fn advance(&mut self, ctx: &mut Context, stage: &Stage) -> bool {
+    /// Moves on when it is time to. Call it in every frame, before anything shows the state.
+    pub(crate) fn advance(&mut self, ctx: &mut Context, stage: &Stage) {
         const UP_TO_DATE_STAYS: Duration = Duration::from_millis(2500);
         const FAILURE_STAYS: Duration = Duration::from_secs(5);
 
@@ -229,8 +270,8 @@ impl UpdateStatus {
         let is_held = is_ahead(ctx, &mut self.checking_until, now);
         is_ahead(ctx, &mut self.lingers_until, now);
 
-        let is_checking = is_held || matches!(stage, Stage::Checking);
-        if !is_checking && std::mem::take(&mut self.awaits_answer) {
+        self.is_checking = is_held || matches!(stage, Stage::Checking);
+        if !self.is_checking && std::mem::take(&mut self.awaits_answer) {
             // The window only opens by itself when there is something to do in it.
             match stage {
                 stage if stage.has_update() => self.wants_to_open = true,
@@ -241,7 +282,6 @@ impl UpdateStatus {
         }
 
         self.open_when_possible(ctx);
-        is_checking
     }
 
     fn open_when_possible(&mut self, ctx: &mut Context) {
@@ -271,38 +311,6 @@ fn is_ahead(ctx: &Context, moment: &mut Option<Instant>, now: Instant) -> bool {
             *moment = None;
             false
         }
-    }
-}
-
-fn pill(subject: Subject<'_>) -> StatusPill {
-    let stage = match subject {
-        Subject::ReleaseNotes(_) => return StatusPill::new("What's new"),
-        Subject::Checking => return StatusPill::new("Checking for updates").busy(),
-        Subject::NeedsRestart => return StatusPill::new("Restart to update"),
-        Subject::Stage(stage) => stage,
-    };
-
-    match stage {
-        Stage::Idle | Stage::Checking => StatusPill::new("Checking for updates").busy(),
-        Stage::UpToDate => StatusPill::new("Up to date")
-            .icon(Icon::Check)
-            .icon_tone(TextTone::Success),
-        Stage::CheckFailed(_) => StatusPill::new("Couldn't check").tone(TextTone::Error),
-        Stage::Available | Stage::ManualUpgrade | Stage::Cancelled => {
-            StatusPill::new("Update available")
-                .icon(Icon::Download)
-                .tone(TextTone::Normal)
-                .icon_tone(TextTone::Success)
-        }
-        Stage::Downloading(progress) => {
-            StatusPill::new(format!("{:.0}%", (progress.fraction() * 100.0).floor()))
-                .icon(Icon::Download)
-                .room_for("100%")
-        }
-        Stage::Verifying | Stage::Installing | Stage::Installed { .. } => {
-            StatusPill::new("Updating").busy()
-        }
-        Stage::Failed(_) => StatusPill::new("Update failed").tone(TextTone::Error),
     }
 }
 
@@ -339,13 +347,31 @@ mod tests {
         let mut status = UpdateStatus::default();
         status.begin_check();
 
-        assert!(status.advance(&mut ctx, &Stage::UpToDate));
+        status.advance(&mut ctx, &Stage::UpToDate);
+        assert!(status.is_checking);
         assert!(status.is_watched());
 
         status.checking_until = None;
-        assert!(!status.advance(&mut ctx, &Stage::UpToDate));
+        status.advance(&mut ctx, &Stage::UpToDate);
+        assert!(!status.is_checking);
         assert!(status.lingers_until.is_some());
         assert!(!status.awaits_answer);
+    }
+
+    #[test]
+    fn a_check_that_nobody_asked_for_leaves_the_button_alone() {
+        let mut ctx = Context::new();
+        let mut status = UpdateStatus::default();
+
+        for stage in [Stage::Checking, Stage::UpToDate] {
+            status.advance(&mut ctx, &stage);
+            assert!(status.summary(&stage).sign.is_none());
+        }
+
+        status.advance(&mut ctx, &Stage::Available);
+        let summary = status.summary(&Stage::Available);
+        assert!(summary.sign.is_some());
+        assert!(summary.has_offer);
     }
 
     #[test]

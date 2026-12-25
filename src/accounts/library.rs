@@ -59,6 +59,12 @@ pub(crate) struct Removed {
     account: Account,
 }
 
+impl Removed {
+    pub(crate) fn account(&self) -> &Account {
+        &self.account
+    }
+}
+
 impl Default for Library {
     fn default() -> Self {
         Self {

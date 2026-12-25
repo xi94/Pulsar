@@ -7,13 +7,14 @@ use super::updates::Updates;
 use super::{Pulsar, library_view};
 use crate::art::Picture;
 use crate::command::{Command, Commands};
+use crate::screens::about::AboutWindow;
 use crate::screens::account_search::AccountSearch;
 use crate::screens::library::{self, LibraryScreen, LibraryView};
 use crate::screens::lock::LockRequest;
 use crate::screens::login_card::LoginCard;
 use crate::screens::rail::{self, RailView};
 use crate::screens::settings::{SettingsScreen, SettingsView};
-use crate::screens::update_status;
+use crate::screens::update_status::UpdateSummary;
 use crate::settings::{PatternPlace, Settings};
 use crate::style;
 
@@ -81,6 +82,7 @@ pub(super) struct Screens {
     pub(super) settings: SettingsScreen,
     pub(super) account_search: AccountSearch,
     pub(super) login_card: LoginCard,
+    pub(super) about: AboutWindow,
 }
 
 impl Screens {
@@ -153,6 +155,7 @@ impl Pulsar {
     pub(super) fn show(&mut self, ui: &mut Ui<'_>) {
         let scene = self.set_scene(ui);
         let is_locked = self.lock.is_active();
+        let update = self.advance_update_status(ui);
 
         // Everything after this keeps its clicks.
         ui.window_drag_area(scene.title_bar);
@@ -167,8 +170,7 @@ impl Pulsar {
 
         self.screens.show_banner(ui, &scene, &view);
 
-        let update_summary = update_status::summary(self.updates.updater.stage());
-        show_rail(ui, &scene, &view, update_summary, &mut self.commands);
+        show_rail(ui, &scene, &view, update, &mut self.commands);
 
         // It lies over the page, but comes first so it gets the keys before the page does.
         if !is_locked {
@@ -208,12 +210,19 @@ impl Pulsar {
             .login_card
             .show(ui, &settings_view.library, login, &mut self.commands);
 
+        self.screens
+            .about
+            .show(ui, self.graphics, &self.art, &mut self.commands);
+
         if let Some(settings) = edited_settings {
             self.settings = settings;
         }
 
         self.show_lock_screen(ui, scene.title_bar.h);
-        self.show_update_status(ui, scene.top_margin);
+        self.updates
+            .status
+            .show(ui, &self.updates.updater, &self.art, &mut self.commands);
+
         show_window_buttons(ui, scene.title_bar);
     }
 
@@ -248,22 +257,18 @@ impl Pulsar {
         scene
     }
 
-    /// Shows the update status beside the button of the app menu, and the window about it.
-    fn show_update_status(&mut self, ui: &mut Ui<'_>, top_margin: f32) {
-        const GAP: f32 = 2.0;
-        const TOP: f32 = 10.0;
-
-        let mut place = ui.max_rect();
-        place.split_left(rail::WIDTH + GAP);
-        place.split_top(top_margin + TOP);
-
+    /// Moves the update status on, and returns what the app menu and its button say about it.
+    fn advance_update_status(&mut self, ui: &mut Ui<'_>) -> UpdateSummary {
         let Updates {
             updater, status, ..
         } = &mut self.updates;
 
+        let stage = updater.stage();
+
         // An update in progress keeps new logins from starting, so it never has to step aside.
-        status.hold(self.logins.is_running() && !status.blocks_app(updater.stage()));
-        status.show(ui, place, updater, &self.art, &mut self.commands);
+        status.hold(self.logins.is_running() && !status.blocks_app(stage));
+        status.advance(ui.ctx_mut(), stage);
+        status.summary(stage)
     }
 
     fn show_lock_screen(&mut self, ui: &mut Ui<'_>, top: f32) {
@@ -349,7 +354,7 @@ fn show_rail(
     ui: &mut Ui<'_>,
     scene: &Scene,
     view: &LibraryView<'_>,
-    update_summary: &str,
+    update: UpdateSummary,
     commands: &mut Commands,
 ) {
     if scene.covered >= 1.0 {
@@ -364,7 +369,7 @@ fn show_rail(
         games_top: scene.title_bar.bottom() + library::toolbar_top(ui),
         library_shown: scene.library_shown(),
         settings_shown: scene.settings_shown,
-        update_summary,
+        update,
     };
 
     let strip = scene

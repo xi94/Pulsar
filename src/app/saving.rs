@@ -127,7 +127,7 @@ impl Pulsar {
 
         let was_told = std::mem::replace(&mut self.saving.has_told_failure, !is_saved);
         if !is_saved && !was_told {
-            ctx.toast(Toast::new("Your changes could not be saved."));
+            ctx.toast(Toast::error("Your changes could not be saved"));
         }
 
         is_saved
@@ -144,8 +144,8 @@ impl Pulsar {
 
         if is_open && !is_readable && !self.saving.has_told_unreadable {
             self.saving.has_told_unreadable = true;
-            ctx.toast(Toast::new(
-                "Saved data could not be read - changes will not be kept",
+            ctx.toast(Toast::error(
+                "Saved data could not be read. Changes will not be kept.",
             ));
         }
     }

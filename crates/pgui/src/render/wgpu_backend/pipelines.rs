@@ -101,7 +101,7 @@ impl Pipelines {
     ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pgui shaders"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders.wgsl").into()),
         });
 
         let shapes = ShaderKind::ALL

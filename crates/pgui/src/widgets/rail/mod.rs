@@ -7,7 +7,7 @@ use std::hash::Hash;
 
 use motion::{RailState, Slots};
 
-pub use button::RailButton;
+pub use button::{RailButton, RailStatus};
 
 use crate::containers::ScrollArea;
 use crate::geometry::lerp;

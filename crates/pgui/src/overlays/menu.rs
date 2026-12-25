@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use crate::Vec2;
 use crate::graphics::{Texture, UvRect};
 use crate::style::theme::hovered;
 use crate::style::visuals::{POPUP_ROUNDNESS, POPUP_ROW_LIFT};
@@ -10,6 +9,7 @@ use crate::style::{Icon, TextStyle};
 use crate::ui::fuse::{CONFIRM_LABEL, Fuse};
 use crate::ui::{Align2, Response, Sense, Ui, Widget};
 use crate::widgets::{keycaps_size, paint_keycaps};
+use crate::{Color, Vec2};
 
 const MIN_HEIGHT: f32 = 28.0;
 const PADDING_Y: f32 = 4.0;
@@ -46,6 +46,7 @@ pub struct MenuItem {
     logo: Option<Texture>,
     has_logo: bool,
     shortcut: Option<String>,
+    detail: String,
     enabled: bool,
     destructive: bool,
 }
@@ -59,6 +60,7 @@ impl MenuItem {
             logo: None,
             has_logo: false,
             shortcut: None,
+            detail: String::new(),
             enabled: true,
             destructive: false,
         }
@@ -84,6 +86,12 @@ impl MenuItem {
         self
     }
 
+    /// Shows a few quiet words at the right, such as the state of what the row is about.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
+
     /// Greys the row out and ignores clicks while `enabled` is false.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -105,7 +113,13 @@ impl MenuItem {
             SHORTCUT_GAP + keycaps_size(ui.ctx(), TextStyle::Secondary, shortcut).x
         });
 
-        (INSET * 2.0 + icon + label + shortcut).ceil()
+        let detail = if self.detail.is_empty() {
+            0.0
+        } else {
+            SHORTCUT_GAP + ui.ctx().text_width(TextStyle::Secondary, &self.detail)
+        };
+
+        (INSET * 2.0 + icon + label + shortcut + detail).ceil()
     }
 
     /// Draws the row. `fuse` is how much time is left to confirm, while the row is armed.
@@ -191,7 +205,18 @@ impl MenuItem {
             painter.faded(opacity, |painter| {
                 paint_keycaps(painter, content, TextStyle::Secondary, shortcut, backdrop);
             });
+
+            let keys = keycaps_size(painter.ctx(), TextStyle::Secondary, shortcut);
+            content.split_right(keys.x + SHORTCUT_GAP);
         }
+
+        painter.text_in(
+            content,
+            Align2::RIGHT_CENTER,
+            TextStyle::Secondary,
+            &self.detail,
+            theme.text_faint,
+        );
     }
 }
 
@@ -246,30 +271,51 @@ impl Ui<'_> {
         self.add(MenuItem::new(label).icon(icon))
     }
 
-    /// A line of small print at the end of a menu, with one text at each side.
+    /// The head of an application's own menu: its picture, with its name and a remark beside it.
+    /// The picture's place stays empty while it is still loading.
     ///
     /// ```
     /// use pgui::prelude::*;
     ///
-    /// fn help_menu(ui: &mut Ui<'_>) {
-    ///     ui.menu_item("Report a problem");
-    ///     ui.menu_footer("Version 2.1", "Up to date");
+    /// fn app_menu(ui: &mut Ui<'_>, logo: Option<Texture>) {
+    ///     ui.menu_header(logo, "Notes", "Version 2.1");
+    ///     ui.menu_separator();
+    ///     ui.menu_item("Check for updates");
     /// }
     /// ```
-    pub fn menu_footer(&mut self, left: &str, right: &str) {
-        const PADDING_Y: f32 = 6.0;
-        const STYLE: TextStyle = TextStyle::Secondary;
+    pub fn menu_header(&mut self, picture: Option<Texture>, title: &str, remark: &str) {
+        const PADDING_Y: f32 = 8.0;
+        const PICTURE: f32 = 32.0;
+        const GAP: f32 = 12.0;
 
-        let height = self.ctx().line_height(STYLE) + PADDING_Y * 2.0;
+        let title_height = self.ctx().line_height(TextStyle::BodyStrong);
+        let remark_height = self.ctx().line_height(TextStyle::Secondary);
+        let text_height = title_height + remark_height;
+
+        let title_width = self.ctx().text_width(TextStyle::BodyStrong, title);
+        let remark_width = self.ctx().text_width(TextStyle::Secondary, remark);
+        self.reserve_width(INSET * 2.0 + PICTURE + GAP + title_width.max(remark_width));
+
+        let height = text_height.max(PICTURE) + PADDING_Y * 2.0;
         let area = self.allocate_space(Vec2::new(self.available_width(), height));
-        let text = area.inset_xy(INSET, 0.0);
+        let mut content = area.inset_xy(INSET, PADDING_Y);
+
+        let place = content.split_left(PICTURE).centered(PICTURE, PICTURE);
+        content.split_left(GAP);
+
+        let mut lines = content.centered(content.w, text_height);
+        let title_line = lines.split_top(title_height);
 
         let mut painter = self.painter();
         let theme = *painter.theme();
 
-        painter.hline(area.x, area.right(), area.y, theme.separator);
-        painter.text_in(text, Align2::LEFT_CENTER, STYLE, left, theme.text_faint);
-        painter.text_in(text, Align2::RIGHT_CENTER, STYLE, right, theme.text_faint);
+        if let Some(picture) = picture {
+            painter.image(place, picture.id, Color::WHITE, 0.0, UvRect::FULL);
+        }
+
+        let align = Align2::LEFT_CENTER;
+        painter.text_in(title_line, align, TextStyle::BodyStrong, title, theme.text);
+        painter.text_in(lines, align, TextStyle::Secondary, remark, theme.text_dim);
     }
 
     /// A hairline between groups of menu rows.
@@ -287,7 +333,11 @@ impl Ui<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::rc::Rc;
+
+    use super::SHORTCUT_GAP;
     use crate::prelude::*;
+    use crate::text::test_fonts;
     use crate::{Id, RawInput};
 
     #[test]
@@ -308,5 +358,25 @@ mod tests {
         }
 
         assert_eq!(row.w, WIDTH);
+    }
+
+    #[test]
+    fn a_menu_grows_for_the_detail_of_a_row() {
+        let width_of = |item: MenuItem| {
+            let mut ctx = Context::new();
+            let mut width = 0.0;
+            ctx.set_fonts(Rc::new(test_fonts()));
+
+            ctx.run(RawInput::default(), |ui| {
+                width = item.natural_width(ui);
+            });
+
+            width
+        };
+
+        let plain = width_of(MenuItem::new("Check for updates"));
+        let detailed = width_of(MenuItem::new("Check for updates").detail("Up to date"));
+
+        assert!(detailed > plain + SHORTCUT_GAP);
     }
 }

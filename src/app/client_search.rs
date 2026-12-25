@@ -58,8 +58,8 @@ impl Pulsar {
 
         let Some(client) = riot_client::executable_near(&file) else {
             let name = riot_client::EXECUTABLE_NAME;
-            ctx.toast(Toast::new(format!(
-                "That isn't the Riot Client - pick {name}."
+            ctx.toast(Toast::error(format!(
+                "That isn't the Riot Client. Pick {name}."
             )));
 
             return;
@@ -70,7 +70,7 @@ impl Pulsar {
         let login = self.client_search.login.take();
         match login.filter(|login| self.vault.library.get(login.account).is_some()) {
             Some(target) => self.log_in(ctx, target),
-            None => self.notify(ctx, Toast::new("Riot Client location saved.")),
+            None => self.notify(ctx, Toast::success("Riot Client location saved")),
         }
     }
 

@@ -162,6 +162,50 @@ pub(crate) fn paint_progress(painter: &mut Painter<'_>, track: Rect, fraction: f
     painter.clipped(fill, |painter| paint_sheen(painter, fill, seconds));
 }
 
+/// The height of the bar from [`paint_edge_progress`].
+pub(crate) const EDGE_BAR: f32 = 3.0;
+
+/// Paints a progress bar along the whole bottom edge of `card`, round corners included. Its glow
+/// swells and fades with `seconds`, and the sheen runs along it.
+pub(crate) fn paint_edge_progress(
+    painter: &mut Painter<'_>,
+    card: Rect,
+    radius: f32,
+    fraction: f32,
+    seconds: f32,
+) {
+    const GLOW: f32 = 10.0;
+    const FAINTEST: f32 = 0.45;
+    const STRONGEST: f32 = 0.95;
+    const PULSES_PER_SECOND: f32 = 0.7;
+
+    let accent = painter.accent();
+    let control = painter.theme().control;
+
+    let mut inside = card;
+    let track = inside.split_bottom(EDGE_BAR);
+    let fill = track.with_size(track.w * fraction.clamp(0.0, 1.0), track.h);
+
+    // Only the strip of the card's own shape shows, so the bar has the same corners.
+    painter.clipped(track, |painter| painter.rect(card, radius, control));
+
+    if fill.w <= 0.0 {
+        return;
+    }
+
+    let swell = 0.5 + 0.5 * (seconds * PULSES_PER_SECOND * std::f32::consts::TAU).sin();
+    let glow = FAINTEST + (STRONGEST - FAINTEST) * swell;
+    painter.glow(fill, EDGE_BAR * 0.5, GLOW, accent, glow);
+    painter.clipped(fill, |painter| painter.rect(card, radius, accent));
+
+    // The sheen has square ends, so it stays between the corners.
+    let corner = painter.radii(radius).bottom_left;
+    let straight = track.inset_xy(corner, 0.0);
+    painter.clipped(fill, |painter| {
+        painter.clipped(straight, |painter| paint_sheen(painter, fill, seconds));
+    });
+}
+
 /// The bright band that runs along a progress bar.
 fn paint_sheen(painter: &mut Painter<'_>, fill: Rect, seconds: f32) {
     const WIDTH: f32 = 46.0;

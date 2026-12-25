@@ -8,6 +8,7 @@ use crate::accounts::games::Game;
 use crate::command::Commands;
 use crate::screens::library::{LibraryScreen, LibraryView, SampleAccounts};
 use crate::screens::rail::{self, RailView};
+use crate::screens::update_status::UpdateSummary;
 
 /// The top of the games in the rail.
 const RAIL_GAMES_TOP: f32 = 64.0;
@@ -106,7 +107,7 @@ fn show_rail(ui: &mut Ui<'_>, view: &LibraryView<'_>, strip: Rect, scene: Previe
         games_top: strip.y + RAIL_GAMES_TOP,
         library_shown: 1.0 - settings_shown,
         settings_shown,
-        update_summary: "",
+        update: UpdateSummary::default(),
     };
 
     rail.show(

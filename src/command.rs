@@ -71,8 +71,11 @@ pub(crate) enum Command {
     InstallUpdate,
     CancelUpdate,
 
-    /// Opens the page to download Pulsar from.
-    OpenReleases,
+    /// Opens the window about Pulsar.
+    ShowAbout,
+
+    /// Opens a page about Pulsar in the browser.
+    OpenPage(WebPage),
     OpenDataFolder,
     Lock,
 
@@ -116,6 +119,15 @@ pub(crate) enum SharePlace {
 pub(crate) enum FormPlace {
     Window,
     TrayMenu,
+}
+
+/// A page about Pulsar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WebPage {
+    Repository,
+
+    /// The page to download the newest version from, with what is new in it.
+    NewestRelease,
 }
 
 /// A website with a page for every player.

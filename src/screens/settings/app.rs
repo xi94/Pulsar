@@ -1,11 +1,9 @@
-//! The section about Pulsar itself: startup, closing, the renderer, the log and updates.
+//! The section about Pulsar itself: startup, closing, the renderer and the log.
 
 use pgui::GraphicsApi;
 use pgui::prelude::*;
 
 use super::{Options, TOOL_HEIGHT};
-use crate::VERSION;
-use crate::art::Picture;
 use crate::command::{Command, Commands};
 use crate::settings::Settings;
 
@@ -14,7 +12,6 @@ impl Options<'_, '_> {
         self.show_startup_and_closing(page);
         self.show_graphics(page);
         self.show_diagnostic_log(page);
-        self.show_about(page);
     }
 
     fn show_startup_and_closing(&mut self, page: &mut OptionsUi<'_>) {
@@ -36,7 +33,7 @@ impl Options<'_, '_> {
         );
 
         let notifications = OptionRow::new("Notifications")
-            .description("Small confirmations in the corner, like Copied.")
+            .description("Small confirmations at the bottom, like Username copied.")
             .keywords("toast popup alert confirmation messages");
 
         page.toggle(
@@ -54,7 +51,7 @@ impl Options<'_, '_> {
         page.group("Graphics");
         let renderer = OptionRow::new("Renderer")
             .description(note)
-            .keywords("graphics gpu direct3d directx metal opengl driver");
+            .keywords("graphics gpu direct3d directx vulkan metal opengl driver");
 
         page.choice(
             renderer,
@@ -93,18 +90,6 @@ impl Options<'_, '_> {
                 });
             },
         );
-    }
-
-    fn show_about(&mut self, page: &mut OptionsUi<'_>) {
-        page.group("About");
-        let about = OptionRow::new(format!("Pulsar {VERSION}"))
-            .description("Check for updates to see if a newer version is out.")
-            .keywords("about version update updates release")
-            .logo(self.view.library.art.get(&Picture::AppMark));
-
-        if page.button(about, "Check for updates", Icon::Update) {
-            self.commands.push(Command::CheckForUpdates);
-        }
     }
 }
 

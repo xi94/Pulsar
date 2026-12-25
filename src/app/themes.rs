@@ -60,9 +60,9 @@ impl Pulsar {
         match theme.to_shared_text() {
             Ok(text) => {
                 ctx.clipboard().set_text(&text);
-                ctx.toast(
-                    Toast::new("Theme copied. Paste it anywhere to share it.").icon(Icon::Check),
-                );
+                ctx.toast(Toast::success(
+                    "Theme copied. Paste it anywhere to share it.",
+                ));
             }
             Err(error) => {
                 tracing::error!(
@@ -70,7 +70,7 @@ impl Pulsar {
                     "could not copy the theme"
                 );
 
-                ctx.toast(Toast::new("The theme couldn't be copied."));
+                ctx.toast(Toast::error("The theme couldn't be copied"));
             }
         }
     }
@@ -111,7 +111,7 @@ impl Pulsar {
             Ok(theme) => self.screens.settings.import_theme(theme, &self.settings),
             Err(error) => {
                 tracing::warn!(error = &*error, "could not import a theme");
-                ctx.toast(Toast::new("That isn't a Pulsar theme."));
+                ctx.toast(Toast::error("That isn't a Pulsar theme"));
             }
         }
     }
@@ -138,10 +138,10 @@ fn save_theme(ctx: &mut Context, theme: &CustomTheme, file: &Path) {
         .and_then(|text| std::fs::write(file, text).context("the file could not be written"));
 
     let message = match saved {
-        Ok(()) => Toast::new("Theme saved.").icon(Icon::Check),
+        Ok(()) => Toast::success("Theme saved"),
         Err(error) => {
             tracing::error!(error = &*error, "could not export the theme");
-            Toast::new("The theme couldn't be saved there.")
+            Toast::error("The theme couldn't be saved there")
         }
     };
 

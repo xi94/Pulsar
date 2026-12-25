@@ -1,13 +1,18 @@
 //! The fixed buttons above and below a rail.
 
 use super::{BACKING, REGULAR, SMALL, Size, paint_marker};
-use crate::Vec2;
+use crate::animation::STANDARD_RATE;
 use crate::graphics::{Texture, UvRect};
 use crate::overlays::tooltip_beside;
 use crate::style::Icon;
 use crate::style::visuals::{LIFT, LIFT_STRONG};
-use crate::ui::{Response, Sense, Ui, Widget};
+use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
+use crate::widgets::TextTone;
 use crate::widgets::progress::busy_turn;
+use crate::{Color, Rect, Vec2};
+
+/// The presence that a leaving sign counts as gone at.
+const HIDDEN: f32 = 0.01;
 
 /// A tile with an icon, for the fixed buttons above and below a [`Rail`](super::Rail).
 ///
@@ -32,6 +37,8 @@ pub struct RailButton {
     tone: Tone,
     is_busy: bool,
     highlighted: Option<bool>,
+    status: Option<RailStatus>,
+    hint: Option<String>,
 }
 
 /// The meaning of a button's colour.
@@ -69,6 +76,8 @@ impl RailButton {
             tone: Tone::Plain,
             is_busy: false,
             highlighted: None,
+            status: None,
+            hint: None,
         }
     }
 
@@ -103,6 +112,29 @@ impl RailButton {
         self
     }
 
+    /// Shows `status` in place of the button's own icon. One makes way for the other by itself.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn app_button(ui: &mut Ui<'_>, mark: Option<Texture>, is_syncing: bool) {
+    ///     let syncing = RailStatus::new(Icon::Sync, TextTone::Accent).turning();
+    ///     let status = is_syncing.then_some(syncing);
+    ///
+    ///     ui.add(RailButton::mark(mark, "Menu").status(status));
+    /// }
+    /// ```
+    pub fn status(mut self, status: Option<RailStatus>) -> Self {
+        self.status = status;
+        self
+    }
+
+    /// Shows `hint` in the tooltip in place of the button's name.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
+    }
+
     /// Marks the button as the current page.
     pub fn chosen(self, chosen: bool) -> Self {
         self.chosen_by(if chosen { 1.0 } else { 0.0 })
@@ -112,6 +144,82 @@ impl RailButton {
     pub fn chosen_by(mut self, amount: f32) -> Self {
         self.chosen = amount;
         self
+    }
+}
+
+/// A sign that a [`RailButton`] shows for a while in place of its own icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "give it to a button with `.status(...)`"]
+pub struct RailStatus {
+    icon: Icon,
+    tone: TextTone,
+    is_turning: bool,
+}
+
+impl RailStatus {
+    /// An `icon` in the colour of `tone`.
+    pub fn new(icon: Icon, tone: TextTone) -> Self {
+        Self {
+            icon,
+            tone,
+            is_turning: false,
+        }
+    }
+
+    /// Keeps the icon turning, while something is going on.
+    pub fn turning(mut self) -> Self {
+        self.is_turning = true;
+        self
+    }
+
+    /// Draws the sign. A check mark is drawn with a pen, as far as it is `present`.
+    fn paint(self, painter: &mut Painter<'_>, area: Rect, turns: f32, present: f32, ink: Color) {
+        if self.icon == Icon::Check {
+            painter.check_drawn(area, present, ink);
+        } else {
+            painter.rotated_icon(area, self.icon, turns, ink);
+        }
+    }
+}
+
+/// The sign on a button, which leaves before another one comes.
+#[derive(Debug, Clone, Copy)]
+struct ShownStatus {
+    status: Option<RailStatus>,
+
+    /// Its visibility, from 0 to 1.
+    present: f32,
+}
+
+impl ShownStatus {
+    /// Moves on towards `wanted`, and returns what to show in this frame.
+    fn follow(ui: &mut Ui<'_>, id: Id, wanted: Option<RailStatus>) -> Self {
+        /// One leaves and the other comes in the time that everything else takes.
+        const RATE: f32 = STANDARD_RATE * 2.0;
+
+        let settled = Self {
+            status: wanted,
+            present: 1.0,
+        };
+
+        let mut shown = ui.ctx().memory().get::<Self>(id).unwrap_or(settled);
+        let is_leaving = shown.status != wanted;
+        let target = if is_leaving { 0.0 } else { 1.0 };
+        let delta = ui.input().delta_seconds;
+
+        shown.present = ui
+            .ctx()
+            .animator()
+            .ease_toward(shown.present, target, RATE, delta);
+
+        if is_leaving && shown.present <= HIDDEN {
+            shown.status = wanted;
+            shown.present = 0.0;
+            ui.ctx().request_repaint();
+        }
+
+        ui.ctx_mut().memory_mut().insert(id, shown);
+        shown
     }
 }
 
@@ -128,7 +236,14 @@ impl Widget for RailButton {
 
         let is_lit = self.highlighted.unwrap_or(response.hovered);
         let hover = ui.ctx_mut().animate_bool(id, is_lit) * (1.0 - self.chosen);
-        let turns = busy_turn(ui, id.with("turn"), self.is_busy);
+
+        let shown = ShownStatus::follow(ui, id.with("status"), self.status);
+        let is_turning = shown
+            .status
+            .map_or(self.is_busy, |status| status.is_turning);
+
+        let turns = busy_turn(ui, id.with("turn"), is_turning);
+        let status_ink = shown.status.map(|status| status.tone.color(ui));
 
         let mut painter = ui.painter();
         let theme = *painter.theme();
@@ -142,7 +257,11 @@ impl Widget for RailButton {
         painter.rect(tile, size.radius, face);
         paint_marker(&mut painter, row, self.chosen, accent);
 
-        match self.glyph {
+        painter.faded(shown.present, |painter| match self.glyph {
+            _ if let Some((status, ink)) = shown.status.zip(status_ink) => {
+                let area = tile.centered(size.icon, size.icon);
+                status.paint(painter, area, turns, shown.present, ink);
+            }
             Glyph::Icon(icon) => {
                 let lit = hover.max(self.chosen);
                 let ink = match self.tone {
@@ -160,9 +279,9 @@ impl Widget for RailButton {
                 painter.image(area, mark.id, accent, 0.0, UvRect::FULL);
             }
             Glyph::Mark(None) => {}
-        }
+        });
 
-        tooltip_beside(ui, &response, &self.name);
+        tooltip_beside(ui, &response, self.hint.as_ref().unwrap_or(&self.name));
         response
     }
 }
