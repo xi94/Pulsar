@@ -23,6 +23,9 @@ const RELEASE_KEY: [u8; 32] = [
 /// release.
 const TEST_MANIFEST_VARIABLE: &str = "PULSAR_UPDATE_MANIFEST";
 
+/// What is new in this version, or nothing in a build without release notes.
+const RELEASE_NOTES: &str = include_str!(concat!(env!("OUT_DIR"), "/release-notes.txt"));
+
 /// The page of the newest release.
 fn newest_release() -> String {
     format!("{WEBSITE}/releases/latest")
@@ -103,6 +106,21 @@ impl Updates {
         self.was_just_updated = !last_version.is_empty() && last_version != VERSION;
     }
 
+    /// What is new in this version. A build without notes of its own only knows it from the server,
+    /// once that was asked about updates.
+    pub(super) fn release_notes(&self) -> Option<&str> {
+        let published = self
+            .updater
+            .manifest()
+            .filter(|manifest| manifest.version == VERSION)
+            .map(|manifest| &*manifest.notes);
+
+        std::iter::once(RELEASE_NOTES)
+            .chain(published)
+            .map(str::trim)
+            .find(|notes| !notes.is_empty())
+    }
+
     /// Looks for an update without telling the user about it.
     pub(super) fn check_quietly(&mut self) {
         if self.follows_releases {
@@ -117,6 +135,21 @@ impl Pulsar {
 
         self.updates.updater.check();
         self.updates.status.begin_check();
+    }
+
+    /// Shows what is new in this version, in the window that says it after an update.
+    pub(super) fn show_release_notes(&mut self, ctx: &Context) {
+        let Some(text) = self.updates.release_notes().map(str::to_owned) else {
+            return;
+        };
+
+        let notes = ReleaseNotes {
+            version: VERSION.to_owned(),
+            text,
+        };
+
+        self.screens.about.close();
+        self.updates.status.show_release_notes(ctx, notes);
     }
 
     pub(super) fn open_page(&mut self, ctx: &mut Context, page: WebPage) {

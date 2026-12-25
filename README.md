@@ -18,7 +18,7 @@
   On a Mac, League of Legends and Teamfight Tactics
 - **Encrypted:** your accounts are locked behind a master password and stay on your computer
 - **Ranks:** see the rank and win rate of your accounts at a glance
-- **Your look:** ten themes in dark and light, themes of your own, banners, patterns and fonts
+- **Your look:** twelve themes in dark and light, themes of your own, banners, patterns and fonts
 
 ## Download
 

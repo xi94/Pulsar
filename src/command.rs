@@ -73,6 +73,7 @@ pub(crate) enum Command {
 
     /// Opens the window about Pulsar.
     ShowAbout,
+    ShowReleaseNotes,
 
     /// Opens a page about Pulsar in the browser.
     OpenPage(WebPage),
@@ -126,7 +127,7 @@ pub(crate) enum FormPlace {
 pub(crate) enum WebPage {
     Repository,
 
-    /// The page to download the newest version from, with what is new in it.
+    /// The page to download the newest version from.
     NewestRelease,
 }
 

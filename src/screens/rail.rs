@@ -84,21 +84,13 @@ impl RailView<'_> {
             ui.menu_header(self.art.get(&Picture::Logo), "Pulsar", &version);
 
             ui.menu_separator();
-            let lock = MenuItem::new("Lock now")
-                .icon(Icon::Lock)
-                .shortcut(pgui::shortcut_label("L"));
-
-            if ui.add(lock).clicked() {
-                commands.push(Command::Lock);
+            let about = MenuItem::new("About Me").icon(Icon::Info);
+            if ui.add(about).clicked() {
+                commands.push(Command::ShowAbout);
             }
 
             ui.menu_separator();
             self.show_update_item(ui, commands);
-
-            let open_folder = MenuItem::new("Open data folder").icon(Icon::FolderOpen);
-            if ui.add(open_folder).clicked() {
-                commands.push(Command::OpenDataFolder);
-            }
 
             if setup::IS_SUPPORTED {
                 let setup = MenuItem::new("Setup").logo(self.art.get(&Picture::AppMark));
@@ -107,10 +99,18 @@ impl RailView<'_> {
                 }
             }
 
+            let open_folder = MenuItem::new("Open data folder").icon(Icon::FolderOpen);
+            if ui.add(open_folder).clicked() {
+                commands.push(Command::OpenDataFolder);
+            }
+
             ui.menu_separator();
-            let about = MenuItem::new("About Pulsar").icon(Icon::Info);
-            if ui.add(about).clicked() {
-                commands.push(Command::ShowAbout);
+            let lock = MenuItem::new("Lock now")
+                .icon(Icon::Lock)
+                .shortcut(pgui::shortcut_label("L"));
+
+            if ui.add(lock).clicked() {
+                commands.push(Command::Lock);
             }
         });
     }

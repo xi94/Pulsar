@@ -12,8 +12,12 @@ choices! {
         #[default]
         Dark = "dark", "Dark";
         Light = "light", "Light";
+        Mono = "mono", "Mono";
+        MonoLight = "mono_light", "Mono Light";
         Forest = "forest", "Forest";
         ForestLight = "forest_light", "Forest Light";
+        Crimson = "crimson", "Crimson";
+        CrimsonLight = "crimson_light", "Crimson Light";
         Ocean = "ocean", "Ocean";
         OceanLight = "ocean_light", "Ocean Light";
         Pink = "pink", "Pink";
@@ -52,7 +56,10 @@ choices! {
         /// The plain dark and light themes.
         #[default]
         Classic = "classic", "Default";
+        /// Black, white and almost nothing in between.
+        Mono = "mono", "Mono";
         Forest = "forest", "Forest";
+        Crimson = "crimson", "Crimson";
         Ocean = "ocean", "Ocean";
         Blossom = "blossom", "Blossom";
         Gruvbox = "gruvbox", "Gruvbox";
@@ -74,7 +81,9 @@ impl ThemeFamily {
     fn themes(self) -> (ThemeKind, ThemeKind) {
         match self {
             Self::Classic => (ThemeKind::Dark, ThemeKind::Light),
+            Self::Mono => (ThemeKind::Mono, ThemeKind::MonoLight),
             Self::Forest => (ThemeKind::Forest, ThemeKind::ForestLight),
+            Self::Crimson => (ThemeKind::Crimson, ThemeKind::CrimsonLight),
             Self::Ocean => (ThemeKind::Ocean, ThemeKind::OceanLight),
             Self::Blossom => (ThemeKind::Pink, ThemeKind::Blossom),
             Self::Gruvbox => (ThemeKind::Gruvbox, ThemeKind::GruvboxLight),
@@ -107,8 +116,12 @@ impl ThemeKind {
         match self {
             Self::Dark => &DARK,
             Self::Light => &LIGHT,
+            Self::Mono => &MONO,
+            Self::MonoLight => &MONO_LIGHT,
             Self::Forest => &FOREST,
             Self::ForestLight => &FOREST_LIGHT,
+            Self::Crimson => &CRIMSON,
+            Self::CrimsonLight => &CRIMSON_LIGHT,
             Self::Ocean => &OCEAN,
             Self::OceanLight => &OCEAN_LIGHT,
             Self::Pink => &PINK,
@@ -185,6 +198,56 @@ const LIGHT: Theme = Theme {
     default_accent: Color::rgba(119, 140, 221, 255),
 };
 
+const MONO: Theme = Theme {
+    window: Color::rgba(8, 8, 8, 255),
+    chrome: Color::rgba(12, 12, 12, 255),
+    chrome_seam: Color::rgba(34, 34, 34, 255),
+    surface: Color::rgba(15, 15, 15, 255),
+    popup: Color::rgba(20, 20, 20, 255),
+    field: Color::rgba(11, 11, 11, 255),
+    control: Color::rgba(30, 30, 30, 255),
+    control_hover: Color::rgba(44, 44, 44, 255),
+    border: Color::rgba(54, 54, 54, 255),
+    separator: Color::rgba(36, 36, 36, 255),
+    row_hover: Color::rgba(26, 26, 26, 255),
+    row_selected: Color::rgba(42, 42, 42, 255),
+    track: Color::rgba(62, 62, 62, 255),
+    text: Color::rgba(242, 242, 242, 255),
+    text_dim: Color::rgba(156, 156, 156, 255),
+    text_faint: Color::rgba(106, 106, 106, 255),
+    scroll_thumb: Color::rgba(120, 120, 120, 190),
+    scrim: Color::rgba(0, 0, 0, 170),
+    shadow: Color::rgba(0, 0, 0, 255),
+    success: Color::rgba(158, 196, 168, 255),
+    error: Color::rgba(214, 112, 108, 255),
+    default_accent: Color::rgba(226, 226, 226, 255),
+};
+
+const MONO_LIGHT: Theme = Theme {
+    window: Color::rgba(242, 242, 242, 255),
+    chrome: Color::rgba(250, 250, 250, 255),
+    chrome_seam: Color::rgba(216, 216, 216, 255),
+    surface: Color::rgba(253, 253, 253, 255),
+    popup: Color::rgba(255, 255, 255, 255),
+    field: Color::rgba(246, 246, 246, 255),
+    control: Color::rgba(232, 232, 232, 255),
+    control_hover: Color::rgba(218, 218, 218, 255),
+    border: Color::rgba(200, 200, 200, 255),
+    separator: Color::rgba(224, 224, 224, 255),
+    row_hover: Color::rgba(245, 245, 245, 255),
+    row_selected: Color::rgba(229, 229, 229, 255),
+    track: Color::rgba(186, 186, 186, 255),
+    text: Color::rgba(14, 14, 14, 255),
+    text_dim: Color::rgba(88, 88, 88, 255),
+    text_faint: Color::rgba(142, 142, 142, 255),
+    scroll_thumb: Color::rgba(140, 140, 140, 190),
+    scrim: Color::rgba(0, 0, 0, 90),
+    shadow: Color::rgba(44, 44, 44, 255),
+    success: Color::rgba(66, 118, 82, 255),
+    error: Color::rgba(170, 58, 54, 255),
+    default_accent: Color::rgba(24, 24, 24, 255),
+};
+
 const FOREST: Theme = Theme {
     window: Color::rgba(17, 36, 26, 255),
     chrome: Color::rgba(20, 42, 31, 255),
@@ -233,6 +296,56 @@ const FOREST_LIGHT: Theme = Theme {
     success: Color::rgba(34, 150, 84, 255),
     error: Color::rgba(200, 62, 54, 255),
     default_accent: Color::rgba(38, 148, 88, 255),
+};
+
+const CRIMSON: Theme = Theme {
+    window: Color::rgba(34, 14, 19, 255),
+    chrome: Color::rgba(40, 17, 22, 255),
+    chrome_seam: Color::rgba(76, 34, 42, 255),
+    surface: Color::rgba(45, 19, 25, 255),
+    popup: Color::rgba(54, 23, 30, 255),
+    field: Color::rgba(30, 12, 17, 255),
+    control: Color::rgba(70, 31, 39, 255),
+    control_hover: Color::rgba(88, 40, 50, 255),
+    border: Color::rgba(98, 46, 57, 255),
+    separator: Color::rgba(72, 32, 41, 255),
+    row_hover: Color::rgba(60, 26, 34, 255),
+    row_selected: Color::rgba(80, 36, 45, 255),
+    track: Color::rgba(108, 52, 63, 255),
+    text: Color::rgba(248, 232, 234, 255),
+    text_dim: Color::rgba(200, 156, 163, 255),
+    text_faint: Color::rgba(152, 106, 114, 255),
+    scroll_thumb: Color::rgba(178, 110, 121, 190),
+    scrim: Color::rgba(14, 0, 4, 150),
+    shadow: Color::rgba(12, 0, 3, 255),
+    success: Color::rgba(112, 214, 146, 255),
+    error: Color::rgba(255, 140, 92, 255),
+    default_accent: Color::rgba(232, 58, 84, 255),
+};
+
+const CRIMSON_LIGHT: Theme = Theme {
+    window: Color::rgba(243, 231, 232, 255),
+    chrome: Color::rgba(250, 242, 243, 255),
+    chrome_seam: Color::rgba(228, 208, 211, 255),
+    surface: Color::rgba(253, 249, 249, 255),
+    popup: Color::rgba(255, 252, 252, 255),
+    field: Color::rgba(247, 238, 239, 255),
+    control: Color::rgba(239, 223, 225, 255),
+    control_hover: Color::rgba(230, 209, 212, 255),
+    border: Color::rgba(218, 191, 195, 255),
+    separator: Color::rgba(235, 219, 221, 255),
+    row_hover: Color::rgba(249, 240, 241, 255),
+    row_selected: Color::rgba(239, 222, 225, 255),
+    track: Color::rgba(207, 177, 182, 255),
+    text: Color::rgba(52, 24, 30, 255),
+    text_dim: Color::rgba(118, 80, 87, 255),
+    text_faint: Color::rgba(160, 126, 132, 255),
+    scroll_thumb: Color::rgba(178, 140, 147, 190),
+    scrim: Color::rgba(46, 14, 22, 80),
+    shadow: Color::rgba(74, 28, 38, 255),
+    success: Color::rgba(34, 148, 84, 255),
+    error: Color::rgba(196, 84, 20, 255),
+    default_accent: Color::rgba(190, 28, 58, 255),
 };
 
 const OCEAN: Theme = Theme {

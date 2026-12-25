@@ -7,7 +7,7 @@ use super::updates::Updates;
 use super::{Pulsar, library_view};
 use crate::art::Picture;
 use crate::command::{Command, Commands};
-use crate::screens::about::AboutWindow;
+use crate::screens::about::{AboutView, AboutWindow};
 use crate::screens::account_search::AccountSearch;
 use crate::screens::library::{self, LibraryScreen, LibraryView};
 use crate::screens::lock::LockRequest;
@@ -210,9 +210,14 @@ impl Pulsar {
             .login_card
             .show(ui, &settings_view.library, login, &mut self.commands);
 
+        let about = AboutView {
+            graphics: self.graphics,
+            has_release_notes: self.updates.release_notes().is_some(),
+        };
+
         self.screens
             .about
-            .show(ui, self.graphics, &self.art, &mut self.commands);
+            .show(ui, about, &self.art, &mut self.commands);
 
         if let Some(settings) = edited_settings {
             self.settings = settings;

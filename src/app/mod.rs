@@ -239,6 +239,7 @@ impl Pulsar {
             Command::InstallUpdate => self.updates.updater.install(),
             Command::CancelUpdate => self.updates.updater.cancel(),
             Command::ShowAbout => self.screens.about.open(),
+            Command::ShowReleaseNotes => self.show_release_notes(ctx),
             Command::OpenPage(page) => self.open_page(ctx, page),
             Command::OpenDataFolder => self.open_data_folder(ctx),
             Command::Lock => self.lock_vault(ctx),

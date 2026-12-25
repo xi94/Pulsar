@@ -8,11 +8,21 @@ use crate::VERSION;
 use crate::art::{Art, Picture};
 use crate::command::{Command, Commands, WebPage};
 
+/// The facts in the window.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AboutView {
+    pub(crate) graphics: GraphicsApi,
+
+    /// Whether there is something to say about what is new.
+    pub(crate) has_release_notes: bool,
+}
+
 /// The answer to the window.
 #[derive(Debug, Clone, Copy)]
 enum Choice {
     Close,
-    Open(WebPage),
+    ShowReleaseNotes,
+    OpenRepository,
 }
 
 #[derive(Debug, Default)]
@@ -33,7 +43,7 @@ impl AboutWindow {
     pub(crate) fn show(
         &mut self,
         ui: &mut Ui<'_>,
-        graphics: GraphicsApi,
+        view: AboutView,
         art: &Art,
         commands: &mut Commands,
     ) {
@@ -44,14 +54,17 @@ impl AboutWindow {
             .padding(0.0)
             .spacing(0.0)
             .growing()
-            .show(ui, self.is_open, |ui| show_content(ui, graphics, art));
+            .show(ui, self.is_open, |ui| show_content(ui, view, art));
 
         let Some(dialog) = dialog else {
             return;
         };
 
         match dialog.inner {
-            Some(Choice::Open(page)) => commands.push(Command::OpenPage(page)),
+            Some(Choice::ShowReleaseNotes) => commands.push(Command::ShowReleaseNotes),
+            Some(Choice::OpenRepository) => {
+                commands.push(Command::OpenPage(WebPage::Repository));
+            }
             Some(Choice::Close) => self.close(),
             None if dialog.close_requested => self.close(),
             None => {}
@@ -59,7 +72,7 @@ impl AboutWindow {
     }
 }
 
-fn show_content(ui: &mut Ui<'_>, graphics: GraphicsApi, art: &Art) -> Option<Choice> {
+fn show_content(ui: &mut Ui<'_>, view: AboutView, art: &Art) -> Option<Choice> {
     const MARGIN: Margin = Margin {
         left: PADDING,
         right: PADDING,
@@ -70,9 +83,9 @@ fn show_content(ui: &mut Ui<'_>, graphics: GraphicsApi, art: &Art) -> Option<Cho
     dialog_head::show(ui, "Pulsar", &format!("Version {VERSION}"), false, art);
     ui.add(Separator::default().spacing(1.0));
 
-    let page = Frame::none()
+    let wants_notes = Frame::none()
         .margin(MARGIN)
-        .show(ui, |ui| show_facts(ui, graphics))
+        .show(ui, |ui| show_facts(ui, view))
         .inner;
 
     let on_github =
@@ -82,26 +95,24 @@ fn show_content(ui: &mut Ui<'_>, graphics: GraphicsApi, art: &Art) -> Option<Cho
 
     match clicked {
         Some(0) => Some(Choice::Close),
-        Some(_) => Some(Choice::Open(WebPage::Repository)),
-        None => page.map(Choice::Open),
+        Some(_) => Some(Choice::OpenRepository),
+        None => wants_notes.then_some(Choice::ShowReleaseNotes),
     }
 }
 
-/// Returns the page whose link was clicked.
-fn show_facts(ui: &mut Ui<'_>, graphics: GraphicsApi) -> Option<WebPage> {
+/// Returns whether the user wants to see what is new.
+fn show_facts(ui: &mut Ui<'_>, view: AboutView) -> bool {
     const ROW_GAP: f32 = 8.0;
 
-    let mut page = None;
-
+    let mut wants_notes = false;
     ui.set_spacing(0.0);
 
-    let news = FactRow::new("What's new", "Release notes").link();
-    if ui.add(news).clicked() {
-        page = Some(WebPage::NewestRelease);
+    if view.has_release_notes {
+        let news = FactRow::new("What's new", "Release notes").link();
+        wants_notes = ui.add(news).clicked();
+        ui.add_space(ROW_GAP);
     }
 
-    ui.add_space(ROW_GAP);
-    ui.add(FactRow::new("Graphics", graphics.name()));
-
-    page
+    ui.add(FactRow::new("Graphics", view.graphics.name()));
+    wants_notes
 }
