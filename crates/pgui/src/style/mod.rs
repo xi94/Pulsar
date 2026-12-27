@@ -155,7 +155,8 @@ pub struct Motion {
     /// When off, every change is instant.
     pub enabled: bool,
 
-    /// Multiplies every animation's speed. 1 is the designed speed.
+    /// Multiplies the speed of animations. 1 is the designed speed. The caret and the letters
+    /// that fade in while typing always keep the designed speed.
     pub speed: f32,
 }
 

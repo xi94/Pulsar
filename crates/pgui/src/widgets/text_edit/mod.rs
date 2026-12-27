@@ -1142,6 +1142,45 @@ mod tests {
         }
     }
 
+    /// The caret and a typed letter a few frames after they started to move, with every other
+    /// animation at `speed`.
+    fn shortly_after_typing(speed: f32) -> (CaretMotion, f32) {
+        const FRAME: Duration = Duration::from_millis(8);
+        const FRAMES: u32 = 4;
+
+        let mut ctx = Context::new();
+        ctx.style_mut().motion.speed = speed;
+
+        let mut caret = CaretMotion::at(Vec2::ZERO);
+        let mut typed = TypedLetters::default();
+        typed.push(1);
+
+        let start = Instant::now();
+        for frame in 0..=FRAMES {
+            let raw = RawInput {
+                time: start + FRAME * frame,
+                ..RawInput::default()
+            };
+
+            ctx.run(raw, |ui| {
+                caret.advance(ui.ctx(), Vec2::new(100.0, 0.0));
+                typed.advance(ui.ctx());
+            });
+        }
+
+        (caret, typed.opacity(0))
+    }
+
+    #[test]
+    fn typing_feels_the_same_at_every_animation_speed() {
+        let usual = shortly_after_typing(1.0);
+
+        assert!(usual.0.head.x > 0.0 && usual.0.head.x < 100.0);
+        assert!(usual.1 > 0.0 && usual.1 < 1.0);
+        assert_eq!(shortly_after_typing(0.25), usual);
+        assert_eq!(shortly_after_typing(3.0), usual);
+    }
+
     #[test]
     fn a_field_that_catches_typing_keeps_the_first_character() {
         let mut ctx = Context::new();

@@ -2,8 +2,9 @@
 
 use crate::ui::Context;
 
-/// The pace of the fade. It is faster than everything else, so that typing never feels late.
-const RATE: f32 = 45.0;
+/// The pace of the fade, at every animation speed. It is faster than everything else, so that
+/// typing never feels late.
+const RATE: f32 = 49.5;
 
 /// The letters before the caret that were typed a moment ago, and how much of each one shows.
 ///
@@ -35,12 +36,13 @@ impl TypedLetters {
 
     /// Fades the letters in by one frame.
     pub(super) fn advance(&mut self, ctx: &Context) {
-        let animator = ctx.animator();
         let delta = ctx.input().delta_seconds;
 
-        for opacity in &mut self.opacities {
-            *opacity = animator.ease_toward(*opacity, 1.0, RATE, delta);
-        }
+        ctx.animator().at_default_speed(|animator| {
+            for opacity in &mut self.opacities {
+                *opacity = animator.ease_toward(*opacity, 1.0, RATE, delta);
+            }
+        });
 
         self.opacities.retain(|opacity| *opacity < 1.0);
     }

@@ -80,6 +80,18 @@ impl Animator {
         self.speed.set(speed.max(0.0));
     }
 
+    /// Runs `animate` at the default pace, whatever speed the user chose.
+    ///
+    /// It is for what follows the user's hands, such as the caret, where a slow animation would
+    /// feel like a slow application. Turning animation off still applies.
+    pub(crate) fn at_default_speed<R>(&self, animate: impl FnOnce(&Self) -> R) -> R {
+        let chosen = self.speed.replace(1.0);
+        let result = animate(self);
+        self.speed.set(chosen);
+
+        result
+    }
+
     /// Moves `value` towards `target` exponentially at `rate` per second.
     ///
     /// The value snaps onto the target once it is within `settle_distance`. See [`SETTLED_AMOUNT`]

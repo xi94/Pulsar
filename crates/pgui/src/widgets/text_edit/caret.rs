@@ -4,17 +4,19 @@
 //! from one letter to the next, so fast typing moves it in one flow. Its tail follows behind, and
 //! the stretch between them is drawn as a fading ribbon. When the focus goes straight from one field to another, the caret
 //! flies over from the old one. In every other case it starts where it belongs.
+//!
+//! All of it keeps its own pace at every animation speed, so that typing always feels the same.
 
 use crate::animation::SETTLED_PIXELS;
 use crate::ui::{Context, Id, Layer};
 use crate::{Color, Rect, Vec2};
 
 /// The pull on the caret. It is there after about a tenth of a second.
-const HEAD_PULL: f32 = 60.0;
+const HEAD_PULL: f32 = 66.0;
 
 /// The pull on the tail with the shortest trail and with the longest one.
-const TAIL_PULL_SHORT: f32 = 31.0;
-const TAIL_PULL_LONG: f32 = 7.8;
+const TAIL_PULL_SHORT: f32 = 34.1;
+const TAIL_PULL_LONG: f32 = 8.58;
 
 /// A frame after an idle wait carries the whole wait, which would finish a glide in one jump.
 const MAX_STEP: f32 = 0.1;
@@ -145,15 +147,17 @@ fn follow(ctx: &Context, from: Vec2, speed: &mut Vec2, to: Vec2, pull: f32) -> V
     const DAMPING: f32 = 1.0;
 
     let delta = ctx.input().delta_seconds.min(MAX_STEP);
-    let axis = |from, speed: &mut f32, to| {
-        ctx.animator()
-            .spring_toward(from, speed, to, pull * pull, DAMPING, delta, SETTLED_PIXELS)
-    };
 
-    Vec2::new(
-        axis(from.x, &mut speed.x, to.x),
-        axis(from.y, &mut speed.y, to.y),
-    )
+    ctx.animator().at_default_speed(|animator| {
+        let axis = |from, speed: &mut f32, to| {
+            animator.spring_toward(from, speed, to, pull * pull, DAMPING, delta, SETTLED_PIXELS)
+        };
+
+        Vec2::new(
+            axis(from.x, &mut speed.x, to.x),
+            axis(from.y, &mut speed.y, to.y),
+        )
+    })
 }
 
 fn rect_at(position: Vec2, size: Vec2) -> Rect {
