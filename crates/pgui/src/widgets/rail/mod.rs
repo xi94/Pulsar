@@ -106,7 +106,7 @@ pub struct RailItem<'a, T> {
 ///         picture: None,
 ///     });
 ///
-///     let rail = Rail::new("albums", items, *selected).show(ui);
+///     let rail = Rail::new(items, *selected).show(ui);
 ///
 ///     if let Some(album) = rail.clicked {
 ///         *selected = album;
@@ -147,13 +147,10 @@ impl<'a, T: Copy + Eq + Hash + 'static> Rail<'a, T> {
     pub const PADDING: f32 = REGULAR.padding;
 
     /// A rail of `items` with the marker at `selected`.
-    pub fn new(
-        id_salt: impl Hash,
-        items: impl IntoIterator<Item = RailItem<'a, T>>,
-        selected: T,
-    ) -> Self {
+    #[track_caller]
+    pub fn new(items: impl IntoIterator<Item = RailItem<'a, T>>, selected: T) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             items: items.into_iter().collect(),
             selected,
             shown: 1.0,
@@ -196,7 +193,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> Rail<'a, T> {
 
     /// Shows the rail in the space left.
     pub fn show(self, ui: &mut Ui<'_>) -> RailResponse<T> {
-        let id = ui.make_id(("rail", self.id_salt));
+        let id = ui.widget_id("rail", self.id_salt);
         let mut state = ui
             .ctx_mut()
             .memory_mut()

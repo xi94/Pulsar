@@ -62,7 +62,7 @@ impl Options<'_, '_> {
             renderer,
             &mut settings.renderer,
             defaults.renderer,
-            GraphicsApi::labelled(),
+            GraphicsApi::ALL,
         );
     }
 

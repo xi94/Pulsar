@@ -54,7 +54,7 @@ const CLEAR_MARGIN: f32 = 8.0;
 pub struct TextEdit<'a> {
     text: &'a mut String,
     hint: String,
-    id_salt: Option<Id>,
+    id_salt: Id,
     width: Option<f32>,
     height: Option<f32>,
     text_style: TextStyle,
@@ -116,11 +116,12 @@ fn has_typed(ui: &Ui<'_>) -> bool {
 
 impl<'a> TextEdit<'a> {
     /// A field that edits `text`.
+    #[track_caller]
     pub fn new(text: &'a mut String) -> Self {
         Self {
             text,
             hint: String::new(),
-            id_salt: None,
+            id_salt: Id::of_caller(),
             width: None,
             height: None,
             text_style: TextStyle::Body,
@@ -148,9 +149,10 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// Gives the field a stable id. Fields without one are told apart by their hint.
+    /// Ties the field to `salt` instead of its place in the code, so it stays the same one when it moves
+    /// in a list.
     pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
-        self.id_salt = Some(Id::new(salt));
+        self.id_salt = Id::new(salt);
         self
     }
 
@@ -288,10 +290,9 @@ impl<'a> TextEdit<'a> {
         self
     }
 
-    /// The id this field gets in `ui`, to give it focus from outside.
+    /// The id this field gets once it is shown in `ui`, to give it the focus before that.
     pub fn id_in(&self, ui: &Ui<'_>) -> Id {
-        let salt = self.id_salt.unwrap_or_else(|| Id::new(&self.hint));
-        ui.make_id(("text_edit", salt))
+        ui.next_widget_id("text_edit", self.id_salt)
     }
 
     /// The width that shows the hint in full, to see how narrow the field can be. Controls inside
@@ -337,7 +338,7 @@ impl<'a> TextEdit<'a> {
     ) -> TextEditResponse<R> {
         self.trailing = trailing;
 
-        let id = self.id_in(ui);
+        let id = ui.widget_id("text_edit", self.id_salt);
         let size = Vec2::new(
             self.width.unwrap_or_else(|| ui.available_width()),
             self.height.unwrap_or(ui.style().spacing.control_height),
@@ -1104,6 +1105,20 @@ impl Widget for RevealButton<'_> {
 
 impl Ui<'_> {
     /// A text field over the available width.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { name: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// if ui.text_edit(&mut self.name).changed() {
+    ///     println!("Hello {}", self.name);
+    /// }
+    ///
+    /// // With a hint while it is empty.
+    /// ui.add(TextEdit::new(&mut self.name).hint("Your name"));
+    /// # }}
+    /// ```
+    #[track_caller]
     pub fn text_edit(&mut self, text: &mut String) -> Response {
         self.add(TextEdit::new(text))
     }

@@ -4,7 +4,7 @@ use crate::geometry::lerp;
 use crate::graphics::{BackgroundStyle, Texture, UvRect};
 use crate::style::TextStyle;
 use crate::ui::visuals::{self, ACCENT_TINT, FieldLook, FieldState, HAIR_STRONG, LIFT};
-use crate::ui::{Align2, Layout, Response, Sense, Ui, Widget};
+use crate::ui::{Align2, Id, Layout, Response, Sense, Ui, Widget};
 use crate::{Color, Vec2};
 
 /// The space between a tile's picture and its name.
@@ -25,7 +25,7 @@ type AddPicture<'f> = Box<dyn FnOnce(&mut Ui<'_>) + 'f>;
 /// use pgui::prelude::*;
 ///
 /// fn pattern_options(ui: &mut Ui<'_>, pattern: &mut BackgroundStyle) {
-///     Grid::new("patterns", 92.0, 100.0).show(ui, BackgroundStyle::ALL.len(), |ui, index| {
+///     Grid::new(92.0, 100.0).show(ui, BackgroundStyle::ALL.len(), |ui, index| {
 ///         let choice = BackgroundStyle::ALL[index];
 ///         let size = Vec2::new(ui.available_width(), 70.0);
 ///         let tile = SelectableTile::pattern(choice.label(), choice, size);
@@ -38,6 +38,7 @@ type AddPicture<'f> = Box<dyn FnOnce(&mut Ui<'_>) + 'f>;
 /// ```
 #[must_use = "add it with `ui.add(...)`"]
 pub struct SelectableTile<'f> {
+    id_salt: Id,
     name: String,
     note: String,
     size: Vec2,
@@ -58,8 +59,10 @@ impl std::fmt::Debug for SelectableTile<'_> {
 impl<'f> SelectableTile<'f> {
     /// A tile with `name` under a picture of `size`, which `add` fills with widgets. They are only
     /// looked at, and a click on them picks the tile.
+    #[track_caller]
     pub fn new(name: impl Into<String>, size: Vec2, add: impl FnOnce(&mut Ui<'_>) + 'f) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             name: name.into(),
             note: String::new(),
             size,
@@ -69,6 +72,7 @@ impl<'f> SelectableTile<'f> {
     }
 
     /// A tile with a piece of the window's background that has another pattern.
+    #[track_caller]
     pub fn pattern(name: impl Into<String>, pattern: BackgroundStyle, size: Vec2) -> Self {
         Self::new(name, size, move |ui| {
             /// Keeps the pattern off the outline, whose corners smooth both.
@@ -113,7 +117,7 @@ impl Widget for SelectableTile<'_> {
         let name_height = ui.ctx().line_height(TextStyle::Secondary);
         let height = self.size.y + self.caption_height(ui);
 
-        let id = ui.make_id(("tile", &self.name));
+        let id = ui.widget_id("tile", self.id_salt);
         let mut rest = ui.allocate_space(Vec2::new(self.size.x, height));
         let picture = rest.split_top(self.size.y);
 
@@ -184,6 +188,7 @@ impl Widget for SelectableTile<'_> {
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct ToggleTile {
+    id_salt: Id,
     name: String,
     picture: Option<Texture>,
     off_picture: Option<Texture>,
@@ -194,8 +199,10 @@ pub struct ToggleTile {
 
 impl ToggleTile {
     /// A tile called `name`. Its picture is faded while it is off.
+    #[track_caller]
     pub fn new(name: impl Into<String>, picture: Option<Texture>, is_on: bool) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             name: name.into(),
             picture,
             off_picture: None,
@@ -288,7 +295,7 @@ impl Widget for ToggleTile {
 
         let natural_width = self.natural_width(ui);
 
-        let id = ui.make_id(("toggle_tile", &self.name));
+        let id = ui.widget_id("toggle_tile", self.id_salt);
         let sense = if self.enabled {
             Sense::CLICK
         } else {
@@ -367,6 +374,7 @@ impl Widget for ToggleTile {
 #[derive(Debug, Clone, Copy)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct ColorSwatch {
+    id_salt: Id,
     color: Color,
     selected: bool,
     size: f32,
@@ -377,8 +385,10 @@ impl ColorSwatch {
     pub const SIZE: f32 = 24.0;
 
     /// A swatch of `color` that is not chosen.
+    #[track_caller]
     pub fn new(color: Color) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             color,
             selected: false,
             size: Self::SIZE,
@@ -402,7 +412,7 @@ impl Widget for ColorSwatch {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         const RING_GAP: f32 = 2.0;
 
-        let id = ui.make_id(("swatch", self.color.to_packed()));
+        let id = ui.widget_id("swatch", self.id_salt);
         let response = ui.allocate_with_id(id, Vec2::new(self.size, self.size), Sense::CLICK);
 
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);

@@ -141,7 +141,7 @@ fn show_settings(ui: &mut Ui<'_>, theme: &ShownTheme<'_>) {
         ui.add(section_list(&mut Some(section)));
     });
 
-    OptionsPage::new("options", section).show(ui, |page| {
+    OptionsPage::new(section).show(ui, |page| {
         page.title(section.name(), section.blurb());
         show_options(page, theme);
     });
@@ -168,13 +168,7 @@ fn show_options(page: &mut OptionsUi<'_>, theme: &ShownTheme<'_>) {
     page.toggle(glass, &mut true, true);
 
     let blur = OptionRow::new("Blur").detail();
-    page.slider(
-        blur,
-        &mut { STRENGTH },
-        STRENGTH,
-        0.0..=1.0,
-        ValueFormat::Percent,
-    );
+    page.slider(blur, Slider::new(&mut { STRENGTH }, 0.0..=1.0), STRENGTH);
 
     let animations = OptionRow::new("Animations").description("Turn them off to save power.");
     page.toggle(animations, &mut false, false);

@@ -151,6 +151,13 @@ impl Widget for Notice {
 
 impl Ui<'_> {
     /// A title and a hint in the middle of the space left, for pages with nothing on them.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.empty_message("No photos yet", "Drop some here to add them.");
+    /// # }
+    /// ```
     pub fn empty_message(&mut self, title: &str, hint: &str) {
         self.empty_message_with(title, hint, |_| {});
     }

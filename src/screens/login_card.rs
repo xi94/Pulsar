@@ -142,7 +142,7 @@ impl LoginCard {
             return;
         };
 
-        let card = Modal::new("login")
+        let card = Modal::new()
             .width(WIDTH)
             .padding(0.0)
             .spacing(0.0)

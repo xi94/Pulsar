@@ -1,7 +1,6 @@
 //! Pick one of a few: the segmented control and the icon switch.
 
-use std::hash::Hash;
-
+use crate::choice::SelectOption;
 use crate::geometry::{fair_shares, lerp};
 use crate::overlays::tooltip;
 use crate::style::{Icon, TextStyle};
@@ -15,6 +14,14 @@ const PADDING: f32 = 12.0;
 
 /// A row of labels with a marker that slides under the chosen one. None of them is marked while the
 /// value is not one of the options.
+///
+/// ```
+/// use pgui::prelude::*;
+///
+/// fn mode_choice(ui: &mut Ui<'_>, is_light: &mut bool) {
+///     ui.segmented(is_light, [(false, "Dark"), (true, "Light")]);
+/// }
+/// ```
 #[derive(Debug)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Segmented<'a, T> {
@@ -24,22 +31,19 @@ pub struct Segmented<'a, T> {
     fill_width: bool,
 }
 
-impl<'a, T: PartialEq + Copy + Hash> Segmented<'a, T> {
+impl<'a, T: PartialEq + Clone> Segmented<'a, T> {
     /// A segmented control that writes the chosen option to `selected`.
+    #[track_caller]
     pub fn new(
-        id_salt: impl Hash,
         selected: &'a mut T,
-        options: impl IntoIterator<Item = (T, impl Into<String>)>,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
     ) -> Self {
-        let options = options
-            .into_iter()
-            .map(|(value, label)| (value, label.into()))
-            .collect();
+        let options = options.into_iter().map(SelectOption::into_parts).collect();
 
         Self {
             selected,
             options,
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             fill_width: false,
         }
     }
@@ -77,14 +81,14 @@ impl<'a, T: PartialEq + Copy + Hash> Segmented<'a, T> {
     }
 }
 
-impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
+impl<T: PartialEq + Clone> Widget for Segmented<'_, T> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         const HEIGHT: f32 = 32.0;
         const SQUEEZED_PADDING: f32 = 4.0;
         const SHADOW_BLUR: f32 = 2.0;
         const SHADOW_SHARE: f32 = 0.18;
 
-        let id = ui.make_id(("segmented", self.id_salt));
+        let id = ui.widget_id("segmented", self.id_salt);
         let count = self.options.len();
         let gaps = self.gaps();
 
@@ -111,13 +115,13 @@ impl<T: PartialEq + Copy + Hash> Widget for Segmented<'_, T> {
         }
 
         let mut lit = Vec::with_capacity(count);
-        for ((value, _), segment) in self.options.iter().zip(&segments) {
-            let segment_id = id.with(value);
+        for (index, ((value, _), segment)) in self.options.iter().zip(&segments).enumerate() {
+            let segment_id = id.with(index);
             let touch_area = segment.inset_xy(-GAP * 0.5, -INSET);
             let touch = ui.interact(touch_area, segment_id, Sense::CLICK);
 
             if touch.clicked() && *self.selected != *value {
-                *self.selected = *value;
+                self.selected.clone_from(value);
                 response.mark_changed();
             }
 
@@ -196,13 +200,14 @@ pub struct IconSwitch<'a, T> {
     id_salt: Id,
 }
 
-impl<'a, T: PartialEq + Copy + Hash> IconSwitch<'a, T> {
+impl<'a, T: PartialEq + Clone> IconSwitch<'a, T> {
     /// A switch without options yet. Add them with [`IconSwitch::option`].
-    pub fn new(id_salt: impl Hash, selected: &'a mut T) -> Self {
+    #[track_caller]
+    pub fn new(selected: &'a mut T) -> Self {
         Self {
             selected,
             options: Vec::new(),
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
         }
     }
 
@@ -213,11 +218,11 @@ impl<'a, T: PartialEq + Copy + Hash> IconSwitch<'a, T> {
     }
 }
 
-impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
+impl<T: PartialEq + Clone> Widget for IconSwitch<'_, T> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         const ICON: f32 = 15.0;
 
-        let id = ui.make_id(("icon_switch", self.id_salt));
+        let id = ui.widget_id("icon_switch", self.id_salt);
         let side = ui.style().spacing.control_height;
         let radius = ui.style().radii.control;
 
@@ -227,10 +232,10 @@ impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
 
         visuals::quiet_surface(&mut ui.painter(), rest, radius, 0.0);
 
-        let was_selected = *self.selected;
-        for (value, icon, name) in &self.options {
+        let was_selected = self.selected.clone();
+        for (index, (value, icon, name)) in self.options.iter().enumerate() {
             let part = rest.split_left(side);
-            let part_id = id.with(value);
+            let part_id = id.with(index);
             let touch = ui.interact(part, part_id, Sense::CLICK);
             let hover = ui.ctx_mut().animate_bool(part_id, touch.hovered);
 
@@ -252,12 +257,32 @@ impl<T: PartialEq + Copy + Hash> Widget for IconSwitch<'_, T> {
             tooltip(ui, &touch, name);
 
             if touch.clicked() && *value != was_selected {
-                *self.selected = *value;
+                self.selected.clone_from(value);
                 response.mark_changed();
             }
         }
 
         response
+    }
+}
+
+impl Ui<'_> {
+    /// A row of labels to pick one of `options`. The picked one is written to `selected`.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { is_light: bool }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.segmented(&mut self.is_light, [(false, "Dark"), (true, "Light")]);
+    /// # }}
+    /// ```
+    #[track_caller]
+    pub fn segmented<T: PartialEq + Clone>(
+        &mut self,
+        selected: &mut T,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
+    ) -> Response {
+        self.add(Segmented::new(selected, options))
     }
 }
 

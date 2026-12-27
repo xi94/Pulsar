@@ -59,7 +59,8 @@ pub(super) fn show_accounts(
     let row_height = row_height(ui);
     page.height = HERO_HEIGHT + rows * row_height + LIST_MARGIN.vertical();
 
-    let mut list = TileList::rows(("tray accounts", view.game), row_height)
+    let mut list = TileList::rows(row_height)
+        .id_salt(view.game)
         .margin(LIST_MARGIN)
         .ruled(RULE_LEFT, RULE_RIGHT)
         .highlight(lit)

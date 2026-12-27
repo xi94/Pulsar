@@ -170,7 +170,7 @@ impl AccountForm {
     ) -> Dropdown<'a, &'static str> {
         let options = REGIONS.iter().map(|region| (region.code, region.label));
 
-        Dropdown::new("region", region, iter::once(("", "None")).chain(options))
+        Dropdown::new(region, iter::once(("", "None")).chain(options))
             .as_field("Region")
             .value_text(self.draft.region.as_str())
             .failed(self.shows(Problem::NoRegion))
@@ -216,9 +216,7 @@ impl AccountForm {
             .map(|&game| tile_of(&self.draft, game).natural_width(ui))
             .fold(0.0, f32::max);
 
-        let grid = Grid::new("games", widest, 0.0)
-            .gap(TILE_GAP)
-            .balanced(games.len());
+        let grid = Grid::new(widest, 0.0).gap(TILE_GAP).balanced(games.len());
 
         let columns = grid.layout_for(ui.available_width()).columns;
 

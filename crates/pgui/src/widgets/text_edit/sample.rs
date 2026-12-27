@@ -6,7 +6,7 @@ use super::{END_OF_TEXT_CELL, EditState, PADDING, TextEdit};
 use crate::Vec2;
 use crate::style::TextStyle;
 use crate::ui::visuals::FieldLook;
-use crate::ui::{Response, Sense, Ui, Widget};
+use crate::ui::{Id, Response, Sense, Ui, Widget};
 
 /// The current step of the sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl<'a> CaretSample<'a> {
 
 impl Widget for CaretSample<'_> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id("caret_sample");
+        let id = ui.widget_id("caret_sample", Id::ROOT);
         let response = ui.allocate_with_id(id, self.size, Sense::DISPLAY);
         let now = ui.input().time;
 

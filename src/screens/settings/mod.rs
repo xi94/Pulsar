@@ -292,7 +292,7 @@ impl SettingsScreen {
             commands,
         };
 
-        let page = OptionsPage::new("settings", section).search(query.as_str());
+        let page = OptionsPage::new(section).search(query.as_str());
         let followed = page.show(ui, |page| {
             if page.is_searching() {
                 return options.show_results(page, &query);
@@ -358,7 +358,7 @@ impl Options<'_, '_> {
 
 /// The sections as a menu, with `chosen` marked in it.
 fn section_list(chosen: &mut Option<Section>) -> NavList<'_, Option<Section>> {
-    let list = NavList::new("sections", chosen);
+    let list = NavList::new(chosen);
 
     Section::ALL.into_iter().fold(list, |list, section| {
         list.item(Some(section), section.icon(), section.name())

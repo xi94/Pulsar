@@ -3,6 +3,7 @@
 //! One popup is open at a time, and opening another closes the first. A popup closes when the user
 //! presses outside it or hits Escape. The widgets inside close it when they are chosen.
 
+use crate::containers::ScrollArea;
 use crate::input::Key;
 use crate::ui::{Context, Id, Layer, Layout, Response, Sense, Ui, visuals};
 use crate::{Rect, Vec2};
@@ -347,6 +348,12 @@ impl Popup {
         Some(inner)
     }
 
+    /// Whether the popup is open or still fading out.
+    pub(crate) fn is_visible(&self, ui: &Ui<'_>) -> bool {
+        let shown = ui.ctx().animated_value(self.id.with("fade"));
+        ui.ctx().is_popup_open(self.id) || shown.is_some_and(|shown| shown > HIDDEN)
+    }
+
     /// Eases the popup in or out. Returns nothing once it is gone.
     fn advance_fade(&self, ui: &mut Ui<'_>, is_open: bool) -> Option<f32> {
         if matches!(self.anchor, Anchor::At(_)) {
@@ -381,14 +388,24 @@ impl Popup {
         let mut contents = region.inset(self.padding);
         contents.x = ui.ctx().snap(contents.x);
 
+        let around = self.padding * 2.0;
+        let room = ui.ctx().screen_rect().h - WINDOW_MARGIN * 2.0 - around;
+
         let mut column = ui.child(contents, layout);
-        let inner = add(&mut column);
-        let used = column.min_rect();
+        let shown = ScrollArea::vertical()
+            .id_salt(self.id)
+            .layout(layout)
+            .max_height(room)
+            .fit_contents()
+            .bleed(self.padding)
+            .unclipped_when_fitting()
+            .show(&mut column, |ui| (add(ui), ui.min_rect()));
+
         drop(column);
 
-        let width = region.w.max(used.right() - contents.x + self.padding * 2.0);
-        let height = used.bottom() + self.padding - region.y;
-        let panel = region.with_size(width, height);
+        let (inner, used) = shown.inner;
+        let width = region.w.max(used.right() - contents.x + around);
+        let panel = region.with_size(width, shown.viewport.h + around);
 
         let radius = self.radius.unwrap_or(ui.style().radii.popup);
         ui.fill_background(background, |painter| {

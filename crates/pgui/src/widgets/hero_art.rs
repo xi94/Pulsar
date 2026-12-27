@@ -249,7 +249,7 @@ impl HeroArt {
 
     /// Shows the art in `area`, behind everything that is added later.
     pub fn show(self, ui: &mut Ui<'_>, area: Rect) {
-        let id = ui.make_id("hero_art");
+        let id = ui.widget_id("hero_art", Id::ROOT);
         let mut state = ui.ctx().memory().get::<ArtState>(id).unwrap_or_default();
 
         if let Some(picture) = self.picture {
@@ -314,7 +314,7 @@ impl HeroArt {
     ) -> bool {
         const WHEEL_STEP: f32 = 40.0;
 
-        let id = ui.make_id("reposition_art");
+        let id = ui.widget_id("reposition_art", Id::ROOT);
         let touch = ui.interact(handle, id, Sense::DRAG.with_cursor(CursorKind::Move));
         let lines = ui.input_mut().take_wheel_in(handle).unwrap_or(0.0);
         let per_pixel = focus_per_pixel(picture, area);
@@ -610,7 +610,7 @@ mod tests {
 
             let mut has_moved = false;
             ctx.run(input, |ui| {
-                Modal::new("editor").show(ui, true, |ui| {
+                Modal::new().show(ui, true, |ui| {
                     let area = ui.allocate_space(Vec2::new(ui.available_width(), 100.0));
                     has_moved = HeroArt::reposition(ui, picture, area, area, &mut focus);
                 });

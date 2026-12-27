@@ -229,6 +229,7 @@ fn run(
         .with_size(settings.window_width as f32, settings.window_height as f32)
         .with_min_size(min_width as f32, min_height as f32)
         .with_position(position)
+        .without_title_bar()
         .with_icon(APP_ICON)
         .with_theme(settings.current_theme())
         .with_style(style::of(&settings))

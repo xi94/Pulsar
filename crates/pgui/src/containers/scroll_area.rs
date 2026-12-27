@@ -157,7 +157,7 @@ pub struct ScrollAreaOutput<R> {
 #[derive(Debug, Clone)]
 #[must_use = "show it with `.show(ui, ...)`"]
 pub struct ScrollArea {
-    id_salt: Option<Id>,
+    id_salt: Id,
     max_height: Option<f32>,
     fits_contents: bool,
     content_height: Option<f32>,
@@ -165,6 +165,8 @@ pub struct ScrollArea {
     bar: Option<Rect>,
     bleed: f32,
     has_shadows: bool,
+    layout: Layout,
+    clips_when_fitting: bool,
 }
 
 /// A move the application asked for.
@@ -177,9 +179,10 @@ enum Motion {
 
 impl ScrollArea {
     /// A vertical scroll area that fills the space left.
+    #[track_caller]
     pub fn vertical() -> Self {
         Self {
-            id_salt: None,
+            id_salt: Id::of_caller(),
             max_height: None,
             fits_contents: false,
             content_height: None,
@@ -187,12 +190,15 @@ impl ScrollArea {
             bar: None,
             bleed: 0.0,
             has_shadows: true,
+            layout: Layout::top_down().with_cross_justify(true),
+            clips_when_fitting: true,
         }
     }
 
-    /// Gives the area a stable id, so its position survives changes above it.
+    /// Ties the area to `salt` instead of its place in the code, so it stays the same one when it moves
+    /// in a list.
     pub fn id_salt(mut self, salt: impl Hash) -> Self {
-        self.id_salt = Some(Id::new(salt));
+        self.id_salt = Id::new(salt);
         self
     }
 
@@ -266,6 +272,20 @@ impl ScrollArea {
         self
     }
 
+    /// Sets how the contents are laid out. They go from top to bottom and across the whole width by
+    /// default.
+    pub fn layout(mut self, layout: Layout) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// Lets shadows and focus rings reach out of the area while there is nothing to scroll, for
+    /// containers that usually have room for everything.
+    pub(crate) fn unclipped_when_fitting(mut self) -> Self {
+        self.clips_when_fitting = false;
+        self
+    }
+
     /// Leaves out the shadows at the edges, for contents that shade themselves with
     /// [`ScrollView::shade`].
     pub(crate) fn without_shadows(mut self) -> Self {
@@ -273,7 +293,7 @@ impl ScrollArea {
         self
     }
 
-    /// Shows the contents, laid out top to bottom across the viewport's width.
+    /// Shows the contents.
     pub fn show<R>(
         self,
         ui: &mut Ui<'_>,
@@ -288,10 +308,7 @@ impl ScrollArea {
         ui: &mut Ui<'_>,
         add: impl FnOnce(&mut Ui<'_>, &ScrollView) -> R,
     ) -> ScrollAreaOutput<R> {
-        let id = match self.id_salt {
-            Some(salt) => ui.make_id(("scroll", salt)),
-            None => ui.next_auto_id(),
-        };
+        let id = ui.widget_id("scroll", self.id_salt);
 
         let available = ui.available_rect();
         let height = self
@@ -361,9 +378,13 @@ impl ScrollArea {
         let top = viewport.y - ui.ctx().snap(state.offset);
         let region = Rect::new(viewport.x, top, viewport.w, viewport.h);
 
-        let mut child = ui.child(region, Layout::top_down().with_cross_justify(true));
+        let mut child = ui.child(region, self.layout);
         let visible = viewport.outset(self.bleed);
-        child.set_clip_rect(visible);
+
+        let is_scrolling = state.content_height.is_some() && state.limit(viewport) > MIN_OVERFLOW;
+        if is_scrolling || self.clips_when_fitting {
+            child.set_clip_rect(visible);
+        }
 
         let view = ScrollView {
             viewport: visible,

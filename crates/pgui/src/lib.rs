@@ -10,29 +10,26 @@
 //! #[derive(Default)]
 //! struct Hello {
 //!     name: String,
-//!     dark: bool,
+//!     age: u32,
 //! }
 //!
 //! impl App for Hello {
 //!     fn ui(&mut self, ui: &mut Ui<'_>, _app: &mut AppContext<'_>) {
-//!         let frame = Frame::none().margin(Margin::same(24.0));
-//!
-//!         CentralPanel::default().frame(frame).show(ui, |ui| {
-//!             ui.display("Hello");
-//!             ui.add(TextEdit::new(&mut self.name).hint("Your name"));
+//!         CentralPanel::default().show(ui, |ui| {
+//!             ui.heading("My application");
 //!
 //!             ui.horizontal(|ui| {
-//!                 ui.label("Dark theme");
-//!
-//!                 if ui.toggle(&mut self.dark).changed() {
-//!                     let theme = if self.dark { ThemeKind::default() } else { ThemeKind::Light };
-//!                     ui.ctx_mut().fade_to_theme(theme);
-//!                 }
+//!                 ui.label("Your name:");
+//!                 ui.text_edit(&mut self.name);
 //!             });
 //!
-//!             if ui.primary_button("Greet").clicked() {
-//!                 ui.ctx_mut().toast(Toast::new(format!("Hello, {}!", self.name)));
+//!             ui.add(Slider::new(&mut self.age, 0..=120).kind(SliderKind::Number).label("Age"));
+//!
+//!             if ui.button("Increment").clicked() {
+//!                 self.age += 1;
 //!             }
+//!
+//!             ui.label(format!("Hello {}, age {}", self.name, self.age));
 //!         });
 //!     }
 //! }
@@ -41,6 +38,9 @@
 //!     pgui::run(AppOptions::new("Hello"), |_app| Hello::default())
 //! }
 //! ```
+//!
+//! The window has a title bar with its name and buttons, and the panel scrolls once there is more
+//! in it than fits.
 //!
 //! There is no widget tree to build or keep in sync. What a widget needs between frames, such as a
 //! hover fade or a scroll offset, is kept by the [`Context`] under the widget's [`Id`]. What the
@@ -66,6 +66,7 @@ mod error;
 mod geometry;
 mod graphics;
 mod input;
+mod number;
 pub mod overlays;
 mod platform;
 pub mod prelude;
@@ -80,7 +81,7 @@ pub use app::{
     App, AppContext, AppOptions, FilePicker, Flyout, ImageResult, ImageSource, ImageStore,
     OpenFilePicker, PickedFile, run,
 };
-pub use choice::Choice;
+pub use choice::{Choice, SelectOption};
 pub use color::Color;
 pub use error::{Error, GraphicsError, Result};
 pub use geometry::{CornerRadii, Lerp, Margin, Rect, Vec2};
@@ -92,6 +93,7 @@ pub use input::{
     CursorKind, InputEvent, InputState, Key, Modifiers, PointerPress, PointerState, WheelInput,
     shortcut_label,
 };
+pub use number::{Bounds, Number, NumberRange};
 pub use platform::{
     AppIdentity, Claim, RunningCopy, ScreenPoint, ScreenRect, SingleInstance, Waker, Window, tray,
 };

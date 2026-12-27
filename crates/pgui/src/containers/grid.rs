@@ -5,8 +5,6 @@
 //! grow, and skips items outside the clip rectangle, so a scroll area over thousands of items costs
 //! only what is visible.
 
-use std::hash::Hash;
-
 use crate::ui::{Id, Layout, Response, Ui};
 use crate::{Rect, Vec2};
 
@@ -67,7 +65,7 @@ impl GridLayout {
 #[derive(Debug, Clone, Copy)]
 #[must_use = "show it with `.show(ui, ...)`"]
 pub struct Grid {
-    id: Id,
+    id_salt: Id,
     min_item_width: f32,
     max_item_width: f32,
     item_height: f32,
@@ -81,9 +79,10 @@ pub struct Grid {
 
 impl Grid {
     /// A grid of items at least `min_item_width` wide and `item_height` tall.
-    pub fn new(id_salt: impl Hash, min_item_width: f32, item_height: f32) -> Self {
+    #[track_caller]
+    pub fn new(min_item_width: f32, item_height: f32) -> Self {
         Self {
-            id: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             min_item_width,
             max_item_width: f32::INFINITY,
             item_height,
@@ -163,7 +162,7 @@ impl Grid {
         let origin = available.origin();
         let size = Vec2::new(available.w, layout.height(count));
         let area = ui.allocate_space(size);
-        let id = ui.make_id(("grid", self.id));
+        let id = ui.widget_id("grid", self.id_salt);
 
         for index in 0..count {
             let rect = layout.item_rect(index).translate(origin);
@@ -185,7 +184,7 @@ mod tests {
 
     #[test]
     fn columns_fill_the_width() {
-        let layout = Grid::new("cards", 210.0, 280.0).gap(12.0).layout_for(900.0);
+        let layout = Grid::new(210.0, 280.0).gap(12.0).layout_for(900.0);
 
         assert_eq!(layout.columns, 4);
         assert_eq!(layout.item_width, 216.0);
@@ -199,7 +198,7 @@ mod tests {
 
     #[test]
     fn balanced_items_leave_none_alone() {
-        let grid = Grid::new("banners", 100.0, 80.0).gap(10.0).balanced(5);
+        let grid = Grid::new(100.0, 80.0).gap(10.0).balanced(5);
 
         assert_eq!(grid.layout_for(540.0).columns, 5);
         assert_eq!(grid.layout_for(530.0).columns, 3);
@@ -209,9 +208,7 @@ mod tests {
 
     #[test]
     fn items_grow_no_further_than_their_maximum() {
-        let grid = Grid::new("cards", 200.0, 100.0)
-            .gap(10.0)
-            .max_item_width(230.0);
+        let grid = Grid::new(200.0, 100.0).gap(10.0).max_item_width(230.0);
 
         // One column that is too narrow, one with room to spare, and two that fill the width.
         assert_eq!(grid.layout_for(180.0).item_width, 180.0);
@@ -225,6 +222,6 @@ mod tests {
 
     #[test]
     fn narrow_space_still_has_one_column() {
-        assert_eq!(Grid::new("cards", 210.0, 10.0).layout_for(100.0).columns, 1);
+        assert_eq!(Grid::new(210.0, 10.0).layout_for(100.0).columns, 1);
     }
 }

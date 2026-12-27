@@ -69,7 +69,7 @@ impl Options<'_, '_> {
                     .note(note)
                 };
 
-                Gallery::new("emblem", picked, RankEmblem::ALL, tile).tile_size(tile_size)
+                Gallery::new(picked, RankEmblem::ALL, tile).tile_size(tile_size)
             },
         );
 
@@ -96,7 +96,7 @@ impl Options<'_, '_> {
                     .note(note)
                 };
 
-                Gallery::new("border", picked, RankBorder::ALL, tile).tile_size(tile_size)
+                Gallery::new(picked, RankBorder::ALL, tile).tile_size(tile_size)
             },
         );
 

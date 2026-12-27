@@ -1,12 +1,14 @@
 //! Stable widget identities.
 //!
 //! An immediate-mode UI is rebuilt every frame, so a widget cannot be recognised by its address. It
-//! is recognised by its [`Id`] instead: a hash of where it sits (its parent's id) and what it is
-//! (its label, or a salt the application picks). The same widget gets the same id frame after
-//! frame, which is what lets pgui keep its hover fade, focus, caret and scroll position.
+//! is recognised by its [`Id`] instead: a hash of where it sits (its parent's id) and the place in
+//! the code that made it. Widgets that a loop makes in the same place are numbered. The same widget
+//! gets the same id frame after frame, which is what lets pgui keep its hover fade, focus, caret and
+//! scroll position.
 
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::panic::Location;
 
 /// A widget's identity. Cheap to copy, compare and hash.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -21,6 +23,14 @@ impl Id {
         let mut hasher = DefaultHasher::new();
         source.hash(&mut hasher);
         Self(hasher.finish())
+    }
+
+    /// An id for the place in the code that called the function this is used in. That function and
+    /// those around it have to be marked with `#[track_caller]`.
+    #[track_caller]
+    pub(crate) fn of_caller() -> Self {
+        let place = Location::caller();
+        Self::new((place.file(), place.line(), place.column()))
     }
 
     /// A child id: unique to this parent and `salt`.

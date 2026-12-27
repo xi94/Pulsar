@@ -18,6 +18,10 @@ pub struct AppOptions {
     /// The smallest size the window can be resized to.
     pub min_size: Vec2,
 
+    /// Whether the window has a [`TitleBar`](crate::containers::TitleBar) above what the
+    /// application shows.
+    pub has_title_bar: bool,
+
     /// The position at which the window opens. Without one it opens in the middle of the main
     /// display.
     pub position: Option<ScreenPoint>,
@@ -52,6 +56,7 @@ impl AppOptions {
             title: title.into(),
             size: Vec2::new(1180.0, 760.0),
             min_size: Vec2::new(720.0, 480.0),
+            has_title_bar: true,
             position: None,
             is_resizable: true,
             icon_png: None,
@@ -63,10 +68,12 @@ impl AppOptions {
         }
     }
 
-    /// Sets how large the window's contents are at first.
+    /// Sets how large the window is at first, which is also as small as it gets if that is less than
+    /// the smallest size so far.
     #[must_use]
     pub fn with_size(mut self, width: f32, height: f32) -> Self {
         self.size = Vec2::new(width, height);
+        self.min_size = Vec2::new(self.min_size.x.min(width), self.min_size.y.min(height));
         self
     }
 
@@ -74,6 +81,15 @@ impl AppOptions {
     #[must_use]
     pub fn with_min_size(mut self, width: f32, height: f32) -> Self {
         self.min_size = Vec2::new(width, height);
+        self
+    }
+
+    /// Leaves out the title bar, for an application that shows its own. The window then needs
+    /// [buttons](crate::widgets::WindowControls) and an [area](crate::Ui::window_drag_area) to move
+    /// it by.
+    #[must_use]
+    pub fn without_title_bar(mut self) -> Self {
+        self.has_title_bar = false;
         self
     }
 
@@ -145,5 +161,16 @@ impl AppOptions {
     pub fn with_injection_blocked(mut self, is_blocked: bool) -> Self {
         self.blocks_injection = is_blocked;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_window_opens_as_small_as_it_was_asked_for() {
+        let options = AppOptions::new("Clock").with_size(300.0, 200.0);
+        assert_eq!(options.min_size, Vec2::new(300.0, 200.0));
     }
 }

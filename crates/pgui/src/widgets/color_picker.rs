@@ -43,7 +43,7 @@ const FEEDBACK: Duration = Duration::from_millis(1200);
 ///     ui.horizontal(|ui| {
 ///         ui.label("Highlight");
 ///
-///         if ui.add(ColorPicker::new("highlight", highlight)).changed() {
+///         if ui.add(ColorPicker::new(highlight)).changed() {
 ///             // Save the colour.
 ///         }
 ///     });
@@ -63,9 +63,10 @@ impl<'a> ColorPicker<'a> {
     pub const SIZE: f32 = ColorSwatch::SIZE;
 
     /// A button that shows `color` and opens a popup to change it.
-    pub fn new(id_salt: impl Hash, color: &'a mut Color) -> Self {
+    #[track_caller]
+    pub fn new(color: &'a mut Color) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             color,
             is_opaque: false,
             from_left: false,
@@ -89,7 +90,7 @@ impl<'a> ColorPicker<'a> {
 
 impl Widget for ColorPicker<'_> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id(("color_picker", self.id_salt));
+        let id = ui.widget_id("color_picker", self.id_salt);
         let popup = id.with("popup");
         let is_open = ui.ctx().is_popup_open(popup);
 
@@ -832,6 +833,22 @@ fn parse_color(text: &str, alpha: u8) -> Option<Color> {
     }
 }
 
+impl Ui<'_> {
+    /// A button that shows `color` and opens a popup to change it.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { highlight: Color }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.color_picker(&mut self.highlight);
+    /// # }}
+    /// ```
+    #[track_caller]
+    pub fn color_picker(&mut self, color: &mut Color) -> Response {
+        self.add(ColorPicker::new(color))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,7 +904,7 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                let picker = ColorPicker::new("color", &mut color).opaque();
+                let picker = ColorPicker::new(&mut color).opaque();
                 swatch = Some(ui.add(picker).rect);
             });
         }

@@ -3,8 +3,8 @@
 
 /// One of a fixed set of choices. [`choices!`](crate::choices) defines such a set.
 ///
-/// Lists and segmented controls show [`Self::labelled`]. For saving a choice there is [`Self::id`],
-/// which stays the same when the label or the order changes.
+/// Lists and segmented controls take [`Self::ALL`] as their options. For saving a choice there is
+/// [`Self::id`], which stays the same when the label or the order changes.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -29,18 +29,66 @@ pub trait Choice: Copy + PartialEq + 'static {
     fn from_id(id: &str) -> Option<Self> {
         Self::ALL.iter().copied().find(|choice| choice.id() == id)
     }
+}
 
-    /// Every choice with its label, for a control that offers all of them.
-    ///
-    /// ```
-    /// use pgui::prelude::*;
-    ///
-    /// fn cursor_choice(ui: &mut Ui<'_>, shape: &mut CaretShape) {
-    ///     ui.add(Segmented::new("shape", shape, CaretShape::labelled()));
-    /// }
-    /// ```
-    fn labelled() -> impl Iterator<Item = (Self, &'static str)> {
-        Self::ALL.iter().map(|&choice| (choice, choice.label()))
+/// Something that can be picked for a value of type `T`, in a [`Dropdown`](crate::widgets::Dropdown),
+/// a [`ListBox`](crate::widgets::ListBox) or a [`Segmented`](crate::widgets::Segmented) control.
+///
+/// Texts and every [`Choice`] are options by themselves. Anything else comes with its label:
+///
+/// ```
+/// use pgui::prelude::*;
+///
+/// fn options(ui: &mut Ui<'_>, city: &mut String, theme: &mut ThemeKind, minutes: &mut u32) {
+///     ui.dropdown(city, ["Oslo", "Stockholm"]);
+///     ui.dropdown(theme, ThemeKind::ALL);
+///     ui.dropdown(minutes, [(5, "Five minutes"), (60, "An hour")]);
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be an option for a value of type `{T}`",
+    label = "expected texts, an enum made with `choices!`, or pairs of a value and its label",
+    note = "for a `String`: `[\"Oslo\", \"Stockholm\"]`",
+    note = "for anything else: `[(5, \"Five minutes\"), (60, \"An hour\")]`"
+)]
+pub trait SelectOption<T> {
+    /// The value and its label.
+    fn into_parts(self) -> (T, String);
+}
+
+impl<T, L: Into<String>> SelectOption<T> for (T, L) {
+    fn into_parts(self) -> (T, String) {
+        (self.0, self.1.into())
+    }
+}
+
+impl<C: Choice> SelectOption<C> for C {
+    fn into_parts(self) -> (C, String) {
+        (self, self.label().to_owned())
+    }
+}
+
+impl<C: Choice> SelectOption<C> for &C {
+    fn into_parts(self) -> (C, String) {
+        (*self).into_parts()
+    }
+}
+
+impl SelectOption<String> for &str {
+    fn into_parts(self) -> (String, String) {
+        (self.to_owned(), self.to_owned())
+    }
+}
+
+impl SelectOption<String> for String {
+    fn into_parts(self) -> (String, String) {
+        (self.clone(), self)
+    }
+}
+
+impl SelectOption<String> for &String {
+    fn into_parts(self) -> (String, String) {
+        self.as_str().into_parts()
     }
 }
 

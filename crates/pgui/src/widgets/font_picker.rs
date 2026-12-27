@@ -1,29 +1,16 @@
 //! Picking one of the installed fonts.
 
-use crate::containers::ScrollArea;
-use crate::overlays::Popup;
 use crate::style::TextStyle;
 use crate::text::{InstalledFont, InstalledFonts, SampleState};
-use crate::ui::visuals::HAIR;
-use crate::ui::{Align2, Id, Layout, Response, Sense, Ui, Widget};
-use crate::widgets::TextEdit;
-use crate::widgets::picker_button::{PICKER_BUTTON, POPUP_MARGIN, picker_button, picker_width};
-use crate::{Color, Rect, Vec2};
+use crate::ui::{Align2, Id, Response, Ui, Widget};
+use crate::widgets::Dropdown;
+use crate::widgets::option_list::LabelPainter;
+use crate::{Color, Rect};
 
-const MIN_WIDTH: f32 = 320.0;
-const SEARCH_HEIGHT: f32 = 38.0;
 const VISIBLE_ROWS: usize = 8;
-const LIST_PADDING: f32 = 6.0;
-const ROW_HEIGHT: f32 = 36.0;
 
-const ROW_PADDING: f32 = 12.0;
-const CHECK: f32 = 14.0;
-
-/// The width of the list besides the names in it.
-const AROUND_NAMES: f32 = (LIST_PADDING + ROW_PADDING) * 2.0 + CHECK + ROW_PADDING;
-
-/// A button that shows a font and opens a popup with every font on this computer. Each is written
-/// in its own face, and a search is above them.
+/// A [`Dropdown`] with every font on this computer, each written in its own face, and a search above
+/// them.
 ///
 /// It is bound to a font's [`file`](InstalledFont::file), which is what
 /// [`Style::font`](crate::Style::font) takes. A font that turns out to be unusable cannot be
@@ -33,7 +20,7 @@ const AROUND_NAMES: f32 = (LIST_PADDING + ROW_PADDING) * 2.0 + CHECK + ROW_PADDI
 /// use pgui::prelude::*;
 ///
 /// fn font_option(ui: &mut Ui<'_>, font: &mut String) {
-///     if ui.add(FontPicker::new("font", font)).changed() {
+///     if ui.add(FontPicker::new(font)).changed() {
 ///         ui.ctx_mut().style_mut().font = Some(font.clone());
 ///     }
 /// }
@@ -43,260 +30,142 @@ const AROUND_NAMES: f32 = (LIST_PADDING + ROW_PADDING) * 2.0 + CHECK + ROW_PADDI
 pub struct FontPicker<'a> {
     id_salt: Id,
     font: &'a mut String,
-    button_size: Vec2,
+    width: Option<f32>,
+    height: Option<f32>,
 }
-
-/// The search text of the open popup.
-#[derive(Debug, Clone, Default)]
-struct Query(String);
 
 impl<'a> FontPicker<'a> {
     /// A button that shows the name of `font` and opens a list to pick another.
-    pub fn new(id_salt: impl std::hash::Hash, font: &'a mut String) -> Self {
+    #[track_caller]
+    pub fn new(font: &'a mut String) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             font,
-            button_size: PICKER_BUTTON,
+            width: None,
+            height: None,
         }
     }
 
-    /// Sets the size of the button that opens the list.
-    pub fn button_size(mut self, size: Vec2) -> Self {
-        self.button_size = size;
+    /// Sets the button's width. It fits the name of the font by default.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// Sets the button's height.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
         self
     }
 
     /// The width at which the button shows the whole name of the font, once the fonts are found.
     pub fn natural_width(&self, ui: &mut Ui<'_>) -> f32 {
         let fonts = ui.ctx_mut().installed_fonts();
-        let picked = fonts.as_deref().and_then(|fonts| self.picked_in(fonts));
+        let mut picked = self.position_in(fonts.as_deref());
 
-        // The picked font is usually the one that everything is written in.
-        let name = picked.map_or(0.0, |font| ui.ctx().text_width(TextStyle::Body, &font.name));
-        picker_width(name)
+        self.dropdown(ui, fonts.as_deref(), &mut picked)
+            .natural_width(ui)
     }
 
-    fn show_button(
-        &self,
-        ui: &mut Ui<'_>,
-        id: Id,
-        is_open: bool,
-        fonts: Option<&InstalledFonts>,
-    ) -> Response {
-        let (response, content) = picker_button(ui, id, self.button_size, is_open);
-        let ink = ui.theme().text;
+    /// The list of `fonts`, bound to the position of the picked one.
+    fn dropdown<'f>(
+        &'f self,
+        ui: &Ui<'_>,
+        fonts: Option<&'f InstalledFonts>,
+        picked: &'f mut Option<usize>,
+    ) -> Dropdown<'f, Option<usize>> {
+        let fonts = fonts.map(InstalledFonts::as_slice);
+        let empty_text = match fonts {
+            None => "Finding fonts\u{2026}",
+            Some([]) => "No fonts found",
+            Some(_) => "No matching fonts",
+        };
+
+        let fonts = fonts.unwrap_or_default();
+        let names = fonts.iter().map(|font| font.name.as_str());
+        let options = names.enumerate().map(|(index, name)| (Some(index), name));
 
         // The file's name stands in until the fonts are found.
-        let Some(picked) = fonts.and_then(|fonts| self.picked_in(fonts)) else {
-            let style = TextStyle::Secondary;
-            ui.painter()
-                .text_in(content, Align2::LEFT_CENTER, style, self.font, ink);
+        let is_known = picked.is_some();
+        let mut dropdown = Dropdown::new(picked, options)
+            .id_salt(self.id_salt)
+            .searchable("Search fonts")
+            .empty_text(empty_text)
+            .visible_rows(VISIBLE_ROWS)
+            .list_width(list_width(ui))
+            .labels_from(FontSamples(fonts));
 
-            return response;
-        };
-
-        let sample = sample_of(ui, picked);
-        paint_font(ui, content, picked, &sample, ink);
-        response
-    }
-
-    /// Shows the search and the fonts. Returns whether one was picked.
-    fn show_fonts(
-        &mut self,
-        ui: &mut Ui<'_>,
-        id: Id,
-        has_just_opened: bool,
-        fonts: Option<&InstalledFonts>,
-    ) -> bool {
-        const SEARCH_LENGTH: usize = 48;
-
-        let mut query = ui
-            .ctx_mut()
-            .memory_mut()
-            .take::<Query>(id)
-            .unwrap_or_default();
-
-        let search = TextEdit::new(&mut query.0)
-            .hint("Search fonts")
-            .id_salt(id)
-            .text_style(TextStyle::Secondary)
-            .max_length(SEARCH_LENGTH)
-            .height(SEARCH_HEIGHT)
-            .search()
-            .frameless()
-            .focus_when(has_just_opened)
-            .leaves_on_keys();
-
-        let search = ui.add(search);
-        let hair = ui.theme().tint(HAIR);
-        ui.painter().hline(
-            search.rect.x,
-            search.rect.right(),
-            search.rect.bottom(),
-            hair,
-        );
-
-        // The popup keeps its size while the search narrows the list down.
-        let window = ui.ctx().screen_rect().h;
-        let room = window - SEARCH_HEIGHT - (POPUP_MARGIN + LIST_PADDING) * 2.0;
-        let height = (VISIBLE_ROWS as f32 * ROW_HEIGHT).min(room);
-        let list = ui.allocate_space(Vec2::new(list_width(ui), height + LIST_PADDING * 2.0));
-        let list = list.inset(LIST_PADDING);
-
-        let found = matching(fonts, &query.0);
-        ui.ctx_mut().memory_mut().insert(id, query);
-
-        if found.is_empty() {
-            let text = match fonts {
-                None => "Finding fonts\u{2026}",
-                Some(fonts) if fonts.as_slice().is_empty() => "No fonts found",
-                Some(_) => "No matching fonts",
-            };
-
-            let ink = ui.theme().text_faint;
-            ui.painter()
-                .text_in(list, Align2::CENTER, TextStyle::Secondary, text, ink);
-
-            return false;
+        if !is_known {
+            dropdown = dropdown.value_text(self.font.as_str());
         }
 
-        self.show_list(ui, list, &found, has_just_opened, search.changed())
+        dropdown
     }
 
-    fn show_list(
-        &mut self,
-        ui: &mut Ui<'_>,
-        area: Rect,
-        found: &[&InstalledFont],
-        reveals_picked: bool,
-        rewinds: bool,
-    ) -> bool {
-        let bar_width = ui.style().spacing.scrollbar_width;
-        let is_scrolling = found.len() as f32 * ROW_HEIGHT > area.h;
-        let mut width = area.w;
-        if is_scrolling {
-            width -= bar_width + LIST_PADDING;
-        }
-
-        let mut scroll = ScrollArea::vertical()
-            .id_salt("fonts")
-            .bleed(LIST_PADDING)
-            .content_height(found.len() as f32 * ROW_HEIGHT);
-
-        if rewinds {
-            scroll = scroll.jump_to(0.0);
-        } else if reveals_picked
-            && let Some(index) = found.iter().position(|font| self.is_picked(font))
-        {
-            let above = (area.h - ROW_HEIGHT) * 0.5;
-            scroll = scroll.jump_to(index as f32 * ROW_HEIGHT - above);
-        }
-
-        let mut has_changed = false;
-        let mut list = ui.child(area, Layout::top_down());
-
-        scroll.show(&mut list, |ui| {
-            ui.set_spacing(0.0);
-
-            for font in found {
-                let row = ui
-                    .allocate_space(Vec2::new(width, ROW_HEIGHT))
-                    .with_size(width, ROW_HEIGHT);
-
-                if ui.is_visible(row) && self.show_row(ui, row, font) {
-                    self.font.clone_from(&font.file);
-                    has_changed = true;
-                }
-            }
-        });
-
-        has_changed
-    }
-
-    /// Shows one font. Returns whether it was picked.
-    fn show_row(&self, ui: &mut Ui<'_>, row: Rect, font: &InstalledFont) -> bool {
-        const HOVER_SHARE: f32 = 0.04;
-        const PICKED_SHARE: f32 = 0.08;
-
-        let is_picked = self.is_picked(font);
-        let mut line = row.inset_xy(ROW_PADDING, 0.0);
-        let check = line.split_right(CHECK).centered(CHECK, CHECK);
-        line.split_right(ROW_PADDING);
-
-        let sample = sample_of(ui, font);
-        let is_usable = !matches!(sample, SampleState::Unusable);
-
-        let id = ui.make_id(&font.file);
-        let sense = if is_usable {
-            Sense::CLICK
-        } else {
-            Sense::HOVER
-        };
-
-        let response = ui.interact(row, id, sense);
-        let hover = ui.ctx_mut().animate_bool(id, is_usable && response.hovered);
-
-        let theme = *ui.theme();
-        let (lit, share) = if is_picked {
-            (1.0, PICKED_SHARE)
-        } else {
-            (hover, HOVER_SHARE)
-        };
-
-        let ink = if is_usable {
-            theme.text_dim.mix(theme.text, lit)
-        } else {
-            theme.text_faint
-        };
-
-        let radius = ui.style().radii.control;
-        let mut painter = ui.painter();
-        painter.rect(row, radius, theme.tint(share * lit));
-        if is_picked {
-            painter.check(check, theme.text);
-        }
-
-        paint_font(ui, line, font, &sample, ink);
-        response.clicked()
-    }
-
-    fn picked_in<'f>(&self, fonts: &'f InstalledFonts) -> Option<&'f InstalledFont> {
-        fonts.as_slice().iter().find(|font| self.is_picked(font))
-    }
-
-    fn is_picked(&self, font: &InstalledFont) -> bool {
-        font.file.eq_ignore_ascii_case(self.font)
+    fn position_in(&self, fonts: Option<&InstalledFonts>) -> Option<usize> {
+        fonts?
+            .as_slice()
+            .iter()
+            .position(|font| font.file.eq_ignore_ascii_case(self.font))
     }
 }
 
 impl Widget for FontPicker<'_> {
-    fn ui(mut self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id(("font_picker", self.id_salt));
-        let popup = id.with("popup");
-        let is_open = ui.ctx().is_popup_open(popup);
-
+    fn ui(self, ui: &mut Ui<'_>) -> Response {
         let fonts = ui.ctx_mut().installed_fonts();
-        let fonts = fonts.as_deref();
-        let mut response = self.show_button(ui, id, is_open, fonts);
+        let mut picked = self.position_in(fonts.as_deref());
 
-        let has_just_opened = response.clicked();
-        if has_just_opened {
-            ui.ctx_mut().memory_mut().insert(id, Query::default());
-            ui.ctx_mut().open_popup(popup);
+        let mut dropdown = self.dropdown(ui, fonts.as_deref(), &mut picked);
+        if let Some(width) = self.width {
+            dropdown = dropdown.width(width);
         }
 
-        let is_picked = Popup::below(popup, response.rect)
-            .min_width(list_width(ui))
-            .padding(0.0)
-            .show(ui, |ui| self.show_fonts(ui, id, has_just_opened, fonts))
-            .unwrap_or_default();
+        if let Some(height) = self.height {
+            dropdown = dropdown.height(height);
+        }
 
-        if is_picked {
-            ui.ctx_mut().close_popup();
-            response.mark_changed();
+        let response = ui.add(dropdown);
+
+        if response.changed()
+            && let Some(fonts) = &fonts
+            && let Some(index) = picked
+        {
+            self.font.clone_from(&fonts.as_slice()[index].file);
         }
 
         response
+    }
+}
+
+/// Writes the name of each font in its own face.
+struct FontSamples<'f>(&'f [InstalledFont]);
+
+impl FontSamples<'_> {
+    fn font(&self, index: Option<usize>) -> Option<&InstalledFont> {
+        self.0.get(index?)
+    }
+}
+
+impl LabelPainter<Option<usize>> for FontSamples<'_> {
+    fn is_usable(&self, ui: &Ui<'_>, index: &Option<usize>) -> bool {
+        self.font(*index)
+            .is_some_and(|font| !matches!(sample_of(ui, font), SampleState::Unusable))
+    }
+
+    fn paint(&self, ui: &mut Ui<'_>, area: Rect, index: &Option<usize>, ink: Color) {
+        let Some(font) = self.font(*index) else {
+            return;
+        };
+
+        let sample = sample_of(ui, font);
+        let mut painter = ui.painter();
+
+        // The usual face stands in until the font is ready.
+        if let SampleState::Ready(sample) = &sample {
+            painter.font_sample(area, sample, ink);
+        } else {
+            painter.text_in(area, Align2::LEFT_CENTER, TextStyle::Body, &font.name, ink);
+        }
     }
 }
 
@@ -304,11 +173,11 @@ impl Widget for FontPicker<'_> {
 fn list_width(ui: &Ui<'_>) -> f32 {
     const LETTER: &str = "0";
     const LETTERS: f32 = 32.0;
+    const AROUND_NAMES: f32 = 62.0;
+    const MIN_WIDTH: f32 = 320.0;
 
     let names = ui.ctx().text_width(TextStyle::Body, LETTER) * LETTERS;
-    let widest = ui.ctx().screen_rect().w - POPUP_MARGIN * 2.0;
-
-    (names + AROUND_NAMES).min(widest).max(MIN_WIDTH).floor()
+    (names + AROUND_NAMES).max(MIN_WIDTH).floor()
 }
 
 /// The name of a font in its own face, once that is drawn.
@@ -324,79 +193,18 @@ fn sample_of(ui: &Ui<'_>, font: &InstalledFont) -> SampleState {
     sample
 }
 
-/// Writes the name of a font in its own face, or in the usual one until that is ready.
-fn paint_font(ui: &mut Ui<'_>, area: Rect, font: &InstalledFont, sample: &SampleState, ink: Color) {
-    let mut painter = ui.painter();
-
-    if let SampleState::Ready(sample) = sample {
-        painter.font_sample(area, sample, ink);
-    } else {
-        painter.text_in(area, Align2::LEFT_CENTER, TextStyle::Body, &font.name, ink);
-    }
-}
-
-fn matching<'f>(fonts: Option<&'f InstalledFonts>, query: &str) -> Vec<&'f InstalledFont> {
-    let Some(fonts) = fonts else {
-        return Vec::new();
-    };
-
-    let wanted = query.trim().to_lowercase();
-    fonts
-        .as_slice()
-        .iter()
-        .filter(|font| font.name.to_lowercase().contains(&wanted))
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::input::event::{InputEvent, Modifiers};
-    use crate::ui::RawInput;
-
-    #[test]
-    fn the_search_keeps_what_is_typed() {
-        let mut font = String::from("segoeui.ttf");
-        let mut ctx = crate::Context::new();
-        let mut place = Vec2::new(1.0, 1.0);
-        let mut query_id = Id::ROOT;
-
-        let mut show = |ctx: &mut crate::Context, events: Vec<InputEvent>| {
-            let input = RawInput {
-                screen_size: Vec2::new(600.0, 600.0),
-                events,
-                ..RawInput::default()
-            };
-
-            ctx.run(input, |ui| {
-                let picker = FontPicker::new("font", &mut font);
-                query_id = ui.make_id(("font_picker", picker.id_salt));
-                place = ui.add(picker).rect.center();
-            });
-
-            (place, query_id)
-        };
-
-        let (position, id) = show(&mut ctx, Vec::new());
-        show(&mut ctx, vec![InputEvent::PointerMove { position }]);
-        show(
-            &mut ctx,
-            vec![InputEvent::PointerDown {
-                position,
-                modifiers: Modifiers::default(),
-            }],
-        );
-
-        show(&mut ctx, vec![InputEvent::PointerUp { position }]);
-        assert!(ctx.any_popup_open());
-
-        // The frames in between are what used to lose the text.
-        for letter in ['a', 'r', 'i'] {
-            show(&mut ctx, vec![InputEvent::Character(letter)]);
-            show(&mut ctx, Vec::new());
-        }
-
-        let query = ctx.memory().get::<Query>(id).unwrap_or_default();
-        assert_eq!(query.0, "ari");
+impl Ui<'_> {
+    /// A button that shows `font` and opens a list of every font on this computer.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { font: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.font_picker(&mut self.font);
+    /// # }}
+    /// ```
+    #[track_caller]
+    pub fn font_picker(&mut self, font: &mut String) -> Response {
+        self.add(FontPicker::new(font))
     }
 }

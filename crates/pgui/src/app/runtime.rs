@@ -16,6 +16,7 @@ use super::flyout::FlyoutWindow;
 use super::font_shelf::FontShelf;
 use super::schedule::NextFrame;
 use super::view::{View, decode_icon, surface_target};
+use crate::containers::TitleBar;
 use crate::input::InputEvent;
 use crate::platform::tray::Tray;
 use crate::platform::{
@@ -186,6 +187,7 @@ struct Host {
     renderer: Renderer,
     fonts: FontShelf,
     chrome: WindowChrome,
+    title_bar: Option<TitleBar>,
 
     /// What the application's [`AppContext`] hands out besides the window and the renderer.
     services: Services,
@@ -249,6 +251,7 @@ impl Host {
             // Every press is offered to the drag logic only after the UI said it is a drag area, so
             // the chrome's own title-bar band covers the whole window.
             chrome: WindowChrome::new(f32::INFINITY),
+            title_bar: options.has_title_bar.then(|| title_bar_of(options)),
             services: Services {
                 tray: Tray::new(waker.clone()),
                 waker,
@@ -703,8 +706,18 @@ impl Host {
         self.main.sync_fonts(&mut self.renderer);
 
         let raw = self.main.take_input(now);
+        let title_bar = self.title_bar.take();
         let (ctx, mut app_context) = self.parts();
-        let output = ctx.run(raw, |ui| app.ui(ui, &mut app_context));
+
+        let output = ctx.run(raw, |ui| {
+            if let Some(title_bar) = &title_bar {
+                title_bar.show(ui);
+            }
+
+            app.ui(ui, &mut app_context);
+        });
+
+        self.title_bar = title_bar;
 
         self.main.sync_fonts(&mut self.renderer);
         self.main.follow_text_input(&output);
@@ -714,7 +727,7 @@ impl Host {
                 ViewportCommand::Minimize => self.main.window.minimize(),
                 ViewportCommand::ToggleMaximize => self.main.window.toggle_maximized(),
                 ViewportCommand::Close => self.close(app),
-                ViewportCommand::SetTitle(title) => self.main.window.set_title(&title),
+                ViewportCommand::SetTitle(title) => self.set_title(title),
             }
         }
 
@@ -730,6 +743,15 @@ impl Host {
         let next_frame = NextFrame::after(output.repaint_after, now);
         self.main.next_frame = self.main.next_frame.min_with(next_frame);
         self.schedule_flyouts();
+    }
+
+    fn set_title(&mut self, title: String) {
+        self.main.window.set_title(&title);
+
+        if let Some(title_bar) = &mut self.title_bar {
+            title_bar.set_title(title);
+            self.main.schedule_frame();
+        }
     }
 
     fn present(&mut self, only_weather_moved: bool) {
@@ -780,6 +802,16 @@ impl Host {
                 false
             }
         }
+    }
+}
+
+fn title_bar_of(options: &AppOptions) -> TitleBar {
+    let title_bar = TitleBar::new(options.title.as_str());
+
+    if options.is_resizable {
+        title_bar
+    } else {
+        title_bar.without_maximize()
     }
 }
 

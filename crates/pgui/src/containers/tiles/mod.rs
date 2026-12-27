@@ -92,7 +92,7 @@ impl Shape {
 /// fn songs(ui: &mut Ui<'_>, songs: &mut Vec<Song>, picked: &mut HashSet<u32>) {
 ///     let ids: Vec<u32> = songs.iter().map(|song| song.id).collect();
 ///
-///     let list = TileList::cards("songs", 210.0, 96.0)
+///     let list = TileList::cards(210.0, 96.0)
 ///         .reorderable(true)
 ///         .selection(picked)
 ///         .show(ui, &ids, |ui, tile| {
@@ -187,9 +187,10 @@ struct HeldTile<T> {
 }
 
 impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
-    fn new(id_salt: impl Hash, shape: Shape) -> Self {
+    #[track_caller]
+    fn new(shape: Shape) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             shape,
             margin: Margin::default(),
             reorderable: false,
@@ -206,11 +207,10 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     }
 
     /// Cards at least `min_width` wide, in as many columns as fit.
-    ///
-    /// A new `id_salt` starts the list over: it scrolls to the top and its tiles fade in again.
-    pub fn cards(id_salt: impl Hash, min_width: f32, height: f32) -> Self {
-        let grid = Grid::new("cards", min_width, height);
-        Self::new(id_salt, Shape::Cards(grid))
+    #[track_caller]
+    pub fn cards(min_width: f32, height: f32) -> Self {
+        let grid = Grid::new(min_width, height);
+        Self::new(Shape::Cards(grid))
     }
 
     /// Sets how far cards grow to fill the width. Space they leave stays empty beside the last
@@ -220,7 +220,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     /// use pgui::prelude::*;
     ///
     /// fn albums(ui: &mut Ui<'_>, ids: &[u32]) {
-    ///     TileList::cards("albums", 320.0, 96.0)
+    ///     TileList::cards(320.0, 96.0)
     ///         .max_width(360.0)
     ///         .show(ui, ids, |ui, tile| {
     ///             ui.label(format!("Album {}", tile.key));
@@ -236,8 +236,16 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     }
 
     /// Rows across the whole width.
-    pub fn rows(id_salt: impl Hash, height: f32) -> Self {
-        Self::new(id_salt, Shape::Rows { height })
+    #[track_caller]
+    pub fn rows(height: f32) -> Self {
+        Self::new(Shape::Rows { height })
+    }
+
+    /// Ties the list to `salt` instead of its place in the code. Another one starts the list over: it
+    /// scrolls to the top and its tiles fade in again.
+    pub fn id_salt(mut self, salt: impl Hash) -> Self {
+        self.id_salt = Id::new(salt);
+        self
     }
 
     /// Sets the space around the tiles. It scrolls with them, and the scroll bar lies in it.
@@ -266,7 +274,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     /// use pgui::prelude::*;
     ///
     /// fn songs(ui: &mut Ui<'_>, playlist: &str, ids: &[u32]) {
-    ///     TileList::rows("songs", 40.0)
+    ///     TileList::rows(40.0)
     ///         .contents(playlist)
     ///         .show(ui, ids, |ui, tile| {
     ///             ui.label(format!("Song {}", tile.key));
@@ -329,7 +337,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         keys: &[T],
         mut add: impl FnMut(&mut Ui<'_>, &Tile<T>),
     ) -> TileListResponse<T> {
-        let id = ui.make_id(("tiles", self.id_salt));
+        let id = ui.widget_id("tiles", self.id_salt);
         let viewport = ui.available_rect();
         let slots = self.shape.slots(viewport.w - self.margin.horizontal());
 
@@ -359,7 +367,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         let tiles_height = slots.height(keys.len());
         let shown_height = ui.ctx_mut().animate(id.with("height"), tiles_height);
 
-        let area = self.scroll_area(ui, &state, slots, tiles_height, viewport);
+        let area = self.scroll_area(ui, id, &state, slots, tiles_height, viewport);
         let output = area.show_viewport(ui, |ui, view| {
             let origin = ui.max_rect().origin() + Vec2::new(self.margin.left, self.margin.top);
             let tiles_bottom = (origin.y + shown_height).max(viewport.y);
@@ -405,6 +413,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
     fn scroll_area(
         &self,
         ui: &Ui<'_>,
+        id: Id,
         state: &ListState<T>,
         slots: GridLayout,
         tiles_height: f32,
@@ -414,7 +423,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         let bar = viewport.inset(BAR_MARGIN).split_right(bar_width);
 
         let mut area = ScrollArea::vertical()
-            .id_salt(self.id_salt)
+            .id_salt(id)
             .content_height(tiles_height + self.margin.vertical())
             .bar(bar)
             .without_shadows();
@@ -1055,7 +1064,7 @@ mod tests {
             self.shown.clear();
             let mut response = None;
             self.ctx.run(raw, |ui| {
-                let list = TileList::rows("rows", ROW)
+                let list = TileList::rows(ROW)
                     .contents(self.contents)
                     .reorderable(true)
                     .selection(&mut self.selection)

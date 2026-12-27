@@ -4,7 +4,7 @@
 //! traffic-light buttons, so [`WindowControls`] takes no space there and draws nothing.
 
 use crate::style::Icon;
-use crate::ui::{Layout, Painter, Response, Sense, Ui, ViewportCommand, Widget};
+use crate::ui::{Id, Layout, Painter, Response, Sense, Ui, ViewportCommand, Widget};
 use crate::{Color, Rect, Vec2};
 
 /// The size of each button in a title bar.
@@ -17,7 +17,8 @@ const HOVER_ALPHA: u8 = 18;
 /// The red Windows uses for a hovered close button.
 const CLOSE_RED: Color = Color::rgb(232, 17, 35);
 
-/// Minimize, maximize and close buttons, laid out from the right edge of the space left.
+/// Minimize, maximize and close buttons, for a title bar of your own. The usual
+/// [`TitleBar`](crate::containers::TitleBar) has them already.
 ///
 /// ```
 /// use pgui::prelude::*;
@@ -40,6 +41,11 @@ impl WindowControls {
     pub fn without_maximize(mut self) -> Self {
         self.hide_maximize = true;
         self
+    }
+
+    /// The width of all buttons.
+    pub(crate) fn width(self) -> f32 {
+        WINDOW_BUTTON.x * self.buttons().len() as f32
     }
 
     fn buttons(self) -> &'static [WindowButton] {
@@ -94,18 +100,16 @@ impl WindowButton {
 impl Widget for WindowControls {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         let window = ui.ctx().window();
-        let id = ui.make_id("window_controls");
+        let id = ui.widget_id("window_controls", Id::ROOT);
 
         if window.native_buttons {
             return Response::inert(id, Rect::new(ui.cursor().x, ui.cursor().y, 0.0, 0.0));
         }
 
-        let buttons = self.buttons();
-        let width = WINDOW_BUTTON.x * buttons.len() as f32;
-        let area = ui.allocate_space(Vec2::new(width, WINDOW_BUTTON.y));
+        let area = ui.allocate_space(Vec2::new(self.width(), WINDOW_BUTTON.y));
 
         ui.scope_at(area, Layout::right_to_left().with_spacing(0.0), |ui| {
-            for &button in buttons {
+            for &button in self.buttons() {
                 let button_id = id.with(button);
                 let response = ui.allocate_with_id(button_id, WINDOW_BUTTON, Sense::CLICK);
                 let hover = ui.ctx_mut().animate_bool(button_id, response.hovered);

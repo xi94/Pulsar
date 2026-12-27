@@ -1,7 +1,5 @@
 //! A vertical list of pages with a marker that slides to the chosen one.
 
-use std::hash::Hash;
-
 use crate::style::{Icon, TextStyle};
 use crate::ui::visuals::{LIFT, LIFT_STRONG};
 use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
@@ -29,13 +27,14 @@ pub struct NavList<'a, T> {
     id_salt: Id,
 }
 
-impl<'a, T: PartialEq + Copy + Hash> NavList<'a, T> {
+impl<'a, T: PartialEq + Clone> NavList<'a, T> {
     /// A list without items yet. Add them with [`NavList::item`].
-    pub fn new(id_salt: impl Hash, selected: &'a mut T) -> Self {
+    #[track_caller]
+    pub fn new(selected: &'a mut T) -> Self {
         Self {
             selected,
             items: Vec::new(),
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
         }
     }
 
@@ -66,13 +65,13 @@ impl<'a, T: PartialEq + Copy + Hash> NavList<'a, T> {
     }
 }
 
-impl<T: PartialEq + Copy + Hash> Widget for NavList<'_, T> {
+impl<T: PartialEq + Clone> Widget for NavList<'_, T> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         let count = self.items.len().max(1) as f32;
         let shared = (ui.available_height() + GAP) / count - GAP;
         let row_height = shared.floor().clamp(MIN_ROW_HEIGHT, ROW_HEIGHT);
 
-        let id = ui.make_id(("nav_list", self.id_salt));
+        let id = ui.widget_id("nav_list", self.id_salt);
         let size = Vec2::new(ui.available_width(), count * (row_height + GAP) - GAP);
         let area = ui.allocate_space(size);
         let mut response = ui.interact(area, id, Sense::HOVER);
@@ -85,7 +84,7 @@ impl<T: PartialEq + Copy + Hash> Widget for NavList<'_, T> {
         let style = self.text_style(ui, area.w);
         let theme = *ui.theme();
         let radius = ui.style().radii.card;
-        let was_selected = *self.selected;
+        let was_selected = self.selected.clone();
         let chosen = self
             .items
             .iter()
@@ -99,7 +98,7 @@ impl<T: PartialEq + Copy + Hash> Widget for NavList<'_, T> {
 
         for (index, (value, icon, label)) in self.items.iter().enumerate() {
             let row = row_at(index as f32);
-            let row_id = id.with(value);
+            let row_id = id.with(index);
             let touch = ui.interact(row, row_id, Sense::CLICK);
             let hover = ui.ctx_mut().animate_bool(row_id, touch.hovered);
 
@@ -120,7 +119,7 @@ impl<T: PartialEq + Copy + Hash> Widget for NavList<'_, T> {
             painter.text_in(content, Align2::LEFT_CENTER, style, label, ink);
 
             if touch.clicked() && *value != was_selected {
-                *self.selected = *value;
+                self.selected.clone_from(value);
                 response.mark_changed();
             }
         }
@@ -141,7 +140,7 @@ mod tests {
         let mut ctx = Context::new();
         ctx.run(RawInput::default(), |ui| {
             let mut selected = 0;
-            let list = NavList::new("pages", &mut selected)
+            let list = NavList::new(&mut selected)
                 .item(0, Icon::Settings, "App")
                 .item(1, Icon::Key, LABEL);
 

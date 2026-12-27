@@ -30,7 +30,7 @@ pub(crate) struct NumberField<'a> {
 #[derive(Debug)]
 pub(crate) struct NumberEntry {
     /// The number that was typed, once it counts.
-    pub(crate) entered: Option<f32>,
+    pub(crate) entered: Option<f64>,
 
     pub(crate) has_focus: bool,
 }
@@ -54,7 +54,7 @@ impl NumberField<'_> {
     }
 
     pub(crate) fn show(self, ui: &mut Ui<'_>, area: Rect) -> NumberEntry {
-        const MAX_LENGTH: usize = 7;
+        const MAX_LENGTH: usize = 20;
 
         let typed: Option<Typed> = ui.ctx_mut().memory_mut().take(self.id);
         let was_typing = typed.is_some();
@@ -138,7 +138,7 @@ fn is_part_of_number(character: char) -> bool {
 }
 
 /// The number in `text`, whatever else is around it. A comma works as well as a point.
-pub(crate) fn read_number(text: &str) -> Option<f32> {
+fn read_number(text: &str) -> Option<f64> {
     let number: String = text
         .chars()
         .filter(|&character| is_part_of_number(character))
@@ -146,4 +146,17 @@ pub(crate) fn read_number(text: &str) -> Option<f32> {
         .collect();
 
     number.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_is_read_with_or_without_its_unit() {
+        assert_eq!(read_number("45%"), Some(45.0));
+        assert_eq!(read_number("0,5"), Some(0.5));
+        assert_eq!(read_number("-20°"), Some(-20.0));
+        assert_eq!(read_number("%"), None);
+    }
 }

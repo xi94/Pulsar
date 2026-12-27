@@ -5,7 +5,7 @@
 //! hovered?" it knows the answer even though widgets drawn above it later in the frame have not run
 //! yet. The cost is one frame of latency on newly appearing widgets, which nobody can see.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::input::{CursorKind, InputEvent, InputState, Key};
 use crate::ui::Id;
@@ -24,6 +24,9 @@ pub enum Layer {
     /// Dialogs.
     Foreground,
 
+    /// The buttons of the window, which work while a dialog is open.
+    TitleBar,
+
     /// Popups and menus, which can also open from a dialog.
     Popup,
 
@@ -33,10 +36,11 @@ pub enum Layer {
 
 impl Layer {
     /// Every layer, bottom to top.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Background,
         Self::Middle,
         Self::Foreground,
+        Self::TitleBar,
         Self::Popup,
         Self::Tooltip,
     ];
@@ -208,7 +212,7 @@ impl HitMap {
 
     pub(crate) fn register(&mut self, entry: HitEntry) {
         if cfg!(debug_assertions) && !self.seen.insert(entry.id) && self.warned.insert(entry.id) {
-            tracing::warn!(id = ?entry.id, "two widgets share an id, so one needs an id_salt");
+            tracing::warn!(id = ?entry.id, "two widgets share an id, so one needs another salt");
         }
 
         if entry.sense.focusable {
@@ -356,6 +360,9 @@ pub(crate) struct Interaction {
     /// This frame's hit map, filled as widgets register.
     pub current: HitMap,
 
+    /// The number of widgets that asked for the same id in this frame.
+    pub repeats: HashMap<Id, u32>,
+
     /// Whether a widget of the last frame wants the Tab key for itself.
     pub keeps_tab: bool,
 
@@ -367,10 +374,26 @@ pub(crate) struct Interaction {
 }
 
 impl Interaction {
+    /// Gives a widget the id it asks for, or one next to it when others in this frame came first.
+    pub(crate) fn number(&mut self, id: Id) -> Id {
+        let numbered = self.next_numbered(id);
+        *self.repeats.entry(id).or_default() += 1;
+        numbered
+    }
+
+    /// The id that [`Interaction::number`] will give out next.
+    pub(crate) fn next_numbered(&self, id: Id) -> Id {
+        match self.repeats.get(&id) {
+            Some(before) => id.with(before),
+            None => id,
+        }
+    }
+
     /// Resolves this frame's targets from the previous frame's map.
     pub(crate) fn begin_frame(&mut self, input: &mut InputState) {
         std::mem::swap(&mut self.previous, &mut self.current);
         self.current.clear();
+        self.repeats.clear();
         self.focused_before = self.focused;
         self.is_dialog_open = std::mem::take(&mut self.has_dialog);
         self.pressed = None;

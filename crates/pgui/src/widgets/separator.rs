@@ -62,6 +62,15 @@ impl Widget for Separator {
 
 impl Ui<'_> {
     /// A hairline separator.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.label("Above");
+    /// ui.separator();
+    /// ui.label("Below");
+    /// # }
+    /// ```
     pub fn separator(&mut self) -> Response {
         self.add(Separator::default())
     }

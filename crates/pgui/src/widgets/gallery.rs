@@ -1,7 +1,5 @@
 //! Picking one of several things by how they look.
 
-use std::hash::Hash;
-
 use crate::containers::{Grid, ScrollArea};
 use crate::overlays::Popup;
 use crate::style::TextStyle;
@@ -27,7 +25,7 @@ type TileOf<'a, T> = Box<dyn Fn(T, Vec2) -> SelectableTile<'a> + 'a>;
 /// use pgui::prelude::*;
 ///
 /// fn pattern_picker(ui: &mut Ui<'_>, pattern: &mut BackgroundStyle) {
-///     let gallery = Gallery::new("pattern", pattern, BackgroundStyle::ALL, |pattern, size| {
+///     let gallery = Gallery::new(pattern, BackgroundStyle::ALL, |pattern, size| {
 ///         SelectableTile::pattern(pattern.label(), pattern, size)
 ///     });
 ///
@@ -60,14 +58,14 @@ impl<T: std::fmt::Debug> std::fmt::Debug for Gallery<'_, '_, T> {
 impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
     /// A gallery that writes the picked one of `choices` to `selected`. `tile` makes the tile of a
     /// choice with a picture of the given size.
+    #[track_caller]
     pub fn new(
-        id_salt: impl Hash,
         selected: &'v mut T,
         choices: &'a [T],
         tile: impl Fn(T, Vec2) -> SelectableTile<'a> + 'a,
     ) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             selected,
             choices,
             tile: Box::new(tile),
@@ -128,7 +126,7 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
         let width = wanted_width.min(window.w - (POPUP_MARGIN + PADDING) * 2.0);
 
         let caption = (self.tile)(first, self.tile_size).caption_height(ui);
-        let grid = Grid::new("choices", self.tile_size.x, self.tile_size.y + caption)
+        let grid = Grid::new(self.tile_size.x, self.tile_size.y + caption)
             .gap(TILE_GAP)
             .row_gap(ROW_GAP)
             .max_columns(columns);
@@ -175,7 +173,7 @@ impl<'v, 'a, T: PartialEq + Copy> Gallery<'v, 'a, T> {
 
 impl<T: PartialEq + Copy> Widget for Gallery<'_, '_, T> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id(("gallery", self.id_salt));
+        let id = ui.widget_id("gallery", self.id_salt);
         let popup = id.with("popup");
         let is_open = ui.ctx().is_popup_open(popup);
 
@@ -211,12 +209,9 @@ mod tests {
         };
 
         ctx.run(input, |ui| {
-            ui.add(Gallery::new(
-                "pattern",
-                picked,
-                &CHOICES,
-                |pattern, size| SelectableTile::pattern(pattern.label(), pattern, size),
-            ));
+            ui.add(Gallery::new(picked, &CHOICES, |pattern, size| {
+                SelectableTile::pattern(pattern.label(), pattern, size)
+            }));
         });
     }
 

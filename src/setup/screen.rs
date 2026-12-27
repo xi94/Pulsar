@@ -106,7 +106,7 @@ pub(super) fn show(ui: &mut Ui<'_>, mut view: View<'_>) -> Option<Action> {
 
     ui.set_inert(view.is_busy);
     let page = view.page;
-    Pages::new("setup", page, page.depth()).show(ui, |ui, page| view.show_page(ui, page))
+    Pages::new(page, page.depth()).show(ui, |ui, page| view.show_page(ui, page))
 }
 
 /// The button that goes on from a page.
@@ -515,6 +515,7 @@ fn show_title(ui: &mut Ui<'_>, caption: &str, title: &str) {
     });
 }
 
+#[track_caller]
 fn folder_button(icon: Icon) -> IconButton {
     IconButton::new(icon)
         .kind(ButtonKind::Neutral)

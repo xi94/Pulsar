@@ -59,7 +59,7 @@ impl BannerEditor {
         };
 
         let view = LibraryView { game, ..*view };
-        let dialog = Modal::new("banner_editor")
+        let dialog = Modal::new()
             .width(WIDTH)
             .padding(0.0)
             .spacing(0.0)
@@ -239,11 +239,13 @@ fn show_layouts(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
 
     let before = settings.banner_look(game).layout();
     let mut layout = before;
-    let options = BannerLayout::labelled().map(|(layout, label)| (Some(layout), label));
+    let options = BannerLayout::ALL
+        .iter()
+        .map(|&layout| (Some(layout), layout.label()));
 
     ui.add_space(GROUP_GAP);
     ui.add(Label::new("Layout").style(TextStyle::SecondaryStrong));
-    ui.add(Segmented::new("layout", &mut layout, options).fill_width());
+    ui.add(Segmented::new(&mut layout, options).fill_width());
 
     if let Some(layout) = layout.filter(|_| layout != before) {
         settings.set_banner_look(game, BannerLook::of(layout));
@@ -357,11 +359,7 @@ fn show_slider(
 ) {
     let is_changed = *value != usual;
     let is_reset = show_value(ui, name, is_changed, |ui| {
-        let slider = Slider::new(value, range)
-            .width(SLIDER_WIDTH)
-            .show_value(ValueFormat::Percent)
-            .id_salt(name);
-
+        let slider = Slider::new(value, range).width(SLIDER_WIDTH).id_salt(name);
         ui.add(slider);
     });
 

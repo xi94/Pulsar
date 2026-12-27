@@ -1,17 +1,14 @@
 //! A button that opens a list of options and shows the chosen one.
 
-use std::hash::Hash;
-
-use crate::containers::ScrollArea;
-use crate::graphics::{Texture, UvRect};
-use crate::input::Key;
+use crate::choice::SelectOption;
+use crate::graphics::Texture;
 use crate::overlays::Popup;
 use crate::style::TextStyle;
-use crate::ui::visuals::{ACCENT_TINT, FieldLook, FieldState, POPUP_ROUNDNESS, POPUP_ROW_LIFT};
-use crate::ui::{Align2, Id, Painter, Response, Sense, Ui, Widget, visuals};
-use crate::widgets::ListCursor;
+use crate::ui::visuals::{ACCENT_TINT, FieldLook, FieldState};
+use crate::ui::{Align2, Id, Response, Sense, Ui, Widget, visuals};
 use crate::widgets::list_arrow::{ListArrow, paint_list_arrow};
-use crate::{Color, Rect, Vec2};
+use crate::widgets::option_list::{LabelPainter, ListPlace, OptionList};
+use crate::{Rect, Vec2};
 
 const PADDING_LEFT: f32 = 11.0;
 const PADDING_RIGHT: f32 = 9.0;
@@ -21,13 +18,7 @@ const ARROW: ListArrow = ListArrow {
     gap: 7.0,
 };
 
-const LIST_PADDING: f32 = 6.0;
-const MAX_ROWS: usize = 12;
-const MIN_ROW_HEIGHT: f32 = 30.0;
-const ROW_PADDING_Y: f32 = 5.0;
-const OPTION_INSET: f32 = 10.0;
-const OPTION_GAP: f32 = 10.0;
-const CHECK: f32 = 14.0;
+const VISIBLE_ROWS: usize = 12;
 
 const FIELD_PADDING: f32 = 10.0;
 const FIELD_ARROW: ListArrow = ListArrow {
@@ -38,45 +29,53 @@ const FIELD_ARROW: ListArrow = ListArrow {
 /// Room the list leaves between itself and the window's edge.
 const WINDOW_MARGIN: f32 = 48.0;
 
-/// Finds the picture of an option.
-type PictureOf<'a, T> = Box<dyn Fn(T) -> Option<Texture> + 'a>;
-
-/// A dropdown that picks one of several values and shows it as "Name Value".
+/// A button that shows one of several options and opens a list to pick another.
 ///
 /// The list opens on the chosen option. The arrow and page keys move through it, Enter picks and
-/// Escape closes.
+/// Escape closes. A longer list gets a scroll bar, and [`searchable`](Self::searchable) adds a
+/// search above it. A [`ListBox`](crate::widgets::ListBox) is the same list, always open.
 ///
 /// ```
 /// use pgui::prelude::*;
 ///
-/// #[derive(Clone, Copy, PartialEq, Hash)]
-/// enum Sort {
-///     Name,
-///     Rank,
+/// fn city_picker(ui: &mut Ui<'_>, city: &mut String) {
+///     ui.dropdown(city, ["Oslo", "Stockholm", "Copenhagen"]);
+/// }
+/// ```
+///
+/// An enum made with [`choices!`](crate::choices) brings its own labels. Everything beyond the
+/// value and its options is set on the dropdown before it is added:
+///
+/// ```
+/// use pgui::prelude::*;
+///
+/// pgui::choices! {
+///     enum Sort {
+///         #[default]
+///         Name = "name", "By name";
+///         Rank = "rank", "By rank";
+///     }
 /// }
 ///
-/// fn sort_filter(ui: &mut Ui<'_>, sort: &mut Sort) {
-///     let options = [(Sort::Name, "By name"), (Sort::Rank, "By rank")];
-///     let dropdown = Dropdown::new("sort", sort, options)
-///         .name("Sort")
-///         .highlight_unless(Sort::Name);
+/// fn sort_menu(ui: &mut Ui<'_>, sort: &mut Sort) {
+///     let dropdown = Dropdown::new(sort, Sort::ALL).name("Sort");
 ///
 ///     if ui.add(dropdown).changed() {
 ///         // Sort the list again.
 ///     }
 /// }
 /// ```
+#[derive(Debug)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Dropdown<'a, T> {
     id_salt: Id,
     selected: &'a mut T,
-    options: Vec<(T, String)>,
+    list: OptionList<'a, T>,
     name: String,
     resting_value: Option<T>,
     width: Option<f32>,
     height: Option<f32>,
     list_width: f32,
-    pictures: Option<(Vec2, PictureOf<'a, T>)>,
     field: Option<FieldButton>,
     value_text: Option<String>,
 }
@@ -91,42 +90,65 @@ struct FieldButton {
     row: Option<Rect>,
 }
 
-impl<T: std::fmt::Debug> std::fmt::Debug for Dropdown<'_, T> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Dropdown")
-            .field("name", &self.name)
-            .field("selected", &self.selected)
-            .field("options", &self.options)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
-    /// A dropdown that writes the picked option to `selected`.
+impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
+    /// A dropdown that writes the picked option to `selected`. Each option is a value and its label.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { city: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// let cities = ["Oslo", "Stockholm", "Copenhagen"];
+    /// ui.add(Dropdown::new(&mut self.city, cities).name("City").searchable("Search cities"));
+    /// # }}
+    /// ```
+    #[track_caller]
     pub fn new(
-        id_salt: impl Hash,
         selected: &'a mut T,
-        options: impl IntoIterator<Item = (T, impl Into<String>)>,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
     ) -> Self {
-        let options = options
-            .into_iter()
-            .map(|(value, label)| (value, label.into()))
-            .collect();
-
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             selected,
-            options,
+            list: OptionList::new(options, VISIBLE_ROWS),
             name: String::new(),
             resting_value: None,
             width: None,
             height: None,
             list_width: 160.0,
-            pictures: None,
             field: None,
             value_text: None,
         }
+    }
+
+    /// Adds a search above the options, which shows `hint` while it is empty.
+    pub fn searchable(mut self, hint: impl Into<String>) -> Self {
+        self.list.search_hint = Some(hint.into());
+        self
+    }
+
+    /// Sets how many options are in view before the list scrolls, 12 by default.
+    pub fn visible_rows(mut self, rows: usize) -> Self {
+        self.list.visible_rows = rows;
+        self
+    }
+
+    /// Sets the text in place of the options when there are none.
+    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+        self.list.empty_text = text.into();
+        self
+    }
+
+    /// Draws the options and the picked one with `painter` instead of as plain text.
+    pub(super) fn labels_from(mut self, painter: impl LabelPainter<T> + 'a) -> Self {
+        self.list.painter = Some(Box::new(painter));
+        self
+    }
+
+    /// Ties the dropdown to `salt` instead of its place in the code, so it stays the same one when
+    /// it moves in a list.
+    pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
+        self.id_salt = Id::new(salt);
+        self
     }
 
     /// Makes the button look like a text field, for forms. It shows `hint` while the value is none
@@ -166,7 +188,7 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
         self
     }
 
-    /// Names what is being picked, in front of the value.
+    /// Names what is being picked, in front of the value, as in "Sort By name".
     pub fn name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
@@ -198,15 +220,9 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
     }
 
     /// Shows a picture of `size` in front of each option that has one.
-    pub fn pictures(mut self, size: Vec2, picture_of: impl Fn(T) -> Option<Texture> + 'a) -> Self {
-        self.pictures = Some((size, Box::new(picture_of)));
+    pub fn pictures(mut self, size: Vec2, picture_of: impl Fn(&T) -> Option<Texture> + 'a) -> Self {
+        self.list.pictures = Some((size, Box::new(picture_of)));
         self
-    }
-
-    fn selected_index(&self) -> Option<usize> {
-        self.options
-            .iter()
-            .position(|(value, _)| value == self.selected)
     }
 
     fn selected_label(&self) -> &str {
@@ -214,8 +230,9 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
             return text;
         }
 
-        self.selected_index()
-            .map_or("", |index| self.options[index].1.as_str())
+        self.list
+            .position(self.selected)
+            .map_or("", |index| &self.list.options[index].1)
     }
 
     fn name_space(&self, ui: &Ui<'_>) -> f32 {
@@ -255,7 +272,8 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
 
     /// The width with room for every option, so the button stays the same whichever one is picked.
     pub fn widest_width(&self, ui: &Ui<'_>) -> f32 {
-        self.options
+        self.list
+            .options
             .iter()
             .map(|(_, label)| self.width_with(ui, label))
             .fold(0.0, f32::max)
@@ -284,7 +302,8 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
         let is_open = ui.ctx().is_popup_open(list_id(id));
         let is_set = self
             .resting_value
-            .is_some_and(|resting| *self.selected != resting);
+            .as_ref()
+            .is_some_and(|resting| self.selected != resting);
 
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);
         let lit = if is_open { 1.0 } else { hover };
@@ -318,15 +337,20 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
             name_ink,
         );
 
-        painter.text_in(
-            content,
-            Align2::LEFT_CENTER,
-            self.value_style(),
-            value,
-            value_ink,
-        );
-
         paint_list_arrow(&mut painter, arrow, is_open, name_ink.faded_by(ARROW_SHARE));
+
+        match &self.list.painter {
+            Some(labels) if self.value_text.is_none() => {
+                labels.paint(ui, content, self.selected, value_ink);
+            }
+            _ => painter.text_in(
+                content,
+                Align2::LEFT_CENTER,
+                self.value_style(),
+                value,
+                value_ink,
+            ),
+        }
 
         response
     }
@@ -379,180 +403,68 @@ impl<'a, T: PartialEq + Copy + Hash> Dropdown<'a, T> {
     }
 
     /// Shows the list while it is open. Returns the index of the option that was picked.
-    /// The width of the list, with room for its longest option.
-    fn natural_list_width(&self, ui: &Ui<'_>) -> f32 {
-        let longest = self
-            .options
-            .iter()
-            .map(|(_, label)| ui.ctx().text_width(TextStyle::Body, label))
-            .fold(0.0, f32::max);
-
-        let picture = match &self.pictures {
-            Some((size, _)) => size.x + OPTION_GAP,
-            None => 0.0,
-        };
-
-        let option = OPTION_INSET * 2.0 + picture + longest + OPTION_GAP + CHECK;
-        let window = ui.ctx().screen_rect().w - WINDOW_MARGIN;
-
-        (option + LIST_PADDING * 2.0)
-            .ceil()
-            .min(window)
-            .max(self.list_width)
-    }
-
     fn show_list(&self, ui: &mut Ui<'_>, button: &Response) -> Option<usize> {
         let id = list_id(button.id);
-        let cursor_id = id.with("cursor");
-        let count = self.options.len();
         let just_opened = button.clicked();
-
         if just_opened {
-            let cursor = ListCursor::at(self.selected_index().unwrap_or(0));
-            ui.ctx_mut().memory_mut().insert(cursor_id, cursor);
             ui.ctx_mut().open_popup(id);
         }
 
-        let line = ui.ctx().line_height(TextStyle::Body);
-        let row_height = (line + ROW_PADDING_Y * 2.0).max(MIN_ROW_HEIGHT);
         let anchor = self
             .field
             .as_ref()
             .and_then(|field| field.row)
             .unwrap_or(button.rect);
 
-        let rows = visible_rows(count, row_height, anchor, ui.ctx().screen_rect());
-        let is_open = ui.ctx().is_popup_open(id);
+        let popup = Popup::below(id, anchor);
+        if !popup.is_visible(ui) {
+            return None;
+        }
 
-        Popup::below(id, anchor)
-            .min_width(self.natural_list_width(ui).max(anchor.w))
-            .padding(LIST_PADDING)
+        let window = ui.ctx().screen_rect();
+        let width = self
+            .list
+            .natural_width(ui)
+            .max(self.list_width)
+            .min(window.w - WINDOW_MARGIN)
+            .max(anchor.w);
+
+        let rows = self.list.rows_in(ui, room_around(anchor, window));
+        let chosen = self.list.position(self.selected);
+        let place = ListPlace::Popup {
+            is_open: ui.ctx().is_popup_open(id),
+            just_opened,
+        };
+
+        let picked = popup
+            .min_width(width)
+            .padding(0.0)
             .show(ui, |ui| {
-                let mut cursor = ui
-                    .ctx()
-                    .memory()
-                    .get::<ListCursor>(cursor_id)
-                    .unwrap_or_default();
-
-                let mut scroll = ScrollArea::vertical()
-                    .id_salt("options")
-                    .max_height(rows as f32 * row_height)
-                    .bleed(LIST_PADDING)
-                    .content_height(count as f32 * row_height);
-
-                let top_of = |row: usize| row as f32 * row_height;
-                if just_opened {
-                    let hidden_rows = rows.saturating_sub(1) as f32 * 0.5;
-                    scroll = scroll.jump_to(top_of(cursor.row()) - hidden_rows * row_height);
-                }
-
-                let mut picked = None;
-                if is_open {
-                    if cursor.take_keys(ui, count, rows.saturating_sub(1)) {
-                        let row = cursor.row();
-                        scroll = scroll.reveal(top_of(row)..top_of(row + 1));
-                    }
-
-                    if ui.input_mut().consume_key(Key::Enter) && count > 0 {
-                        picked = Some(cursor.row());
-                    }
-                }
-
-                scroll.show(ui, |ui| {
-                    ui.set_spacing(0.0);
-
-                    for index in 0..count {
-                        if self.show_option(ui, &mut cursor, index, row_height) {
-                            picked = Some(index);
-                        }
-                    }
-                });
-
-                ui.ctx_mut().memory_mut().insert(cursor_id, cursor);
-                if picked.is_some() {
-                    ui.ctx_mut().close_popup();
-                }
-
-                picked
+                self.list.show(ui, id.with("options"), chosen, rows, place)
             })
-            .flatten()
-    }
+            .flatten();
 
-    /// Shows one option. Returns whether it was picked.
-    fn show_option(
-        &self,
-        ui: &mut Ui<'_>,
-        cursor: &mut ListCursor,
-        index: usize,
-        height: f32,
-    ) -> bool {
-        const RADIUS: f32 = 6.0;
-
-        let (value, label) = &self.options[index];
-        let id = ui.make_id(("option", index));
-        let size = Vec2::new(ui.available_width(), height);
-        let touch = ui.allocate_with_id(id, size, Sense::CLICK);
-
-        if touch.hovered {
-            cursor.point_at(ui, index);
+        if picked.is_some() {
+            ui.ctx_mut().close_popup();
         }
 
-        let is_lit = cursor.row() == index;
-        let lit = ui.ctx_mut().animate_bool(id.with("highlight"), is_lit);
-
-        if !ui.is_visible(touch.rect) {
-            return false;
-        }
-
-        let mut content = touch.rect.inset_xy(OPTION_INSET, 0.0);
-        let check = content.split_right(CHECK).centered(CHECK, CHECK);
-        content.split_right(OPTION_GAP);
-
-        let mut painter = ui.painter();
-        let theme = *painter.theme();
-        let accent = painter.accent();
-        painter.with_roundness(POPUP_ROUNDNESS, |painter| {
-            painter.rect(touch.rect, RADIUS, theme.tint(POPUP_ROW_LIFT * lit));
-        });
-
-        if let Some((size, picture_of)) = &self.pictures {
-            let area = content.split_left(size.x).centered(size.x, size.y);
-            content.split_left(OPTION_GAP);
-
-            if let Some(picture) = picture_of(*value) {
-                paint_picture(&mut painter, area, picture);
-            }
-        }
-
-        if value == self.selected {
-            painter.check(check, accent);
-        }
-
-        painter.text_in(
-            content,
-            Align2::LEFT_CENTER,
-            TextStyle::Body,
-            label,
-            theme.text,
-        );
-
-        touch.clicked()
+        picked
     }
 }
 
-impl<T: PartialEq + Copy + Hash> Widget for Dropdown<'_, T> {
+impl<T: PartialEq + Clone> Widget for Dropdown<'_, T> {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id(("dropdown", self.id_salt));
+        let id = ui.widget_id("dropdown", self.id_salt);
         let mut response = match &self.field {
             Some(field) => self.show_field(ui, id, field),
             None => self.show_button(ui, id),
         };
 
         if let Some(index) = self.show_list(ui, &response) {
-            let picked = self.options[index].0;
+            let picked = &self.list.options[index].0;
 
-            if picked != *self.selected {
-                *self.selected = picked;
+            if picked != self.selected {
+                self.selected.clone_from(picked);
                 response.mark_changed();
             }
         }
@@ -561,53 +473,80 @@ impl<T: PartialEq + Copy + Hash> Widget for Dropdown<'_, T> {
     }
 }
 
+impl Ui<'_> {
+    /// A button that opens a list to pick one of `options`. The picked one is written to `selected`.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// #[derive(Clone, PartialEq)]
+    /// enum Sort {
+    ///     Name,
+    ///     Rank,
+    /// }
+    ///
+    /// # struct Form { city: String, sort: Sort }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// // Texts go into a `String`.
+    /// ui.dropdown(&mut self.city, ["Oslo", "Stockholm"]);
+    ///
+    /// // Anything else comes with its label.
+    /// let sorts = [(Sort::Name, "By name"), (Sort::Rank, "By rank")];
+    ///
+    /// if ui.dropdown(&mut self.sort, sorts).changed() {
+    ///     println!("Another order was picked");
+    /// }
+    /// # }}
+    /// ```
+    ///
+    /// A [`Dropdown`] can also have a name, a search and a width.
+    #[track_caller]
+    pub fn dropdown<T: PartialEq + Clone>(
+        &mut self,
+        selected: &mut T,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
+    ) -> Response {
+        self.add(Dropdown::new(selected, options))
+    }
+}
+
 fn list_id(button: Id) -> Id {
     button.with("list")
 }
 
-/// The number of rows the list shows at once, given `count` rows and the room around `button`.
-fn visible_rows(count: usize, row_height: f32, button: Rect, window: Rect) -> usize {
-    let room_below = window.bottom() - button.bottom();
-    let room_above = button.y - window.y;
-    let room = (room_below.max(room_above) - WINDOW_MARGIN).max(0.0);
-    let fitting = ((room / row_height) as usize).max(1);
+/// The room for a list above or below `button`, whichever is larger.
+fn room_around(button: Rect, window: Rect) -> f32 {
+    let below = window.bottom() - button.bottom();
+    let above = button.y - window.y;
 
-    count.min(MAX_ROWS).min(fitting)
-}
-
-/// Paints a picture as large as fits in `area`, without stretching it.
-fn paint_picture(painter: &mut Painter<'_>, area: Rect, picture: Texture) {
-    let aspect = picture.aspect();
-    let width = area.w.min(area.h * aspect);
-    let fitted = area.centered(width, width / aspect);
-
-    painter.image(fitted, picture.id, Color::WHITE, 0.0, UvRect::FULL);
+    below.max(above) - WINDOW_MARGIN
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::{InputEvent, Modifiers};
+    use crate::input::{InputEvent, Key, Modifiers};
     use crate::{Context, RawInput};
 
     const WINDOW: Rect = Rect::new(0.0, 0.0, 800.0, 600.0);
 
     #[test]
-    fn a_long_list_is_capped_and_a_short_one_is_not() {
+    fn a_list_shows_as_many_rows_as_fit_and_at_least_one() {
         let button = Rect::new(0.0, 0.0, 100.0, 32.0);
+        let window = |height| Rect::new(0.0, 0.0, 800.0, height);
 
-        assert_eq!(visible_rows(3, 30.0, button, WINDOW), 3);
-        assert_eq!(visible_rows(40, 30.0, button, WINDOW), MAX_ROWS);
-    }
+        let mut ctx = Context::new();
+        ctx.run(RawInput::default(), |ui| {
+            let (mut first, mut second) = (0, 0);
+            let short = Dropdown::new(&mut first, (0..3).map(|row| (row, "Row")));
+            assert_eq!(short.list.rows_in(ui, room_around(button, WINDOW)), 3);
 
-    #[test]
-    fn a_small_window_shows_fewer_rows_but_at_least_one() {
-        let button = Rect::new(0.0, 0.0, 100.0, 32.0);
-        let small = Rect::new(0.0, 0.0, 800.0, 200.0);
-        let tiny = Rect::new(0.0, 0.0, 800.0, 40.0);
+            let long = Dropdown::new(&mut second, (0..40).map(|row| (row, "Row")));
+            let rows = |height| long.list.rows_in(ui, room_around(button, window(height)));
 
-        assert_eq!(visible_rows(40, 30.0, button, small), 4);
-        assert_eq!(visible_rows(40, 30.0, button, tiny), 1);
+            assert_eq!(rows(600.0), VISIBLE_ROWS);
+            assert_eq!(rows(200.0), 3);
+            assert_eq!(rows(40.0), 1);
+        });
     }
 
     #[test]
@@ -617,10 +556,10 @@ mod tests {
         let mut ctx = Context::new();
         ctx.run(RawInput::default(), |ui| {
             let mut picked = 0;
-            let dropdown = Dropdown::new("theme", &mut picked, [(0, "Short"), (1, LONGEST)]);
+            let dropdown = Dropdown::new(&mut picked, [(0, "Short"), (1, LONGEST)]);
 
             let text = ui.ctx().text_width(TextStyle::Body, LONGEST);
-            assert!(dropdown.natural_list_width(ui) > text);
+            assert!(dropdown.list.natural_width(ui) > text);
         });
     }
 
@@ -631,7 +570,7 @@ mod tests {
         let mut ctx = Context::new();
         ctx.run(RawInput::default(), |ui| {
             let mut picked = 0;
-            let field = Dropdown::new("region", &mut picked, [(1, "EUW")]).as_field(HINT);
+            let field = Dropdown::new(&mut picked, [(1, "EUW")]).as_field(HINT);
 
             let text = ui.ctx().text_width(TextStyle::Body, HINT);
             assert!(field.natural_width(ui) > text);
@@ -652,7 +591,7 @@ mod tests {
             let mut button = Rect::ZERO;
             ctx.run(input, |ui| {
                 let options: [(i32, &str); 0] = [];
-                button = ui.add(Dropdown::new("empty", &mut selected, options)).rect;
+                button = ui.add(Dropdown::new(&mut selected, options)).rect;
             });
 
             button.center()

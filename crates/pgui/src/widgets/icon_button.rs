@@ -40,11 +40,12 @@ pub struct IconButton {
     fill: Option<Color>,
     turned: f32,
     keeps_focus: bool,
-    id_salt: Option<Id>,
+    id_salt: Id,
 }
 
 impl IconButton {
     /// A ghost icon button: no surface until hovered.
+    #[track_caller]
     pub fn new(icon: Icon) -> Self {
         Self {
             icon,
@@ -60,7 +61,7 @@ impl IconButton {
             fill: None,
             turned: 0.0,
             keeps_focus: false,
-            id_salt: None,
+            id_salt: Id::of_caller(),
         }
     }
 
@@ -137,10 +138,10 @@ impl IconButton {
         self
     }
 
-    /// Tells buttons with the same icon apart. The icon may then change without the button
-    /// counting as a new one.
+    /// Ties the button to `salt` instead of its place in the code, so it stays the same one when it moves
+    /// in a list.
     pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
-        self.id_salt = Some(Id::new(salt));
+        self.id_salt = Id::new(salt);
         self
     }
 }
@@ -152,10 +153,7 @@ impl Widget for IconButton {
         let icon_size = self.icon_size.unwrap_or(spacing.tool_icon);
         let radius = self.radius.unwrap_or(ui.style().radii.control);
 
-        let id = match self.id_salt {
-            Some(salt) => ui.make_id(("icon_button", salt)),
-            None => ui.make_id(("icon_button", self.icon)),
-        };
+        let id = ui.widget_id("icon_button", self.id_salt);
 
         let sense = match (self.enabled, self.keeps_focus) {
             (false, _) => Sense::HOVER,
@@ -242,6 +240,7 @@ impl Widget for IconButton {
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct UndoButton {
+    id_salt: Id,
     shown: bool,
     tooltip: String,
 }
@@ -251,8 +250,10 @@ impl UndoButton {
     pub const SIZE: f32 = 26.0;
 
     /// A button that is there while `shown` is true.
+    #[track_caller]
     pub fn new(shown: bool) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             shown,
             tooltip: "Reset to default".to_owned(),
         }
@@ -271,7 +272,7 @@ impl Widget for UndoButton {
         const RADIUS: f32 = 4.0;
         const SPIN_RATE: f32 = 9.0;
 
-        let id = ui.next_auto_id().with("undo");
+        let id = ui.widget_id("undo", self.id_salt);
         let sense = if self.shown {
             Sense::CLICK
         } else {
@@ -309,6 +310,16 @@ impl Widget for UndoButton {
 
 impl Ui<'_> {
     /// A ghost icon button with a tooltip.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// if ui.icon_button(Icon::Settings, "Settings").clicked() {
+    ///     println!("Open the settings");
+    /// }
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn icon_button(&mut self, icon: Icon, tooltip: impl Into<String>) -> Response {
         self.add(IconButton::new(icon).tooltip(tooltip))
     }

@@ -67,6 +67,7 @@ pub(crate) fn run(purpose: Purpose, settings: &Settings, data: PathBuf) -> pgui:
 
     let options = AppOptions::new("Pulsar setup")
         .with_fixed_size(WINDOW_SIZE.x, WINDOW_SIZE.y)
+        .without_title_bar()
         .with_icon(APP_ICON)
         .with_theme(settings.current_theme())
         .with_style(style)

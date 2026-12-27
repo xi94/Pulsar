@@ -267,7 +267,7 @@ impl TrayMenu {
             picture: view.library.art.get(&Picture::GameIcon(game)),
         });
 
-        let rail = Rail::new("tray games", items, view.library.game)
+        let rail = Rail::new(items, view.library.game)
             .small()
             .reorderable(false)
             .highlight(lit);

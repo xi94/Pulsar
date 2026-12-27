@@ -42,10 +42,8 @@ impl Options<'_, '_> {
 
         page.slider(
             corners,
-            &mut self.settings.roundness,
+            Slider::new(&mut self.settings.roundness, ROUNDNESS),
             self.defaults.roundness,
-            ROUNDNESS,
-            ValueFormat::Percent,
         );
     }
 
@@ -78,8 +76,9 @@ impl Options<'_, '_> {
                 "palette colour colors interface look custom own pink mocha latte",
             ));
 
-        let built_in = ThemeFamily::labelled()
-            .map(|(family, name)| (ThemeChoice::BuiltIn(family), name.to_owned()));
+        let built_in = ThemeFamily::ALL
+            .iter()
+            .map(|&family| (ThemeChoice::BuiltIn(family), family.label().to_owned()));
 
         let own = themes
             .list()
@@ -202,10 +201,8 @@ impl Options<'_, '_> {
 
         page.slider(
             length,
-            &mut settings.caret_trail_strength,
+            Slider::new(&mut settings.caret_trail_strength, SHARE),
             defaults.caret_trail_strength,
-            SHARE,
-            ValueFormat::Percent,
         );
     }
 
@@ -242,10 +239,8 @@ impl Options<'_, '_> {
 
         page.slider(
             blur,
-            &mut settings.glass_blur,
+            Slider::new(&mut settings.glass_blur, SHARE),
             defaults.glass_blur,
-            SHARE,
-            ValueFormat::Percent,
         );
 
         let tint = OptionRow::new("Tint")
@@ -255,10 +250,8 @@ impl Options<'_, '_> {
 
         page.slider(
             tint,
-            &mut settings.glass_tint,
+            Slider::new(&mut settings.glass_tint, GLASS_TINT),
             defaults.glass_tint,
-            GLASS_TINT,
-            ValueFormat::Percent,
         );
 
         page.group("Motion");
@@ -275,10 +268,8 @@ impl Options<'_, '_> {
 
         page.slider(
             speed,
-            &mut settings.animation_speed,
+            Slider::new(&mut settings.animation_speed, ANIMATION_SPEED).kind(SliderKind::Multiply),
             defaults.animation_speed,
-            ANIMATION_SPEED,
-            ValueFormat::Multiplier(2),
         );
     }
 }
@@ -310,7 +301,11 @@ fn show_font_size(
     let range = whole(*range.start())..=whole(*range.end());
 
     let mut pixels = whole(*size);
-    page.stepper(row, &mut pixels, whole(default), range, " px");
+    page.stepper(
+        row,
+        Stepper::new(&mut pixels, range).unit(" px"),
+        whole(default),
+    );
 
     if pixels != whole(*size) {
         *size = pixels as f32;
@@ -324,7 +319,7 @@ fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: 
     const CHOICE_HEIGHT: f32 = 32.0;
     const TEXT: &str = "Hamsters Love Fika";
 
-    let choice = Segmented::new("shape", shape, CaretShape::labelled()).natural_width(page.ui());
+    let choice = Segmented::new(shape, CaretShape::ALL).natural_width(page.ui());
     let sample = CaretSample::new(TEXT, SAMPLE).natural_width(page.ui());
     let sample = Vec2::new(sample.max(SAMPLE.x), SAMPLE.y);
     let is_side_by_side = choice + GAP + sample.x <= page.width();
@@ -347,7 +342,7 @@ fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: 
             };
 
             ui.with_layout(layout.with_spacing(GAP), |ui| {
-                ui.add(Segmented::new("shape", shape, CaretShape::labelled()));
+                ui.add(Segmented::new(shape, CaretShape::ALL));
 
                 let width = ui.available_width().min(sample.x);
                 ui.add(CaretSample::new(TEXT, Vec2::new(width, sample.y)));

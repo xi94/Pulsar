@@ -34,10 +34,13 @@ use crate::ui::{Context, Ui};
 ///
 /// impl App for Counter {
 ///     fn ui(&mut self, ui: &mut Ui<'_>, _app: &mut AppContext<'_>) {
-///         ui.heading(format!("Clicked {} times", self.count));
-///         if ui.button("Click me").clicked() {
-///             self.count += 1;
-///         }
+///         CentralPanel::default().show(ui, |ui| {
+///             ui.heading(format!("Clicked {} times", self.count));
+///
+///             if ui.button("Click me").clicked() {
+///                 self.count += 1;
+///             }
+///         });
 ///     }
 /// }
 ///

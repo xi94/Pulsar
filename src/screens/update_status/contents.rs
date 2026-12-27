@@ -83,11 +83,13 @@ fn describe_stage<'a>(stage: &Stage, updater: &Updater) -> Content<'a> {
 
 // ---- The buttons --------------------------------------------------------------------------------
 
+#[track_caller]
 fn close(label: &str) -> (Button, Action) {
     (Button::neutral(label), Action::Close)
 }
 
 /// The main button, which has the app do something.
+#[track_caller]
 fn run(label: &str, command: Command) -> (Button, Action) {
     (Button::primary(label), Action::Run(command))
 }

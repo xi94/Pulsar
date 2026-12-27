@@ -49,7 +49,8 @@ impl TextTone {
     }
 }
 
-/// A line or paragraph of text.
+/// A line of text, which ends in an ellipsis where it has too little room. It becomes a paragraph
+/// with [`wrap`](Self::wrap), as the shortcuts such as `ui.label("Text")` do by themselves.
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Label {
@@ -319,32 +320,76 @@ fn without_start(ui: &Ui<'_>, style: TextStyle, text: &str, room: f32) -> String
 }
 
 impl Ui<'_> {
-    /// Body text.
+    /// Body text, over as many lines as it takes.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { clicks: u32 }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.label("Hello");
+    /// ui.label(format!("Clicked {} times", self.clicks));
+    /// # }}
+    /// ```
     pub fn label(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text))
+        self.add(Label::new(text).wrap())
     }
 
     /// Dim secondary text.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.weak("Last saved yesterday");
+    /// # }
+    /// ```
     pub fn weak(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text).style(TextStyle::Secondary).dim())
+        self.add(Label::new(text).style(TextStyle::Secondary).dim().wrap())
     }
 
     /// Bold body text.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.strong("Total");
+    /// # }
+    /// ```
     pub fn strong(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text).style(TextStyle::BodyStrong))
+        self.add(Label::new(text).style(TextStyle::BodyStrong).wrap())
     }
 
     /// A section title.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.heading("Settings");
+    /// # }
+    /// ```
     pub fn heading(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text).style(TextStyle::TitleStrong))
+        self.add(Label::new(text).style(TextStyle::TitleStrong).wrap())
     }
 
     /// A page title.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.display("Welcome");
+    /// # }
+    /// ```
     pub fn display(&mut self, text: impl Into<String>) -> Response {
-        self.add(Label::new(text).style(TextStyle::Display))
+        self.add(Label::new(text).style(TextStyle::Display).wrap())
     }
 
     /// A small-capitals heading for a group of settings or a table column.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.small_caps("Account");
+    /// # }
+    /// ```
     pub fn small_caps(&mut self, text: impl Into<String>) -> Response {
         self.add(
             Label::new(text)

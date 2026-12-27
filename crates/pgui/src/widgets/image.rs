@@ -167,6 +167,14 @@ fn paint_failure(painter: &mut Painter<'_>, picture: Rect, shown: f32) {
 
 impl Ui<'_> {
     /// A picture, stretched to `size`.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { photo: Texture }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.image(self.photo, Vec2::new(64.0, 64.0));
+    /// # }}
+    /// ```
     pub fn image(&mut self, texture: Texture, size: Vec2) -> Response {
         self.add(Image::new(texture, size))
     }

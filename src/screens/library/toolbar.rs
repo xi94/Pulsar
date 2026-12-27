@@ -186,7 +186,7 @@ impl Controls<'_, '_> {
         );
 
         let mut arrangement = self.view.settings.arrangement;
-        let switch = IconSwitch::new("arrangement", &mut arrangement)
+        let switch = IconSwitch::new(&mut arrangement)
             .option(Arrangement::Cards, Icon::Grid, Arrangement::Cards.label())
             .option(
                 Arrangement::WideCards,
@@ -276,7 +276,7 @@ fn rank_filter<'a>(
     let options = tiers.iter().map(|&tier| (Some(tier), tier.name()));
     let value = tier.map_or("All", Tier::name);
 
-    Dropdown::new("rank", tier, iter::once((None, "All ranks")).chain(options))
+    Dropdown::new(tier, iter::once((None, "All ranks")).chain(options))
         .name("Rank")
         .value_text(value)
         .highlight_unless(None)
@@ -297,21 +297,15 @@ fn region_filter<'a, 'r>(
 
     let value = region.unwrap_or("All");
 
-    Dropdown::new(
-        "region",
-        region,
-        iter::once((None, "All regions")).chain(options),
-    )
-    .name("Region")
-    .value_text(value)
-    .highlight_unless(None)
-    .height(HEIGHT)
+    Dropdown::new(region, iter::once((None, "All regions")).chain(options))
+        .name("Region")
+        .value_text(value)
+        .highlight_unless(None)
+        .height(HEIGHT)
 }
 
 fn sort_menu(sort: &mut AccountSort) -> Dropdown<'_, AccountSort> {
-    let options = AccountSort::ALL.iter().map(|&sort| (sort, sort.label()));
-
-    Dropdown::new("sort", sort, options)
+    Dropdown::new(sort, AccountSort::ALL)
         .name("Sort")
         .height(HEIGHT)
 }

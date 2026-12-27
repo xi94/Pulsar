@@ -30,7 +30,7 @@ const SLIDE_DISTANCE: f32 = 28.0;
 ///         Page::Name => 1,
 ///     };
 ///
-///     Pages::new("assistant", *page, depth).show(ui, |ui, shown| match shown {
+///     Pages::new(*page, depth).show(ui, |ui, shown| match shown {
 ///         Page::Welcome => {
 ///             ui.heading("Welcome");
 ///             if ui.button("Start").clicked() {
@@ -73,9 +73,10 @@ struct Visit<T> {
 
 impl<T: Copy + PartialEq + Hash + 'static> Pages<T> {
     /// Shows `page`, which lies `depth` steps away from the first page.
-    pub fn new(id_salt: impl Hash, page: T, depth: u32) -> Self {
+    #[track_caller]
+    pub fn new(page: T, depth: u32) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             page,
             depth,
         }
@@ -103,7 +104,7 @@ impl<T: Copy + PartialEq + Hash + 'static> Pages<T> {
     }
 
     fn advance(&self, ui: &mut Ui<'_>) -> Visit<T> {
-        let id = ui.make_id(self.id_salt);
+        let id = ui.make_id(("pages", self.id_salt));
         let mut visit = ui.ctx().memory().get(id).unwrap_or(Visit {
             page: self.page,
             depth: self.depth,
@@ -179,7 +180,7 @@ mod tests {
 
         let mut shown = Vec::new();
         ctx.run(input, |ui| {
-            Pages::new("pages", page, page).show(ui, |ui, page| {
+            Pages::new(page, page).show(ui, |ui, page| {
                 shown.push((page, ui.max_rect()));
             });
         });

@@ -7,7 +7,7 @@ use crate::style::theme::hovered;
 use crate::style::{Icon, TextStyle};
 use crate::ui::countdown::Countdown;
 use crate::ui::visuals::{POPUP_ROUNDNESS, POPUP_ROW_LIFT};
-use crate::ui::{Align2, Response, Sense, Ui, Widget};
+use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
 use crate::widgets::{CONFIRM_LABEL, keycaps_size, paint_keycaps};
 use crate::{Color, Vec2};
 
@@ -41,6 +41,7 @@ const SHORTCUT_GAP: f32 = 24.0;
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct MenuItem {
+    id_salt: Id,
     label: String,
     icon: Option<Icon>,
     logo: Option<Texture>,
@@ -53,8 +54,10 @@ pub struct MenuItem {
 
 impl MenuItem {
     /// An item that can be chosen.
+    #[track_caller]
     pub fn new(label: impl Into<String>) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             label: label.into(),
             icon: None,
             logo: None,
@@ -240,8 +243,8 @@ impl Widget for MenuItem {
             Sense::HOVER
         };
 
-        let id = ui.make_id(("menu_item", &self.label));
-        let countdown = id.with("confirm");
+        let id = ui.widget_id("menu_item", self.id_salt);
+        let countdown = id.with(("confirm", &self.label));
         let mut response = ui.allocate_with_id(id, size, sense);
         response.hovered &= self.enabled;
 
@@ -263,11 +266,26 @@ impl Widget for MenuItem {
 
 impl Ui<'_> {
     /// An item of a menu.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// let button = ui.button("File");
+    ///
+    /// ui.context_menu(&button, |ui| {
+    ///     if ui.menu_item("Open").clicked() {
+    ///         println!("Open a file");
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn menu_item(&mut self, label: impl Into<String>) -> Response {
         self.add(MenuItem::new(label))
     }
 
     /// An item of a menu with an icon before its label.
+    #[track_caller]
     pub fn menu_item_with_icon(&mut self, icon: Icon, label: impl Into<String>) -> Response {
         self.add(MenuItem::new(label).icon(icon))
     }

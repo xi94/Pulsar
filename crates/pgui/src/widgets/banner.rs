@@ -3,7 +3,7 @@
 use crate::color::to_alpha;
 use crate::geometry::lerp;
 use crate::graphics::{Gradient, Texture, UvRect};
-use crate::ui::{Layout, Painter, Ui};
+use crate::ui::{Id, Layout, Painter, Ui};
 use crate::{Color, CornerRadii, Rect, Vec2};
 
 /// The opacity of the picture where it does not fade.
@@ -81,7 +81,7 @@ impl Banner {
         let size = Vec2::new(ui.available_width(), height);
 
         ui.allocate_ui(size, Layout::top_down().with_spacing(0.0), |ui| {
-            let id = ui.make_id("banner");
+            let id = ui.widget_id("banner", Id::ROOT);
             let shown = ui.ctx_mut().animate_bool(id, self.picture.is_some());
 
             if let Some(picture) = self.picture {

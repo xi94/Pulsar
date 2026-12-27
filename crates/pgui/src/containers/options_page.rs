@@ -1,16 +1,17 @@
 //! A page of options that people can search, reset and jump to.
 
 use std::hash::Hash;
-use std::ops::RangeInclusive;
 
+use crate::choice::SelectOption;
 use crate::containers::ScrollArea;
 use crate::graphics::{DrawSlot, Texture, UvRect};
+use crate::number::Number;
 use crate::style::{Icon, TextStyle};
 use crate::text::search::WordSearch;
 use crate::ui::{Align, Align2, Id, Layout, Painter, Ui, visuals};
 use crate::widgets::{
-    Button, ColorPicker, Dropdown, FontPicker, Gallery, Label, Link, Segmented, Slider, Stepper,
-    Toggle, UndoButton, ValueFormat,
+    Button, ColorPicker, Dropdown, FontPicker, Gallery, Label, Link, SLIDER_HEIGHT, STEPPER_HEIGHT,
+    Segmented, Slider, Stepper, Toggle, UndoButton,
 };
 use crate::{Color, Rect, Vec2};
 
@@ -74,7 +75,7 @@ const PICKER_SHARE: f32 = 0.5;
 /// }
 ///
 /// fn sound_options(ui: &mut Ui<'_>, sound: &mut Sound, query: &str) {
-///     OptionsPage::new("options", "sound").search(query).show(ui, |page| {
+///     OptionsPage::new("sound").search(query).show(ui, |page| {
 ///         page.title("Sound", "What you hear, and how loud.");
 ///         page.section("Sound");
 ///         page.group("Output");
@@ -83,7 +84,7 @@ const PICKER_SHARE: f32 = 0.5;
 ///         page.toggle(mute, &mut sound.muted, false);
 ///
 ///         let volume = OptionRow::new("Volume").detail().shown(!sound.muted);
-///         page.slider(volume, &mut sound.volume, 0.8, 0.0..=1.0, ValueFormat::Percent);
+///         page.slider(volume, Slider::new(&mut sound.volume, 0.0..=1.0), 0.8);
 ///     });
 /// }
 /// ```
@@ -117,9 +118,10 @@ struct PageState {
 impl OptionsPage {
     /// A page that shows `contents`, such as a section. It starts at the top again when that or the
     /// search changes.
-    pub fn new(id_salt: impl Hash, contents: impl Hash) -> Self {
+    #[track_caller]
+    pub fn new(contents: impl Hash) -> Self {
         Self {
-            id_salt: Id::new(id_salt),
+            id_salt: Id::of_caller(),
             contents: Id::new(contents),
             query: String::new(),
         }
@@ -133,7 +135,7 @@ impl OptionsPage {
 
     /// Shows the page in the space left. `add` adds the title, the groups and the rows.
     pub fn show<R>(self, ui: &mut Ui<'_>, add: impl FnOnce(&mut OptionsUi<'_>) -> R) -> R {
-        let id = ui.make_id(("options", self.id_salt));
+        let id = ui.widget_id("options", self.id_salt);
         let mut state = ui
             .ctx_mut()
             .memory_mut()
@@ -149,7 +151,7 @@ impl OptionsPage {
             (area.h - BAR_MARGIN * 2.0).max(0.0),
         );
 
-        let mut scroll = ScrollArea::vertical().id_salt(self.id_salt).bar(bar);
+        let mut scroll = ScrollArea::vertical().id_salt(id).bar(bar);
 
         let contents = self.contents.with(&self.query);
         if state.contents.replace(contents) != Some(contents) {
@@ -526,110 +528,83 @@ impl<'u> OptionsUi<'u> {
     }
 
     /// A number in a range, which can be typed as well.
-    pub fn slider(
-        &mut self,
-        row: OptionRow,
-        value: &mut f32,
-        default: f32,
-        range: RangeInclusive<f32>,
-        format: ValueFormat,
-    ) {
+    pub fn slider<N: Number>(&mut self, row: OptionRow, mut slider: Slider<'_, N>, default: N) {
         /// Values that were saved and read back can be off by this much.
-        const TOLERANCE: f32 = 0.001;
+        const TOLERANCE: f64 = 0.001;
 
         /// Room for the longest values at any text size, so all sliders line up.
         const WIDEST_VALUE: &str = "0.00×";
         const FIELD_PADDING: f32 = 24.0;
 
         let widest = self.ui.ctx().text_width(TextStyle::Secondary, WIDEST_VALUE);
-
         let field_width = widest.ceil() + FIELD_PADDING;
         let width = (self.width() * SLIDER_SHARE).min(SLIDER_WIDTH).floor();
-        let size = Vec2::new(width, Slider::height_with_value());
+        let size = Vec2::new(width, SLIDER_HEIGHT);
 
-        let row = row
-            .control(size)
-            .resettable((*value - default).abs() > TOLERANCE);
+        let is_changed = (slider.value().to_f64() - default.to_f64()).abs() > TOLERANCE;
+        let row = row.control(size).resettable(is_changed);
 
+        slider = slider.width(size.x).field_width(field_width);
         let is_reset = self.row(row, |space| {
-            let slider = Slider::new(value, range)
-                .width(size.x)
-                .show_value(format)
-                .field_width(field_width)
-                .id_salt("value");
-
-            space.control(|ui| ui.add(slider));
+            space.control(|ui| slider.show(ui));
         });
 
         if is_reset {
-            *value = default;
+            slider.set_value(default);
         }
     }
 
     /// One of a few, all of them in view.
-    pub fn choice<T: PartialEq + Copy + Hash>(
+    pub fn choice<T: PartialEq + Copy>(
         &mut self,
         row: OptionRow,
         value: &mut T,
         default: T,
-        options: impl IntoIterator<Item = (T, impl Into<String>)>,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
     ) {
-        let options: Vec<_> = options
-            .into_iter()
-            .map(|(value, label)| (value, label.into()))
-            .collect();
+        let options: Vec<_> = options.into_iter().map(SelectOption::into_parts).collect();
 
         let mut picked = *value;
-        let natural =
-            Segmented::new("choice", &mut picked, options.clone()).natural_width(&self.ui);
+        let natural = Segmented::new(&mut picked, options.clone()).natural_width(&self.ui);
 
         let width = natural.min(self.width() - row.indent());
         let row = row.control(Vec2::new(width, CHOICE_HEIGHT));
 
         self.setting(row, value, &default, |space, value| {
-            space.control(|ui| ui.add(Segmented::new("choice", value, options)));
+            space.control(|ui| ui.add(Segmented::new(value, options)));
         });
     }
 
-    /// A whole number that is changed one step at a time, or typed. `unit` comes after it.
-    pub fn stepper(
-        &mut self,
-        row: OptionRow,
-        value: &mut i32,
-        default: i32,
-        range: RangeInclusive<i32>,
-        unit: &str,
-    ) {
-        let stepper = Stepper::new("value", value, range.clone()).unit(unit);
-        let size = Vec2::new(stepper.natural_width(&self.ui), Stepper::HEIGHT);
+    /// A number that is changed one step at a time, or typed.
+    pub fn stepper<N: Number>(&mut self, row: OptionRow, mut stepper: Stepper<'_, N>, default: N) {
+        let size = Vec2::new(stepper.natural_width(&self.ui), STEPPER_HEIGHT);
+        let row = row.control(size).resettable(stepper.value() != default);
 
-        self.setting(row.control(size), value, &default, |space, value| {
-            space.control(|ui| ui.add(Stepper::new("value", value, range).unit(unit)));
+        let is_reset = self.row(row, |space| {
+            space.control(|ui| stepper.show(ui));
         });
+
+        if is_reset {
+            stepper.set_value(default);
+        }
     }
 
     /// One of several, picked from a list in a popup.
-    pub fn pick<T: PartialEq + Copy + Hash>(
+    pub fn pick<T: PartialEq + Copy>(
         &mut self,
         row: OptionRow,
         value: &mut T,
         default: T,
-        options: impl IntoIterator<Item = (T, impl Into<String>)>,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
     ) {
-        let options: Vec<_> = options
-            .into_iter()
-            .map(|(value, label)| (value, label.into()))
-            .collect();
+        let options: Vec<_> = options.into_iter().map(SelectOption::into_parts).collect();
 
         let mut picked = *value;
-        let natural = Dropdown::new("pick", &mut picked, options.clone()).widest_width(&self.ui);
+        let natural = Dropdown::new(&mut picked, options.clone()).widest_width(&self.ui);
         let size = self.picker_size(natural);
 
         self.setting(row.control(size), value, &default, |space, value| {
-            let dropdown = Dropdown::new("pick", value, options)
-                .width(size.x)
-                .height(size.y);
-
+            let dropdown = Dropdown::new(value, options).width(size.x).height(size.y);
             space.control(|ui| ui.add(dropdown));
         });
     }
@@ -644,7 +619,7 @@ impl<'u> OptionsUi<'u> {
     ///     let row = OptionRow::new("Pattern");
     ///
     ///     page.gallery(row, pattern, BackgroundStyle::None, |pattern| {
-    ///         Gallery::new("pattern", pattern, BackgroundStyle::ALL, |pattern, size| {
+    ///         Gallery::new(pattern, BackgroundStyle::ALL, |pattern, size| {
     ///             SelectableTile::pattern(pattern.label(), pattern, size)
     ///         })
     ///     });
@@ -668,11 +643,11 @@ impl<'u> OptionsUi<'u> {
 
     /// One of the fonts on this computer.
     pub fn font(&mut self, row: OptionRow, font: &mut String, default: &String) {
-        let natural = FontPicker::new("font", font).natural_width(&mut self.ui);
+        let natural = FontPicker::new(font).natural_width(&mut self.ui);
         let size = self.picker_size(natural);
 
         self.setting(row.control(size), font, default, |space, font| {
-            space.control(|ui| ui.add(FontPicker::new("font", font).button_size(size)));
+            space.control(|ui| ui.add(FontPicker::new(font).width(size.x).height(size.y)));
         });
     }
 
@@ -689,7 +664,7 @@ impl<'u> OptionsUi<'u> {
     /// else.
     pub fn color(&mut self, row: OptionRow, color: &mut Color, is_default: bool) -> bool {
         self.row(row.control(SWATCH).resettable(!is_default), |space| {
-            space.control(|ui| ui.add(ColorPicker::new("color", color)));
+            space.control(|ui| ui.add(ColorPicker::new(color)));
         })
     }
 
@@ -1215,7 +1190,7 @@ mod tests {
             } = self;
 
             ctx.run(input, |ui| {
-                OptionsPage::new("page", *section)
+                OptionsPage::new(*section)
                     .search(query.as_str())
                     .show(ui, |page| {
                         for name in [LONG, SHORT] {
@@ -1309,7 +1284,7 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                OptionsPage::new("page", "section").show(ui, |page| {
+                OptionsPage::new("section").show(ui, |page| {
                     let row = OptionRow::new("Weather")
                         .description("Snow or rain behind your games.")
                         .control(Vec2::new(160.0, CHOICE_HEIGHT));
@@ -1341,7 +1316,7 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                OptionsPage::new("page", "section").show(ui, |page| {
+                OptionsPage::new("section").show(ui, |page| {
                     let row = OptionRow::new(title).control(Vec2::new(200.0, CHOICE_HEIGHT));
                     page.row(row, |space| control = space.control);
                 });
@@ -1370,7 +1345,7 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                OptionsPage::new("page", "section").show(ui, |page| {
+                OptionsPage::new("section").show(ui, |page| {
                     page.row(OptionRow::new(title).block(20.0), |space| row = space.block);
                 });
             });

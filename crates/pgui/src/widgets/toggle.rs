@@ -11,18 +11,23 @@ use crate::{Color, CornerRadii, Rect, Vec2};
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Toggle<'a> {
     on: &'a mut bool,
-    id_salt: Option<Id>,
+    id_salt: Id,
 }
 
 impl<'a> Toggle<'a> {
     /// A switch that flips `on` when clicked.
+    #[track_caller]
     pub fn new(on: &'a mut bool) -> Self {
-        Self { on, id_salt: None }
+        Self {
+            on,
+            id_salt: Id::of_caller(),
+        }
     }
 
-    /// Gives the switch a stable id, so its animation survives changes above it.
+    /// Ties the switch to `salt` instead of its place in the code, so it stays the same one when it moves
+    /// in a list.
     pub fn id_salt(mut self, salt: impl std::hash::Hash) -> Self {
-        self.id_salt = Some(Id::new(salt));
+        self.id_salt = Id::new(salt);
         self
     }
 }
@@ -40,10 +45,7 @@ impl Widget for Toggle<'_> {
         const EDGE: f32 = 0.22;
         const OFF_FILL: f32 = 0.05;
 
-        let id = match self.id_salt {
-            Some(salt) => ui.make_id(("toggle", salt)),
-            None => ui.next_auto_id(),
-        };
+        let id = ui.widget_id("toggle", self.id_salt);
 
         let mut response = ui.allocate_with_id(id, SIZE, Sense::CLICK);
 
@@ -95,6 +97,7 @@ impl Widget for Toggle<'_> {
 #[derive(Debug)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Checkbox<'a> {
+    id_salt: Id,
     on: &'a mut bool,
     label: String,
     fill: Option<Color>,
@@ -102,8 +105,10 @@ pub struct Checkbox<'a> {
 
 impl<'a> Checkbox<'a> {
     /// A checkbox that flips `on` when the box or its label is clicked.
+    #[track_caller]
     pub fn new(on: &'a mut bool, label: impl Into<String>) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             on,
             label: label.into(),
             fill: None,
@@ -138,7 +143,7 @@ impl Widget for Checkbox<'_> {
         let height = ui.ctx().line_height(TextStyle::Body).max(BOX);
         let size = Vec2::new(BOX + LABEL_GAP + label_width, height);
 
-        let id = ui.make_id(("checkbox", &self.label));
+        let id = ui.widget_id("checkbox", self.id_salt);
         let mut response = ui.allocate_with_id(id, size, Sense::CLICK);
 
         if response.clicked() {
@@ -201,11 +206,29 @@ impl Widget for Checkbox<'_> {
 
 impl Ui<'_> {
     /// An on/off switch.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { is_dark: bool }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.toggle(&mut self.is_dark);
+    /// # }}
+    /// ```
+    #[track_caller]
     pub fn toggle(&mut self, on: &mut bool) -> Response {
         self.add(Toggle::new(on))
     }
 
     /// A check box with a label, which can be clicked as well.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { is_subscribed: bool }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.checkbox(&mut self.is_subscribed, "Subscribe");
+    /// # }}
+    /// ```
+    #[track_caller]
     pub fn checkbox(&mut self, on: &mut bool, label: impl Into<String>) -> Response {
         self.add(Checkbox::new(on, label))
     }

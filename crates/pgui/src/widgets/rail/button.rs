@@ -30,6 +30,7 @@ const HIDDEN: f32 = 0.01;
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct RailButton {
+    id_salt: Id,
     glyph: Glyph,
     name: String,
     chosen: f32,
@@ -57,18 +58,22 @@ enum Glyph {
 
 impl RailButton {
     /// A button named by a tooltip beside it.
+    #[track_caller]
     pub fn new(icon: Icon, name: impl Into<String>) -> Self {
         Self::with_glyph(Glyph::Icon(icon), name.into())
     }
 
     /// A button with the application's own mark, drawn in the accent colour. The picture should be
     /// white. It stays empty while the mark is still loading.
+    #[track_caller]
     pub fn mark(mark: Option<Texture>, name: impl Into<String>) -> Self {
         Self::with_glyph(Glyph::Mark(mark), name.into())
     }
 
+    #[track_caller]
     fn with_glyph(glyph: Glyph, name: String) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             glyph,
             name,
             chosen: 0.0,
@@ -229,7 +234,7 @@ impl Widget for RailButton {
         const DANGER_LIFT: f32 = 0.1;
 
         let size = self.size;
-        let id = ui.make_id(("rail_button", &self.name));
+        let id = ui.widget_id("rail_button", self.id_salt);
         let row = ui.allocate_space(Vec2::new(ui.available_width(), size.button.y));
         let tile = row.centered(size.button.x, size.button.y);
         let response = ui.interact(tile, id, Sense::CLICK);

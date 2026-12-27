@@ -536,7 +536,9 @@ impl LibraryScreen {
         ids: &[AccountId],
     ) -> ShownAccounts {
         let (width, height) = (card::min_width(ui, view), card::height(ui, view));
-        let cards = TileList::cards(self.visit, width, height).contents(view.game);
+        let cards = TileList::cards(width, height)
+            .id_salt(self.visit)
+            .contents(view.game);
         let mut action = None;
 
         let list = self.arranged(ui, cards).show(ui, ids, |ui, tile| {
@@ -560,7 +562,8 @@ impl LibraryScreen {
         ids: &[AccountId],
     ) -> ShownAccounts {
         let width = wide_card::min_width(ui, view);
-        let cards = TileList::cards(self.visit, width, wide_card::HEIGHT)
+        let cards = TileList::cards(width, wide_card::HEIGHT)
+            .id_salt(self.visit)
             .max_width(width * wide_card::MAX_GROWTH)
             .contents(view.game);
 
@@ -589,7 +592,9 @@ impl LibraryScreen {
     ) -> ShownAccounts {
         let sort = self.filters.sort;
         let columns = table::columns(ui, view);
-        let list = TileList::rows(self.visit, table::ROW_HEIGHT).contents(view.game);
+        let list = TileList::rows(table::ROW_HEIGHT)
+            .id_salt(self.visit)
+            .contents(view.game);
         let table = Table::new(self.arranged(ui, list), columns).sorted_by(sort);
         let mut action = None;
 

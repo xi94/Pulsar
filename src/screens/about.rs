@@ -49,7 +49,7 @@ impl AboutWindow {
     ) {
         const WIDTH: f32 = 420.0;
 
-        let dialog = Modal::new("about")
+        let dialog = Modal::new()
             .width(WIDTH)
             .padding(0.0)
             .spacing(0.0)

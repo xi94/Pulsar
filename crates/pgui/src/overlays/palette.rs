@@ -48,10 +48,10 @@ const BOTTOM_MARGIN: f32 = 24.0;
 /// fn command_palette(ui: &mut Ui<'_>, is_open: &mut bool, query: &mut String) -> Option<usize> {
 ///     const COMMANDS: [&str; 3] = ["New file", "Open file", "Quit"];
 ///
-///     let palette = Palette::new("commands").show(ui, *is_open, |palette| {
+///     let palette = Palette::new().show(ui, *is_open, |palette| {
 ///         palette.search(query, "Type a command");
 ///
-///         let rows = PaletteRows::new("commands", COMMANDS.len(), 36.0);
+///         let rows = PaletteRows::new(COMMANDS.len(), 36.0);
 ///         let picked = palette.rows(&rows, |ui, row, color| {
 ///             ui.add(Label::new(COMMANDS[row]).color(color));
 ///         });
@@ -76,10 +76,15 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// A palette that remembers its animation and highlighted row under `id_salt`.
-    pub fn new(id_salt: impl Hash) -> Self {
+    /// A palette 560 pixels wide.
+    #[allow(
+        clippy::new_without_default,
+        reason = "it is told apart by where it is made"
+    )]
+    #[track_caller]
+    pub fn new() -> Self {
         Self {
-            id: Id::ROOT.with(("palette", Id::new(id_salt))),
+            id: Id::ROOT.with(("palette", Id::of_caller())),
             width: 560.0,
             area: None,
             dimmed: None,
@@ -254,10 +259,11 @@ pub struct PaletteRows {
 }
 
 impl PaletteRows {
-    /// `count` rows of the same `height`. Every page of a palette needs an `id_salt` of its own.
-    pub fn new(id_salt: impl Hash, count: usize, height: f32) -> Self {
+    /// `count` rows of the same `height`.
+    #[track_caller]
+    pub fn new(count: usize, height: f32) -> Self {
         Self {
-            id: Id::new(id_salt),
+            id: Id::of_caller(),
             count,
             height,
             start: 0,
@@ -265,6 +271,13 @@ impl PaletteRows {
             empty: String::new(),
             opens_with_tab: false,
         }
+    }
+
+    /// Tells pages apart that are made in the same place in the code, so that each one starts at its
+    /// own first row.
+    pub fn id_salt(mut self, salt: impl Hash) -> Self {
+        self.id = Id::new(salt);
+        self
     }
 
     /// Highlights this row at first.
@@ -658,14 +671,16 @@ mod tests {
             let mut response = None;
 
             self.ctx.run(input, |ui| {
-                response = Palette::new("test").show(ui, true, |palette| {
+                response = Palette::new().show(ui, true, |palette| {
                     if *page == "results" {
                         palette.search(query, "Search");
                     } else if palette.page_header(query, |_| {}) {
                         *page = "results";
                     }
 
-                    let rows = PaletteRows::new(*page, count, 40.0).opens_with_tab();
+                    let rows = PaletteRows::new(count, 40.0)
+                        .id_salt(*page)
+                        .opens_with_tab();
                     palette.rows(&rows, |_, _, _| {})
                 });
             });
@@ -756,9 +771,9 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                Palette::new("test").show(ui, true, |palette| {
+                Palette::new().show(ui, true, |palette| {
                     palette.search(&mut query, "Search");
-                    palette.rows(&PaletteRows::new("results", 20, 40.0), |_, _, _| {});
+                    palette.rows(&PaletteRows::new(20, 40.0), |_, _, _| {});
                     palette.footer(|ui| footer = ui.max_rect());
                 });
             });
@@ -776,7 +791,7 @@ mod tests {
 
             let mut width = 0.0;
             ctx.run(RawInput::default(), |ui| {
-                Palette::new("test")
+                Palette::new()
                     .width(300.0)
                     .show(ui, true, |palette| width = palette.ui().available_width());
             });

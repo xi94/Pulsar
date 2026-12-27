@@ -2,7 +2,7 @@
 
 use crate::style::{Icon, TextStyle};
 use crate::ui::visuals::{LIFT, LIFT_STRONG};
-use crate::ui::{Align2, Pointing, Response, Sense, Ui, Widget};
+use crate::ui::{Align2, Id, Pointing, Response, Sense, Ui, Widget};
 use crate::{Rect, Vec2};
 
 /// One of a few big choices, such as those on the first page of an assistant.
@@ -22,6 +22,7 @@ use crate::{Rect, Vec2};
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct ChoiceRow {
+    id_salt: Id,
     icon: Icon,
     title: String,
     note: String,
@@ -29,8 +30,10 @@ pub struct ChoiceRow {
 
 impl ChoiceRow {
     /// A choice called `title`.
+    #[track_caller]
     pub fn new(icon: Icon, title: impl Into<String>) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             icon,
             title: title.into(),
             note: String::new(),
@@ -62,7 +65,7 @@ impl Widget for ChoiceRow {
         /// The share of the accent in the edge under the pointer.
         const EDGE_ACCENT: f32 = 0.55;
 
-        let id = ui.make_id(("choice", &self.title));
+        let id = ui.widget_id("choice", self.id_salt);
         let size = Vec2::new(ui.available_width(), HEIGHT);
         let response = ui.allocate_with_id(id, size, Sense::CLICK);
         let hover = ui.ctx_mut().animate_bool(id, response.hovered);

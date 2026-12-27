@@ -138,11 +138,12 @@ pub struct Button {
     hangs: bool,
     selected: bool,
     enabled: bool,
-    id_salt: Option<Id>,
+    id_salt: Id,
 }
 
 impl Button {
     /// A quiet button.
+    #[track_caller]
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
@@ -158,26 +159,30 @@ impl Button {
             hangs: false,
             selected: false,
             enabled: true,
-            id_salt: None,
+            id_salt: Id::of_caller(),
         }
     }
 
     /// The one main action on a screen, tinted with the accent.
+    #[track_caller]
     pub fn primary(label: impl Into<String>) -> Self {
         Self::new(label).kind(ButtonKind::Primary)
     }
 
     /// A solid button for dialogs and forms.
+    #[track_caller]
     pub fn neutral(label: impl Into<String>) -> Self {
         Self::new(label).kind(ButtonKind::Neutral)
     }
 
     /// A compact button with an icon, for actions beside a line of text such as "Browse".
+    #[track_caller]
     pub fn tool(icon: Icon, label: impl Into<String>) -> Self {
         Self::new(label).kind(ButtonKind::Tool).icon(icon)
     }
 
     /// A small button with an arrow that leads back to the page called `label`.
+    #[track_caller]
     pub fn back(label: impl Into<String>) -> Self {
         const HEIGHT: f32 = 28.0;
 
@@ -266,9 +271,10 @@ impl Button {
         self
     }
 
-    /// Tells buttons with the same label apart.
+    /// Ties the button to `salt` instead of its place in the code, so it stays the same one when it moves
+    /// in a list.
     pub fn id_salt(mut self, salt: impl Hash) -> Self {
-        self.id_salt = Some(Id::new(salt));
+        self.id_salt = Id::new(salt);
         self
     }
 
@@ -333,10 +339,7 @@ impl Widget for Button {
 
         let height = self.height.unwrap_or(ui.style().spacing.control_height);
 
-        let id = match self.id_salt {
-            Some(salt) => ui.make_id(("button", salt)),
-            None => ui.make_id(("button", &self.label)),
-        };
+        let id = ui.widget_id("button", self.id_salt);
 
         let sense = if self.enabled {
             Sense::CLICK
@@ -547,6 +550,7 @@ pub struct ConfirmButton {
 
 impl ConfirmButton {
     /// A confirm button showing `label` until it is armed.
+    #[track_caller]
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             button: Button::new(label).kind(ButtonKind::Danger),
@@ -556,6 +560,7 @@ impl ConfirmButton {
 
     /// A confirm button without a surface that only turns red once it matters, for a rare action
     /// next to the usual ones.
+    #[track_caller]
     pub fn subtle(label: impl Into<String>, icon: Icon) -> Self {
         Self {
             button: Button::new(label).icon(icon),
@@ -591,8 +596,8 @@ impl ConfirmButton {
         const BAR_HEIGHT: f32 = 1.5;
 
         let label = &self.button.label;
-        let id = ui.make_id(("subtle_confirm", label));
-        let countdown = id.with("confirm");
+        let id = ui.widget_id("button", self.button.id_salt);
+        let countdown = id.with(("confirm", label));
         let left = Countdown::remaining(ui, countdown, TIME_TO_CONFIRM);
 
         let text = if left.is_some() { CONFIRM_LABEL } else { label };
@@ -664,12 +669,14 @@ impl Widget for ConfirmButton {
             return self.show_subtle(ui);
         }
 
-        let salt = Id::new(("confirm", &self.button.label));
-        let countdown = ui.make_id(salt).with("confirm");
+        // A button that starts to say something else has to be confirmed again.
+        let countdown = ui
+            .next_widget_id("button", self.button.id_salt)
+            .with(("confirm", &self.button.label));
 
         // The width stays the same when armed, so nothing next to the button moves.
         let width = self.button.natural_width(ui);
-        let button = self.button.min_width(width).id_salt(salt);
+        let button = self.button.min_width(width);
 
         let Some(left) = Countdown::remaining(ui, countdown, TIME_TO_CONFIRM) else {
             let mut response = ui.add(button);
@@ -711,6 +718,7 @@ impl Widget for ConfirmButton {
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Link {
+    id_salt: Id,
     text: String,
     style: TextStyle,
     colors: Option<(Color, Color)>,
@@ -718,8 +726,10 @@ pub struct Link {
 
 impl Link {
     /// A link in the accent colour.
+    #[track_caller]
     pub fn new(text: impl Into<String>) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             text: text.into(),
             style: TextStyle::Secondary,
             colors: None,
@@ -741,7 +751,7 @@ impl Link {
 
 impl Widget for Link {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
-        let id = ui.make_id(("link", &self.text));
+        let id = ui.widget_id("link", self.id_salt);
         let size = Vec2::new(
             ui.ctx().text_width(self.style, &self.text),
             ui.ctx().line_height(self.style),
@@ -767,16 +777,46 @@ impl Widget for Link {
 
 impl Ui<'_> {
     /// A quiet button.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// if ui.button("Save").clicked() {
+    ///     println!("Saved");
+    /// }
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn button(&mut self, label: impl Into<String>) -> Response {
         self.add(Button::new(label))
     }
 
     /// The button for the one main action on a screen.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// if ui.primary_button("Create account").clicked() {
+    ///     println!("Created");
+    /// }
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn primary_button(&mut self, label: impl Into<String>) -> Response {
         self.add(Button::primary(label))
     }
 
     /// Clickable text in the accent colour.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// if ui.link("What is new?").clicked() {
+    ///     println!("Show the notes");
+    /// }
+    /// # }
+    /// ```
+    #[track_caller]
     pub fn link(&mut self, text: impl Into<String>) -> Response {
         self.add(Link::new(text))
     }

@@ -5,7 +5,7 @@ use std::hash::Hash;
 use crate::containers::{Tile, TileList, TileListResponse};
 use crate::style::{GlassSurface, TextStyle};
 use crate::ui::visuals::HAIR;
-use crate::ui::{Align2, Layout, Painter, Pointing, Sense, Ui};
+use crate::ui::{Align2, Id, Layout, Painter, Pointing, Sense, Ui};
 use crate::{Color, Rect, Vec2};
 
 /// The space between the table's edge and its rows.
@@ -117,7 +117,7 @@ impl<S> Column<S> {
 ///         Column::fixed(48.0).heading("Year").sorts_by(Sort::Year).optional(),
 ///     ];
 ///
-///     let table = Table::new(TileList::rows("albums", 40.0), columns)
+///     let table = Table::new(TileList::rows(40.0), columns)
 ///         .sorted_by(*sort)
 ///         .show(ui, &ids, |row, tile| {
 ///             let (_, title, year) = &albums[tile.index];
@@ -277,7 +277,7 @@ where
 
     /// Shows the headings. Returns what a clicked one sorts by.
     fn show_headings(&self, ui: &mut Ui<'_>, line: Rect, cells: &[Option<Span>]) -> Option<S> {
-        let id = ui.make_id("headings");
+        let id = ui.widget_id("headings", Id::ROOT);
         let mut clicked = None;
 
         for (index, (column, span)) in self.columns.iter().zip(cells).enumerate() {

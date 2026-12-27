@@ -54,8 +54,9 @@ const DISABLED_OPACITY: f32 = 0.45;
 /// }
 /// ```
 ///
-/// Child `Ui`s share their parent's [`Id`] unless given a new one with [`Ui::push_id`], so widget
-/// ids depend on labels and explicit salts, never on how many rows came before.
+/// Widgets are told apart by the place in the code that adds them, and those that a loop adds are
+/// counted. Wrap the rows of a list that can change its order in [`Ui::push_id`], so that focus and
+/// animations move with them.
 pub struct Ui<'a> {
     ctx: &'a mut Context,
     id: Id,
@@ -187,9 +188,22 @@ impl<'a> Ui<'a> {
         self.id.with(salt)
     }
 
-    /// An id for a widget that has no label to be told apart by. It depends on how many such
-    /// widgets came before in this `Ui`, so do not use it for widgets with state that must survive
-    /// rows being added or removed above them.
+    /// The id of a widget that `salt` stands for, usually the place in the code that made it. Widgets
+    /// of one `kind` with the same salt are numbered, so every one of them has an id of its own.
+    pub(crate) fn widget_id(&mut self, kind: &str, salt: Id) -> Id {
+        let id = self.make_id((kind, salt));
+        self.ctx.interaction.number(id)
+    }
+
+    /// The id that [`Ui::widget_id`] will give out next for `kind` and `salt`.
+    pub(crate) fn next_widget_id(&self, kind: &str, salt: Id) -> Id {
+        let id = self.make_id((kind, salt));
+        self.ctx.interaction.next_numbered(id)
+    }
+
+    /// An id for something that keeps nothing between frames that matters, such as a hover fade. It
+    /// depends on how many of them came before in this `Ui`, so it changes when a row is added or
+    /// removed above.
     pub fn next_auto_id(&mut self) -> Id {
         self.auto_ids += 1;
         self.auto_base.with(self.auto_ids)
@@ -290,6 +304,19 @@ impl<'a> Ui<'a> {
     }
 
     /// Enables or disables the widgets added from now on.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { has_proxy: bool, proxy: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.checkbox(&mut self.has_proxy, "Use a proxy");
+    ///
+    /// ui.scope(|ui| {
+    ///     ui.set_enabled(self.has_proxy);
+    ///     ui.text_edit(&mut self.proxy);
+    /// });
+    /// # }}
+    /// ```
     pub fn set_enabled(&mut self, enabled: bool) {
         if self.enabled && !enabled {
             self.opacity *= DISABLED_OPACITY;
@@ -345,6 +372,15 @@ impl<'a> Ui<'a> {
     }
 
     /// Adds empty space along the main axis.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.heading("Settings");
+    /// ui.add_space(12.0);
+    /// ui.label("Everything is saved right away.");
+    /// # }
+    /// ```
     pub fn add_space(&mut self, amount: f32) {
         self.cursor = self.layout.advance(self.cursor, amount);
     }
@@ -602,6 +638,17 @@ impl<'a> Ui<'a> {
     }
 
     /// Runs `add` with widget ids salted by `salt`, for repeated content such as list rows.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Person { id: u32, name: String }
+    /// # struct Form { people: Vec<Person> }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// for person in &mut self.people {
+    ///     ui.push_id(person.id, |ui| ui.text_edit(&mut person.name));
+    /// }
+    /// # }}
+    /// ```
     pub fn push_id<R>(
         &mut self,
         salt: impl Hash,
@@ -636,6 +683,17 @@ impl<'a> Ui<'a> {
     }
 
     /// Lays `add`'s widgets out left to right in a row as tall as a control, vertically centred.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { name: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.horizontal(|ui| {
+    ///     ui.label("Name");
+    ///     ui.text_edit(&mut self.name);
+    /// });
+    /// # }}
+    /// ```
     pub fn horizontal<R>(&mut self, add: impl FnOnce(&mut Ui<'_>) -> R) -> InnerResponse<R> {
         let height = self.ctx.style().spacing.control_height;
         self.horizontal_with_height(height, add)
@@ -672,6 +730,15 @@ impl<'a> Ui<'a> {
     }
 
     /// A full-width row exactly `height` tall. Widgets run left to right, vertically centred.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.row(48.0, |ui| {
+    ///     ui.label("A taller row");
+    /// });
+    /// # }
+    /// ```
     pub fn row<R>(&mut self, height: f32, add: impl FnOnce(&mut Ui<'_>) -> R) -> InnerResponse<R> {
         let available = self.available_rect();
         let region = Rect::new(available.x, available.y, available.w, height);
@@ -689,6 +756,20 @@ impl<'a> Ui<'a> {
     }
 
     /// Lays `add`'s widgets out top to bottom.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.horizontal(|ui| {
+    ///     ui.spinner();
+    ///
+    ///     ui.vertical(|ui| {
+    ///         ui.label("Downloading");
+    ///         ui.weak("12 of 40 files");
+    ///     });
+    /// });
+    /// # }
+    /// ```
     pub fn vertical<R>(&mut self, add: impl FnOnce(&mut Ui<'_>) -> R) -> InnerResponse<R> {
         self.with_layout(Layout::top_down(), add)
     }
@@ -909,6 +990,17 @@ impl<'a> Ui<'a> {
     }
 
     /// A column at most `max_width` wide, centred in the space left.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { name: String }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.centered_column(320.0, |ui| {
+    ///     ui.heading("Sign in");
+    ///     ui.text_edit(&mut self.name);
+    /// });
+    /// # }}
+    /// ```
     pub fn centered_column<R>(
         &mut self,
         max_width: f32,
@@ -1028,6 +1120,15 @@ impl<'a> Ui<'a> {
 
     /// Splits the width left into `count` equal columns `gap` apart and fills each with `add`,
     /// called with the column index.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.columns(2, 12.0, |column, ui| {
+    ///     ui.label(format!("Column {column}"));
+    /// });
+    /// # }
+    /// ```
     pub fn columns(
         &mut self,
         count: usize,
@@ -1225,6 +1326,14 @@ impl<'a> Ui<'a> {
     // ---- Widgets --------------------------------------------------------------------------------
 
     /// Shows a widget in the next place of the layout.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { can_delete: bool }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.add(Button::new("Delete").icon(Icon::Trash).enabled(self.can_delete));
+    /// # }}
+    /// ```
     pub fn add(&mut self, widget: impl Widget) -> Response {
         widget.ui(self)
     }

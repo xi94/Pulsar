@@ -274,3 +274,33 @@ impl Widget for Meter {
         response
     }
 }
+
+impl Ui<'_> {
+    /// A bar filled to `fraction`, 0 to 1.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # struct Form { loaded: u32, total: u32 }
+    /// # impl Form { fn show(&mut self, ui: &mut Ui<'_>) {
+    /// ui.progress_bar(self.loaded as f32 / self.total as f32);
+    /// # }}
+    /// ```
+    pub fn progress_bar(&mut self, fraction: f32) -> Response {
+        self.add(ProgressBar::new(fraction))
+    }
+
+    /// An icon that keeps turning while something is busy.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// # fn show(ui: &mut Ui<'_>) {
+    /// ui.horizontal(|ui| {
+    ///     ui.spinner();
+    ///     ui.label("Loading");
+    /// });
+    /// # }
+    /// ```
+    pub fn spinner(&mut self) -> Response {
+        self.add(Spinner::default())
+    }
+}

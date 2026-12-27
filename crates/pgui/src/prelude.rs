@@ -2,7 +2,7 @@
 
 pub use crate::containers::{
     CentralPanel, Column, FlyoutPanel, Frame, FrameFill, Grid, OptionRow, OptionSpace, OptionsPage,
-    OptionsUi, Pages, Preview, ScrollArea, SidePanel, Table, TableRow, Tile, TileList,
+    OptionsUi, Pages, Preview, ScrollArea, SidePanel, Table, TableRow, Tile, TileList, TitleBar,
 };
 pub use crate::overlays::{
     MenuItem, Modal, Palette, PaletteRows, PaletteUi, Popup, Toast, ToastId,
@@ -11,10 +11,10 @@ pub use crate::widgets::{
     ArrowKeys, ArtLook, Avatar, AvatarOrnament, Banner, Button, ButtonKind, CaretSample, Checkbox,
     Chip, ChoiceRow, ColorPicker, ColorSwatch, ConfirmButton, Dropdown, FactRow, FieldLabel,
     FontPicker, Gallery, HeroArt, IconButton, IconImage, IconSwitch, Image, Intro, IntroLogo,
-    KeyHint, Keycaps, Label, Leading, Link, Meter, NavList, Notes, Notice, PictureTile,
+    KeyHint, Keycaps, Label, Leading, Link, ListBox, Meter, NavList, Notes, Notice, PictureTile,
     ProgressBar, Rail, RailButton, RailItem, RailStatus, Remark, RevealButton, Segmented,
-    SelectableTile, Separator, Skeleton, Slider, Spinner, Stepper, TaskRow, TaskStatus, TextEdit,
-    TextLine, TextTone, TitleBlock, Toggle, ToggleTile, UndoButton, ValueFormat, WindowControls,
+    SelectableTile, Separator, Skeleton, Slider, SliderKind, Spinner, Stepper, TaskRow, TaskStatus,
+    TextEdit, TextLine, TextTone, TitleBlock, Toggle, ToggleTile, UndoButton, WindowControls,
 };
 pub use crate::{
     Align, Align2, App, AppContext, AppOptions, BackgroundStyle, CaretShape, Choice, Color,

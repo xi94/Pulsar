@@ -66,7 +66,7 @@ impl FormDialog {
             self.is_open = false;
         }
 
-        let dialog = Modal::new("account_form")
+        let dialog = Modal::new()
             .width(WIDTH)
             .padding(0.0)
             .spacing(0.0)

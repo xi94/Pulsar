@@ -4,7 +4,7 @@ use crate::geometry::lerp;
 use crate::graphics::{Gradient, Texture, UvRect};
 use crate::style::TextStyle;
 use crate::ui::visuals::HAIR_STRONG;
-use crate::ui::{Align2, Painter, Sense, Ui};
+use crate::ui::{Align2, Id, Painter, Sense, Ui};
 use crate::{Color, Rect, Vec2};
 
 /// The labels of what can be done with a picture.
@@ -38,6 +38,7 @@ const ICON_GAP: f32 = 6.0;
 #[derive(Debug, Clone)]
 #[must_use = "show it with `.show(ui, ...)`"]
 pub struct PictureTile<'a> {
+    id_salt: Id,
     title: &'a str,
     picture: Option<Texture>,
     focus: Vec2,
@@ -48,8 +49,10 @@ pub struct PictureTile<'a> {
 
 impl<'a> PictureTile<'a> {
     /// A tile called `title`. Without a picture it is plain.
+    #[track_caller]
     pub fn new(title: &'a str, picture: Option<Texture>) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             title,
             picture,
             focus: Vec2::new(0.5, 0.5),
@@ -112,7 +115,7 @@ impl<'a> PictureTile<'a> {
         const VEIL: f32 = 0.45;
 
         let area = ui.allocate_space(size);
-        let id = ui.make_id(("picture_tile", self.title));
+        let id = ui.widget_id("picture_tile", self.id_salt);
         let mut chosen = None;
 
         let tile = ui.interact(area, id, Sense::CLICK);

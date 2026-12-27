@@ -3,6 +3,9 @@
 //! Each widget is a builder: configure it, then add it with [`Ui::add`](crate::Ui::add) and check
 //! the returned [`Response`](crate::Response). The common ones also have shortcuts on
 //! [`Ui`](crate::Ui), such as `ui.button("Save")` and `ui.toggle(&mut enabled)`.
+//!
+//! A widget that edits something takes it as `&mut`, and is told apart from others by its place in
+//! the code. No names or ids are needed, not even in a loop.
 
 mod avatar;
 mod banner;
@@ -23,11 +26,13 @@ mod intro;
 mod keycaps;
 mod label;
 mod list_arrow;
+mod list_box;
 mod list_cursor;
 mod nav_list;
 mod notes;
 mod notice;
 mod number_field;
+mod option_list;
 mod picker_button;
 mod picture_tile;
 mod progress;
@@ -62,6 +67,7 @@ pub use image::Image;
 pub use intro::{Intro, IntroLogo};
 pub use keycaps::{ArrowKeys, KeyHint, Keycaps};
 pub use label::{Label, TextTone};
+pub use list_box::ListBox;
 pub use list_cursor::ListCursor;
 pub use nav_list::NavList;
 pub use notes::Notes;
@@ -72,7 +78,7 @@ pub use rail::{Rail, RailButton, RailItem, RailResponse, RailStatus};
 pub use segmented::{IconSwitch, Segmented};
 pub use separator::Separator;
 pub use skeleton::Skeleton;
-pub use slider::{Slider, ValueFormat};
+pub use slider::{Slider, SliderKind};
 pub use stepper::Stepper;
 pub use task_row::{TaskRow, TaskStatus};
 pub use text_edit::{CaretSample, RevealButton, TextEdit, TextEditResponse};
@@ -84,3 +90,5 @@ pub use window::{WINDOW_BUTTON, WindowControls};
 pub(crate) use button::CONFIRM_LABEL;
 pub(crate) use keycaps::{keycaps_size, paint_keycaps};
 pub(crate) use progress::{EDGE_BAR, paint_edge_progress};
+pub(crate) use slider::SLIDER_HEIGHT;
+pub(crate) use stepper::STEPPER_HEIGHT;

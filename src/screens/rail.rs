@@ -154,7 +154,7 @@ impl RailView<'_> {
             picture: self.art.get(&Picture::GameIcon(game)),
         });
 
-        let rail = Rail::new("games", items, self.selected)
+        let rail = Rail::new(items, self.selected)
             .selection_shown(self.library_shown)
             .show(ui);
 

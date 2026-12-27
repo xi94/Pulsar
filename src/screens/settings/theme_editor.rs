@@ -134,7 +134,7 @@ impl ThemeEditor {
             return;
         };
 
-        let dialog = Modal::new("theme_editor")
+        let dialog = Modal::new()
             .width(WIDTH)
             .padding(0.0)
             .spacing(0.0)
@@ -327,11 +327,11 @@ impl Draft {
         let across = Layout::left_to_right();
 
         ui.allocate_ui(Vec2::new(width, FIELD_HEIGHT), across, |ui| {
-            let scenes = PreviewScene::labelled();
-            ui.add(Segmented::new("scene", &mut self.preview.scene, scenes));
+            let scenes = PreviewScene::ALL;
+            ui.add(Segmented::new(&mut self.preview.scene, scenes));
 
             ui.with_layout(Layout::right_to_left(), |ui| {
-                ui.add(Segmented::new("mode", &mut self.is_light, modes));
+                ui.add(Segmented::new(&mut self.is_light, modes));
             });
         });
     }
@@ -460,7 +460,7 @@ impl Draft {
 const COLOR_GAP: f32 = 10.0;
 
 fn base_choice(family: &mut ThemeFamily) -> Dropdown<'_, ThemeFamily> {
-    Dropdown::new("base", family, ThemeFamily::labelled())
+    Dropdown::new(family, ThemeFamily::ALL)
         .name("Based on")
         .height(FIELD_HEIGHT)
 }
@@ -494,8 +494,8 @@ fn show_color(ui: &mut Ui<'_>, theme: &Theme, palette: &mut Palette, part: Theme
         ui.set_spacing(COLOR_GAP);
 
         // It opens away from the preview, which people watch while they pick.
-        let picker = ColorPicker::new(part.id(), &mut color);
-        ui.add(picker.opaque().from_left());
+        let picker = ColorPicker::new(&mut color).opaque().from_left();
+        ui.push_id(part.id(), |ui| ui.add(picker));
         ui.add(Label::new(part.label()).style(TextStyle::Secondary));
 
         ui.with_layout(Layout::right_to_left(), |ui| {
@@ -527,6 +527,7 @@ fn is_readable(theme: &Theme) -> bool {
 // ---- Sharing ------------------------------------------------------------------------------------
 
 /// A button with a menu of places. Returns the one that was chosen.
+#[track_caller]
 fn show_share_menu(
     ui: &mut Ui<'_>,
     label: &str,

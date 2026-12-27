@@ -1,7 +1,5 @@
 //! Dialogs: a sheet in the middle of the window that blocks everything behind it.
 
-use std::hash::Hash;
-
 use crate::containers::{Frame, ScrollArea};
 use crate::geometry::{fair_shares, lerp};
 use crate::input::{CursorKind, Key};
@@ -37,13 +35,13 @@ pub struct ModalResponse<R> {
 /// A dialog over a dimmed and blurred window.
 ///
 /// Show it in every frame and say whether it is open. It fades in and out by itself, so the
-/// application only keeps the flag.
+/// application only keeps the flag. What does not fit in the window scrolls.
 ///
 /// ```
 /// use pgui::prelude::*;
 ///
 /// fn rename_dialog(ui: &mut Ui<'_>, is_open: &mut bool, name: &mut String) {
-///     let dialog = Modal::new("rename").width(360.0).show(ui, *is_open, |ui| {
+///     let dialog = Modal::new().width(360.0).show(ui, *is_open, |ui| {
 ///         ui.heading("Rename");
 ///         ui.text_edit(name);
 ///         ui.primary_button("Save").clicked()
@@ -70,10 +68,15 @@ pub struct Modal {
 }
 
 impl Modal {
-    /// A dialog that remembers its animation under `id_salt`.
-    pub fn new(id_salt: impl Hash) -> Self {
+    /// A dialog 420 pixels wide.
+    #[allow(
+        clippy::new_without_default,
+        reason = "it is told apart by where it is made"
+    )]
+    #[track_caller]
+    pub fn new() -> Self {
         Self {
-            id: Id::ROOT.with(("modal", Id::new(id_salt))),
+            id: Id::ROOT.with(("modal", Id::of_caller())),
             width: 420.0,
             padding: 20.0,
             spacing: 10.0,
@@ -155,7 +158,7 @@ impl Modal {
 
         let covered = self.dimmed.unwrap_or(area);
 
-        let (inner, sheet, clicked_outside) =
+        let (inner, natural_height, clicked_outside) =
             ui.on_layer(Layer::Foreground, self.id, covered, |ui| {
                 ui.multiply_opacity(shown);
                 ui.set_inert(!is_open);
@@ -169,7 +172,7 @@ impl Modal {
                 ui.painter().dialog_backdrop(covered, 1.0);
 
                 // It grows around its middle, which the height it had last frame gives away.
-                let height = self.last_height(ui).unwrap_or(region.h);
+                let height = self.last_height(ui).unwrap_or(region.h).min(region.h);
                 let scale = if self.grows {
                     lerp(START_SCALE, 1.0, shown)
                 } else {
@@ -177,14 +180,14 @@ impl Modal {
                 };
 
                 let place = region.with_size(region.w, height);
-                let (inner, sheet) = ui
+                let (inner, natural_height) = ui
                     .child(place, Layout::top_down())
                     .zoomed(scale, |ui| self.show_sheet(ui, region, add));
 
-                (inner, sheet, backdrop.clicked())
+                (inner, natural_height, backdrop.clicked())
             });
 
-        self.remember_height(ui, sheet.h);
+        self.remember_height(ui, natural_height);
 
         Some(ModalResponse {
             inner,
@@ -213,13 +216,14 @@ impl Modal {
         Rect::new(centered.x, top, width, room.bottom() - top)
     }
 
-    /// Lays out the contents and draws the sheet behind them. Returns the sheet's area.
+    /// Lays out the contents and draws the sheet behind them. Returns the height that the sheet needs
+    /// for all of them.
     fn show_sheet<R>(
         &self,
         ui: &mut Ui<'_>,
         region: Rect,
         add: impl FnOnce(&mut Ui<'_>) -> R,
-    ) -> (R, Rect) {
+    ) -> (R, f32) {
         // The first frame only measures, since the sheet cannot be centred yet.
         if self.last_height(ui).is_none() {
             ui.multiply_opacity(0.0);
@@ -233,12 +237,18 @@ impl Modal {
             .with_spacing(self.spacing);
 
         let mut column = ui.child(region.inset(self.padding), layout);
-        let inner = add(&mut column);
-        let used = column.min_rect();
+        let contents = ScrollArea::vertical()
+            .id_salt(self.id)
+            .layout(layout)
+            .fit_contents()
+            .bleed(self.padding)
+            .unclipped_when_fitting()
+            .show(&mut column, add);
+
         drop(column);
 
-        let height = used.bottom() + self.padding - region.y;
-        let sheet = region.with_size(region.w, height);
+        let around = self.padding * 2.0;
+        let sheet = region.with_size(region.w, contents.viewport.h + around);
 
         let radius = ui.style().radii.panel;
         ui.fill_background(background, |painter| {
@@ -248,7 +258,7 @@ impl Modal {
 
         let _ = ui.fill_interaction(blocker, sheet, self.id.with("sheet"), Sense::HOVER);
 
-        (inner, sheet)
+        (contents.inner, contents.content_height + around)
     }
 
     fn last_height(&self, ui: &Ui<'_>) -> Option<f32> {
@@ -275,6 +285,7 @@ impl Modal {
 impl Ui<'_> {
     /// The part of a dialog between its heading and its [footer](Ui::dialog_footer), which scrolls
     /// when the window is too low for all of it. `footer` is the footer's height.
+    #[track_caller]
     pub fn dialog_body<R>(
         &mut self,
         footer: f32,
@@ -305,7 +316,7 @@ impl Ui<'_> {
     /// use pgui::prelude::*;
     ///
     /// fn delete_dialog(ui: &mut Ui<'_>, is_open: bool) {
-    ///     Modal::new("delete").padding(0.0).show(ui, is_open, |ui| {
+    ///     Modal::new().padding(0.0).show(ui, is_open, |ui| {
     ///         Frame::none().margin(Margin::same(20.0)).show(ui, |ui| {
     ///             ui.label("Delete this file?");
     ///         });
@@ -347,7 +358,7 @@ impl Ui<'_> {
     /// use pgui::prelude::*;
     ///
     /// fn restart_dialog(ui: &mut Ui<'_>, is_open: &mut bool) {
-    ///     Modal::new("restart").padding(0.0).show(ui, *is_open, |ui| {
+    ///     Modal::new().padding(0.0).show(ui, *is_open, |ui| {
     ///         Frame::none().margin(Margin::same(20.0)).show(ui, |ui| ui.label("Restart now?"));
     ///
     ///         let buttons = vec![Button::neutral("Later"), Button::primary("Restart")];
@@ -476,7 +487,7 @@ mod tests {
             ctx.run(input, |ui| {
                 ui.window_drag_area(TITLE_BAR);
                 ui.put(Rect::new(0.0, 0.0, 60.0, 32.0), Button::new("Covered"));
-                Modal::new("question").show(ui, true, |ui| ui.label("Really?"));
+                Modal::new().show(ui, true, |ui| ui.label("Really?"));
             });
         }
 
@@ -487,8 +498,8 @@ mod tests {
 
     #[test]
     fn a_click_beside_a_dialog_closes_it_unless_it_should_stay() {
-        assert!(click_beside(Modal::new("question")));
-        assert!(!click_beside(Modal::new("question").closes_beside(false)));
+        assert!(click_beside(Modal::new()));
+        assert!(!click_beside(Modal::new().closes_beside(false)));
     }
 
     #[test]
@@ -506,7 +517,7 @@ mod tests {
 
             let mut width = 0.0;
             ctx.run(input, |ui| {
-                Modal::new("question")
+                Modal::new()
                     .width(WIDTH)
                     .padding(0.0)
                     .show(ui, true, |ui| width = ui.available_width());
@@ -532,12 +543,9 @@ mod tests {
 
             let mut middle = 0.0;
             let output = ctx.run(input, |ui| {
-                Modal::new("question")
-                    .padding(0.0)
-                    .growing()
-                    .show(ui, true, |ui| {
-                        middle = ui.allocate_space(Vec2::new(100.0, height)).center().y;
-                    });
+                Modal::new().padding(0.0).growing().show(ui, true, |ui| {
+                    middle = ui.allocate_space(Vec2::new(100.0, height)).center().y;
+                });
             });
 
             (output.is_provisional, middle)
@@ -572,7 +580,7 @@ mod tests {
             };
 
             ctx.run(input, |ui| {
-                Modal::new("terms").padding(0.0).show(ui, true, |ui| {
+                Modal::new().padding(0.0).show(ui, true, |ui| {
                     ui.dialog_body(FOOTER, Margin::same(10.0), |ui| {
                         for line in 0..200 {
                             ui.label(format!("Line {line}"));

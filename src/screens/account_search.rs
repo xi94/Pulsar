@@ -112,7 +112,7 @@ impl AccountSearch {
         window: Rect,
         commands: &mut Commands,
     ) {
-        let palette = Palette::new("account_search")
+        let palette = Palette::new()
             .within(area)
             .dim(window)
             .show(ui, self.is_open, |palette| {
@@ -152,7 +152,7 @@ impl AccountSearch {
             "No accounts match"
         };
 
-        let rows = PaletteRows::new("results", results.len(), height)
+        let rows = PaletteRows::new(results.len(), height)
             .empty_text(empty_text)
             .opens_with_tab();
 
@@ -196,7 +196,7 @@ impl AccountSearch {
 
         let line = palette.ui().ctx().line_height(TextStyle::Body);
         let first_game = Action::GENERAL.len();
-        let rows = PaletteRows::new("actions", actions.len(), MIN_HEIGHT.max(line + TEXT_ROOM))
+        let rows = PaletteRows::new(actions.len(), MIN_HEIGHT.max(line + TEXT_ROOM))
             .start_at(first_game)
             .split_before(first_game);
 

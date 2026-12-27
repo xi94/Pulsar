@@ -27,7 +27,7 @@ pub(super) fn show_window(
 ) -> WindowEvent {
     const WIDTH: f32 = 460.0;
 
-    let dialog = Modal::new("update_window")
+    let dialog = Modal::new()
         .width(WIDTH)
         .padding(0.0)
         .spacing(0.0)

@@ -31,7 +31,7 @@ impl Options<'_, '_> {
             ));
 
         page.gallery(pattern, &mut settings.pattern, defaults.pattern, |picked| {
-            Gallery::new("pattern", picked, BackgroundStyle::ALL, |pattern, size| {
+            Gallery::new(picked, BackgroundStyle::ALL, |pattern, size| {
                 SelectableTile::pattern(pattern.label(), pattern, size)
             })
         });
@@ -44,10 +44,8 @@ impl Options<'_, '_> {
 
         page.slider(
             strength,
-            &mut settings.pattern_strength,
+            Slider::new(&mut settings.pattern_strength, SHARE),
             defaults.pattern_strength,
-            SHARE,
-            ValueFormat::Percent,
         );
 
         let size = OptionRow::new("Size")
@@ -57,10 +55,8 @@ impl Options<'_, '_> {
 
         page.slider(
             size,
-            &mut settings.pattern_size,
+            Slider::new(&mut settings.pattern_size, PATTERN_SIZE).kind(SliderKind::Multiply),
             defaults.pattern_size,
-            PATTERN_SIZE,
-            ValueFormat::Multiplier(2),
         );
 
         let place = OptionRow::new("Show on")
@@ -73,7 +69,7 @@ impl Options<'_, '_> {
             place,
             &mut settings.pattern_place,
             defaults.pattern_place,
-            PatternPlace::labelled(),
+            PatternPlace::ALL,
         );
 
         let has_banner = settings.show_banners && settings.pattern_place != PatternPlace::Settings;
@@ -107,10 +103,8 @@ impl Options<'_, '_> {
 
         page.slider(
             strength,
-            &mut settings.light_strength,
+            Slider::new(&mut settings.light_strength, SHARE),
             defaults.light_strength,
-            SHARE,
-            ValueFormat::Percent,
         );
 
         let grain = OptionRow::new("Grain")
@@ -126,10 +120,8 @@ impl Options<'_, '_> {
 
         page.slider(
             strength,
-            &mut settings.grain_strength,
+            Slider::new(&mut settings.grain_strength, SHARE),
             defaults.grain_strength,
-            SHARE,
-            ValueFormat::Percent,
         );
     }
 
@@ -148,7 +140,7 @@ impl Options<'_, '_> {
             weather,
             &mut settings.weather,
             defaults.weather,
-            Weather::labelled(),
+            Weather::ALL,
         );
 
         let picked = settings.weather;
@@ -162,42 +154,32 @@ impl Options<'_, '_> {
 
         page.slider(
             detail("Amount").keywords("weather snow rain density more less many few heavy"),
-            &mut look.amount,
+            Slider::new(&mut look.amount, WEATHER_AMOUNT).kind(SliderKind::Multiply),
             usual.amount,
-            WEATHER_AMOUNT,
-            ValueFormat::Multiplier(2),
         );
 
         page.slider(
             detail("Size").keywords("weather snow rain flakes drops large small scale"),
-            &mut look.size,
+            Slider::new(&mut look.size, WEATHER_SIZE).kind(SliderKind::Multiply),
             usual.size,
-            WEATHER_SIZE,
-            ValueFormat::Multiplier(2),
         );
 
         page.slider(
             detail("Speed").keywords("weather snow rain falling fast slow"),
-            &mut look.speed,
+            Slider::new(&mut look.speed, WEATHER_SPEED).kind(SliderKind::Multiply),
             usual.speed,
-            WEATHER_SPEED,
-            ValueFormat::Multiplier(2),
         );
 
         page.slider(
             detail("Direction").keywords("weather snow rain angle lean slant"),
-            &mut look.angle,
+            Slider::new(&mut look.angle, WEATHER_ANGLE).kind(SliderKind::Degrees),
             usual.angle,
-            WEATHER_ANGLE,
-            ValueFormat::Degrees,
         );
 
         page.slider(
             detail("Wind").keywords("weather snow rain gusts blow storm drift calm"),
-            &mut look.wind,
+            Slider::new(&mut look.wind, SHARE),
             usual.wind,
-            SHARE,
-            ValueFormat::Percent,
         );
     }
 
@@ -243,7 +225,7 @@ impl Options<'_, '_> {
             .map(|&game| tile_of(game).natural_width(page.ui()))
             .fold(MIN_WIDTH, f32::max);
 
-        let grid = Grid::new("banners", tile_width, HEIGHT)
+        let grid = Grid::new(tile_width, HEIGHT)
             .gap(10.0)
             .balanced(Game::ALL.len());
 
