@@ -1,8 +1,8 @@
 //! [`Preview`]: a look at something without being able to use it.
 
 use crate::style::Theme;
-use crate::style::visuals::HAIR;
 use crate::ui::Ui;
+use crate::ui::visuals::HAIR;
 use crate::{Rect, Vec2};
 
 /// A window onto widgets that are only looked at, such as a sample of a page beside the options

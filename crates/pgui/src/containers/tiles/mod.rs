@@ -12,12 +12,12 @@ use selection::Picker;
 use crate::animation::{MAX_ENTRANCE_STEP, STANDARD_SECONDS, ease_out_cubic};
 use crate::color::to_alpha;
 use crate::containers::scroll_area::ScrollView;
-use crate::containers::{Grid, GridLayout, Margin, ScrollArea};
+use crate::containers::{Grid, GridLayout, ScrollArea};
 use crate::input::{CursorKind, Key};
-use crate::style::visuals::{HAIR, HAIR_STRONG, LIFT};
 use crate::style::{GlassSurface, Radii, Theme};
+use crate::ui::visuals::{HAIR, HAIR_STRONG, LIFT};
 use crate::ui::{Highlight, Id, Layout, Painter, Response, Sense, Ui};
-use crate::{Rect, Vec2};
+use crate::{Margin, Rect, Vec2};
 
 const DRAG_THRESHOLD: f32 = 4.0;
 const LIFT_GROWTH: f32 = 0.015;

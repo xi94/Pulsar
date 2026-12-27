@@ -4,8 +4,7 @@
 //! presses outside it or hits Escape. The widgets inside close it when they are chosen.
 
 use crate::input::Key;
-use crate::style::visuals;
-use crate::ui::{Context, Id, Layer, Layout, Response, Sense, Ui};
+use crate::ui::{Context, Id, Layer, Layout, Response, Sense, Ui, visuals};
 use crate::{Rect, Vec2};
 
 const ANCHOR_GAP: f32 = 6.0;

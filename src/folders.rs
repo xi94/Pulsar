@@ -3,15 +3,13 @@
 use std::env;
 use std::path::PathBuf;
 
-use crate::identity::NAME;
-
 /// Overrides the data folder, for trying things out next to the real accounts.
 const OVERRIDE: &str = "PULSAR_DATA_DIR";
 
 /// The folder for the settings, the vault and the logs, or `None` when the system does not say
-/// where the user's files belong.
-pub(crate) fn data_folder() -> Option<PathBuf> {
-    chosen_data_folder().or_else(|| user_data_folder().map(|folder| folder.join(NAME)))
+/// where the user's files belong. It is called `name`, unless another one was chosen for this run.
+pub(crate) fn data_folder(name: &str) -> Option<PathBuf> {
+    chosen_data_folder().or_else(|| user_data_folder().map(|folder| folder.join(name)))
 }
 
 /// The folder that was set for this run, if it is not to use the user's own.

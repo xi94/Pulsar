@@ -1,17 +1,17 @@
-//! The renderer: puts a [`DrawList`] on the window through one of the system's graphics APIs.
+//! The renderer: puts a [`DrawList`](crate::DrawList) on the window through one of the system's graphics
+//! APIs.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::time::{Duration, Instant};
 
+use crate::Choice;
 use crate::error::{Error, Result};
-use crate::graphics::DrawList;
 use crate::graphics::texture::{ImageData, TexelRect, Texture, TextureHost, TextureId};
 use crate::render::backend::{Backend, SurfaceId, SurfaceTarget};
+use crate::render::frame::{Frame, FrameStatus};
 use crate::render::pacing::Pacing;
-use crate::render::plan::{Backdrop, FrameSize};
-use crate::weather::{Particle, WeatherKind};
-use crate::{Choice, Color};
+use crate::render::plan::FrameSize;
 
 /// A device that is lost sooner than this after its start will most likely be lost again.
 const RELIABLE_AFTER: Duration = Duration::from_secs(10);
@@ -26,13 +26,15 @@ pub enum GraphicsApi {
     /// Vulkan, which needs a driver with version 1.3. Only Windows offers it as a choice of its own.
     Vulkan,
 
-    /// OpenGL, for drivers that have trouble with the native one. macOS does not offer it.
+    /// OpenGL, for drivers that have trouble with the native one. macOS has no choice but its own.
     OpenGl,
 }
 
 impl Choice for GraphicsApi {
     const ALL: &'static [Self] = if cfg!(windows) {
         &[Self::Native, Self::Vulkan, Self::OpenGl]
+    } else if cfg!(target_os = "macos") {
+        &[Self::Native]
     } else {
         &[Self::Native, Self::OpenGl]
     };
@@ -75,60 +77,6 @@ impl GraphicsApi {
     }
 }
 
-/// Settings of the renderer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RendererSettings {
-    /// The API to try first. The others are tried if it fails.
-    pub preferred_api: GraphicsApi,
-
-    /// Whether to wait for the display's refresh. Without it frames may tear.
-    pub vsync: bool,
-
-    /// The number of frames the GPU may queue. 1 gives the lowest input latency.
-    pub frame_latency: u32,
-}
-
-impl Default for RendererSettings {
-    fn default() -> Self {
-        Self {
-            preferred_api: GraphicsApi::Native,
-            vsync: true,
-            frame_latency: 1,
-        }
-    }
-}
-
-/// The outcome of [`Renderer::render`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FrameStatus {
-    /// The frame is on its way to the screen.
-    Presented,
-
-    /// The frame was dropped, for example because the window was resizing or minimized. Draw again
-    /// once the window changes.
-    Skipped,
-}
-
-/// Everything the renderer needs to draw one frame.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Frame<'a> {
-    /// The finished geometry.
-    pub draw_list: &'a DrawList,
-
-    /// The colour the frame is cleared to before drawing. Only transparent windows use its alpha.
-    pub clear_color: Color,
-
-    /// The look of the window background.
-    pub backdrop: Backdrop,
-
-    /// The weather between the window background and everything else.
-    pub weather: Option<(WeatherKind, &'a [Particle])>,
-
-    /// Whether only the weather is different from the frame before, so the rest is not uploaded
-    /// again.
-    pub only_weather_moved: bool,
-}
-
 /// Draws the application's windows. Which graphics API does it is decided when it starts.
 ///
 /// All windows share one device, so a texture that was uploaded once can be drawn in any of them.
@@ -136,13 +84,17 @@ pub(crate) struct Renderer {
     /// Empty once the graphics device was lost, until [`restart`](Renderer::restart).
     backend: Option<Box<dyn Backend>>,
 
+    /// The API to try first. The others are tried if it fails.
+    preferred_api: GraphicsApi,
+
+    /// The API that is in use.
     api: GraphicsApi,
+
     started_at: Instant,
 
     /// The APIs that started, but lost their device right after.
     unreliable: HashSet<GraphicsApi>,
 
-    settings: RendererSettings,
     surfaces: HashMap<SurfaceId, SurfaceTarget>,
     next_surface: u32,
 
@@ -166,28 +118,32 @@ impl fmt::Debug for Renderer {
 }
 
 impl Renderer {
-    /// Starts the renderer for `main`, trying the preferred API first and the others if it fails.
+    /// Starts the renderer for `main`, trying `preferred_api` first and the others if it fails.
     ///
     /// # Errors
     ///
     /// Fails when no API can draw into the window.
-    pub(crate) fn new(main: SurfaceTarget, settings: RendererSettings) -> Result<Self> {
-        let mut renderer = Self {
+    pub(crate) fn new(main: SurfaceTarget, preferred_api: GraphicsApi) -> Result<Self> {
+        let mut renderer = Self::unstarted(preferred_api);
+        renderer.surfaces.insert(SurfaceId::MAIN, main);
+        renderer.restart()?;
+
+        Ok(renderer)
+    }
+
+    fn unstarted(preferred_api: GraphicsApi) -> Self {
+        Self {
             backend: None,
-            api: settings.preferred_api,
+            preferred_api,
+            api: preferred_api,
             started_at: Instant::now(),
             unreliable: HashSet::new(),
-            settings,
-            surfaces: HashMap::from([(SurfaceId::MAIN, main)]),
+            surfaces: HashMap::new(),
             next_surface: SurfaceId::MAIN.0 + 1,
             resized: HashSet::new(),
             has_geometry_of: None,
             pacing: Pacing::default(),
-        };
-
-        renderer.restart()?;
-
-        Ok(renderer)
+        }
     }
 
     /// Starts again after the graphics device was lost. Every texture has to be uploaded anew, and
@@ -203,7 +159,7 @@ impl Renderer {
         self.has_geometry_of = None;
 
         let mut started = Err(Error::NoGraphicsDevice);
-        for api in self.settings.preferred_api.start_order(&self.unreliable) {
+        for api in self.preferred_api.start_order(&self.unreliable) {
             started = self.start(api);
 
             let Err(error) = &started else {
@@ -221,11 +177,9 @@ impl Renderer {
 
     fn start(&mut self, api: GraphicsApi) -> Result<()> {
         let main = &self.surfaces[&SurfaceId::MAIN];
-        let backend = super::start_backend(api, main, self.settings).map_err(|source| {
-            Error::StartGraphics {
-                api: api.name(),
-                source,
-            }
+        let backend = super::start_backend(api, main).map_err(|source| Error::StartGraphics {
+            api: api.name(),
+            source,
         })?;
 
         tracing::info!(
@@ -342,7 +296,7 @@ impl Renderer {
         let has_geometry = self.has_geometry_of == Some(surface);
         let frame = Frame {
             only_weather_moved: frame.only_weather_moved && has_geometry,
-            ..*frame
+            ..frame.for_window(target.is_transparent)
         };
 
         let is_resized = self.resized.remove(&surface);
@@ -353,7 +307,7 @@ impl Renderer {
         };
 
         // The next size may be there already, and a window that waits falls behind the mouse.
-        let waits = self.settings.vsync && !is_resized && self.pacing.has_to_wait(surface);
+        let waits = !is_resized && self.pacing.has_to_wait(surface);
         let result = ready.and_then(|()| backend.render(surface, &frame, target.size, waits));
 
         // A skipped frame may not have got as far as uploading its geometry.
@@ -375,6 +329,13 @@ impl Renderer {
 
         result.map_err(Error::DeviceLost)
     }
+
+    /// The pixels of the last frame in a window, from the top left on.
+    #[cfg(all(test, windows))]
+    pub(super) fn picture(&mut self, surface: SurfaceId) -> Result<Vec<[u8; 4]>> {
+        let backend = self.backend.as_mut().ok_or(Error::NoGraphicsDevice)?;
+        backend.picture(surface).map_err(Error::DeviceLost)
+    }
 }
 
 impl TextureHost for Renderer {
@@ -386,7 +347,14 @@ impl TextureHost for Renderer {
         }
 
         let backend = self.backend.as_mut().ok_or(Error::NoGraphicsDevice)?;
-        let id = backend.create_texture(image)?;
+        if width.max(height) > backend.max_texture_extent() {
+            return Err(Error::TextureTooLarge { width, height });
+        }
+
+        let id = backend
+            .create_texture(image)
+            .map_err(Error::CreateTexture)?;
+
         Ok(Texture { id, width, height })
     }
 
@@ -412,10 +380,84 @@ impl TextureHost for Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::GraphicsError;
+
+    /// The largest image that a [`SmallCard`] takes.
+    const EXTENT: u32 = 8;
+
+    /// A graphics card with next to no memory, which can't draw at all.
+    struct SmallCard;
+
+    impl Backend for SmallCard {
+        fn adapter_name(&self) -> &'static str {
+            "a small card"
+        }
+
+        fn open_surface(&mut self, _: SurfaceId, _: &SurfaceTarget) -> Result<(), GraphicsError> {
+            Ok(())
+        }
+
+        fn close_surface(&mut self, _: SurfaceId) {}
+
+        fn resize(&mut self, _: SurfaceId, _: FrameSize) -> Result<(), GraphicsError> {
+            Ok(())
+        }
+
+        fn render(
+            &mut self,
+            _: SurfaceId,
+            _: &Frame<'_>,
+            _: FrameSize,
+            _: bool,
+        ) -> Result<FrameStatus, GraphicsError> {
+            Ok(FrameStatus::Skipped)
+        }
+
+        fn max_texture_extent(&self) -> u32 {
+            EXTENT
+        }
+
+        fn create_texture(&mut self, _: &ImageData) -> Result<TextureId, GraphicsError> {
+            Ok(TextureId::from_raw(0))
+        }
+
+        fn update_texture(&mut self, _: TextureId, _: TexelRect, _: &[u8]) {}
+
+        fn destroy_texture(&mut self, _: TextureId) {}
+
+        #[cfg(windows)]
+        fn picture(&mut self, _: SurfaceId) -> Result<Vec<[u8; 4]>, GraphicsError> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn images_that_the_card_can_not_hold_are_refused() {
+        let mut renderer = Renderer::unstarted(GraphicsApi::Native);
+        renderer.backend = Some(Box::new(SmallCard));
+
+        let mut upload = |width: u32, height: u32| {
+            let pixels = vec![0; (width * height) as usize * 4];
+            renderer.create_texture(&ImageData::new(width, height, pixels))
+        };
+
+        assert!(upload(EXTENT, EXTENT).is_ok());
+
+        for (width, height) in [(EXTENT + 1, 1), (1, EXTENT + 1)] {
+            let refused = upload(width, height);
+            assert!(matches!(refused, Err(Error::TextureTooLarge { .. })));
+        }
+    }
+
+    #[test]
+    fn only_macos_leaves_no_choice() {
+        let has_choice = GraphicsApi::ALL.len() > 1;
+        assert_eq!(has_choice, !cfg!(target_os = "macos"));
+    }
 
     #[test]
     fn an_api_that_keeps_failing_makes_way_for_the_others() {
-        let preferred = GraphicsApi::OpenGl;
+        let preferred = *GraphicsApi::ALL.last().expect("every system has an API");
         let order = preferred.start_order(&HashSet::new());
         assert_eq!(order.first(), Some(&preferred));
         assert_eq!(order.len(), GraphicsApi::ALL.len());

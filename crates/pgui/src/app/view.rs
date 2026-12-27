@@ -2,13 +2,14 @@
 
 use std::time::Instant;
 
+use super::input_method::InputMethod;
 use super::schedule::NextFrame;
 use crate::Result;
 use crate::graphics::ImageData;
 use crate::input::InputEvent;
 use crate::platform::Window;
 use crate::render::{Backdrop, Frame, FrameSize, FrameStatus, Renderer, SurfaceId, SurfaceTarget};
-use crate::ui::{Context, RawInput, WindowState};
+use crate::ui::{Context, FrameOutput, RawInput, WindowState};
 use crate::weather::{Particle, WeatherKind};
 
 /// A window, the interface it shows, and when that is drawn next.
@@ -18,7 +19,9 @@ pub(super) struct View {
     pub(super) ctx: Context,
 
     /// The user's input since the last frame.
-    pub(super) pending: Vec<InputEvent>,
+    pending: Vec<InputEvent>,
+
+    input_method: InputMethod,
 
     pub(super) next_frame: NextFrame,
 
@@ -33,6 +36,7 @@ impl View {
             surface,
             ctx,
             pending: Vec::new(),
+            input_method: InputMethod::default(),
             next_frame: NextFrame::Now,
             last_turn: Instant::now(),
         }
@@ -42,10 +46,29 @@ impl View {
         self.next_frame = NextFrame::Now;
     }
 
+    /// Whether the interface has something new to show, rather than only what moves behind it.
+    pub(super) fn is_interface_due(&self) -> bool {
+        !self.pending.is_empty() || self.next_frame.is_due()
+    }
+
     /// Has the system ask for the frame that is due, which arrives as an event.
     pub(super) fn take_turn(&mut self) {
         self.last_turn = Instant::now();
         self.window.request_redraw();
+    }
+
+    /// Keeps `event` for the next frame.
+    pub(super) fn add_input(&mut self, event: InputEvent) {
+        if self.input_method.lets_through(&event) {
+            self.pending.push(event);
+        }
+    }
+
+    /// Tells the system where text is typed after a frame, so that input methods work there.
+    pub(super) fn follow_text_input(&mut self, output: &FrameOutput) {
+        let window = &self.window;
+        self.input_method
+            .follow(output, |area| window.set_text_input(area));
     }
 
     /// Takes the input for the next frame.

@@ -4,22 +4,21 @@ use pgui::prelude::*;
 
 use super::{LibraryView, standing};
 use crate::accounts::games::{Game, RankedGame};
-use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::{AccountStats, QueueRank, Tier};
-use crate::accounts::{Account, Standing};
+use crate::accounts::{Account, AccountDetails, Accounts, Standing};
 use crate::settings::{RankBorder, RankEmblem};
 
 /// Made-up accounts, for showing how things look to someone who has none like that.
 #[derive(Debug, Default)]
 pub(crate) struct SampleAccounts {
-    library: Library,
+    accounts: Accounts,
 }
 
 impl SampleAccounts {
     /// An account for showing how ranks look: the user's own first ranked one in League, or else a
     /// made-up one.
-    pub(crate) fn ranked<'a>(&'a mut self, library: &'a Library) -> Option<&'a Account> {
-        let own = library
+    pub(crate) fn ranked<'a>(&'a mut self, accounts: &'a Accounts) -> Option<&'a Account> {
+        let own = accounts
             .belonging_to(Game::League)
             .iter()
             .find(|account| account.standing(RankedGame::League) == Standing::Ranked);
@@ -28,10 +27,10 @@ impl SampleAccounts {
     }
 
     /// Accounts for showing how the library looks: the user's own, or else made-up ones.
-    pub(crate) fn library<'a>(&'a mut self, own: &'a Library) -> &'a Library {
+    pub(crate) fn accounts<'a>(&'a mut self, own: &'a Accounts) -> &'a Accounts {
         if own.visible_in(Game::League).is_empty() {
             self.make_up_once();
-            &self.library
+            &self.accounts
         } else {
             own
         }
@@ -39,7 +38,7 @@ impl SampleAccounts {
 
     fn made_up(&mut self) -> Option<&Account> {
         self.make_up_once();
-        self.library.belonging_to(Game::League).first()
+        self.accounts.belonging_to(Game::League).first()
     }
 
     fn make_up_once(&mut self) {
@@ -49,7 +48,7 @@ impl SampleAccounts {
             ("Nebula", Tier::Emerald, 87),
         ];
 
-        if self.library.belonging_to(Game::League).is_empty() {
+        if self.accounts.belonging_to(Game::League).is_empty() {
             for (name, tier, lp) in SAMPLES {
                 self.make_up(name, tier, lp);
             }
@@ -64,8 +63,8 @@ impl SampleAccounts {
             ..AccountDetails::default()
         };
 
-        let added = self.library.add(Game::League, details);
-        let Some(account) = added.ok().and_then(|id| self.library.get_mut(id)) else {
+        let added = self.accounts.add(Game::League, details);
+        let Some(account) = added.ok().and_then(|id| self.accounts.get_mut(id)) else {
             return;
         };
 
@@ -145,17 +144,20 @@ mod tests {
 
     #[test]
     fn made_up_accounts_are_ranked_and_only_made_up_once() {
-        let library = Library::default();
+        let accounts = Accounts::default();
         let mut samples = SampleAccounts::default();
 
         for _ in 0..2 {
-            let account = samples.ranked(&library);
+            let account = samples.ranked(&accounts);
             let standing = account.map(|account| account.standing(RankedGame::League));
 
             assert_eq!(standing, Some(Standing::Ranked));
         }
 
-        assert_eq!(samples.library.belonging_to(Game::League).len(), 3);
-        assert!(!std::ptr::eq(samples.library(&library), &raw const library));
+        assert_eq!(samples.accounts.belonging_to(Game::League).len(), 3);
+        assert!(!std::ptr::eq(
+            samples.accounts(&accounts),
+            &raw const accounts
+        ));
     }
 }

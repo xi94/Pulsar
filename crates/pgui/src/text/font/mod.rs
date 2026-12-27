@@ -51,7 +51,7 @@ const MISSING: GlyphId = GlyphId(0);
 
 /// The raw font files the toolkit draws with.
 #[derive(Clone, Default)]
-pub struct FontSources {
+pub(crate) struct FontSources {
     /// The regular face.
     pub regular: Vec<u8>,
 
@@ -78,7 +78,7 @@ impl fmt::Debug for FontSources {
 /// Fallbacks are only read and parsed the first time a character needs them, so listing a large
 /// system font here costs nothing until text in its script appears.
 #[derive(Debug, Clone)]
-pub enum FallbackFace {
+pub(crate) enum FallbackFace {
     /// Font bytes already in memory, such as a face embedded in the binary.
     Bytes(Rc<[u8]>),
 

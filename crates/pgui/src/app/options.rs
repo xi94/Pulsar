@@ -2,9 +2,8 @@
 
 use crate::Vec2;
 use crate::platform::{ScreenPoint, SingleInstance};
-use crate::render::RendererSettings;
+use crate::render::GraphicsApi;
 use crate::style::{Style, Theme, ThemeKind};
-use crate::text::FontSources;
 
 /// Settings an application starts with. Everything but the title has a sensible default. Set
 /// fields with the builder methods.
@@ -36,11 +35,8 @@ pub struct AppOptions {
     /// The starting style: accent, roundness, glass, motion, backdrop, spacing and text sizes.
     pub style: Style,
 
-    /// Fonts to use instead of the system interface font.
-    pub fonts: Option<FontSources>,
-
-    /// Which graphics API to use, and how frames are paced.
-    pub renderer: RendererSettings,
+    /// The graphics API to try first. The others are tried if it fails.
+    pub graphics_api: GraphicsApi,
 
     /// The proof that no other copy runs. The window comes to the front when one is started.
     pub instance: Option<SingleInstance>,
@@ -61,8 +57,7 @@ impl AppOptions {
             icon_png: None,
             theme: ThemeKind::default().into(),
             style: Style::default(),
-            fonts: None,
-            renderer: RendererSettings::default(),
+            graphics_api: GraphicsApi::default(),
             instance: None,
             blocks_injection: false,
         }
@@ -127,17 +122,10 @@ impl AppOptions {
         self
     }
 
-    /// Uses these fonts instead of the system interface font.
+    /// Sets the graphics API to try first. The others are tried if it fails.
     #[must_use]
-    pub fn with_fonts(mut self, fonts: FontSources) -> Self {
-        self.fonts = Some(fonts);
-        self
-    }
-
-    /// Sets which graphics API to use, and how frames are paced.
-    #[must_use]
-    pub fn with_renderer(mut self, renderer: RendererSettings) -> Self {
-        self.renderer = renderer;
+    pub fn with_graphics_api(mut self, api: GraphicsApi) -> Self {
+        self.graphics_api = api;
         self
     }
 
@@ -149,8 +137,10 @@ impl AppOptions {
     }
 
     /// Keeps out code that other programs try to run inside this one, where the system can do that.
-    /// It stops overlays and some programs that listen to the keyboard, and also some input
-    /// methods.
+    ///
+    /// On Windows it stops the global hooks that some overlays and programs that listen to the
+    /// keyboard rely on. It also stops input methods of the old kind, which are built on IMM32.
+    /// Those that use the Text Services Framework go on working.
     #[must_use]
     pub fn with_injection_blocked(mut self, is_blocked: bool) -> Self {
         self.blocks_injection = is_blocked;

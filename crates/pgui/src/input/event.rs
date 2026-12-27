@@ -3,6 +3,8 @@
 //! The platform layer translates native events into these types, so widgets never see a
 //! platform-specific key code or event struct.
 
+use std::ops::Range;
+
 use crate::geometry::Vec2;
 
 /// A keyboard key the toolkit reacts to.
@@ -67,7 +69,7 @@ pub struct Modifiers {
 }
 
 /// One input event, in logical pixels relative to the window's top-left corner.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InputEvent {
     /// The primary button went down.
     PointerDown {
@@ -120,6 +122,24 @@ pub enum InputEvent {
     /// Text was typed. Arrives after the matching [`InputEvent::KeyDown`].
     Character(char),
 
+    /// An input method, such as the ones for Chinese, Japanese and Korean, starts to put text
+    /// together.
+    CompositionStart,
+
+    /// The text that an input method has put together so far. It is not final: the next one of
+    /// these events replaces it, and an empty one takes it away.
+    Composition {
+        /// All of the text.
+        text: String,
+
+        /// The bytes of `text` that are being converted. The caret belongs at the end of them, and
+        /// most of the time they are empty.
+        clause: Range<usize>,
+    },
+
+    /// An input method is done with some text, which takes the place of the composition.
+    Committed(String),
+
     /// An item in the native application menu (macOS menu bar) was chosen.
     MenuItem(u32),
 }
@@ -133,9 +153,13 @@ impl InputEvent {
             | Self::PointerMove { position }
             | Self::RightClick { position }
             | Self::Scroll { position, .. } => Some(position),
-            Self::PointerLeave | Self::KeyDown { .. } | Self::Character(_) | Self::MenuItem(_) => {
-                None
-            }
+            Self::PointerLeave
+            | Self::KeyDown { .. }
+            | Self::Character(_)
+            | Self::CompositionStart
+            | Self::Composition { .. }
+            | Self::Committed(_)
+            | Self::MenuItem(_) => None,
         }
     }
 }

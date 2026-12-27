@@ -3,7 +3,7 @@
 use crate::Rect;
 use crate::input::Key;
 use crate::style::TextStyle;
-use crate::style::visuals::FieldLook;
+use crate::ui::visuals::FieldLook;
 use crate::ui::{Align2, Id, Layout, Ui};
 use crate::widgets::TextEdit;
 

@@ -81,5 +81,6 @@ pub use tile::{ColorSwatch, SelectableTile, ToggleTile};
 pub use toggle::{Checkbox, Toggle};
 pub use window::{WINDOW_BUTTON, WindowControls};
 
+pub(crate) use button::CONFIRM_LABEL;
 pub(crate) use keycaps::{keycaps_size, paint_keycaps};
 pub(crate) use progress::{EDGE_BAR, paint_edge_progress};

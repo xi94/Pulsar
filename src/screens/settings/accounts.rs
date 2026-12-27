@@ -78,7 +78,7 @@ impl Options<'_, '_> {
             .keywords("wings frame border avatar profile icon tier decoration")
             .shown(settings.look_up_ranks);
 
-        let account = self.samples.ranked(view.library);
+        let account = self.samples.ranked(view.accounts);
         page.gallery(
             border,
             &mut settings.rank_border,

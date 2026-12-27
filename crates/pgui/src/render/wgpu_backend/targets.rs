@@ -1,32 +1,29 @@
-//! The offscreen textures a frame renders through, recreated whenever the window changes size.
+//! The images a frame is drawn through. All of them follow the size of the window.
 
-use super::pipelines::BLUR_FORMAT;
-use super::textures::texture_bind_group;
+use super::device::Device;
+use super::textures::{bind_group_of, extent};
 use crate::render::MULTISAMPLES;
 use crate::render::plan::{BLUR_LEVEL_COUNT, BlurImage, FrameSize, blur_level_size};
 
-/// A texture that can be both rendered into and sampled.
-pub(crate) struct SampledTarget {
-    pub(crate) view: wgpu::TextureView,
-    pub(crate) bind_group: wgpu::BindGroup,
+/// The format of the images that glass is blurred in, whatever format the window has.
+pub(super) const BLUR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// An image that is drawn into and then read.
+pub(super) struct Image {
+    pub(super) view: wgpu::TextureView,
+    pub(super) bind_group: wgpu::BindGroup,
 }
 
-impl SampledTarget {
+impl Image {
     fn new(
-        device: &wgpu::Device,
+        device: &Device,
         layout: &wgpu::BindGroupLayout,
-        width: u32,
-        height: u32,
+        (width, height): (u32, u32),
         format: wgpu::TextureFormat,
-        label: &str,
     ) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
+        let texture = device.handle.create_texture(&wgpu::TextureDescriptor {
+            label: Some("pgui image"),
+            size: extent(width, height),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -37,80 +34,61 @@ impl SampledTarget {
         });
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = texture_bind_group(device, layout, &view, label);
+        let bind_group = bind_group_of(device, layout, &view);
 
         Self { view, bind_group }
     }
 }
 
-/// The images a frame is drawn through.
-pub(crate) struct RenderTargets {
-    /// The multisampled target that shapes are drawn into.
-    pub(crate) multisampled: wgpu::TextureView,
+pub(super) struct Targets {
+    /// The image that shapes are drawn into, with several samples per pixel.
+    pub(super) multisampled: wgpu::TextureView,
 
-    /// Everything drawn so far. Frames with glass use it in place of the window's own texture, which
-    /// can't be read.
-    pub(crate) frame: SampledTarget,
+    /// Everything drawn so far, for the blur to start from. Frames with glass go through it, since
+    /// the window's own image can't be read.
+    frame: Image,
 
     /// Two images for every level of the blur.
-    levels: Vec<[SampledTarget; 2]>,
+    levels: Vec<[Image; 2]>,
 }
 
-impl RenderTargets {
-    pub(crate) fn new(
-        device: &wgpu::Device,
+impl Targets {
+    /// Makes the images for a window of `size`, whose own images are drawn into in `format`.
+    pub(super) fn new(
+        device: &Device,
         layout: &wgpu::BindGroupLayout,
         size: FrameSize,
         format: wgpu::TextureFormat,
     ) -> Self {
         let (width, height) = (size.physical_width.max(1), size.physical_height.max(1));
 
-        let multisampled = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("pgui multisampled frame"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: MULTISAMPLES,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
-        let frame =
-            SampledTarget::new(device, layout, width, height, format, "pgui resolved frame");
+        let multisampled = device.handle.create_texture(&wgpu::TextureDescriptor {
+            label: Some("pgui multisampled image"),
+            size: extent(width, height),
+            mip_level_count: 1,
+            sample_count: MULTISAMPLES,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
 
         let levels = (0..BLUR_LEVEL_COUNT)
             .map(|level| {
-                let (level_width, level_height) = blur_level_size(size, level);
-
-                [0, 1].map(|_| {
-                    SampledTarget::new(
-                        device,
-                        layout,
-                        level_width,
-                        level_height,
-                        BLUR_FORMAT,
-                        "pgui blur level",
-                    )
-                })
+                let size = blur_level_size(size, level);
+                [0, 1].map(|_| Image::new(device, layout, size, BLUR_FORMAT))
             })
             .collect();
 
         Self {
-            multisampled,
-            frame,
+            multisampled: multisampled.create_view(&wgpu::TextureViewDescriptor::default()),
+            frame: Image::new(device, layout, (width, height), format),
             levels,
         }
     }
 
-    pub(crate) fn image(&self, image: BlurImage) -> &SampledTarget {
+    pub(super) fn image(&self, image: BlurImage) -> &Image {
         match image {
             BlurImage::Frame => &self.frame,
             BlurImage::Level { level, copy } => &self.levels[level as usize][copy],

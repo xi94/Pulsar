@@ -126,6 +126,14 @@ pub struct FrameOutput {
     /// out. The picture should stay off the screen, and the next frame, which is due right away,
     /// has it right.
     pub is_provisional: bool,
+
+    /// Where text is being typed, so that an input method can show its suggestions beside it.
+    /// `None` while nothing takes such text.
+    pub text_input: Option<Rect>,
+
+    /// Whether a field kept what an input method had put together so far. The input method has to
+    /// let go of that text and start on a new one.
+    pub ends_composition: bool,
 }
 
 /// The search for installed fonts, which only starts once something asks for them.
@@ -449,6 +457,17 @@ impl Context {
     /// Sets the cursor for this frame. Later calls win.
     pub fn set_cursor(&mut self, cursor: CursorKind) {
         self.output.cursor = cursor;
+    }
+
+    /// Says that text is typed at `area`, so that input methods work and show their suggestions
+    /// beside it. Fields for text do this themselves.
+    pub fn set_text_input(&mut self, area: Rect) {
+        self.output.text_input = Some(area);
+    }
+
+    /// Has the input method let go of what it has put together so far, because a field kept it.
+    pub(crate) fn end_composition(&mut self) {
+        self.output.ends_composition = true;
     }
 
     /// Installs the fonts. The runtime does this at start-up and whenever the scale or sizes

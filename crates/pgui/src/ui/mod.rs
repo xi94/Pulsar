@@ -1,7 +1,7 @@
 //! Regions of the window, and how widgets are placed and used in them.
 
 pub(crate) mod context;
-pub(crate) mod fuse;
+pub(crate) mod countdown;
 pub(crate) mod highlight;
 pub(crate) mod id;
 pub(crate) mod interaction;
@@ -9,6 +9,7 @@ pub(crate) mod layout;
 pub(crate) mod memory;
 pub(crate) mod painter;
 pub(crate) mod response;
+pub mod visuals;
 
 pub(crate) use context::FlyoutSide;
 pub use context::{Context, FrameOutput, RawInput, ViewportCommand, WindowState};
@@ -24,13 +25,12 @@ use std::hash::Hash;
 use std::time::Instant;
 
 use crate::animation::{MAX_ENTRANCE_STEP, STANDARD_SECONDS, ease_out_cubic};
-use crate::containers::Margin;
 use crate::geometry::lerp;
 use crate::graphics::DrawSlot;
 use crate::input::InputState;
 use crate::style::{Glass, Style, TextStyle, Theme};
 use crate::ui::context::InteractTarget;
-use crate::{Rect, Vec2};
+use crate::{Margin, Rect, Vec2};
 
 const DISABLED_OPACITY: f32 = 0.45;
 

@@ -8,9 +8,8 @@ use std::fmt;
 use zeroize::Zeroizing;
 
 use crate::accounts::games::{Game, GameSet};
-use crate::accounts::library::AccountDetails;
 use crate::accounts::stats::RiotId;
-use crate::accounts::{Account, Secret};
+use crate::accounts::{Account, AccountDetails, Secret};
 
 /// The text in an account form.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

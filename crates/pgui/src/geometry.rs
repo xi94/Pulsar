@@ -1,4 +1,4 @@
-//! Points, rectangles and corner radii in logical pixels.
+//! Points, rectangles, margins and corner radii in logical pixels.
 //!
 //! Every coordinate in the toolkit is a logical pixel: one unit is one pixel at 100% display
 //! scaling. The renderer multiplies by the window's scale factor at the very end, so layout code
@@ -270,6 +270,61 @@ impl Rect {
         self.w -= taken;
 
         Self::new(self.x + self.w, self.y, taken, self.h)
+    }
+}
+
+/// Space around the four sides of something.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[expect(
+    missing_docs,
+    reason = "each is the space on the side it is named after"
+)]
+pub struct Margin {
+    pub left: f32,
+    pub right: f32,
+    pub top: f32,
+    pub bottom: f32,
+}
+
+impl Margin {
+    /// The same margin on every side.
+    pub const fn same(amount: f32) -> Self {
+        Self {
+            left: amount,
+            right: amount,
+            top: amount,
+            bottom: amount,
+        }
+    }
+
+    /// `x` on the left and right, `y` on the top and bottom.
+    pub const fn symmetric(x: f32, y: f32) -> Self {
+        Self {
+            left: x,
+            right: x,
+            top: y,
+            bottom: y,
+        }
+    }
+
+    /// The left and the right margin together.
+    pub fn horizontal(self) -> f32 {
+        self.left + self.right
+    }
+
+    /// The top and the bottom margin together.
+    pub fn vertical(self) -> f32 {
+        self.top + self.bottom
+    }
+
+    /// `rect` shrunk by the margin.
+    pub fn shrink(self, rect: Rect) -> Rect {
+        Rect::new(
+            rect.x + self.left,
+            rect.y + self.top,
+            (rect.w - self.horizontal()).max(0.0),
+            (rect.h - self.vertical()).max(0.0),
+        )
     }
 }
 

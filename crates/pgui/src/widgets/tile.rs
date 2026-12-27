@@ -3,7 +3,7 @@
 use crate::geometry::lerp;
 use crate::graphics::{BackgroundStyle, Texture, UvRect};
 use crate::style::TextStyle;
-use crate::style::visuals::{self, ACCENT_TINT, FieldLook, FieldState, HAIR_STRONG, LIFT};
+use crate::ui::visuals::{self, ACCENT_TINT, FieldLook, FieldState, HAIR_STRONG, LIFT};
 use crate::ui::{Align2, Layout, Response, Sense, Ui, Widget};
 use crate::{Color, Vec2};
 

@@ -7,8 +7,8 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::Rect;
-use crate::graphics::BackgroundStyle;
 use crate::graphics::draw_list::{DrawCommand, DrawList, RoundedBoxParams, ShaderKind};
+use crate::graphics::{BackgroundStyle, TextureId};
 
 /// The number of half-size levels in the blur chain. Level 0 is half the frame, level 3 a
 /// sixteenth.
@@ -70,6 +70,7 @@ impl Default for Backdrop {
     }
 }
 
+/// A part of an image in pixels, which drawing is limited to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Scissor {
     pub(crate) x: u32,
@@ -79,6 +80,43 @@ pub(crate) struct Scissor {
 }
 
 impl Scissor {
+    /// All of a frame.
+    pub(crate) fn whole(size: FrameSize) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            width: size.physical_width,
+            height: size.physical_height,
+        }
+    }
+
+    /// The part of a frame inside of `clip`, or all of it without one.
+    fn inside(clip: Option<Rect>, size: FrameSize) -> Self {
+        let Some(clip) = clip else {
+            return Self::whole(size);
+        };
+
+        let scale = size.pixel_scale();
+        let to_pixels =
+            |value: f32, limit: u32| ((value * scale) as i64).clamp(0, i64::from(limit)) as u32;
+
+        let left = to_pixels(clip.x, size.physical_width);
+        let top = to_pixels(clip.y, size.physical_height);
+        let right = to_pixels(clip.right(), size.physical_width).max(left);
+        let bottom = to_pixels(clip.bottom(), size.physical_height).max(top);
+
+        Self {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        }
+    }
+
+    fn is_empty(self) -> bool {
+        self.width == 0 || self.height == 0
+    }
+
     /// Every pixel that `area` touches in an image of `width` by `height` pixels.
     fn around(area: Rect, (width, height): (u32, u32)) -> Self {
         let x = (area.x.floor() as u32).min(width);
@@ -90,36 +128,6 @@ impl Scissor {
             width: (area.right().ceil() as u32).min(width) - x,
             height: (area.bottom().ceil() as u32).min(height) - y,
         }
-    }
-}
-
-/// The scissor for a command clipped to `clip`, or the whole frame when it is not clipped.
-pub(crate) fn scissor_for(size: FrameSize, clip: Option<Rect>) -> Scissor {
-    let full = Scissor {
-        x: 0,
-        y: 0,
-        width: size.physical_width,
-        height: size.physical_height,
-    };
-
-    let Some(clip) = clip else {
-        return full;
-    };
-
-    let scale = size.pixel_scale();
-    let to_pixels =
-        |value: f32, limit: u32| ((value * scale) as i64).clamp(0, i64::from(limit)) as u32;
-
-    let left = to_pixels(clip.x, size.physical_width);
-    let top = to_pixels(clip.y, size.physical_height);
-    let right = to_pixels(clip.right(), size.physical_width).max(left);
-    let bottom = to_pixels(clip.bottom(), size.physical_height).max(top);
-
-    Scissor {
-        x: left,
-        y: top,
-        width: right - left,
-        height: bottom - top,
     }
 }
 
@@ -139,12 +147,12 @@ fn blur_level_extent(frame_extent: u32, level: u32) -> u32 {
 
 /// The blur of one piece of glass: the level of the chain it reads, and the number of passes there.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct BlurPlan {
-    pub(crate) level: u32,
-    pub(crate) iterations: u32,
+struct BlurPlan {
+    level: u32,
+    iterations: u32,
 
     /// Distance between blur taps, in texels of the level.
-    pub(crate) step: f32,
+    step: f32,
 }
 
 /// Plans the blur for a Gaussian of sigma `spread` logical pixels.
@@ -152,7 +160,7 @@ pub(crate) struct BlurPlan {
 /// Glass blurs at the level where its spread is one or two texels wide, so a pass or two covers it,
 /// and reads that level back through a cubic filter that hides the texels. Halving and the cubic
 /// filter already spread the image a little, so the passes only add the rest of the variance.
-pub(crate) fn blur_plan(size: FrameSize, spread: f32) -> BlurPlan {
+fn blur_plan(size: FrameSize, spread: f32) -> BlurPlan {
     const LEVEL_SPREAD: f32 = 1.5;
     const KERNEL_SPREAD: f32 = 1.95;
     const MAX_STEP: f32 = 1.25;
@@ -204,9 +212,7 @@ pub(crate) struct BlurPass {
     pub(crate) shader: BlurShader,
     pub(crate) source: BlurImage,
     pub(crate) target: BlurImage,
-
-    /// The distance between two samples, as a share of the source's size.
-    pub(crate) step: [f32; 2],
+    pub(crate) effect: EffectUniform,
 
     /// The pixels of the target that are needed. The others can hold anything.
     pub(crate) scissor: Scissor,
@@ -214,7 +220,7 @@ pub(crate) struct BlurPass {
 
 impl BlurPlan {
     /// The image that holds the finished blur.
-    pub(crate) fn result(self) -> BlurImage {
+    fn result(self) -> BlurImage {
         BlurImage::Level {
             level: self.level,
             copy: 0,
@@ -317,7 +323,7 @@ impl Blur {
                 shader: BlurShader::Halve,
                 source,
                 target: BlurImage::Level { level, copy: 0 },
-                step: [1.0 / width as f32, 1.0 / height as f32],
+                effect: EffectUniform::blur_pass([1.0 / width as f32, 1.0 / height as f32]),
                 scissor: self.scissor(level, size),
             }
         });
@@ -333,7 +339,7 @@ impl Blur {
             shader: BlurShader::Blur,
             source: plan.result(),
             target: scratch,
-            step: [plan.step / width as f32, 0.0],
+            effect: EffectUniform::blur_pass([plan.step / width as f32, 0.0]),
             scissor,
         };
 
@@ -341,7 +347,7 @@ impl Blur {
             shader: BlurShader::Blur,
             source: scratch,
             target: plan.result(),
-            step: [0.0, plan.step / height as f32],
+            effect: EffectUniform::blur_pass([0.0, plan.step / height as f32]),
             scissor,
         };
 
@@ -349,10 +355,70 @@ impl Blur {
     }
 }
 
+/// An image that the shader of a [`Draw`] reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Picture {
+    /// The shader reads none.
+    None,
+
+    /// An image of the application. It may be gone already, and then there is nothing to draw.
+    Texture(TextureId),
+
+    /// What is behind a piece of glass, blurred.
+    Blurred(BlurImage),
+}
+
+/// A part of the frame's geometry, with everything that its shader needs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Draw {
+    pub(crate) shader: ShaderKind,
+    pub(crate) picture: Picture,
+
+    /// The values for the shader, if it takes any.
+    pub(crate) effect: Option<EffectUniform>,
+
+    pub(crate) scissor: Scissor,
+    pub(crate) first_index: u32,
+    pub(crate) index_count: u32,
+}
+
+impl Draw {
+    /// What `command` draws into a frame of `size`, or `None` if nothing of it can be seen.
+    fn of(command: &DrawCommand, size: FrameSize, backdrop: Backdrop) -> Option<Self> {
+        let params = command.rounded_box;
+
+        let (picture, effect) = match command.shader {
+            ShaderKind::Solid | ShaderKind::ColorPicker => (Picture::None, None),
+            ShaderKind::Textured => (Picture::Texture(command.texture?), None),
+            ShaderKind::Shadow => (Picture::None, Some(EffectUniform::shadow(params))),
+            ShaderKind::Backdrop => {
+                let effect = EffectUniform::backdrop(size, backdrop, params);
+                (Picture::None, Some(effect))
+            }
+            ShaderKind::BackdropBlur => {
+                let plan = blur_plan(size, params.edge_width);
+                let effect = EffectUniform::glass(size, plan);
+                (Picture::Blurred(plan.result()), Some(effect))
+            }
+        };
+
+        let scissor = Scissor::inside(command.clip, size);
+
+        (!scissor.is_empty()).then_some(Self {
+            shader: command.shader,
+            picture,
+            effect,
+            scissor,
+            first_index: command.index_offset,
+            index_count: command.index_count,
+        })
+    }
+}
+
 /// One thing that a frame draws.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum Step<'a> {
-    Draw(&'a DrawCommand),
+pub(crate) enum Step {
+    Draw(Draw),
 
     /// Blur what is drawn so far, for the glass that follows.
     Blur(Blur),
@@ -365,7 +431,11 @@ pub(crate) enum Step<'a> {
 ///
 /// Glass shows what is drawn before it. Pieces that follow each other directly and blur alike share
 /// one blur.
-pub(crate) fn steps(list: &DrawList, size: FrameSize) -> impl Iterator<Item = Step<'_>> {
+pub(crate) fn steps(
+    list: &DrawList,
+    size: FrameSize,
+    backdrop: Backdrop,
+) -> impl Iterator<Item = Step> {
     let commands = list.commands();
     let below_weather = below_weather(commands);
     let mut last_plan = None;
@@ -382,8 +452,10 @@ pub(crate) fn steps(list: &DrawList, size: FrameSize) -> impl Iterator<Item = St
 
             last_plan = plan;
 
+            let draw = Draw::of(command, size, backdrop).map(Step::Draw);
             let weather = (below_weather == Some(index)).then_some(Step::Weather);
-            blur.into_iter().chain([Step::Draw(command)]).chain(weather)
+
+            blur.into_iter().chain(draw).chain(weather)
         })
 }
 
@@ -453,19 +525,6 @@ pub(crate) struct EffectUniform {
 }
 
 impl EffectUniform {
-    /// The shader parameters of `command`, or `None` if it needs none.
-    pub(crate) fn of(command: &DrawCommand, size: FrameSize, backdrop: Backdrop) -> Option<Self> {
-        match command.shader {
-            ShaderKind::Solid | ShaderKind::Textured | ShaderKind::ColorPicker => None,
-            ShaderKind::Shadow => Some(Self::shadow(command.rounded_box)),
-            ShaderKind::Backdrop => Some(Self::backdrop(size, backdrop, command.rounded_box)),
-            ShaderKind::BackdropBlur => {
-                let plan = blur_plan(size, command.rounded_box.edge_width);
-                Some(Self::glass(size, plan))
-            }
-        }
-    }
-
     fn shadow(params: RoundedBoxParams) -> Self {
         Self {
             a: [
@@ -511,9 +570,10 @@ impl EffectUniform {
         }
     }
 
-    pub(crate) fn blur_pass(pass: BlurPass) -> Self {
+    /// A pass that takes its samples this far apart, as a share of the image it reads.
+    fn blur_pass([across, down]: [f32; 2]) -> Self {
         Self {
-            a: [0.0, 0.0, pass.step[0], pass.step[1]],
+            a: [0.0, 0.0, across, down],
             b: [0.0; 4],
         }
     }
@@ -522,7 +582,7 @@ impl EffectUniform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graphics::Gradient;
+    use crate::graphics::{Gradient, UvRect};
     use crate::{Choice, Color, CornerRadii, Vec2};
 
     fn size(physical_width: u32, physical_height: u32, scale: f32) -> FrameSize {
@@ -539,7 +599,7 @@ mod tests {
         let frame = size(200, 100, 2.0);
 
         assert_eq!(
-            scissor_for(frame, None),
+            Scissor::inside(None, frame),
             Scissor {
                 x: 0,
                 y: 0,
@@ -549,7 +609,7 @@ mod tests {
         );
 
         assert_eq!(
-            scissor_for(frame, Some(Rect::new(10.0, 10.0, 20.0, 20.0))),
+            Scissor::inside(Some(Rect::new(10.0, 10.0, 20.0, 20.0)), frame),
             Scissor {
                 x: 20,
                 y: 20,
@@ -559,7 +619,7 @@ mod tests {
         );
 
         assert_eq!(
-            scissor_for(frame, Some(Rect::new(-10.0, 40.0, 500.0, 500.0))),
+            Scissor::inside(Some(Rect::new(-10.0, 40.0, 500.0, 500.0)), frame),
             Scissor {
                 x: 0,
                 y: 80,
@@ -675,15 +735,86 @@ mod tests {
 
         let blur = Blur::behind(area, blur_plan(frame, 9.0), frame).expect("glass in the frame");
 
+        let backdrop = Backdrop::default();
+        let draw = |command| Step::Draw(Draw::of(command, frame, backdrop).expect("in the frame"));
+
         assert_eq!(
-            steps(&list, frame).collect::<Vec<_>>(),
+            steps(&list, frame, backdrop).collect::<Vec<_>>(),
             [
-                Step::Draw(background),
+                draw(background),
                 Step::Weather,
                 Step::Blur(blur),
-                Step::Draw(glass),
-                Step::Draw(page),
+                draw(glass),
+                draw(page),
             ]
+        );
+    }
+
+    /// Everything that a frame with these shapes draws.
+    fn draws(frame: FrameSize, add_shapes: impl FnOnce(&mut DrawList)) -> Vec<Draw> {
+        let mut list = DrawList::default();
+        add_shapes(&mut list);
+        list.finish();
+
+        steps(&list, frame, Backdrop::default())
+            .filter_map(|step| match step {
+                Step::Draw(draw) => Some(draw),
+                Step::Blur(_) | Step::Weather => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_draw_names_the_image_that_its_shader_reads() {
+        let frame = size(100, 100, 1.0);
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let corners = CornerRadii::default();
+        let photo = TextureId::from_raw(7);
+
+        let draws = draws(frame, |list| {
+            list.add_rounded_rect(area, corners, Color::WHITE);
+            list.add_image(area, photo, Color::WHITE, corners, UvRect::FULL);
+            list.add_blurred_backdrop(area, corners, 9.0, 255);
+        });
+
+        let pictures: Vec<_> = draws.iter().map(|draw| draw.picture).collect();
+        let blurred = blur_plan(frame, 9.0).result();
+
+        assert_eq!(
+            pictures,
+            [
+                Picture::None,
+                Picture::Texture(photo),
+                Picture::Blurred(blurred)
+            ]
+        );
+    }
+
+    #[test]
+    fn what_cannot_be_seen_is_not_drawn() {
+        let frame = size(100, 100, 1.0);
+        let area = Rect::new(0.0, 0.0, 100.0, 100.0);
+
+        let draws = draws(frame, |list| {
+            list.clipped(Rect::new(100.0, 0.0, 50.0, 50.0), |list| {
+                list.add_rect(area, Color::WHITE);
+            });
+
+            list.clipped(Rect::new(10.0, 20.0, 30.0, 40.0), |list| {
+                list.add_rect(area, Color::WHITE);
+            });
+        });
+
+        let scissors: Vec<_> = draws.iter().map(|draw| draw.scissor).collect();
+
+        assert_eq!(
+            scissors,
+            [Scissor {
+                x: 10,
+                y: 20,
+                width: 30,
+                height: 40
+            }]
         );
     }
 
@@ -703,7 +834,7 @@ mod tests {
 
         list.finish();
 
-        steps(&list, frame)
+        steps(&list, frame, Backdrop::default())
             .filter_map(|step| match step {
                 Step::Blur(blur) => Some(blur),
                 Step::Draw(_) | Step::Weather => None,

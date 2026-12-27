@@ -3,7 +3,7 @@
 use crate::geometry::lerp;
 use crate::graphics::{Gradient, Texture, UvRect};
 use crate::style::TextStyle;
-use crate::style::visuals::HAIR_STRONG;
+use crate::ui::visuals::HAIR_STRONG;
 use crate::ui::{Align2, Painter, Sense, Ui};
 use crate::{Color, Rect, Vec2};
 

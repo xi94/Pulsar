@@ -1,78 +1,85 @@
-//! Bind group layouts and render pipelines, created once per device.
+//! The compiled shaders, and everything the card has to know to draw with them.
 
 use std::num::NonZeroU64;
 
+use super::device::Device;
+use super::targets::BLUR_FORMAT;
 use crate::graphics::draw_list::{ShaderKind, Vertex};
 use crate::render::MULTISAMPLES;
 use crate::render::plan::{EffectUniform, ViewportUniform};
 use crate::weather::{Particle, WeatherKind};
 
-/// The format of the half-size blur chain. Independent of the window's format.
-pub(crate) const BLUR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-
 /// The layouts every pipeline shares.
-pub(crate) struct Layouts {
-    pub(crate) frame: wgpu::BindGroupLayout,
-    pub(crate) texture: wgpu::BindGroupLayout,
-    pub(crate) effect: wgpu::BindGroupLayout,
+pub(super) struct Layouts {
+    pub(super) frame: wgpu::BindGroupLayout,
+    pub(super) texture: wgpu::BindGroupLayout,
+    pub(super) effect: wgpu::BindGroupLayout,
     pipeline: wgpu::PipelineLayout,
 }
 
 impl Layouts {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    pub(super) fn new(device: &Device) -> Self {
         let uniform = |size: usize| wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: true,
             min_binding_size: NonZeroU64::new(size as u64),
         };
 
-        let frame = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pgui frame layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
+        let frame = device
+            .handle
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("pgui frame layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                        ty: uniform(size_of::<ViewportUniform>()),
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                ],
+            });
+
+        let texture = device
+            .handle
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("pgui texture layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: uniform(size_of::<ViewportUniform>()),
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
                     count: None,
-                },
-            ],
-        });
+                }],
+            });
 
-        let texture = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pgui texture layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
+        let effect = device
+            .handle
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("pgui effect layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: uniform(size_of::<EffectUniform>()),
+                    count: None,
+                }],
+            });
 
-        let effect = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pgui effect layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: uniform(size_of::<EffectUniform>()),
-                count: None,
-            }],
-        });
-
-        let pipeline = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("pgui pipeline layout"),
-            bind_group_layouts: &[Some(&frame), Some(&texture), Some(&effect)],
-            immediate_size: 0,
-        });
+        let pipeline = device
+            .handle
+            .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("pgui pipeline layout"),
+                bind_group_layouts: &[Some(&frame), Some(&texture), Some(&effect)],
+                immediate_size: 0,
+            });
 
         Self {
             frame,
@@ -83,76 +90,168 @@ impl Layouts {
     }
 }
 
-/// Every pipeline the renderer draws with.
-pub(crate) struct Pipelines {
-    shapes: [wgpu::RenderPipeline; ShaderKind::ALL.len()],
-    snow: wgpu::RenderPipeline,
-    rain: wgpu::RenderPipeline,
-    pub(crate) downsample: wgpu::RenderPipeline,
-    pub(crate) blur: wgpu::RenderPipeline,
-    pub(crate) blit: wgpu::RenderPipeline,
+/// A pair of shaders with the state they draw in.
+struct Program {
+    vertex: &'static str,
+    fragment: &'static str,
+    input: Input,
+
+    /// The format of the image that is drawn into.
+    format: wgpu::TextureFormat,
 }
 
-impl Pipelines {
-    pub(crate) fn new(
-        device: &wgpu::Device,
-        layouts: &Layouts,
-        surface_format: wgpu::TextureFormat,
-    ) -> Self {
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pgui shaders"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders.wgsl").into()),
-        });
+/// What a vertex shader reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Input {
+    /// The vertices of the interface.
+    Shapes,
 
-        let shapes = ShaderKind::ALL
-            .map(|kind| shape_pipeline(device, layouts, &module, kind, surface_format));
+    /// One particle for every four corners.
+    Particles,
 
-        let weather = |entry_point: &str| {
-            particle_pipeline(device, layouts, &module, entry_point, surface_format)
+    /// Nothing. One triangle covers the whole image.
+    Nothing,
+}
+
+const VERTEX: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
+
+const PARTICLE: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+    0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32x2, 4 => Unorm8x4
+];
+
+impl Input {
+    fn layout(self) -> Option<wgpu::VertexBufferLayout<'static>> {
+        let (size, step_mode, attributes) = match self {
+            Self::Shapes => (
+                size_of::<Vertex>(),
+                wgpu::VertexStepMode::Vertex,
+                VERTEX.as_slice(),
+            ),
+            Self::Particles => (
+                size_of::<Particle>(),
+                wgpu::VertexStepMode::Instance,
+                PARTICLE.as_slice(),
+            ),
+            Self::Nothing => return None,
         };
 
-        let fullscreen = |entry_point: &str, format: wgpu::TextureFormat| {
-            fullscreen_pipeline(device, layouts, &module, entry_point, format)
-        };
+        Some(wgpu::VertexBufferLayout {
+            array_stride: size as u64,
+            step_mode,
+            attributes,
+        })
+    }
 
-        Self {
-            shapes,
-            snow: weather("fs_snow"),
-            rain: weather("fs_rain"),
-            downsample: fullscreen("fs_downsample", BLUR_FORMAT),
-            blur: fullscreen("fs_blur", BLUR_FORMAT),
-            blit: fullscreen("fs_blit", surface_format),
+    fn topology(self) -> wgpu::PrimitiveTopology {
+        match self {
+            Self::Particles => wgpu::PrimitiveTopology::TriangleStrip,
+            Self::Shapes | Self::Nothing => wgpu::PrimitiveTopology::TriangleList,
         }
     }
 
-    pub(crate) fn weather(&self, kind: WeatherKind) -> &wgpu::RenderPipeline {
+    /// Whether this is drawn on top of something, into the image with several samples per pixel.
+    fn is_on_top(self) -> bool {
+        self != Self::Nothing
+    }
+}
+
+/// The pipelines of the renderer, which all read their data from the same places.
+pub(super) struct Pipelines {
+    pub(super) layouts: Layouts,
+    pub(super) sampler: wgpu::Sampler,
+
+    solid: wgpu::RenderPipeline,
+    textured: wgpu::RenderPipeline,
+    color_picker: wgpu::RenderPipeline,
+    shadow: wgpu::RenderPipeline,
+    backdrop: wgpu::RenderPipeline,
+    backdrop_blur: wgpu::RenderPipeline,
+
+    snow: wgpu::RenderPipeline,
+    rain: wgpu::RenderPipeline,
+
+    pub(super) halve: wgpu::RenderPipeline,
+    pub(super) blur: wgpu::RenderPipeline,
+    pub(super) copy: wgpu::RenderPipeline,
+}
+
+impl Pipelines {
+    /// Makes the pipelines for windows that are drawn into in `format`.
+    pub(super) fn new(device: &Device, format: wgpu::TextureFormat) -> Self {
+        let shape = |fragment| Program {
+            vertex: "vs_main",
+            fragment,
+            input: Input::Shapes,
+            format,
+        };
+
+        let weather = |fragment| Program {
+            vertex: "vs_particle",
+            fragment,
+            input: Input::Particles,
+            format,
+        };
+
+        let pass = |fragment, format| Program {
+            vertex: "vs_fullscreen",
+            fragment,
+            input: Input::Nothing,
+            format,
+        };
+
+        let shaders = device
+            .handle
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("pgui shaders"),
+                source: wgpu::ShaderSource::Wgsl(include_str!("../shaders.wgsl").into()),
+            });
+
+        let layouts = Layouts::new(device);
+        let pipeline = |program| create_pipeline(device, &layouts.pipeline, &shaders, &program);
+
+        Self {
+            solid: pipeline(shape("fs_solid")),
+            textured: pipeline(shape("fs_textured")),
+            color_picker: pipeline(shape("fs_color_picker")),
+            shadow: pipeline(shape("fs_shadow")),
+            backdrop: pipeline(shape("fs_backdrop")),
+            backdrop_blur: pipeline(shape("fs_backdrop_blur")),
+
+            snow: pipeline(weather("fs_snow")),
+            rain: pipeline(weather("fs_rain")),
+
+            halve: pipeline(pass("fs_downsample", BLUR_FORMAT)),
+            blur: pipeline(pass("fs_blur", BLUR_FORMAT)),
+            copy: pipeline(pass("fs_blit", format)),
+
+            sampler: create_sampler(device),
+            layouts,
+        }
+    }
+
+    /// The pipeline for shapes of `kind`.
+    pub(super) fn of(&self, kind: ShaderKind) -> &wgpu::RenderPipeline {
+        match kind {
+            ShaderKind::Solid => &self.solid,
+            ShaderKind::Textured => &self.textured,
+            ShaderKind::ColorPicker => &self.color_picker,
+            ShaderKind::Shadow => &self.shadow,
+            ShaderKind::Backdrop => &self.backdrop,
+            ShaderKind::BackdropBlur => &self.backdrop_blur,
+        }
+    }
+
+    pub(super) fn weather(&self, kind: WeatherKind) -> &wgpu::RenderPipeline {
         match kind {
             WeatherKind::Snow => &self.snow,
             WeatherKind::Rain => &self.rain,
         }
     }
-
-    pub(crate) fn shape(&self, kind: ShaderKind) -> &wgpu::RenderPipeline {
-        &self.shapes[ShaderKind::ALL
-            .iter()
-            .position(|candidate| *candidate == kind)
-            .unwrap_or(0)]
-    }
 }
 
-fn fragment_entry_point(kind: ShaderKind) -> &'static str {
-    match kind {
-        ShaderKind::Solid => "fs_solid",
-        ShaderKind::Textured => "fs_textured",
-        ShaderKind::ColorPicker => "fs_color_picker",
-        ShaderKind::Shadow => "fs_shadow",
-        ShaderKind::Backdrop => "fs_backdrop",
-        ShaderKind::BackdropBlur => "fs_backdrop_blur",
-    }
-}
-
-/// Straight-alpha blending, with alpha accumulated so the frame stays opaque.
-const ALPHA_BLENDING: wgpu::BlendState = wgpu::BlendState {
+/// Straight alpha blending. The alpha of what is drawn into adds up, so a frame stays opaque.
+const BLENDING: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {
         src_factor: wgpu::BlendFactor::SrcAlpha,
         dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
@@ -165,135 +264,56 @@ const ALPHA_BLENDING: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-fn shape_pipeline(
-    device: &wgpu::Device,
-    layouts: &Layouts,
-    module: &wgpu::ShaderModule,
-    kind: ShaderKind,
-    format: wgpu::TextureFormat,
+fn create_pipeline(
+    device: &Device,
+    layout: &wgpu::PipelineLayout,
+    shaders: &wgpu::ShaderModule,
+    program: &Program,
 ) -> wgpu::RenderPipeline {
-    const ATTRIBUTES: [wgpu::VertexAttribute; 3] =
-        wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Unorm8x4];
+    let input = program.input;
 
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(fragment_entry_point(kind)),
-        layout: Some(&layouts.pipeline),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Vertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &ATTRIBUTES,
-            })],
-        },
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleList,
-            cull_mode: None,
-            ..wgpu::PrimitiveState::default()
-        },
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState {
-            count: MULTISAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: false,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(fragment_entry_point(kind)),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
+    device
+        .handle
+        .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(program.fragment),
+            layout: Some(layout),
+            vertex: wgpu::VertexState {
+                module: shaders,
+                entry_point: Some(program.vertex),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: input.layout().map(Some).as_slice(),
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: input.topology(),
+                ..wgpu::PrimitiveState::default()
+            },
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState {
+                count: if input.is_on_top() { MULTISAMPLES } else { 1 },
+                ..wgpu::MultisampleState::default()
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shaders,
+                entry_point: Some(program.fragment),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: program.format,
+                    blend: input.is_on_top().then_some(BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        })
 }
 
-/// One instance per particle, each a strip of four corners.
-fn particle_pipeline(
-    device: &wgpu::Device,
-    layouts: &Layouts,
-    module: &wgpu::ShaderModule,
-    entry_point: &str,
-    format: wgpu::TextureFormat,
-) -> wgpu::RenderPipeline {
-    const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
-        0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32x2, 4 => Unorm8x4
-    ];
-
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(entry_point),
-        layout: Some(&layouts.pipeline),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs_particle"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Particle>() as u64,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &ATTRIBUTES,
-            })],
-        },
-        primitive: wgpu::PrimitiveState {
-            topology: wgpu::PrimitiveTopology::TriangleStrip,
-            ..wgpu::PrimitiveState::default()
-        },
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState {
-            count: MULTISAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: false,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(entry_point),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: Some(ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-fn fullscreen_pipeline(
-    device: &wgpu::Device,
-    layouts: &Layouts,
-    module: &wgpu::ShaderModule,
-    entry_point: &str,
-    format: wgpu::TextureFormat,
-) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(entry_point),
-        layout: Some(&layouts.pipeline),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs_fullscreen"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[],
-        },
-        primitive: wgpu::PrimitiveState::default(),
-        depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(entry_point),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
+/// Filters images smoothly, also between their smaller copies.
+fn create_sampler(device: &Device) -> wgpu::Sampler {
+    device.handle.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("pgui sampler"),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        ..wgpu::SamplerDescriptor::default()
     })
 }

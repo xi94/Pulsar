@@ -1,8 +1,7 @@
 //! [`FlyoutPanel`]: the surface that fills a flyout.
 
 use crate::animation::{STANDARD_SECONDS, ease_out_cubic};
-use crate::style::visuals;
-use crate::ui::{FlyoutSide, Id, Layout, Side, Ui};
+use crate::ui::{FlyoutSide, Id, Layout, Side, Ui, visuals};
 use crate::{Color, CornerRadii, Rect, Vec2};
 
 /// The surface of a [`Flyout`](crate::Flyout): a rounded panel with a shadow.

@@ -53,7 +53,7 @@ impl ThemePreview {
 
         let view = LibraryView {
             game: Game::League,
-            library: samples.library(view.library),
+            accounts: samples.accounts(view.accounts),
             ..*view
         };
 

@@ -60,7 +60,7 @@ impl LoginNotice {
             return true;
         };
 
-        let Some(account) = view.library.get(login.account) else {
+        let Some(account) = view.accounts.get(login.account) else {
             return true;
         };
 

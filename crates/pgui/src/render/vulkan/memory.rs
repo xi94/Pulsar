@@ -81,6 +81,13 @@ impl Buffer {
                 .copy_from_nonoverlapping(NonNull::from(bytes).cast(), bytes.len());
         }
     }
+
+    /// Everything in the buffer. The card must not be writing to it.
+    #[cfg(test)]
+    pub(super) fn bytes(&self) -> &[u8] {
+        // SAFETY: The memory stays mapped for as long as the buffer is there.
+        unsafe { std::slice::from_raw_parts(self.bytes.as_ptr(), self.size) }
+    }
 }
 
 impl Drop for Buffer {

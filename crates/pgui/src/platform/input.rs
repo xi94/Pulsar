@@ -1,6 +1,6 @@
 //! Translation from native window events to toolkit input events.
 
-use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::{Key as NativeKey, ModifiersState, NamedKey};
 
 use crate::Vec2;
@@ -78,6 +78,7 @@ impl InputTranslator {
                 is_synthetic: false,
                 ..
             } => self.keyboard(event, &mut emit),
+            WindowEvent::Ime(event) => emit(input_method(event)),
             _ => {}
         }
     }
@@ -119,6 +120,26 @@ impl InputTranslator {
 
     fn modifiers(&self) -> Modifiers {
         map_modifiers(self.modifiers)
+    }
+}
+
+/// Translates what an input method reports, which comes instead of key presses while it is at work.
+fn input_method(event: &Ime) -> InputEvent {
+    match event {
+        Ime::Enabled => InputEvent::CompositionStart,
+        Ime::Preedit(text, clause) => {
+            let (start, end) = clause.unwrap_or((text.len(), text.len()));
+
+            InputEvent::Composition {
+                text: text.clone(),
+                clause: start..end,
+            }
+        }
+        Ime::Commit(text) => InputEvent::Committed(text.clone()),
+        Ime::Disabled => InputEvent::Composition {
+            text: String::new(),
+            clause: 0..0,
+        },
     }
 }
 
@@ -217,6 +238,40 @@ mod tests {
         );
 
         assert_eq!(map_key(&NativeKey::Named(NamedKey::F12)), None);
+    }
+
+    #[test]
+    fn input_methods_report_their_steps() {
+        let mut translator = InputTranslator::new(1.0);
+        let mut inputs = Vec::new();
+
+        for ime in [
+            Ime::Enabled,
+            Ime::Preedit("한".into(), Some((0, 3))),
+            Ime::Preedit("한그".into(), None),
+            Ime::Preedit(String::new(), None),
+            Ime::Commit("한글".into()),
+            Ime::Disabled,
+        ] {
+            translator.translate(&WindowEvent::Ime(ime), |input| inputs.push(input));
+        }
+
+        let composed = |text: &str, clause| InputEvent::Composition {
+            text: text.into(),
+            clause,
+        };
+
+        assert_eq!(
+            inputs,
+            [
+                InputEvent::CompositionStart,
+                composed("한", 0..3),
+                composed("한그", 6..6),
+                composed("", 0..0),
+                InputEvent::Committed("한글".into()),
+                composed("", 0..0),
+            ]
+        );
     }
 
     #[test]

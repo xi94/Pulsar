@@ -1,7 +1,7 @@
 //! A thin line between two things.
 
 use crate::Vec2;
-use crate::style::visuals::HAIR;
+use crate::ui::visuals::HAIR;
 use crate::ui::{Response, Sense, Ui, Widget};
 
 /// A hairline across the layout's cross axis, with space around it.

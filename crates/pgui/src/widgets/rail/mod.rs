@@ -13,8 +13,8 @@ use crate::containers::ScrollArea;
 use crate::geometry::lerp;
 use crate::graphics::{Texture, UvRect};
 use crate::overlays::tooltip_beside;
-use crate::style::visuals::{LIFT, LIFT_STRONG};
 use crate::style::{GlassSurface, TextStyle};
+use crate::ui::visuals::{LIFT, LIFT_STRONG};
 use crate::ui::{Align2, Highlight, Id, Layer, Painter, Sense, Ui};
 use crate::{Color, CornerRadii, Rect, Vec2};
 

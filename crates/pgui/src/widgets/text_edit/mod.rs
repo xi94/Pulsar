@@ -9,6 +9,7 @@ mod caret;
 mod sample;
 mod typed;
 
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use caret::CaretMotion;
@@ -19,10 +20,10 @@ pub use sample::CaretSample;
 
 use crate::input::{InputEvent, Key, Modifiers};
 use crate::overlays::{MenuItem, tooltip};
-use crate::style::visuals::{FieldLook, FieldState};
-use crate::style::{CaretShape, Icon, TextStyle, visuals};
-use crate::text::editor::{Clipboard, Press, TextEdit as EditCommand, TextEditor};
-use crate::ui::{Align2, Id, Layer, Layout, Painter, Response, Sense, Ui, Widget};
+use crate::style::{CaretShape, Icon, TextStyle};
+use crate::text::editor::{Clipboard, Press, TextEdit as EditCommand, TextEditor, TextRange};
+use crate::ui::visuals::{FieldLook, FieldState};
+use crate::ui::{Align2, Id, Layer, Layout, Painter, Response, Sense, Ui, Widget, visuals};
 use crate::{Color, Rect, Vec2};
 
 const PADDING: f32 = 8.0;
@@ -34,6 +35,10 @@ const MASK: char = '\u{2022}';
 const CARET_WIDTH: f32 = 1.5;
 const UNDERLINE_HEIGHT: f32 = 2.0;
 const BLINK_HALF_PERIOD: f32 = 0.5;
+
+/// The lines under text that an input method is still working on.
+const COMPOSED_LINE: f32 = 1.0;
+const CONVERTED_LINE: f32 = 2.0;
 
 /// Block and underline carets are as wide as this at the end of the text.
 const END_OF_TEXT_CELL: &str = "0";
@@ -98,9 +103,14 @@ pub struct TextEditResponse<R = ()> {
 
 /// Whether something was typed that can begin a word. A space or a shortcut cannot.
 fn has_typed(ui: &Ui<'_>) -> bool {
-    ui.input().events().any(|event| {
-        matches!(event, InputEvent::Character(character)
-            if !character.is_control() && !character.is_whitespace())
+    let begins_word = |character: char| !character.is_control() && !character.is_whitespace();
+
+    ui.input().events().any(|event| match event {
+        InputEvent::Character(character) => begins_word(*character),
+        InputEvent::Composition { text, .. } | InputEvent::Committed(text) => {
+            text.starts_with(begins_word)
+        }
+        _ => false,
     })
 }
 
@@ -428,6 +438,7 @@ impl<'a> TextEdit<'a> {
         }
 
         if state.editor.value() != self.text.as_str() {
+            state.finish_composition(ui);
             state.editor.set_value(self.text);
         }
 
@@ -445,6 +456,10 @@ impl<'a> TextEdit<'a> {
     ) {
         let now = ui.input().time;
         let pointer = ui.input().pointer;
+
+        if response.pressed || response.secondary_clicked {
+            state.finish_composition(ui);
+        }
 
         if let Some(position) = response.pointer {
             let index = state.index_at(ui, self.text_style, text, position.x);
@@ -485,18 +500,14 @@ impl<'a> TextEdit<'a> {
             state.blink_start = ui.input().time;
         }
 
-        let is_caught = self.catches_typing
-            && response.enabled
-            && ui.ctx().focused().is_none()
-            && (ui.layer() >= Layer::Foreground || !ui.ctx().is_dialog_open())
-            && has_typed(ui);
-
+        let is_caught = self.is_waiting(ui, response) && has_typed(ui);
         if is_caught {
             ui.ctx_mut().request_focus(response.id);
             state.blink_start = ui.input().time;
         }
 
         if !response.has_focus && !is_caught {
+            state.finish_composition(ui);
             return false;
         }
 
@@ -509,9 +520,21 @@ impl<'a> TextEdit<'a> {
         for event in ui.input_mut().take_text_events() {
             let edited = match event {
                 InputEvent::KeyDown { key, modifiers } => {
+                    state.finish_composition(ui);
                     state.press_key(key, modifiers, ui.ctx_mut().clipboard())
                 }
-                InputEvent::Character(character) => state.type_char(character),
+                InputEvent::Character(character) => {
+                    state.finish_composition(ui);
+                    state.type_char(character)
+                }
+                InputEvent::Composition { text, clause } => {
+                    state.compose(&text, clause);
+                    true
+                }
+                InputEvent::Committed(text) => {
+                    state.commit(&text);
+                    true
+                }
                 _ => false,
             };
 
@@ -521,6 +544,12 @@ impl<'a> TextEdit<'a> {
         }
 
         submitted
+    }
+
+    /// Whether the field takes what is typed although it does not have the focus.
+    fn is_waiting(&self, ui: &Ui<'_>, response: &Response) -> bool {
+        let is_reachable = ui.layer() >= Layer::Foreground || !ui.ctx().is_dialog_open();
+        self.catches_typing && response.enabled && is_reachable && ui.ctx().focused().is_none()
     }
 
     /// Escape empties a search first and leaves it once it is empty. Enter leaves it at once.
@@ -650,6 +679,12 @@ impl<'a> TextEdit<'a> {
         let caret = Self::advance_caret(ui, state, response, &line);
         let accent = ui.style().accent;
 
+        // Passwords are left out, because some input methods learn what is typed.
+        let has_keyboard = ui.ctx().focused() == Some(response.id) || self.is_waiting(ui, response);
+        if has_keyboard && !self.is_secret {
+            ui.ctx_mut().set_text_input(line.input_area);
+        }
+
         let mut painter = ui.painter();
         painter.clipped(areas.text, |painter| {
             if response.has_focus && state.editor.has_selection() {
@@ -687,6 +722,13 @@ impl<'a> TextEdit<'a> {
                 painter.clipped(caret.rect, |painter| {
                     line.paint(painter, self.text_style, ink, &state.typed);
                 });
+            }
+
+            for underline in line.underlines {
+                if !underline.is_empty() {
+                    let underline = painter.snapped(underline);
+                    painter.rect(underline, 0.0, theme.text);
+                }
             }
         });
     }
@@ -798,6 +840,26 @@ impl EditState {
         is_used
     }
 
+    /// Shows what an input method has put together so far.
+    fn compose(&mut self, text: &str, clause: Range<usize>) {
+        self.editor.compose(text, clause);
+        self.typed.clear();
+    }
+
+    /// Takes in what an input method is done with. It was on the screen before, so it does not fade
+    /// in.
+    fn commit(&mut self, text: &str) {
+        self.editor.commit(text);
+        self.typed.clear();
+    }
+
+    /// Keeps what an input method has put together so far, and has the input method let go of it.
+    fn finish_composition(&mut self, ui: &mut Ui<'_>) {
+        if self.editor.finish_composition() {
+            ui.ctx_mut().end_composition();
+        }
+    }
+
     /// The text as it is drawn: dots while masked. It is wiped after use, like the password that it
     /// may be.
     fn shown_text(&self) -> Zeroizing<String> {
@@ -871,6 +933,14 @@ struct TextLine {
     highlight: Rect,
 
     selection: Rect,
+
+    /// The lines under what an input method is putting together: a thin one under all of it, and a
+    /// thicker one under the part that is being converted. They are empty without it.
+    underlines: [Rect; 2],
+
+    /// Where text is typed, which input methods keep free of their suggestions.
+    input_area: Rect,
+
     caret_x: f32,
     next_char_width: f32,
 }
@@ -895,9 +965,33 @@ impl TextLine {
         let band = area.centered(area.w, line_height + HIGHLIGHT_OVERHANG * 2.0);
         let highlight = band.intersect(area.inset_xy(0.0, HIGHLIGHT_INSET));
 
-        let range = state.editor.selection();
-        let selection_start = left + width_up_to(state.shown_index(range.start));
-        let selection_end = left + width_up_to(state.shown_index(range.end));
+        let band_behind = |range: TextRange| {
+            let start = width_up_to(state.shown_index(range.start));
+            let end = width_up_to(state.shown_index(range.end));
+
+            Rect::new(left + start, highlight.y, end - start, highlight.h)
+        };
+
+        let caret = Rect::new(left + caret_offset, highlight.y, CARET_WIDTH, highlight.h);
+        let mut underlines = [Rect::ZERO; 2];
+        let mut input_area = caret;
+
+        if let Some(composition) = state.editor.composition() {
+            let whole = band_behind(composition.whole);
+            let clause = band_behind(composition.clause);
+
+            let line_under = |mut band: Rect, thickness| band.split_bottom(thickness);
+            underlines = [
+                line_under(whole, COMPOSED_LINE),
+                line_under(clause, CONVERTED_LINE),
+            ];
+
+            input_area = if composition.clause.is_empty() {
+                whole
+            } else {
+                clause
+            };
+        }
 
         let next_char = shown[caret_index..]
             .chars()
@@ -909,13 +1003,10 @@ impl TextLine {
         Self {
             origin: Vec2::new(left, area.center().y - line_height * 0.5),
             highlight,
-            selection: Rect::new(
-                selection_start,
-                highlight.y,
-                selection_end - selection_start,
-                highlight.h,
-            ),
-            caret_x: left + caret_offset,
+            selection: band_behind(state.editor.selection()),
+            underlines,
+            input_area,
+            caret_x: caret.x,
             next_char_width,
             shown,
         }
@@ -1021,7 +1112,7 @@ impl Ui<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::{Context, RawInput};
+    use crate::ui::{Context, FrameOutput, RawInput};
 
     fn type_character(ctx: &mut Context, text: &mut String, character: char) {
         for events in [vec![], vec![InputEvent::Character(character)]] {
@@ -1162,7 +1253,7 @@ mod tests {
             page
         }
 
-        fn frame(&mut self, events: Vec<InputEvent>) {
+        fn frame(&mut self, events: Vec<InputEvent>) -> FrameOutput {
             const FRAME: Duration = Duration::from_millis(16);
 
             self.now += FRAME;
@@ -1179,18 +1270,18 @@ mod tests {
                 }
 
                 ui.add(CaretSample::new("Sample", Vec2::new(200.0, 30.0)));
-            });
+            })
         }
 
-        fn click(&mut self, position: Vec2) {
+        fn click(&mut self, position: Vec2) -> FrameOutput {
             self.frame(vec![InputEvent::PointerDown {
                 position,
                 modifiers: Modifiers::default(),
-            }]);
+            }])
         }
 
-        fn release(&mut self, position: Vec2) {
-            self.frame(vec![InputEvent::PointerUp { position }]);
+        fn release(&mut self, position: Vec2) -> FrameOutput {
+            self.frame(vec![InputEvent::PointerUp { position }])
         }
 
         /// The distance between a field's caret and its target.
@@ -1202,6 +1293,145 @@ mod tests {
                 .and_then(|state| state.caret)
                 .map(|caret| caret.head.distance(caret.target))
                 .expect("the field should have the focus")
+        }
+    }
+
+    fn composed(text: &str) -> InputEvent {
+        InputEvent::Composition {
+            text: text.into(),
+            clause: text.len()..text.len(),
+        }
+    }
+
+    #[test]
+    fn composed_text_shows_up_in_the_value_right_away() {
+        let mut page = Page::new();
+        let first = page.fields[0].1.center();
+        page.click(first);
+        page.release(first);
+
+        page.frame(vec![composed("ㅎ")]);
+        assert_eq!(page.texts[0], "ㅎ");
+
+        page.frame(vec![composed("하")]);
+        assert_eq!(page.texts[0], "하");
+
+        page.frame(vec![composed(""), InputEvent::Committed("한".into())]);
+        assert_eq!(page.texts, ["한", ""]);
+    }
+
+    #[test]
+    fn a_field_that_loses_the_focus_keeps_what_was_composed() {
+        let mut page = Page::new();
+        let [first, second] = page.fields.map(|(_, area)| area.center());
+        page.click(first);
+        page.release(first);
+
+        let output = page.frame(vec![composed("한")]);
+        assert!(!output.ends_composition);
+
+        let output = page.click(second);
+        assert_eq!(page.texts, ["한", ""]);
+        assert!(
+            output.ends_composition,
+            "the input method has to let go of it"
+        );
+
+        let output = page.release(second);
+        assert!(!output.ends_composition);
+    }
+
+    #[test]
+    fn a_click_into_the_field_keeps_what_was_composed() {
+        const ASIDE: Vec2 = Vec2::new(20.0, 0.0);
+
+        let mut page = Page::new();
+        let first = page.fields[0].1.center();
+        page.click(first);
+        page.release(first);
+        page.frame(vec![composed("한")]);
+
+        assert!(page.click(first + ASIDE).ends_composition);
+        page.release(first + ASIDE);
+        assert_eq!(page.texts[0], "한");
+
+        // Without fonts, every click lands before the text.
+        page.frame(vec![composed("글")]);
+        assert_eq!(page.texts[0], "글한");
+    }
+
+    #[test]
+    fn a_value_set_from_outside_ends_the_composition() {
+        let mut page = Page::new();
+        let first = page.fields[0].1.center();
+        page.click(first);
+        page.release(first);
+        page.frame(vec![composed("한")]);
+
+        page.texts[0] = "new".into();
+        assert!(page.frame(vec![]).ends_composition);
+        assert_eq!(page.texts[0], "new");
+    }
+
+    #[test]
+    fn input_methods_work_where_text_is_typed() {
+        let mut page = Page::new();
+        let (_, area) = page.fields[0];
+        assert_eq!(page.frame(vec![]).text_input, None);
+
+        page.click(area.center());
+        page.release(area.center());
+
+        let caret = page
+            .frame(vec![])
+            .text_input
+            .expect("a field has the focus");
+        assert!(area.contains(caret.center()));
+
+        let composed = page.frame(vec![composed("한")]).text_input;
+        let composed = composed.expect("the field still has the focus");
+        assert_eq!(composed.x, caret.x, "the suggestions stay in their place");
+        assert!(composed.w > caret.w);
+    }
+
+    #[test]
+    fn a_field_that_waits_for_typing_takes_composed_text_as_well() {
+        let mut ctx = Context::new();
+        let mut text = String::new();
+        let mut frame = |ctx: &mut Context, events| {
+            let raw = RawInput {
+                events,
+                ..RawInput::default()
+            };
+
+            ctx.run(raw, |ui| {
+                TextEdit::new(&mut text).catches_typing(true).show(ui);
+            })
+        };
+
+        assert!(frame(&mut ctx, vec![]).text_input.is_some());
+
+        frame(&mut ctx, vec![composed("한")]);
+        assert!(ctx.focused().is_some());
+
+        frame(&mut ctx, vec![composed("한그")]);
+        assert_eq!(text, "한그");
+    }
+
+    #[test]
+    fn passwords_are_typed_without_an_input_method() {
+        for masked in [true, false] {
+            let mut ctx = Context::new();
+            let mut password = String::new();
+
+            for _ in 0..2 {
+                let output = ctx.run(RawInput::default(), |ui| {
+                    let field = TextEdit::new(&mut password).password(masked);
+                    field.holds_focus().show(ui);
+                });
+
+                assert_eq!(output.text_input, None);
+            }
         }
     }
 

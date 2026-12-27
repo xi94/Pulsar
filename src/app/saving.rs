@@ -65,7 +65,7 @@ impl Saving {
         }
 
         let saved = match &vault.key {
-            Some(key) => self.storage.save_library(&vault.library, key),
+            Some(key) => self.storage.save_accounts(&vault.accounts, key),
             None => self.storage.save_unsaved_accounts(),
         };
 
@@ -160,7 +160,7 @@ mod tests {
 
     use super::*;
     use crate::accounts::games::Game;
-    use crate::accounts::library::{AccountDetails, Library};
+    use crate::accounts::{AccountDetails, Accounts};
 
     #[test]
     fn changes_that_could_not_be_saved_survive_locking() {
@@ -179,7 +179,7 @@ mod tests {
         };
 
         vault
-            .library
+            .accounts
             .add(Game::League, AccountDetails::default())
             .expect("room");
 
@@ -198,7 +198,7 @@ mod tests {
 
         let mut storage = open();
         storage.load_settings().expect("settings");
-        let library: Library = storage.load_library(&key).expect("library");
-        assert_eq!(library.len(), 1);
+        let accounts: Accounts = storage.load_accounts(&key).expect("accounts");
+        assert_eq!(accounts.len(), 1);
     }
 }

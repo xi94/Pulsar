@@ -3,8 +3,8 @@
 use std::hash::Hash;
 
 use crate::containers::{Tile, TileList, TileListResponse};
-use crate::style::visuals::HAIR;
 use crate::style::{GlassSurface, TextStyle};
+use crate::ui::visuals::HAIR;
 use crate::ui::{Align2, Layout, Painter, Pointing, Sense, Ui};
 use crate::{Color, Rect, Vec2};
 

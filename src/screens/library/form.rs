@@ -61,7 +61,7 @@ impl FormDialog {
         };
 
         // The account may be gone, for example deleted from its own menu.
-        let account = form.account.and_then(|id| view.library.get(id));
+        let account = form.account.and_then(|id| view.accounts.get(id));
         if form.account.is_some() && account.is_none() {
             self.is_open = false;
         }

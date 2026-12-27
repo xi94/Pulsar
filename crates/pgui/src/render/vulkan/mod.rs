@@ -9,6 +9,8 @@
     reason = "Vulkan is a C API, so every call into it is unsafe"
 )]
 
+#[cfg(test)]
+mod capture;
 mod commands;
 mod device;
 mod frame;
@@ -24,20 +26,18 @@ use std::rc::Rc;
 
 use ash::prelude::VkResult;
 use ash::vk;
-use device::{Device, Instance, WindowSurface};
-use frame::{FramePainter, Geometry};
-use memory::{Image, List, Uniforms};
+use device::{Device, Instance};
+use frame::{FrameData, FramePainter};
+use memory::Image;
 use pipelines::Pipelines;
 use queue::Queue;
 use surface::{Surface, format_for};
 
-use crate::error::{Error, GraphicsError, Result};
-use crate::graphics::draw_list::Vertex;
+use crate::error::GraphicsError;
 use crate::graphics::texture::{ImageData, TexelRect, TextureId};
 use crate::render::backend::{Backend, SurfaceId, SurfaceTarget, TextureSlots};
+use crate::render::frame::{Frame, FrameStatus};
 use crate::render::plan::FrameSize;
-use crate::render::renderer::{Frame, FrameStatus, RendererSettings};
-use crate::weather::Particle;
 
 /// A Vulkan device and the windows it draws into.
 pub(crate) struct Vulkan {
@@ -47,16 +47,11 @@ pub(crate) struct Vulkan {
     surfaces: HashMap<SurfaceId, Surface>,
     textures: TextureSlots<Image>,
     pipelines: Pipelines,
-
-    vertices: List<Vertex>,
-    indices: List<u32>,
-    particles: List<Particle>,
-    uniforms: Uniforms,
+    data: FrameData,
 
     /// The pixel format of the main window, which every other one has to offer as well.
     format: vk::Format,
 
-    settings: RendererSettings,
     device: Rc<Device>,
     instance: Rc<Instance>,
 }
@@ -67,51 +62,24 @@ impl Vulkan {
     /// # Errors
     ///
     /// Fails when no graphics card has a driver with Vulkan 1.3 or it cannot draw into the window.
-    pub(crate) fn start(
-        main: &SurfaceTarget,
-        settings: RendererSettings,
-    ) -> Result<Self, GraphicsError> {
+    pub(crate) fn start(main: &SurfaceTarget) -> Result<Self, GraphicsError> {
         let instance = Instance::load()?;
         let window = instance.window_surface(&main.window)?;
         let device = Device::open(&window)?;
         let format = format_for(&window, &device)?;
 
-        let mut vulkan = Self {
+        let main = Surface::open(&device, window, main, format)?;
+
+        Ok(Self {
             queue: Queue::new(&device)?,
-            surfaces: HashMap::new(),
+            surfaces: HashMap::from([(SurfaceId::MAIN, main)]),
             textures: TextureSlots::default(),
             pipelines: Pipelines::new(&device, format)?,
-
-            vertices: List::new(vk::BufferUsageFlags::VERTEX_BUFFER),
-            indices: List::new(vk::BufferUsageFlags::INDEX_BUFFER),
-            particles: List::new(vk::BufferUsageFlags::VERTEX_BUFFER),
-            uniforms: Uniforms::new(),
-
+            data: FrameData::new(),
             format,
-            settings,
             device,
             instance,
-        };
-
-        let main = vulkan.surface_of(window, main)?;
-        vulkan.surfaces.insert(SurfaceId::MAIN, main);
-
-        Ok(vulkan)
-    }
-
-    fn surface_of(
-        &self,
-        window: WindowSurface,
-        target: &SurfaceTarget,
-    ) -> Result<Surface, GraphicsError> {
-        Surface::open(
-            &self.device,
-            window,
-            target.size,
-            self.format,
-            self.settings,
-            target.is_transparent,
-        )
+        })
     }
 
     fn draw(
@@ -132,21 +100,8 @@ impl Vulkan {
             return Ok(FrameStatus::Skipped);
         };
 
-        if !frame.only_weather_moved {
-            self.vertices
-                .write(&self.device, frame.draw_list.vertices())?;
+        self.data.upload(&self.device, frame)?;
 
-            self.indices
-                .write(&self.device, frame.draw_list.indices())?;
-        }
-
-        if let Some((_, particles)) = frame.weather {
-            self.particles.write(&self.device, particles)?;
-        }
-
-        self.uniforms.clear();
-
-        let behind = surface.clear_color(frame.clear_color);
         let commands = self.queue.begin()?;
 
         let mut painter = FramePainter {
@@ -155,17 +110,12 @@ impl Vulkan {
             pipelines: &self.pipelines,
             textures: &self.textures,
             targets: &surface.targets,
-            uniforms: &mut self.uniforms,
-            geometry: Geometry {
-                vertices: self.vertices.buffer(),
-                indices: self.indices.buffer(),
-                particles: self.particles.buffer(),
-            },
+            data: &mut self.data,
             size,
         };
 
-        painter.paint(frame, behind)?;
-        surface.copy_frame_to(image, &commands, behind);
+        painter.paint(frame)?;
+        surface.copy_frame_to(image, &commands, frame.clear_color);
 
         self.queue.submit(commands, Some(image.finished))?;
         surface.present(image, waits_for_display)
@@ -183,7 +133,7 @@ impl Backend for Vulkan {
         target: &SurfaceTarget,
     ) -> Result<(), GraphicsError> {
         let window = self.instance.window_surface(&target.window)?;
-        let opened = self.surface_of(window, target)?;
+        let opened = Surface::open(&self.device, window, target, self.format)?;
         self.surfaces.insert(surface, opened);
 
         Ok(())
@@ -212,18 +162,12 @@ impl Backend for Vulkan {
         Ok(self.draw(surface, frame, size, waits_for_display)?)
     }
 
-    fn create_texture(&mut self, image: &ImageData) -> Result<TextureId> {
-        let max_extent = self.device.limits.max_image_dimension2_d;
-        if image.width > max_extent || image.height > max_extent {
-            return Err(Error::TextureTooLarge {
-                width: image.width,
-                height: image.height,
-            });
-        }
+    fn max_texture_extent(&self) -> u32 {
+        self.device.limits.max_image_dimension2_d
+    }
 
-        let texture = textures::upload(&self.device, &mut self.queue, image)
-            .map_err(|error| Error::CreateTexture(error.into()))?;
-
+    fn create_texture(&mut self, image: &ImageData) -> Result<TextureId, GraphicsError> {
+        let texture = textures::upload(&self.device, &mut self.queue, image)?;
         Ok(self.textures.insert(texture))
     }
 
@@ -242,5 +186,10 @@ impl Backend for Vulkan {
         if let Some(texture) = self.textures.remove(id) {
             self.queue.release(texture);
         }
+    }
+
+    #[cfg(test)]
+    fn picture(&mut self, surface: SurfaceId) -> Result<Vec<[u8; 4]>, GraphicsError> {
+        self.read_frame(surface)
     }
 }

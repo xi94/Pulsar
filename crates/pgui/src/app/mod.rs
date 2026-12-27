@@ -5,6 +5,7 @@ mod file_picker;
 mod flyout;
 mod font_shelf;
 mod image_store;
+mod input_method;
 mod options;
 mod playhead;
 mod runtime;

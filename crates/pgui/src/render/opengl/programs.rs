@@ -2,10 +2,13 @@
 
 use glow::HasContext;
 
-use super::{EFFECT_BINDING, VIEWPORT_BINDING};
 use crate::error::GraphicsError;
 use crate::graphics::draw_list::ShaderKind;
 use crate::weather::WeatherKind;
+
+/// The binding points of the uniform blocks.
+pub(super) const VIEWPORT_BINDING: u32 = 0;
+pub(super) const EFFECT_BINDING: u32 = 1;
 
 const VERSION: &str = "#version 330 core\n";
 

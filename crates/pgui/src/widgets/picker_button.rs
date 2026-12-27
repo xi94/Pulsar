@@ -1,7 +1,6 @@
 //! The button that opens a picker and shows what is picked.
 
-use crate::style::visuals;
-use crate::ui::{Id, Response, Sense, Ui};
+use crate::ui::{Id, Response, Sense, Ui, visuals};
 use crate::widgets::list_arrow::{ListArrow, paint_list_arrow};
 use crate::{Rect, Vec2};
 

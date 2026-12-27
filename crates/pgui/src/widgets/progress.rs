@@ -274,10 +274,3 @@ impl Widget for Meter {
         response
     }
 }
-
-impl Ui<'_> {
-    /// A spinning busy indicator.
-    pub fn spinner(&mut self) -> Response {
-        self.add(Spinner::default())
-    }
-}

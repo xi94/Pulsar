@@ -68,7 +68,7 @@ impl Pulsar {
         self.settings.riot_client_path = client.to_string_lossy().into_owned();
 
         let login = self.client_search.login.take();
-        match login.filter(|login| self.vault.library.get(login.account).is_some()) {
+        match login.filter(|login| self.vault.accounts.get(login.account).is_some()) {
             Some(target) => self.log_in(ctx, target),
             None => self.notify(ctx, Toast::success("Riot Client location saved")),
         }

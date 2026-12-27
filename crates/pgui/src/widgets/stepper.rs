@@ -2,9 +2,8 @@
 
 use std::ops::RangeInclusive;
 
-use crate::style::visuals;
-use crate::style::visuals::{FieldLook, FieldState};
-use crate::ui::{Id, Response, Sense, Ui, Widget};
+use crate::ui::visuals::{FieldLook, FieldState};
+use crate::ui::{Id, Response, Sense, Ui, Widget, visuals};
 use crate::widgets::number_field::NumberField;
 use crate::{Rect, Vec2};
 

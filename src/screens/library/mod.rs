@@ -20,13 +20,12 @@ pub(crate) use self::standing::{
     small_winged_avatar, tier_ringed_avatar,
 };
 use crate::accounts::games::{Game, GameSet, RankedGame};
-use crate::accounts::library::Library;
-use crate::accounts::view::{self, AccountView, regions_in, tiers_in};
-use crate::accounts::{Account, AccountId};
+use crate::accounts::view::{self, AccountSort, AccountView, regions_in, tiers_in};
+use crate::accounts::{Account, AccountId, Accounts};
 use crate::art::{Art, Picture};
 use crate::command::{Command, Commands, ProfileSite};
 use crate::screens::account_form::Field;
-use crate::settings::{AccountSort, Arrangement, BannerPosition, RankBorder, Settings};
+use crate::settings::{Arrangement, BannerPosition, RankBorder, Settings};
 use crate::style;
 
 const PADDING_X: f32 = 36.0;
@@ -39,7 +38,7 @@ const BODY_GAP: f32 = 18.0;
 /// The contents of the page.
 #[derive(Clone, Copy)]
 pub(crate) struct LibraryView<'a> {
-    pub(crate) library: &'a Library,
+    pub(crate) accounts: &'a Accounts,
     pub(crate) settings: &'a Settings,
     pub(crate) art: &'a Art,
     pub(crate) game: Game,
@@ -154,7 +153,7 @@ impl AccountAction {
 /// The page, with everything about it that is not saved.
 #[derive(Debug, Default)]
 pub(crate) struct LibraryScreen {
-    accounts: AccountView,
+    filters: AccountView,
     picked: HashSet<AccountId>,
     form: FormDialog,
 
@@ -223,23 +222,23 @@ impl LibraryScreen {
     }
 
     /// Opens the form of an account, whichever game it belongs to.
-    pub(crate) fn edit_account(&mut self, library: &Library, id: AccountId) {
-        self.edit(library, id, None);
+    pub(crate) fn edit_account(&mut self, accounts: &Accounts, id: AccountId) {
+        self.edit(accounts, id, None);
     }
 
     /// Takes an account's form off the screen after it was saved, and shows where the account is.
-    pub(crate) fn finish_form(&mut self, account: AccountId, library: &Library, game: Game) {
+    pub(crate) fn finish_form(&mut self, account: AccountId, accounts: &Accounts, game: Game) {
         self.form.close();
 
         // An edited account may no longer fit the filters, and would seem to be gone.
         let is_listed = self
-            .accounts
-            .rows(library, game)
+            .filters
+            .rows(accounts, game)
             .iter()
             .any(|row| row.id == account);
 
         if !is_listed {
-            self.accounts.clear();
+            self.filters.clear();
         }
 
         self.pointed_out = Some(account);
@@ -247,7 +246,7 @@ impl LibraryScreen {
 
     /// Shows which accounts came back.
     pub(crate) fn point_out(&mut self, accounts: &[AccountId]) {
-        self.accounts.clear();
+        self.filters.clear();
         self.pointed_out = accounts.first().copied();
         self.picked.clear();
 
@@ -327,7 +326,7 @@ impl LibraryScreen {
             let last = self.shown.replace(shown);
 
             if last.is_none_or(|(game, _)| game != view.game) {
-                self.accounts.clear();
+                self.filters.clear();
                 self.moving_banner = None;
                 self.picked.clear();
             }
@@ -339,21 +338,21 @@ impl LibraryScreen {
             self.form.close();
         }
 
-        self.accounts.sort = view.settings.account_sort;
+        self.filters.sort = view.settings.account_sort;
 
-        let has_tier = |tier| tiers_in(view.library, view.game).contains(&tier);
-        if self.accounts.tier.is_some_and(|tier| !has_tier(tier)) {
-            self.accounts.tier = None;
+        let has_tier = |tier| tiers_in(view.accounts, view.game).contains(&tier);
+        if self.filters.tier.is_some_and(|tier| !has_tier(tier)) {
+            self.filters.tier = None;
         }
 
-        let has_region = |region| regions_in(view.library, view.game).contains(region);
+        let has_region = |region| regions_in(view.accounts, view.game).contains(region);
         if self
-            .accounts
+            .filters
             .region
             .as_ref()
             .is_some_and(|region| !has_region(region))
         {
-            self.accounts.region = None;
+            self.filters.region = None;
         }
     }
 
@@ -387,7 +386,7 @@ impl LibraryScreen {
 
             let ctx = ui.ctx();
             let is_idle = self.is_free() && !ctx.any_popup_open() && !ctx.is_dialog_open();
-            toolbar::show(ui, &mut self.accounts, view, is_idle, commands)
+            toolbar::show(ui, &mut self.filters, view, is_idle, commands)
         });
 
         if toolbar.inner.changed {
@@ -493,7 +492,7 @@ impl LibraryScreen {
     // ---- The accounts ---------------------------------------------------------------------------
 
     fn show_accounts(&mut self, ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands) {
-        let rows = self.accounts.rows(view.library, view.game);
+        let rows = self.filters.rows(view.accounts, view.game);
         let ids = view::ids(&rows);
 
         if rows.is_empty() {
@@ -503,7 +502,7 @@ impl LibraryScreen {
             return;
         }
 
-        if self.accounts.shows_everything() && self.is_free() {
+        if self.filters.shows_everything() && self.is_free() {
             self.pick_all_on_shortcut(ui, &ids);
         }
 
@@ -588,7 +587,7 @@ impl LibraryScreen {
         ids: &[AccountId],
         commands: &mut Commands,
     ) -> ShownAccounts {
-        let sort = self.accounts.sort;
+        let sort = self.filters.sort;
         let columns = table::columns(ui, view);
         let list = TileList::rows(self.visit, table::ROW_HEIGHT).contents(view.game);
         let table = Table::new(self.arranged(ui, list), columns).sorted_by(sort);
@@ -649,7 +648,7 @@ impl LibraryScreen {
         }
 
         // Moving or picking accounts would be a guess while others are hidden.
-        if self.accounts.shows_everything() {
+        if self.filters.shows_everything() {
             list = list.reorderable(true).selection(&mut self.picked);
         }
 
@@ -668,7 +667,7 @@ impl LibraryScreen {
     fn show_nothing(&mut self, ui: &mut Ui<'_>, view: &LibraryView<'_>) {
         const BUTTON_GAP: f32 = 14.0;
 
-        if view.library.visible_in(view.game).is_empty() {
+        if view.accounts.visible_in(view.game).is_empty() {
             let title = format!("No {} accounts yet", view.game.title());
             ui.empty_message(
                 &title,
@@ -685,7 +684,7 @@ impl LibraryScreen {
         });
 
         if clears {
-            self.accounts.clear();
+            self.filters.clear();
         }
     }
 
@@ -698,16 +697,16 @@ impl LibraryScreen {
         commands: &mut Commands,
     ) {
         match action {
-            AccountAction::Edit => self.edit(view.library, account, None),
-            AccountAction::AddRiotId => self.edit(view.library, account, Some(Field::RiotName)),
+            AccountAction::Edit => self.edit(view.accounts, account, None),
+            AccountAction::AddRiotId => self.edit(view.accounts, account, Some(Field::RiotName)),
             AccountAction::DeletePicked => commands.push(Command::DeleteAccounts(picked)),
             _ => commands.extend(action.command(account, view.game)),
         }
     }
 
-    fn edit(&mut self, library: &Library, id: AccountId, field: Option<Field>) {
-        let account = library.get(id);
-        let home = library.home_of(id);
+    fn edit(&mut self, accounts: &Accounts, id: AccountId, field: Option<Field>) {
+        let account = accounts.get(id);
+        let home = accounts.home_of(id);
 
         if let Some((account, home)) = account.zip(home) {
             self.form.edit(account, home, field);

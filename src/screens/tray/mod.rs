@@ -339,7 +339,10 @@ impl TrayMenu {
         commands: &mut Commands,
     ) -> Option<TrayRequest> {
         if action == AccountAction::Edit {
-            let found = view.library.get(account).zip(view.library.home_of(account));
+            let found = view
+                .accounts
+                .get(account)
+                .zip(view.accounts.home_of(account));
             self.form = found.map(|(account, home)| TrayForm::edit(account, home));
         }
 
@@ -411,7 +414,7 @@ impl TrayMenu {
         };
 
         let accounts = |game| {
-            let accounts = view.library.library.visible_in(game);
+            let accounts = view.library.accounts.visible_in(game);
             accounts
                 .into_iter()
                 .map(|account| Spot::Account(account.id))

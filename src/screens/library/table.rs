@@ -6,8 +6,8 @@ use super::card::{EDIT_SIZE, show_edit_button, show_not_found, shown_name};
 use super::standing::{self, EMBLEM_BOX, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
 use crate::accounts::games::RankedGame;
+use crate::accounts::view::AccountSort;
 use crate::accounts::{Account, Standing};
-use crate::settings::AccountSort;
 use crate::text::{longest_relative_times, relative_time};
 
 pub(super) const ROW_HEIGHT: f32 = 66.0;

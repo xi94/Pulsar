@@ -5,12 +5,11 @@ use std::time::{Duration, Instant};
 use pgui::prelude::*;
 
 use super::Pulsar;
-use crate::accounts::AccountId;
 use crate::accounts::games::{Game, RankedGame};
-use crate::accounts::library::Removed;
+use crate::accounts::view::AccountSort;
+use crate::accounts::{AccountId, Removed};
 use crate::command::{FormPlace, ProfileSite, SavedAccount};
 use crate::ranks::pages;
-use crate::settings::AccountSort;
 
 /// Accounts that were just deleted, for as long as the message about it offers to undo that.
 #[derive(Debug)]
@@ -27,7 +26,7 @@ pub(super) struct CopiedPassword {
 
 impl Pulsar {
     pub(super) fn copy_username(&self, ctx: &mut Context, account: AccountId) {
-        let Some(account) = self.vault.library.get(account) else {
+        let Some(account) = self.vault.accounts.get(account) else {
             return;
         };
 
@@ -39,7 +38,7 @@ impl Pulsar {
     pub(super) fn copy_password(&mut self, ctx: &mut Context, account: AccountId) {
         const LIFETIME: Duration = Duration::from_secs(30);
 
-        let Some(account) = self.vault.library.get(account) else {
+        let Some(account) = self.vault.accounts.get(account) else {
             return;
         };
 
@@ -77,7 +76,7 @@ impl Pulsar {
         game: Game,
         site: ProfileSite,
     ) {
-        let Some(account) = self.vault.library.get(account) else {
+        let Some(account) = self.vault.accounts.get(account) else {
             return;
         };
 
@@ -105,13 +104,13 @@ impl Pulsar {
         account: SavedAccount,
         place: FormPlace,
     ) {
-        let library = &mut self.vault.library;
+        let accounts = &mut self.vault.accounts;
 
         let id = if let Some(id) = account.id {
-            library.update(id, account.details);
+            accounts.update(id, account.details);
             id
         } else {
-            match library.add(account.game, account.details) {
+            match accounts.add(account.game, account.details) {
                 Ok(id) => id,
                 Err(error) => {
                     tracing::info!(%error, "could not add the account");
@@ -125,14 +124,14 @@ impl Pulsar {
         if place == FormPlace::Window {
             self.screens
                 .library
-                .finish_form(id, &self.vault.library, self.settings.game());
+                .finish_form(id, &self.vault.accounts, self.settings.game());
         }
 
         self.request_save();
     }
 
     pub(super) fn reorder_accounts(&mut self, order: &[AccountId]) {
-        self.vault.library.order_as(order);
+        self.vault.accounts.order_as(order);
         self.settings.account_sort = AccountSort::YourOrder;
         self.request_save();
     }
@@ -140,10 +139,10 @@ impl Pulsar {
     pub(super) fn delete_accounts(&mut self, ctx: &mut Context, accounts: &[AccountId]) {
         const TIME_TO_UNDO: Duration = Duration::from_secs(6);
 
-        let accounts = self.vault.library.remove(accounts);
-        let message = match accounts.as_slice() {
+        let removed = self.vault.accounts.remove(accounts);
+        let message = match removed.as_slice() {
             [] => return,
-            [removed] => format!("{} deleted", removed.account().display_name().0),
+            [one] => format!("{} deleted", one.account().display_name().0),
             several => format!("{} accounts deleted", several.len()),
         };
 
@@ -153,7 +152,10 @@ impl Pulsar {
             .lifetime(TIME_TO_UNDO);
 
         let message = ctx.toast(message);
-        self.deleted = Some(DeletedAccounts { message, accounts });
+        self.deleted = Some(DeletedAccounts {
+            message,
+            accounts: removed,
+        });
         self.request_save();
     }
 
@@ -174,7 +176,7 @@ impl Pulsar {
         };
 
         let wanted = deleted.accounts.len();
-        let restored = self.vault.library.restore(deleted.accounts);
+        let restored = self.vault.accounts.restore(deleted.accounts);
         if restored.len() < wanted {
             ctx.toast(Toast::error(if wanted == 1 {
                 "There's no room left to restore that account"

@@ -66,16 +66,6 @@ pub enum ShaderKind {
 }
 
 impl ShaderKind {
-    /// Every kind, in pipeline order.
-    pub const ALL: [Self; 6] = [
-        Self::Solid,
-        Self::Textured,
-        Self::ColorPicker,
-        Self::Shadow,
-        Self::Backdrop,
-        Self::BackdropBlur,
-    ];
-
     /// Whether commands of this kind carry [`RoundedBoxParams`] that must match for two commands to
     /// merge.
     fn uses_rounded_box(self) -> bool {

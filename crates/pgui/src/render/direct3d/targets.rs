@@ -2,8 +2,7 @@
 
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_TEXTURE2D_DESC,
-    D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11DeviceContext, ID3D11RenderTargetView,
-    ID3D11ShaderResourceView, ID3D11Texture2D,
+    D3D11_USAGE_DEFAULT, ID3D11RenderTargetView, ID3D11ShaderResourceView, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC,
@@ -11,7 +10,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::Win32::Graphics::Dxgi::IDXGISwapChain1;
 use windows::core::Result as DirectXResult;
 
-use super::created;
+use super::device::{Device, created};
 use crate::render::MULTISAMPLES;
 use crate::render::plan::{BLUR_LEVEL_COUNT, BlurImage, FrameSize, blur_level_size};
 
@@ -33,7 +32,6 @@ pub(super) struct Image {
     pub(super) height: u32,
 }
 
-/// The images a frame is drawn through.
 pub(super) struct Targets {
     pub(super) multisampled: Multisampled,
 
@@ -45,7 +43,7 @@ pub(super) struct Targets {
 }
 
 impl Targets {
-    pub(super) fn new(device: &ID3D11Device, size: FrameSize) -> DirectXResult<Self> {
+    pub(super) fn new(device: &Device, size: FrameSize) -> DirectXResult<Self> {
         let (width, height) = (size.physical_width.max(1), size.physical_height.max(1));
 
         let levels = (0..BLUR_LEVEL_COUNT)
@@ -75,7 +73,7 @@ impl Targets {
     /// Copies the finished frame to the window, with the samples of every pixel averaged.
     pub(super) fn resolve_to_window(
         &self,
-        context: &ID3D11DeviceContext,
+        device: &Device,
         swap_chain: &IDXGISwapChain1,
     ) -> DirectXResult<()> {
         // SAFETY: The first image of a swap chain is always the one to draw into, and it is a texture.
@@ -83,7 +81,13 @@ impl Targets {
 
         // SAFETY: Both belong to the device of the context and have the same size and format.
         unsafe {
-            context.ResolveSubresource(&window, 0, &self.multisampled.texture, 0, PIXEL_FORMAT);
+            device.context.ResolveSubresource(
+                &window,
+                0,
+                &self.multisampled.texture,
+                0,
+                PIXEL_FORMAT,
+            );
         }
 
         Ok(())
@@ -91,7 +95,7 @@ impl Targets {
 }
 
 impl Multisampled {
-    fn new(device: &ID3D11Device, width: u32, height: u32) -> DirectXResult<Self> {
+    fn new(device: &Device, width: u32, height: u32) -> DirectXResult<Self> {
         let texture = create_texture(device, width, height, MULTISAMPLES)?;
 
         Ok(Self {
@@ -103,7 +107,7 @@ impl Multisampled {
 }
 
 impl Image {
-    fn new(device: &ID3D11Device, width: u32, height: u32) -> DirectXResult<Self> {
+    fn new(device: &Device, width: u32, height: u32) -> DirectXResult<Self> {
         let texture = create_texture(device, width, height, 1)?;
 
         Ok(Self {
@@ -117,7 +121,7 @@ impl Image {
 
 /// A texture that can be drawn into and read by shaders.
 fn create_texture(
-    device: &ID3D11Device,
+    device: &Device,
     width: u32,
     height: u32,
     samples: u32,
@@ -138,21 +142,25 @@ fn create_texture(
     };
 
     // SAFETY: The description is copied during the call.
-    created(|out| unsafe { device.CreateTexture2D(&raw const description, None, out) })
+    created(|out| unsafe {
+        device
+            .handle
+            .CreateTexture2D(&raw const description, None, out)
+    })
 }
 
 fn render_target(
-    device: &ID3D11Device,
+    device: &Device,
     texture: &ID3D11Texture2D,
 ) -> DirectXResult<ID3D11RenderTargetView> {
     // SAFETY: The texture was made to be drawn into.
-    created(|out| unsafe { device.CreateRenderTargetView(texture, None, out) })
+    created(|out| unsafe { device.handle.CreateRenderTargetView(texture, None, out) })
 }
 
 fn shader_view(
-    device: &ID3D11Device,
+    device: &Device,
     texture: &ID3D11Texture2D,
 ) -> DirectXResult<ID3D11ShaderResourceView> {
     // SAFETY: The texture was made to be read by shaders.
-    created(|out| unsafe { device.CreateShaderResourceView(texture, None, out) })
+    created(|out| unsafe { device.handle.CreateShaderResourceView(texture, None, out) })
 }

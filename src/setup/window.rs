@@ -8,10 +8,7 @@ use std::time::{Duration, Instant};
 
 use installer::{Installation, Installer, Options, PendingRemoval};
 use pgui::prelude::*;
-use pgui::{
-    Backdrop, Claim, FilePicker, ImageData, OpenFilePicker, PickedFile, RendererSettings,
-    SingleInstance,
-};
+use pgui::{Backdrop, Claim, FilePicker, ImageData, OpenFilePicker, PickedFile, SingleInstance};
 
 use super::job::{self, Job, Task};
 use super::screen::{self, Action, Page, View};
@@ -73,10 +70,7 @@ pub(crate) fn run(purpose: Purpose, settings: &Settings, data: PathBuf) -> pgui:
         .with_icon(APP_ICON)
         .with_theme(settings.current_theme())
         .with_style(style)
-        .with_renderer(RendererSettings {
-            preferred_api: settings.renderer,
-            ..RendererSettings::default()
-        })
+        .with_graphics_api(settings.renderer)
         .with_instance(instance);
 
     let ending = Rc::new(RefCell::new(Ending::default()));

@@ -13,7 +13,6 @@
 mod accounts;
 mod app;
 mod art;
-mod background;
 mod command;
 mod demo;
 mod folders;
@@ -27,6 +26,7 @@ mod setup;
 mod storage;
 mod style;
 mod text;
+mod worker;
 
 use std::path::PathBuf;
 #[cfg(windows)]
@@ -36,7 +36,7 @@ use anyhow::Context as _;
 use crash_report::CrashReports;
 #[cfg(windows)]
 use pgui::RunningCopy;
-use pgui::{AppOptions, Claim, RendererSettings, ScreenPoint, SingleInstance};
+use pgui::{AppOptions, Claim, ScreenPoint, SingleInstance};
 use updater::Startup;
 
 use crate::app::{Launch, Pulsar};
@@ -67,7 +67,8 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let folder = folders::data_folder().context("could not find a place for Pulsar's data")?;
+    let folder =
+        folders::data_folder(identity::NAME).context("could not find a place for Pulsar's data")?;
     let log = logging::start(&folder);
     report_crashes(folder.join(CRASH_FOLDER));
 
@@ -231,10 +232,7 @@ fn run(
         .with_icon(APP_ICON)
         .with_theme(settings.current_theme())
         .with_style(style::of(&settings))
-        .with_renderer(RendererSettings {
-            preferred_api: renderer_trial.renderer(),
-            ..RendererSettings::default()
-        })
+        .with_graphics_api(renderer_trial.renderer())
         .with_instance(instance)
         .with_injection_blocked(settings.block_overlay_injection);
 

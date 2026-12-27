@@ -4,7 +4,7 @@ use glow::HasContext;
 
 use crate::error::GraphicsError;
 use crate::render::MULTISAMPLES;
-use crate::render::plan::{BLUR_LEVEL_COUNT, BlurImage, FrameSize, blur_level_size};
+use crate::render::plan::{BLUR_LEVEL_COUNT, BlurImage, FrameSize, Scissor, blur_level_size};
 
 /// An image that is drawn into and then read.
 pub(super) struct Image {
@@ -14,9 +14,8 @@ pub(super) struct Image {
     pub(super) height: i32,
 }
 
-/// The images a frame is drawn through.
 pub(super) struct Targets {
-    /// The multisampled target that shapes are drawn into.
+    /// The image that shapes are drawn into, with several samples per pixel.
     pub(super) multisampled: glow::Framebuffer,
     samples: glow::Renderbuffer,
 
@@ -83,6 +82,38 @@ impl Targets {
         match image {
             BlurImage::Frame => &self.frame,
             BlurImage::Level { level, copy } => &self.levels[level as usize][copy],
+        }
+    }
+
+    /// Averages the samples of the pixels in `area` into `target`, or into the window without one.
+    pub(super) fn resolve(
+        &self,
+        gl: &glow::Context,
+        target: Option<glow::Framebuffer>,
+        area: Scissor,
+    ) {
+        let left = area.x as i32;
+        let right = left + area.width as i32;
+        let top = self.frame.height - area.y as i32;
+        let bottom = top - area.height as i32;
+
+        // SAFETY: The context is current, and both images are as large as the frame.
+        unsafe {
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.multisampled));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, target);
+            gl.blit_framebuffer(
+                left,
+                bottom,
+                right,
+                top,
+                left,
+                bottom,
+                right,
+                top,
+                glow::COLOR_BUFFER_BIT,
+                glow::NEAREST,
+            );
         }
     }
 

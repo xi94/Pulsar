@@ -4,10 +4,10 @@
 //! the app carries it out once the frame is built. That keeps every side effect in one place, and
 //! an action works the same from a card, a menu or a shortcut.
 
-use crate::accounts::AccountId;
 use crate::accounts::games::Game;
-use crate::accounts::library::AccountDetails;
-use crate::settings::{AccountSort, Arrangement, BannerPosition, CustomTheme};
+use crate::accounts::view::AccountSort;
+use crate::accounts::{AccountDetails, AccountId};
+use crate::settings::{Arrangement, BannerPosition, CustomTheme};
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {

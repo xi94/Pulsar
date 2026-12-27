@@ -128,6 +128,11 @@ impl Color {
         (self.r as u32) | ((self.g as u32) << 8) | ((self.b as u32) << 16) | ((self.a as u32) << 24)
     }
 
+    /// The red, green, blue and alpha channels from 0 to 1.
+    pub(crate) fn to_floats(self) -> [f32; 4] {
+        [self.r, self.g, self.b, self.a].map(|channel| f32::from(channel) / 255.0)
+    }
+
     /// Parses `#RRGGBB` or `#RRGGBBAA`, with or without the leading `#`.
     pub fn from_hex(text: &str) -> Option<Self> {
         let digits = text.strip_prefix('#').unwrap_or(text);

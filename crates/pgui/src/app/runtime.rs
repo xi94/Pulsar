@@ -11,7 +11,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::context::{FlyoutRequest, Requests, WindowRequest};
+use super::context::{FlyoutRequest, Requests, Services, WindowRequest};
 use super::flyout::FlyoutWindow;
 use super::font_shelf::FontShelf;
 use super::schedule::NextFrame;
@@ -19,9 +19,8 @@ use super::view::{View, decode_icon, surface_target};
 use crate::input::InputEvent;
 use crate::platform::tray::Tray;
 use crate::platform::{
-    EventLoopContext, Platform, PlatformHandler, Signal, Signals, SingleInstance, SystemClipboard,
-    Wake, Waker, WindowChrome, WindowEvent, WindowId, WindowKind, WindowOptions, intruders,
-    taskbar,
+    EventLoopContext, Platform, PlatformHandler, Signal, Signals, SystemClipboard, Wake, Waker,
+    WindowChrome, WindowEvent, WindowId, WindowKind, WindowOptions, injection, taskbar,
 };
 use crate::render::{Renderer, SurfaceId};
 use crate::ui::{Context, ViewportCommand};
@@ -35,7 +34,7 @@ const GRAPHICS_RETRY: Duration = Duration::from_secs(1);
 const UNFOCUSED_WEATHER_FRAME: Duration = Duration::from_nanos(33_333_333);
 
 /// Behind a game or a maximized window, the weather only looks now and then whether it can be seen.
-const COVERED_WEATHER_FRAME: Duration = Duration::from_millis(500);
+const OCCLUDED_WEATHER_FRAME: Duration = Duration::from_millis(500);
 
 /// The shortest interval between updates of a hidden application. No display slows it down there.
 const HIDDEN_UPDATE_INTERVAL: Duration = Duration::from_millis(50);
@@ -58,7 +57,7 @@ where
     F: FnOnce(&mut AppContext<'_>) -> A,
 {
     if options.blocks_injection {
-        intruders::keep_out();
+        injection::block();
     }
 
     if let Some(instance) = &options.instance {
@@ -105,7 +104,10 @@ where
             Ok(mut host) => {
                 let mut app = build(&mut host.app_context());
 
-                host.requests.window.get_or_insert(WindowRequest::Show);
+                host.services
+                    .requests
+                    .window
+                    .get_or_insert(WindowRequest::Show);
                 host.carry_out_requests(cx, &mut app);
                 self.running = Some((app, host));
             }
@@ -140,7 +142,7 @@ where
             return;
         };
 
-        while let Some(event) = host.tray.take_event() {
+        while let Some(event) = host.services.tray.take_event() {
             let (ctx, mut app_context) = host.parts();
             app.on_tray(event, ctx, &mut app_context);
         }
@@ -161,7 +163,7 @@ where
         host.close_abandoned_flyouts();
         host.carry_out_requests(cx, app);
 
-        if host.requests.exit {
+        if host.services.requests.exit {
             return Wake::Exit;
         }
 
@@ -184,20 +186,14 @@ struct Host {
     renderer: Renderer,
     fonts: FontShelf,
     chrome: WindowChrome,
-    tray: Tray,
-    waker: Waker,
 
-    /// Keeps other copies out, if the application wants to be the only one.
-    instance: Option<SingleInstance>,
+    /// What the application's [`AppContext`] hands out besides the window and the renderer.
+    services: Services,
     signals: Option<Signals>,
-
-    /// The application's requests since the last update.
-    requests: Requests,
 
     weather: WeatherField,
     next_weather: NextFrame,
 
-    is_occluded: bool,
     graphics_retry_at: Option<Instant>,
 }
 
@@ -232,13 +228,13 @@ impl Host {
             ..WindowOptions::default()
         })?;
 
-        let renderer = Renderer::new(surface_target(&window, false), options.renderer)?;
+        let renderer = Renderer::new(surface_target(&window, false), options.graphics_api)?;
 
         ctx.set_theme(options.theme);
         *ctx.style_mut() = options.style.clone();
         ctx.set_clipboard(Box::new(SystemClipboard::new()));
 
-        let mut fonts = FontShelf::new(options.fonts.as_ref(), &options.style)?;
+        let mut fonts = FontShelf::new(&options.style)?;
         let loaded = fonts.get(&mut ctx, window.scale_factor())?;
         ctx.set_fonts(loaded);
 
@@ -253,14 +249,15 @@ impl Host {
             // Every press is offered to the drag logic only after the UI said it is a drag area, so
             // the chrome's own title-bar band covers the whole window.
             chrome: WindowChrome::new(f32::INFINITY),
-            tray: Tray::new(waker.clone()),
-            waker,
-            instance,
+            services: Services {
+                tray: Tray::new(waker.clone()),
+                waker,
+                instance,
+                requests: Requests::default(),
+            },
             signals,
-            requests: Requests::default(),
             weather: WeatherField::default(),
             next_weather: NextFrame::Idle,
-            is_occluded: false,
             graphics_retry_at: None,
         })
     }
@@ -275,18 +272,15 @@ impl Host {
         let app_context = AppContext {
             window: &self.main.window,
             renderer: &mut self.renderer,
-            waker: &self.waker,
-            tray: &mut self.tray,
-            instance: &mut self.instance,
-            requests: &mut self.requests,
+            services: &mut self.services,
         };
 
         (&mut self.main.ctx, app_context)
     }
 
-    /// Whether there is anything to see of the main window.
+    /// Whether there is any use in drawing the main window.
     fn is_main_on_screen(&self) -> bool {
-        self.main.window.is_on_screen() && !self.is_occluded
+        self.main.window.can_be_drawn()
     }
 
     // ---- Events ---------------------------------------------------------------------------------
@@ -303,7 +297,7 @@ impl Host {
             WindowEvent::CloseRequested => self.close(app),
             WindowEvent::FocusChanged(_) => self.main.schedule_frame(),
             WindowEvent::Occluded(is_occluded) => {
-                self.is_occluded = is_occluded;
+                self.main.window.set_occluded(is_occluded);
                 self.main.schedule_frame();
             }
         }
@@ -325,12 +319,7 @@ impl Host {
     fn input(&mut self, event: InputEvent) {
         self.main.schedule_frame();
 
-        let View {
-            window,
-            ctx,
-            pending,
-            ..
-        } = &mut self.main;
+        let View { window, ctx, .. } = &mut self.main;
 
         // Resize borders win over whatever is under them.
         if self.chrome.before_widgets(window, &event) {
@@ -348,18 +337,18 @@ impl Host {
         }
 
         if self.chrome.is_over_resize_border() && matches!(event, InputEvent::PointerMove { .. }) {
-            pending.push(InputEvent::PointerLeave);
+            self.main.add_input(InputEvent::PointerLeave);
             return;
         }
 
-        pending.push(event);
+        self.main.add_input(event);
     }
 
     fn close<A: App>(&mut self, app: &mut A) {
         let (ctx, mut app_context) = self.parts();
 
         if app.on_close_requested(ctx, &mut app_context) {
-            self.requests.exit = true;
+            self.services.requests.exit = true;
         }
     }
 
@@ -369,8 +358,8 @@ impl Host {
             tracing::info!(?signal, "another program asked for something");
 
             match signal {
-                Signal::Show => self.requests.window = Some(WindowRequest::Show),
-                Signal::Quit => self.requests.exit = true,
+                Signal::Show => self.services.requests.window = Some(WindowRequest::Show),
+                Signal::Quit => self.services.requests.exit = true,
 
                 // Whether the session really ends is up to the other programs, so this one goes on.
                 Signal::SessionEnds => {
@@ -385,10 +374,10 @@ impl Host {
 
     /// Does what the application asked for, including what it asks for while that is done.
     fn carry_out_requests<A: App>(&mut self, cx: &mut EventLoopContext<'_>, app: &mut A) {
-        while !self.requests.exit {
-            if let Some(request) = self.requests.window.take() {
+        while !self.services.requests.exit {
+            if let Some(request) = self.services.requests.window.take() {
                 self.change_window(app, request);
-            } else if let Some(request) = self.requests.flyouts.pop_front() {
+            } else if let Some(request) = self.services.requests.flyouts.pop_front() {
                 match request {
                     FlyoutRequest::Open(flyout) => self.open_flyout(cx, app, flyout),
                     FlyoutRequest::Close(name) => self.close_flyout(app, name),
@@ -458,10 +447,7 @@ impl Host {
             let mut app_context = AppContext {
                 window: &self.main.window,
                 renderer,
-                waker: &self.waker,
-                tray: &mut self.tray,
-                instance: &mut self.instance,
-                requests: &mut self.requests,
+                services: &mut self.services,
             };
 
             app.flyout_ui(flyout.name(), ui, &mut app_context);
@@ -475,7 +461,10 @@ impl Host {
     /// Closes a flyout and tells the application, which may have something to clean up.
     fn close_flyout<A: App>(&mut self, app: &mut A, name: &'static str) {
         self.remove_flyout(name);
-        self.requests.open_flyouts.retain(|open| *open != name);
+        self.services
+            .requests
+            .open_flyouts
+            .retain(|open| *open != name);
 
         let (ctx, mut app_context) = self.parts();
         app.on_flyout_closed(name, ctx, &mut app_context);
@@ -497,7 +486,7 @@ impl Host {
     fn close_abandoned_flyouts(&mut self) {
         for flyout in &mut self.flyouts {
             if flyout.check() {
-                self.requests.close_flyout(flyout.name());
+                self.services.requests.close_flyout(flyout.name());
             }
         }
     }
@@ -507,7 +496,7 @@ impl Host {
 
         match event {
             WindowEvent::Input(input) => {
-                flyout.view.pending.push(input);
+                flyout.view.add_input(input);
                 flyout.view.schedule_frame();
             }
             WindowEvent::Resized => flyout.view.follow_size(&mut self.renderer),
@@ -516,10 +505,10 @@ impl Host {
                 self.flyouts[index].view.follow_size(&mut self.renderer);
             }
             WindowEvent::RedrawRequested => self.flyout_frame(app, index),
-            WindowEvent::CloseRequested => self.requests.close_flyout(flyout.name()),
+            WindowEvent::CloseRequested => self.services.requests.close_flyout(flyout.name()),
             WindowEvent::FocusChanged(is_focused) => {
                 if flyout.lost_focus(is_focused) {
-                    self.requests.close_flyout(flyout.name());
+                    self.services.requests.close_flyout(flyout.name());
                 }
 
                 flyout.view.schedule_frame();
@@ -542,17 +531,14 @@ impl Host {
             let mut app_context = AppContext {
                 window: &self.main.window,
                 renderer,
-                waker: &self.waker,
-                tray: &mut self.tray,
-                instance: &mut self.instance,
-                requests: &mut self.requests,
+                services: &mut self.services,
             };
 
             app.flyout_ui(name, ui, &mut app_context);
         });
 
         if flyout.is_dismissed() {
-            self.requests.close_flyout(name);
+            self.services.requests.close_flyout(name);
         }
 
         // What was clicked may be something that the application does with its next update.
@@ -645,19 +631,8 @@ impl Host {
 
     fn update_unseen<A: App>(&mut self, app: &mut A) {
         let now = Instant::now();
-        let mut app_context = AppContext {
-            window: &self.main.window,
-            renderer: &mut self.renderer,
-            waker: &self.waker,
-            tray: &mut self.tray,
-            instance: &mut self.instance,
-            requests: &mut self.requests,
-        };
-
-        let wait = self
-            .main
-            .ctx
-            .update(|ctx| app.update(ctx, &mut app_context));
+        let (ctx, mut app_context) = self.parts();
+        let wait = ctx.update(|ctx| app.update(ctx, &mut app_context));
 
         let shortest_wait = if self.flyouts.is_empty() {
             HIDDEN_UPDATE_INTERVAL
@@ -677,7 +652,7 @@ impl Host {
 
     /// Draws what is due: the whole interface, or only the weather behind it.
     fn redraw<A: App>(&mut self, app: &mut A) {
-        let is_interface_due = !self.main.pending.is_empty() || self.main.next_frame.is_due();
+        let is_interface_due = self.main.is_interface_due();
         let is_only_weather_due = !is_interface_due && self.next_weather.is_due();
 
         if is_only_weather_due && !self.renderer.is_device_lost() {
@@ -700,8 +675,8 @@ impl Host {
             NextFrame::Idle
         } else if window.is_focused() {
             NextFrame::Now
-        } else if window.is_covered() {
-            NextFrame::At(now + COVERED_WEATHER_FRAME)
+        } else if window.is_occluded() {
+            NextFrame::At(now + OCCLUDED_WEATHER_FRAME)
         } else {
             NextFrame::At(now + UNFOCUSED_WEATHER_FRAME)
         };
@@ -732,6 +707,8 @@ impl Host {
         let output = ctx.run(raw, |ui| app.ui(ui, &mut app_context));
 
         self.main.sync_fonts(&mut self.renderer);
+        self.main.follow_text_input(&output);
+
         for command in output.commands {
             match command {
                 ViewportCommand::Minimize => self.main.window.minimize(),

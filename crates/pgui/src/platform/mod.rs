@@ -11,15 +11,15 @@ use std::time::Duration;
 
 pub(crate) mod chrome;
 pub(crate) mod clipboard;
-pub(crate) mod covering;
 pub(crate) mod drag_frames;
 pub(crate) mod event_loop;
 pub(crate) mod floating;
 pub(crate) mod fonts;
+pub(crate) mod injection;
 pub(crate) mod input;
 pub(crate) mod instance;
-pub(crate) mod intruders;
 pub(crate) mod keyboard;
+pub(crate) mod occlusion;
 pub(crate) mod screen;
 pub(crate) mod shadow;
 pub(crate) mod taskbar;

@@ -7,16 +7,16 @@ use std::sync::Arc;
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
-use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
+use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{CursorIcon, Icon, WindowAttributes, WindowButtons, WindowLevel};
 
-use crate::Vec2;
 use crate::error::Result;
 use crate::input::CursorKind;
 use crate::platform::chrome::ResizeEdge;
 use crate::platform::screen::{ScreenPoint, ScreenRect, opening_place};
-use crate::platform::{covering, drag_frames, floating, shadow};
+use crate::platform::{drag_frames, floating, occlusion, shadow};
+use crate::{Rect, Vec2};
 
 /// Width of the macOS traffic-light buttons plus their margins, in logical pixels.
 ///
@@ -134,7 +134,14 @@ pub struct Window {
     /// The cursor last set, so redundant calls do not reach the operating system every frame.
     cursor: Cell<CursorIcon>,
 
+    /// Whether input methods can type into the window.
+    takes_text: Cell<bool>,
+
     is_visible: Cell<bool>,
+
+    /// Whether the system said that other windows hide this one. Windows never says so.
+    is_reported_occluded: Cell<bool>,
+
     is_hidden_from_capture: Cell<bool>,
 
     /// What the system was last told about captures. It learns of a change once the window is on
@@ -202,7 +209,9 @@ impl Window {
             native: Arc::new(native),
             kind: options.kind,
             cursor: Cell::new(CursorIcon::Default),
+            takes_text: Cell::new(false),
             is_visible: Cell::new(options.visible),
+            is_reported_occluded: Cell::new(false),
             is_hidden_from_capture: Cell::new(false),
             is_capture_blocked: Cell::new(false),
         })
@@ -282,10 +291,20 @@ impl Window {
         self.is_visible.get() && !self.is_minimized()
     }
 
-    /// Whether the window is behind another one that leaves nothing of it to be seen. Only Windows
-    /// can tell.
-    pub(crate) fn is_covered(&self) -> bool {
-        covering::is_covered(&self.native)
+    /// Whether other windows leave nothing of this one to be seen.
+    pub(crate) fn is_occluded(&self) -> bool {
+        self.is_reported_occluded.get() || occlusion::is_occluded(&self.native)
+    }
+
+    /// Keeps what the system says about [`Window::is_occluded`].
+    pub(crate) fn set_occluded(&self, is_occluded: bool) {
+        self.is_reported_occluded.set(is_occluded);
+    }
+
+    /// Whether the window can be drawn. A system that says when other windows hide this one hands
+    /// out no pictures to draw into until it can be seen again.
+    pub(crate) fn can_be_drawn(&self) -> bool {
+        self.is_on_screen() && !self.is_reported_occluded.get()
     }
 
     /// Whether the window was [taken off the screen](crate::AppContext::hide_window) and out of the
@@ -406,6 +425,21 @@ impl Window {
         });
     }
 
+    /// Lets input methods type at `area` and show their suggestions beside it, or turns them off.
+    pub(crate) fn set_text_input(&self, area: Option<Rect>) {
+        let takes_text = area.is_some();
+        if self.takes_text.replace(takes_text) != takes_text {
+            self.native.set_ime_allowed(takes_text);
+        }
+
+        if let Some(area) = area {
+            self.native.set_ime_cursor_area(
+                LogicalPosition::new(area.x, area.y),
+                LogicalSize::new(area.w, area.h),
+            );
+        }
+    }
+
     pub(crate) fn set_resize_cursor(&self, edge: ResizeEdge) {
         self.set_cursor_icon(edge.cursor());
     }
@@ -515,7 +549,6 @@ fn as_flyout(attributes: WindowAttributes, is_composited: bool) -> WindowAttribu
 #[cfg(target_os = "macos")]
 fn as_flyout(attributes: WindowAttributes, _is_composited: bool) -> WindowAttributes {
     use winit::platform::macos::WindowAttributesExtMacOS;
-
     attributes.with_decorations(false).with_has_shadow(false)
 }
 
@@ -538,6 +571,14 @@ impl fmt::Debug for NativeHandle {
             .debug_tuple("NativeHandle")
             .field(&self.0.id())
             .finish()
+    }
+}
+
+#[cfg(windows)]
+impl NativeHandle {
+    /// The handle that Windows knows the window by.
+    pub(crate) fn win32(&self) -> Option<windows::Win32::Foundation::HWND> {
+        super::win32::handle_of(&self.0)
     }
 }
 

@@ -15,7 +15,7 @@ use crate::platform::screen::{Screen, ScreenPoint};
 use crate::platform::window::{Window, WindowId, WindowOptions};
 
 /// A window event, already translated from the native one.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum WindowEvent {
     Input(InputEvent),
 

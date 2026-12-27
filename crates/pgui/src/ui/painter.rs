@@ -12,10 +12,10 @@ use std::f32::consts::{SQRT_2, TAU};
 use crate::color::to_alpha;
 use crate::geometry::CornerRadii;
 use crate::graphics::{BackgroundStyle, DrawList, Gradient, TextureId, UvRect};
-use crate::style::{Glass, GlassSurface, Icon, Style, TextStyle, Theme, visuals};
+use crate::style::{Glass, GlassSurface, Icon, Style, TextStyle, Theme};
 use crate::text::FontSample;
 use crate::ui::context::PaintParts;
-use crate::ui::{Align2, Context, Layer};
+use crate::ui::{Align2, Context, Layer, visuals};
 use crate::{Color, Rect, Vec2};
 
 const WINDOW_GLYPH_STROKE: f32 = 1.5;

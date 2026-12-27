@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use crate::graphics::{Texture, UvRect};
 use crate::style::theme::hovered;
-use crate::style::visuals::{ACCENT_TINT, HAIR, LIFT, LIFT_STRONG};
-use crate::style::{Icon, Radii, Spacing, TextStyle, visuals};
-use crate::ui::fuse::{CONFIRM_LABEL, Fuse};
-use crate::ui::{Align2, Id, Painter, Pointing, Response, Sense, Ui, Widget};
+use crate::style::{Icon, Radii, Spacing, TextStyle};
+use crate::ui::countdown::Countdown;
+use crate::ui::visuals::{ACCENT_TINT, HAIR, LIFT, LIFT_STRONG};
+use crate::ui::{Align2, Id, Painter, Pointing, Response, Sense, Ui, Widget, visuals};
 use crate::{Color, Rect, Vec2};
 
 const TOOL_RADIUS: f32 = 8.0;
@@ -531,10 +531,13 @@ pub(crate) fn paint_surface(painter: &mut Painter<'_>, rect: Rect, look: Surface
     }
 }
 
+/// The label of a control that waits for its second click.
+pub(crate) const CONFIRM_LABEL: &str = "Confirm";
+
 /// A destructive button that asks for a second click.
 ///
-/// The first click turns the label into "Confirm" and lights a fuse. Clicking again before the fuse
-/// burns out reports the click. The response's `clicked` is only set for that second click.
+/// The first click turns the label into "Confirm" and starts a countdown. Clicking again before it
+/// ends reports the click. The response's `clicked` is only set for that second click.
 #[derive(Debug, Clone)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct ConfirmButton {
@@ -589,8 +592,8 @@ impl ConfirmButton {
 
         let label = &self.button.label;
         let id = ui.make_id(("subtle_confirm", label));
-        let fuse_id = id.with("fuse");
-        let left = Fuse::remaining(ui, fuse_id, TIME_TO_CONFIRM);
+        let countdown = id.with("confirm");
+        let left = Countdown::remaining(ui, countdown, TIME_TO_CONFIRM);
 
         let text = if left.is_some() { CONFIRM_LABEL } else { label };
         let text_width = ui.ctx().text_width(STYLE, text);
@@ -639,9 +642,9 @@ impl ConfirmButton {
 
         if response.clicked() {
             if left.is_some() {
-                Fuse::put_out(ui, fuse_id);
+                Countdown::stop(ui, countdown);
             } else {
-                Fuse::light(ui, fuse_id);
+                Countdown::start(ui, countdown);
                 response.clicked = false;
             }
         }
@@ -662,17 +665,17 @@ impl Widget for ConfirmButton {
         }
 
         let salt = Id::new(("confirm", &self.button.label));
-        let fuse_id = ui.make_id(salt).with("fuse");
+        let countdown = ui.make_id(salt).with("confirm");
 
         // The width stays the same when armed, so nothing next to the button moves.
         let width = self.button.natural_width(ui);
         let button = self.button.min_width(width).id_salt(salt);
 
-        let Some(left) = Fuse::remaining(ui, fuse_id, TIME_TO_CONFIRM) else {
+        let Some(left) = Countdown::remaining(ui, countdown, TIME_TO_CONFIRM) else {
             let mut response = ui.add(button);
 
             if response.clicked() {
-                Fuse::light(ui, fuse_id);
+                Countdown::start(ui, countdown);
                 response.clicked = false;
             }
 
@@ -697,7 +700,7 @@ impl Widget for ConfirmButton {
         painter.rect(bar, BAR_HEIGHT * 0.5, ink);
 
         if response.clicked() {
-            Fuse::put_out(ui, fuse_id);
+            Countdown::stop(ui, countdown);
         }
 
         response

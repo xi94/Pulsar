@@ -23,13 +23,10 @@ pub(super) struct FontShelf {
 }
 
 impl FontShelf {
-    /// Starts with the font of `style`. `sources` replaces the system's own font.
-    pub(super) fn new(sources: Option<&FontSources>, style: &Style) -> Result<Self> {
+    /// Starts with the font of `style`, or that of the system.
+    pub(super) fn new(style: &Style) -> Result<Self> {
         Ok(Self {
-            standard: StandardFont::new(match sources {
-                Some(sources) => sources.clone(),
-                None => system_font_sources()?,
-            })?,
+            standard: StandardFont::new(system_font_sources()?)?,
             choice: FontChoice::of(style),
             sets: Vec::new(),
             outdated: Vec::new(),

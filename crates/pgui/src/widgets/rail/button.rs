@@ -5,7 +5,7 @@ use crate::animation::STANDARD_RATE;
 use crate::graphics::{Texture, UvRect};
 use crate::overlays::tooltip_beside;
 use crate::style::Icon;
-use crate::style::visuals::{LIFT, LIFT_STRONG};
+use crate::ui::visuals::{LIFT, LIFT_STRONG};
 use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
 use crate::widgets::TextTone;
 use crate::widgets::progress::busy_turn;

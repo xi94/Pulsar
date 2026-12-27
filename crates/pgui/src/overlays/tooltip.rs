@@ -6,8 +6,8 @@
 use std::time::Duration;
 
 use super::hover_wait::HoverWait;
-use crate::style::visuals::POPUP_ROUNDNESS;
 use crate::style::{GlassSurface, TextStyle};
+use crate::ui::visuals::POPUP_ROUNDNESS;
 use crate::ui::{Align2, Id, Response, Ui};
 use crate::{Rect, Vec2};
 

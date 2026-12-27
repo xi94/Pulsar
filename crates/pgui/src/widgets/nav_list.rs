@@ -2,8 +2,8 @@
 
 use std::hash::Hash;
 
-use crate::style::visuals::{LIFT, LIFT_STRONG};
 use crate::style::{Icon, TextStyle};
+use crate::ui::visuals::{LIFT, LIFT_STRONG};
 use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
 use crate::{Rect, Vec2};
 

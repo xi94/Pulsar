@@ -17,7 +17,7 @@ pub(crate) struct GameFull;
 
 /// Every account.
 #[derive(Debug)]
-pub(crate) struct Library {
+pub(crate) struct Accounts {
     /// Each game's own accounts, in the order they are saved.
     homes: [Vec<Account>; GAME_COUNT],
 
@@ -51,7 +51,7 @@ pub(crate) struct AccountDetails {
     pub(crate) shown_in: GameSet,
 }
 
-/// An account taken out of the library, with what it takes to put it back.
+/// An account that was taken out, with what it takes to put it back.
 #[derive(Debug)]
 pub(crate) struct Removed {
     home: Game,
@@ -65,7 +65,7 @@ impl Removed {
     }
 }
 
-impl Default for Library {
+impl Default for Accounts {
     fn default() -> Self {
         Self {
             homes: Default::default(),
@@ -76,7 +76,7 @@ impl Default for Library {
     }
 }
 
-impl Library {
+impl Accounts {
     /// Adds an account as it was saved, giving it an id. Accounts past the limit are refused.
     pub(crate) fn load(&mut self, home: Game, mut account: Account) {
         if self.homes[home.index()].len() < MAX_ACCOUNTS_PER_GAME {
@@ -236,7 +236,7 @@ impl Library {
         account.shown_in = details.shown_in;
     }
 
-    /// Takes accounts out. Give the result to [`Library::restore`] to undo it.
+    /// Takes accounts out. Give the result to [`Accounts::restore`] to undo it.
     pub(crate) fn remove(&mut self, ids: &[AccountId]) -> Vec<Removed> {
         ids.iter()
             .filter_map(|&id| {
@@ -324,15 +324,15 @@ mod tests {
     const GAME: Game = Game::League;
 
     /// One game whose accounts are named a, b, c... in the order they were added.
-    fn library_with(count: u8) -> Library {
-        let mut library = Library::default();
+    fn accounts_with(count: u8) -> Accounts {
+        let mut accounts = Accounts::default();
         for offset in 0..count {
-            library
+            accounts
                 .add(GAME, details(&char::from(b'a' + offset).to_string()))
                 .expect("room");
         }
 
-        library
+        accounts
     }
 
     fn details(username: &str) -> AccountDetails {
@@ -343,63 +343,63 @@ mod tests {
         }
     }
 
-    fn order_of(library: &Library) -> String {
-        library
+    fn order_of(accounts: &Accounts) -> String {
+        accounts
             .visible_in(GAME)
             .iter()
             .map(|account| account.username.as_str())
             .collect()
     }
 
-    fn id_of(library: &Library, row: usize) -> AccountId {
-        library.visible_in(GAME)[row].id
+    fn id_of(accounts: &Accounts, row: usize) -> AccountId {
+        accounts.visible_in(GAME)[row].id
     }
 
-    fn account_named(library: &Library, name: &str) -> Account {
-        library.search(name)[0].1.clone()
+    fn account_named(accounts: &Accounts, name: &str) -> Account {
+        accounts.search(name)[0].1.clone()
     }
 
     #[test]
     fn ordering_accounts_as_they_were_shown_makes_that_their_order() {
-        let mut library = library_with(4);
-        let sorted = [2, 0, 3, 1].map(|row| id_of(&library, row));
+        let mut accounts = accounts_with(4);
+        let sorted = [2, 0, 3, 1].map(|row| id_of(&accounts, row));
 
-        library.order_as(&sorted);
-        assert_eq!(order_of(&library), "cadb");
+        accounts.order_as(&sorted);
+        assert_eq!(order_of(&accounts), "cadb");
     }
 
     #[test]
     fn ordering_some_accounts_leaves_the_others_where_they_are() {
-        let mut library = library_with(5);
-        let swapped = [3, 1].map(|row| id_of(&library, row));
+        let mut accounts = accounts_with(5);
+        let swapped = [3, 1].map(|row| id_of(&accounts, row));
 
-        library.order_as(&swapped);
-        assert_eq!(order_of(&library), "adcbe");
+        accounts.order_as(&swapped);
+        assert_eq!(order_of(&accounts), "adcbe");
 
-        library.order_as(&[]);
-        assert_eq!(order_of(&library), "adcbe");
+        accounts.order_as(&[]);
+        assert_eq!(order_of(&accounts), "adcbe");
     }
 
     #[test]
     fn deleted_accounts_in_an_order_are_ignored() {
-        let mut library = library_with(4);
-        let reversed = [3, 2, 1, 0].map(|row| id_of(&library, row));
+        let mut accounts = accounts_with(4);
+        let reversed = [3, 2, 1, 0].map(|row| id_of(&accounts, row));
 
-        library.remove(&[reversed[1]]);
-        library.order_as(&reversed);
-        assert_eq!(order_of(&library), "dba");
+        accounts.remove(&[reversed[1]]);
+        accounts.order_as(&reversed);
+        assert_eq!(order_of(&accounts), "dba");
     }
 
     #[test]
     fn deleting_several_accounts_and_putting_them_back_restores_the_list() {
-        let mut library = library_with(6);
-        let doomed = [1, 4, 2].map(|row| id_of(&library, row));
+        let mut accounts = accounts_with(6);
+        let doomed = [1, 4, 2].map(|row| id_of(&accounts, row));
 
-        let removed = library.remove(&doomed);
-        assert_eq!(order_of(&library), "adf");
+        let removed = accounts.remove(&doomed);
+        assert_eq!(order_of(&accounts), "adf");
 
-        assert_eq!(library.restore(removed).len(), 3);
-        let saved: String = library
+        assert_eq!(accounts.restore(removed).len(), 3);
+        let saved: String = accounts
             .belonging_to(GAME)
             .iter()
             .map(|account| account.username.as_str())
@@ -410,8 +410,8 @@ mod tests {
 
     #[test]
     fn saving_a_new_account_adds_it_with_every_detail() {
-        let mut library = library_with(1);
-        let saved = library
+        let mut accounts = accounts_with(1);
+        let saved = accounts
             .add(
                 GAME,
                 AccountDetails {
@@ -422,20 +422,20 @@ mod tests {
             )
             .expect("room");
 
-        let account = library.get(saved).expect("saved");
+        let account = accounts.get(saved).expect("saved");
         assert_eq!(account.username, "haku");
         assert_eq!(account.password.expose(), "password");
         assert_eq!(account.note, "Main");
         assert_eq!(account.region, "EUW");
-        assert_eq!(order_of(&library), "ahaku");
+        assert_eq!(order_of(&accounts), "ahaku");
     }
 
     #[test]
     fn saving_over_an_account_changes_it_in_place() {
-        let mut library = library_with(2);
-        let first = id_of(&library, 0);
+        let mut accounts = accounts_with(2);
+        let first = id_of(&accounts, 0);
 
-        library.update(
+        accounts.update(
             first,
             AccountDetails {
                 password: "new".into(),
@@ -443,27 +443,27 @@ mod tests {
             },
         );
 
-        assert_eq!(order_of(&library), "renamedb");
-        assert_eq!(library.get(first).expect("kept").password.expose(), "new");
+        assert_eq!(order_of(&accounts), "renamedb");
+        assert_eq!(accounts.get(first).expect("kept").password.expose(), "new");
     }
 
     #[test]
     fn a_full_game_refuses_another_account() {
-        let mut library = library_with(0);
+        let mut accounts = accounts_with(0);
         for number in 0..MAX_ACCOUNTS_PER_GAME {
-            library
+            accounts
                 .add(GAME, details(&number.to_string()))
                 .expect("room");
         }
 
-        assert_eq!(library.add(GAME, details("one more")), Err(GameFull));
-        assert!(library.add(Game::Valorant, details("elsewhere")).is_ok());
+        assert_eq!(accounts.add(GAME, details("one more")), Err(GameFull));
+        assert!(accounts.add(Game::Valorant, details("elsewhere")).is_ok());
     }
 
     #[test]
     fn playing_an_account_in_one_game_leaves_it_unplayed_in_the_others() {
-        let library = library_with(1);
-        let mut account = account_named(&library, "a");
+        let accounts = accounts_with(1);
+        let mut account = account_named(&accounts, "a");
         account.last_played[Game::Tactics.index()] = 1000;
 
         assert_eq!(account.last_played_in(Game::League), None);
@@ -473,16 +473,16 @@ mod tests {
 
     #[test]
     fn a_search_puts_names_that_start_with_it_before_recent_ones() {
-        let mut library = Library::default();
-        let recent = library.add(GAME, details("my main")).expect("room");
-        library
+        let mut accounts = Accounts::default();
+        let recent = accounts.add(GAME, details("my main")).expect("room");
+        accounts
             .add(Game::Valorant, details("main two"))
             .expect("room");
 
-        library.get_mut(recent).expect("added").last_played[0] = 5000;
+        accounts.get_mut(recent).expect("added").last_played[0] = 5000;
 
         let names = |query: &str| -> Vec<String> {
-            library
+            accounts
                 .search(query)
                 .iter()
                 .map(|(_, account)| account.username.clone())

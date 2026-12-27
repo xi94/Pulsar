@@ -7,8 +7,8 @@ use tempfile::TempDir;
 use vault::DataKey;
 
 use crate::accounts::games::{Game, GameSet};
-use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::Tier;
+use crate::accounts::{AccountDetails, Accounts};
 use crate::settings::{CustomTheme, Settings, Weather};
 use crate::storage::{Error, Storage, vault_file};
 
@@ -64,21 +64,21 @@ fn unlock(settings: &Settings) -> DataKey {
     DataKey::unlock(PASSWORD, params).expect("unlock")
 }
 
-fn load(storage: &mut Storage) -> (Settings, DataKey, Library) {
+fn load(storage: &mut Storage) -> (Settings, DataKey, Accounts) {
     let settings = storage.load_settings().expect("settings");
     let key = unlock(&settings);
-    let library = storage.load_library(&key).expect("library");
-    (settings, key, library)
+    let accounts = storage.load_accounts(&key).expect("accounts");
+    (settings, key, accounts)
 }
 
-fn add_account(library: &mut Library, username: &str) {
+fn add_account(accounts: &mut Accounts, username: &str) {
     let details = AccountDetails {
         username: username.to_owned(),
         password: "pw".into(),
         ..AccountDetails::default()
     };
 
-    library.add(Game::League, details).expect("room");
+    accounts.add(Game::League, details).expect("room");
 }
 
 #[test]
@@ -107,9 +107,9 @@ fn the_sample_settings_load_with_their_old_values_brought_up_to_date() {
 #[test]
 fn the_sample_vault_opens_with_every_account_as_it_was_saved() {
     let folder = Folder::with_sample();
-    let (_, _, library) = load(&mut folder.open());
+    let (_, _, accounts) = load(&mut folder.open());
 
-    let [one, two] = library.belonging_to(Game::League) else {
+    let [one, two] = accounts.belonging_to(Game::League) else {
         panic!("expected two accounts in League");
     };
 
@@ -130,7 +130,7 @@ fn the_sample_vault_opens_with_every_account_as_it_was_saved() {
     assert_eq!(two.region, "SEA");
     assert_eq!(two.last_played_in(Game::League), Some(1_700_000_000));
 
-    let three = &library.belonging_to(Game::Valorant)[0];
+    let three = &accounts.belonging_to(Game::Valorant)[0];
     assert_eq!(
         three.shown_in,
         [Game::League, Game::Valorant].into_iter().collect()
@@ -139,35 +139,35 @@ fn the_sample_vault_opens_with_every_account_as_it_was_saved() {
 
 #[test]
 fn the_sample_vault_holds_what_its_readable_copy_says() {
-    let (_, _, library) = load(&mut Folder::with_sample().open());
+    let (_, _, accounts) = load(&mut Folder::with_sample().open());
     let readable = vault_file::decode(VAULT_CONTENTS.as_bytes()).expect("readable contents");
 
-    let contents = |library| -> serde_json::Value {
-        let plain = vault_file::encode(library).expect("encode");
+    let contents = |accounts| -> serde_json::Value {
+        let plain = vault_file::encode(accounts).expect("encode");
         serde_json::from_slice(&plain).expect("JSON")
     };
 
-    assert_eq!(contents(&library), contents(&readable));
+    assert_eq!(contents(&accounts), contents(&readable));
 }
 
 #[test]
 fn saved_accounts_load_again_with_the_new_one_among_them() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
-    add_account(&mut library, "new");
-    storage.save_library(&library, &key).expect("save");
+    add_account(&mut accounts, "new");
+    storage.save_accounts(&accounts, &key).expect("save");
 
     let (_, _, again) = load(&mut folder.open());
-    let names = |library: &Library| -> Vec<String> {
-        library
+    let names = |accounts: &Accounts| -> Vec<String> {
+        accounts
             .all()
             .map(|(_, account)| account.username.clone())
             .collect()
     };
 
-    assert_eq!(names(&again), names(&library));
+    assert_eq!(names(&again), names(&accounts));
     assert_eq!(again.len(), 4);
 }
 
@@ -175,10 +175,10 @@ fn saved_accounts_load_again_with_the_new_one_among_them() {
 fn accounts_are_never_written_as_readable_text() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
-    add_account(&mut library, "visible_name");
-    storage.save_library(&library, &key).expect("save");
+    add_account(&mut accounts, "visible_name");
+    storage.save_accounts(&accounts, &key).expect("save");
 
     let saved = folder.read("accounts.vault");
     assert!(!saved.contains("visible_name"));
@@ -189,14 +189,14 @@ fn accounts_are_never_written_as_readable_text() {
 fn saving_unchanged_accounts_leaves_the_file_and_its_backup_alone() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
-    add_account(&mut library, "new");
-    storage.save_library(&library, &key).expect("save");
+    add_account(&mut accounts, "new");
+    storage.save_accounts(&accounts, &key).expect("save");
     let saved = folder.read("accounts.vault");
     assert_eq!(folder.read("accounts.vault.bak"), VAULT);
 
-    storage.save_library(&library, &key).expect("save again");
+    storage.save_accounts(&accounts, &key).expect("save again");
     assert_eq!(folder.read("accounts.vault"), saved);
     assert_eq!(folder.read("accounts.vault.bak"), VAULT);
 }
@@ -205,13 +205,13 @@ fn saving_unchanged_accounts_leaves_the_file_and_its_backup_alone() {
 fn accounts_that_could_not_be_saved_are_there_after_unlocking() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
     folder.block_vault();
-    add_account(&mut library, "new");
-    assert!(storage.save_library(&library, &key).is_err());
+    add_account(&mut accounts, "new");
+    assert!(storage.save_accounts(&accounts, &key).is_err());
 
-    let again = storage.load_library(&key).expect("library");
+    let again = storage.load_accounts(&key).expect("accounts");
     assert_eq!(again.len(), 4);
 }
 
@@ -219,11 +219,11 @@ fn accounts_that_could_not_be_saved_are_there_after_unlocking() {
 fn accounts_that_could_not_be_saved_can_be_saved_later_without_the_key() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
     folder.block_vault();
-    add_account(&mut library, "new");
-    assert!(storage.save_library(&library, &key).is_err());
+    add_account(&mut accounts, "new");
+    assert!(storage.save_accounts(&accounts, &key).is_err());
     assert!(storage.save_unsaved_accounts().is_err());
 
     folder.unblock_vault();
@@ -240,15 +240,15 @@ fn accounts_that_changed_back_are_not_replaced_by_the_ones_that_could_not_be_sav
     let (_, key, unchanged) = load(&mut storage);
     let (_, _, mut changed) = load(&mut folder.open());
 
-    storage.save_library(&unchanged, &key).expect("save");
+    storage.save_accounts(&unchanged, &key).expect("save");
     let saved = folder.read("accounts.vault");
 
     folder.block_vault();
     add_account(&mut changed, "new");
-    assert!(storage.save_library(&changed, &key).is_err());
+    assert!(storage.save_accounts(&changed, &key).is_err());
 
     folder.unblock_vault();
-    storage.save_library(&unchanged, &key).expect("save");
+    storage.save_accounts(&unchanged, &key).expect("save");
     storage.save_unsaved_accounts().expect("nothing to save");
 
     assert_eq!(folder.read("accounts.vault"), saved);
@@ -258,11 +258,11 @@ fn accounts_that_changed_back_are_not_replaced_by_the_ones_that_could_not_be_sav
 fn deleting_the_vault_also_drops_the_accounts_that_could_not_be_saved() {
     let folder = Folder::with_sample();
     let mut storage = folder.open();
-    let (_, key, mut library) = load(&mut storage);
+    let (_, key, mut accounts) = load(&mut storage);
 
     folder.block_vault();
-    add_account(&mut library, "new");
-    assert!(storage.save_library(&library, &key).is_err());
+    add_account(&mut accounts, "new");
+    assert!(storage.save_accounts(&accounts, &key).is_err());
     folder.unblock_vault();
 
     storage.delete_vault().expect("delete");
@@ -282,8 +282,8 @@ fn damaged_files_fall_back_to_their_backups() {
         &VAULT.replace("\"tag_hex\":\"58", "\"tag_hex\":\"59"),
     );
 
-    let (_, _, library) = load(&mut folder.open());
-    assert_eq!(library.len(), 3);
+    let (_, _, accounts) = load(&mut folder.open());
+    assert_eq!(accounts.len(), 3);
 }
 
 #[test]
@@ -302,7 +302,7 @@ fn settings_that_do_not_load_stop_both_files_from_being_written() {
 
     let refused = storage.save_settings(&Settings::default());
     assert!(matches!(refused, Err(Error::SavingPaused { .. })));
-    let refused = storage.save_library(&Library::default(), &key);
+    let refused = storage.save_accounts(&Accounts::default(), &key);
     assert!(matches!(refused, Err(Error::SavingPaused { .. })));
     assert_eq!(folder.read("accounts.vault"), VAULT);
 }
@@ -315,9 +315,9 @@ fn a_vault_that_does_not_open_is_not_overwritten() {
     let key = unlock(&settings);
     folder.write("accounts.vault", "{}");
 
-    assert!(storage.load_library(&key).is_err());
+    assert!(storage.load_accounts(&key).is_err());
     assert!(storage.can_save_settings());
-    assert!(storage.save_library(&Library::default(), &key).is_err());
+    assert!(storage.save_accounts(&Accounts::default(), &key).is_err());
     assert_eq!(folder.read("accounts.vault"), "{}");
 }
 
@@ -348,9 +348,9 @@ fn a_vault_opens_again_once_its_settings_are_back() {
     assert!(storage.load_settings().is_err());
 
     folder.write("settings.json", SETTINGS);
-    let (_, _, library) = load(&mut storage);
+    let (_, _, accounts) = load(&mut storage);
 
-    assert!(!library.is_empty());
+    assert!(!accounts.is_empty());
     assert!(storage.can_save_settings() && storage.can_save_accounts());
 }
 

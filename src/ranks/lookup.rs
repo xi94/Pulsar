@@ -2,10 +2,9 @@
 
 use std::collections::HashSet;
 
-use crate::accounts::Account;
 use crate::accounts::games::{Game, RankedGame};
-use crate::accounts::library::Library;
 use crate::accounts::stats::{AccountStats, ValorantStats};
+use crate::accounts::{Account, Accounts};
 
 /// The lifetime of an answer, in seconds.
 const MAX_AGE: i64 = 30 * 60;
@@ -32,7 +31,7 @@ pub(crate) enum Finding {
     Nobody,
 }
 
-impl Library {
+impl Accounts {
     /// The lookups for all accounts whose ranks are missing or older than half an hour.
     pub(crate) fn stale_lookups(&self, now: i64) -> Vec<Lookup> {
         let mut seen = HashSet::new();
@@ -177,8 +176,8 @@ fn note(stats: &mut AccountStats, game: RankedGame, finding: &Finding, now: i64)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::AccountDetails;
     use crate::accounts::games::GameSet;
-    use crate::accounts::library::AccountDetails;
 
     const NOW: i64 = 1_800_000_000;
 
@@ -204,48 +203,48 @@ mod tests {
 
     #[test]
     fn accounts_that_share_a_player_are_looked_up_once() {
-        let mut library = Library::default();
+        let mut accounts = Accounts::default();
         for _ in 0..2 {
-            library
+            accounts
                 .add(Game::League, details("Ada#EUW", "EUW", &[Game::League]))
                 .expect("there is room");
         }
 
-        let lookups = library.stale_lookups(NOW);
+        let lookups = accounts.stale_lookups(NOW);
         assert_eq!(games(&lookups), [RankedGame::League]);
 
-        assert!(library.apply_finding(&lookups[0], &player(30), NOW));
-        assert!(library.all().all(|(_, account)| account.stats.level == 30));
-        assert_eq!(library.stale_lookups(NOW + MAX_AGE - 1), []);
-        assert_eq!(library.stale_lookups(NOW + MAX_AGE).len(), 1);
+        assert!(accounts.apply_finding(&lookups[0], &player(30), NOW));
+        assert!(accounts.all().all(|(_, account)| account.stats.level == 30));
+        assert_eq!(accounts.stale_lookups(NOW + MAX_AGE - 1), []);
+        assert_eq!(accounts.stale_lookups(NOW + MAX_AGE).len(), 1);
     }
 
     #[test]
     fn an_account_needs_a_riot_id_and_for_league_a_region() {
         let shown_in = [Game::League, Game::Valorant];
-        let mut library = Library::default();
-        library
+        let mut accounts = Accounts::default();
+        accounts
             .add(Game::League, details("", "EUW", &shown_in))
             .expect("there is room");
 
-        assert_eq!(library.stale_lookups(NOW), []);
+        assert_eq!(accounts.stale_lookups(NOW), []);
 
-        library
+        accounts
             .add(Game::League, details("Ada#EUW", "", &shown_in))
             .expect("there is room");
 
-        assert_eq!(games(&library.stale_lookups(NOW)), [RankedGame::Valorant]);
+        assert_eq!(games(&accounts.stale_lookups(NOW)), [RankedGame::Valorant]);
     }
 
     #[test]
     fn a_league_answer_does_not_take_tactics_ranks_away() {
         let shown_in = [Game::League, Game::Tactics];
-        let mut library = Library::default();
-        library
+        let mut accounts = Accounts::default();
+        accounts
             .add(Game::League, details("Ada#EUW", "EUW", &shown_in))
             .expect("there is room");
 
-        let lookups = library.lookups_in(Game::League);
+        let lookups = accounts.lookups_in(Game::League);
         assert_eq!(games(&lookups), [RankedGame::Tactics]);
 
         let league = Lookup {
@@ -253,23 +252,23 @@ mod tests {
             ..lookups[0].clone()
         };
 
-        assert!(!library.apply_finding(&league, &player(1), NOW));
-        assert!(library.apply_finding(&lookups[0], &player(1), NOW));
+        assert!(!accounts.apply_finding(&league, &player(1), NOW));
+        assert!(accounts.apply_finding(&lookups[0], &player(1), NOW));
     }
 
     #[test]
     fn league_and_valorant_leave_each_other_alone() {
         let shown_in = [Game::League, Game::Valorant];
-        let mut library = Library::default();
-        let id = library
+        let mut accounts = Accounts::default();
+        let id = accounts
             .add(Game::League, details("Ada#EUW", "EUW", &shown_in))
             .expect("there is room");
 
-        let lookups = library.stale_lookups(NOW);
-        library.apply_finding(&lookups[0], &player(30), NOW);
-        library.apply_finding(&lookups[1], &Finding::Nobody, NOW);
+        let lookups = accounts.stale_lookups(NOW);
+        accounts.apply_finding(&lookups[0], &player(30), NOW);
+        accounts.apply_finding(&lookups[1], &Finding::Nobody, NOW);
 
-        let stats = &library.get(id).expect("it was added").stats;
+        let stats = &accounts.get(id).expect("it was added").stats;
         assert_eq!(stats.level, 30);
         assert!(!stats.unknown_riot_id);
         assert!(stats.valorant.unknown_riot_id);

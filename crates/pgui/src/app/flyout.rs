@@ -252,6 +252,7 @@ impl FlyoutWindow {
         let output = view.ctx.run(raw, |ui| build(&mut inside(ui), renderer));
 
         view.sync_fonts(renderer);
+        view.follow_text_input(&output);
         view.window.set_cursor(output.cursor);
         view.next_frame = NextFrame::after(output.repaint_after, now).min_with(view.next_frame);
 

@@ -190,7 +190,11 @@ impl InputState {
                 self.wheel = Some(WheelInput { position, lines });
             }
             InputEvent::KeyDown { modifiers, .. } => self.modifiers = modifiers,
-            InputEvent::Character(_) | InputEvent::MenuItem(_) => {}
+            InputEvent::Character(_)
+            | InputEvent::CompositionStart
+            | InputEvent::Composition { .. }
+            | InputEvent::Committed(_)
+            | InputEvent::MenuItem(_) => {}
         }
     }
 
@@ -259,7 +263,9 @@ impl InputState {
 
         for (event, consumed) in self.events.iter().zip(self.consumed.iter_mut()) {
             let is_for_text = match event {
-                InputEvent::Character(_) => true,
+                InputEvent::Character(_)
+                | InputEvent::Composition { .. }
+                | InputEvent::Committed(_) => true,
                 InputEvent::KeyDown { key, .. } => !matches!(
                     key,
                     Key::Enter
@@ -275,7 +281,7 @@ impl InputState {
 
             if is_for_text && !*consumed {
                 *consumed = true;
-                taken.push(*event);
+                taken.push(event.clone());
             }
         }
 

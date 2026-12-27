@@ -1,8 +1,6 @@
 //! A window as the Direct3D device sees it: the images that are shown and those drawn into.
 
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{DXGI_STATUS_OCCLUDED, HWND};
-use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11DeviceContext};
 use windows::Win32::Graphics::DirectComposition::{
     DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
 };
@@ -12,16 +10,17 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::Win32::Graphics::Dxgi::{
     DXGI_MWA_NO_ALT_ENTER, DXGI_PRESENT, DXGI_RGBA, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
     DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_DISCARD,
-    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISwapChain1,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGISwapChain1,
 };
 use windows::core::{Interface, Result as DirectXResult};
 
+use super::device::Device;
 use super::targets::{PIXEL_FORMAT, Targets};
 use crate::Color;
 use crate::error::GraphicsError;
 use crate::render::backend::SurfaceTarget;
+use crate::render::frame::FrameStatus;
 use crate::render::plan::FrameSize;
-use crate::render::renderer::FrameStatus;
 
 /// Windows has the compositor show one image while the next is drawn.
 const IMAGES_IN_FLIGHT: u32 = 2;
@@ -37,16 +36,9 @@ pub(super) struct Surface {
 
 impl Surface {
     /// Gets a window ready to be drawn into.
-    pub(super) fn open(
-        factory: &IDXGIFactory2,
-        device: &ID3D11Device,
-        target: &SurfaceTarget,
-    ) -> Result<Self, GraphicsError> {
-        let RawWindowHandle::Win32(handle) = target.window.window_handle()?.as_raw() else {
-            return Err("the window is not a Win32 window".into());
-        };
-
-        let window = HWND(handle.hwnd.get() as *mut _);
+    pub(super) fn open(device: &Device, target: &SurfaceTarget) -> Result<Self, GraphicsError> {
+        let window = target.window.win32().ok_or("the window has no handle")?;
+        let factory = &device.factory;
 
         let description = swap_chain_description(target);
         let targets = Targets::new(device, target.size)?;
@@ -54,7 +46,11 @@ impl Surface {
         if target.is_transparent {
             // SAFETY: The device is alive, and the description is copied.
             let swap_chain = unsafe {
-                factory.CreateSwapChainForComposition(device, &raw const description, None)?
+                factory.CreateSwapChainForComposition(
+                    &device.handle,
+                    &raw const description,
+                    None,
+                )?
             };
 
             return Ok(Self {
@@ -67,7 +63,7 @@ impl Surface {
         // SAFETY: The window and the device are alive, and the description is copied.
         let swap_chain = unsafe {
             let swap_chain = factory.CreateSwapChainForHwnd(
-                device,
+                &device.handle,
                 window,
                 &raw const description,
                 None,
@@ -87,27 +83,11 @@ impl Surface {
         })
     }
 
-    /// The colour the window is cleared to. Only a transparent one lets something through.
-    pub(super) fn clear_color(&self, color: Color) -> [f32; 4] {
-        let alpha = if self.composition.is_some() {
-            color.a
-        } else {
-            u8::MAX
-        };
+    pub(super) fn resize(&mut self, device: &Device, size: FrameSize) -> DirectXResult<()> {
+        device.let_go();
 
-        [color.r, color.g, color.b, alpha].map(|channel| f32::from(channel) / 255.0)
-    }
-
-    pub(super) fn resize(
-        &mut self,
-        device: &ID3D11Device,
-        context: &ID3D11DeviceContext,
-        size: FrameSize,
-    ) -> DirectXResult<()> {
         // SAFETY: Nothing holds on to the window's images any more, which resizing them requires.
         unsafe {
-            context.ClearState();
-            context.Flush();
             self.swap_chain.ResizeBuffers(
                 IMAGES_IN_FLIGHT,
                 size.physical_width,
@@ -125,14 +105,14 @@ impl Surface {
     /// picture, `behind` shows.
     pub(super) fn present(
         &self,
-        context: &ID3D11DeviceContext,
-        behind: [f32; 4],
+        device: &Device,
+        behind: Color,
         waits_for_display: bool,
     ) -> DirectXResult<FrameStatus> {
-        self.targets.resolve_to_window(context, &self.swap_chain)?;
+        self.targets.resolve_to_window(device, &self.swap_chain)?;
 
         if self.composition.is_none() {
-            let [r, g, b, a] = behind;
+            let [r, g, b, a] = behind.to_floats();
 
             // SAFETY: The colour is copied.
             unsafe {
@@ -182,32 +162,28 @@ fn swap_chain_description(target: &SurfaceTarget) -> DXGI_SWAP_CHAIN_DESC1 {
 /// Has the desktop's compositor show a swap chain in a window, with what is behind it shining
 /// through. A window shows it for as long as this is alive.
 struct Composition {
-    _device: IDCompositionDevice,
+    _compositor: IDCompositionDevice,
     _target: IDCompositionTarget,
     _picture: IDCompositionVisual,
 }
 
 impl Composition {
-    fn new(
-        device: &ID3D11Device,
-        window: HWND,
-        swap_chain: &IDXGISwapChain1,
-    ) -> DirectXResult<Self> {
-        let dxgi_device: IDXGIDevice = device.cast()?;
+    fn new(device: &Device, window: HWND, swap_chain: &IDXGISwapChain1) -> DirectXResult<Self> {
+        let dxgi_device: IDXGIDevice = device.handle.cast()?;
 
         // SAFETY: The window, the device and the swap chain are alive, and the compositor keeps
         // what it needs of them.
         unsafe {
-            let device: IDCompositionDevice = DCompositionCreateDevice(&dxgi_device)?;
-            let target = device.CreateTargetForHwnd(window, true)?;
-            let picture = device.CreateVisual()?;
+            let compositor: IDCompositionDevice = DCompositionCreateDevice(&dxgi_device)?;
+            let target = compositor.CreateTargetForHwnd(window, true)?;
+            let picture = compositor.CreateVisual()?;
 
             picture.SetContent(swap_chain)?;
             target.SetRoot(&picture)?;
-            device.Commit()?;
+            compositor.Commit()?;
 
             Ok(Self {
-                _device: device,
+                _compositor: compositor,
                 _target: target,
                 _picture: picture,
             })

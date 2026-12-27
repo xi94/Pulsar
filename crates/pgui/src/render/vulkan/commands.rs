@@ -294,6 +294,40 @@ impl Commands {
                 .cmd_copy_buffer_to_image2(self.buffer, &description);
         }
     }
+
+    /// Copies the whole of `source` to `target`, where the program can read it.
+    #[cfg(test)]
+    pub(super) fn read_pixels(&self, source: &Image, target: &Buffer) {
+        let regions = [vk::BufferImageCopy2::default()
+            .image_subresource(LARGEST_LEVEL)
+            .image_extent(vk::Extent3D {
+                width: source.width,
+                height: source.height,
+                depth: 1,
+            })];
+
+        let copy = vk::CopyImageToBufferInfo2::default()
+            .src_image(source.handle)
+            .src_image_layout(Use::Source.layout())
+            .dst_buffer(target.handle)
+            .regions(&regions);
+
+        let barriers = [vk::MemoryBarrier2::default()
+            .src_stage_mask(vk::PipelineStageFlags2::ALL_TRANSFER)
+            .src_access_mask(vk::AccessFlags2::TRANSFER_WRITE)
+            .dst_stage_mask(vk::PipelineStageFlags2::HOST)
+            .dst_access_mask(vk::AccessFlags2::HOST_READ)];
+
+        let dependency = vk::DependencyInfo::default().memory_barriers(&barriers);
+
+        // SAFETY: Both belong to the device, and the buffer has room for every pixel.
+        unsafe {
+            let device = &self.device.handle;
+
+            device.cmd_copy_image_to_buffer2(self.buffer, &copy);
+            device.cmd_pipeline_barrier2(self.buffer, &dependency);
+        }
+    }
 }
 
 /// Where pixels come from in a buffer, and where they go in an image.

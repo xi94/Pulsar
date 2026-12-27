@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use zeroize::Zeroizing;
 
+use crate::accounts::Accounts;
 use crate::accounts::games::{GAME_COUNT, Game, GameSet};
-use crate::accounts::library::Library;
 use crate::accounts::region;
 use crate::accounts::stats::AccountStats;
 use crate::accounts::{Account, AccountId, Secret};
@@ -76,9 +76,9 @@ enum EntryOut<'a> {
 }
 
 /// Reads the decrypted vault.
-pub(crate) fn decode(plain: &[u8]) -> Result<Library> {
+pub(crate) fn decode(plain: &[u8]) -> Result<Accounts> {
     let entries: Vec<&RawValue> = serde_json::from_slice(plain).map_err(damaged_contents)?;
-    let mut library = Library::default();
+    let mut accounts = Accounts::default();
 
     for entry in entries {
         let GameTitle { title } = serde_json::from_str(entry.get()).map_err(damaged_contents)?;
@@ -86,33 +86,31 @@ pub(crate) fn decode(plain: &[u8]) -> Result<Library> {
         if let Some(game) = Game::from_title(&title) {
             let saved: SavedGame = serde_json::from_str(entry.get()).map_err(damaged_contents)?;
             for account in saved.accounts {
-                library.load(game, account.into_account(game));
+                accounts.load(game, account.into_account(game));
             }
         } else {
-            library.unlisted.push(Secret::from(entry.get()));
+            accounts.unlisted.push(Secret::from(entry.get()));
         }
     }
 
-    library.number_unordered();
-    Ok(library)
+    accounts.number_unordered();
+    Ok(accounts)
 }
 
-/// Turns the library into what [`decode`] reads.
-pub(crate) fn encode(library: &Library) -> Result<Zeroizing<Vec<u8>>> {
+/// Turns the accounts into what [`decode`] reads.
+pub(crate) fn encode(accounts: &Accounts) -> Result<Zeroizing<Vec<u8>>> {
     let known = Game::ALL.into_iter().map(|game| {
-        let accounts = library
-            .belonging_to(game)
-            .iter()
-            .map(AccountOut::new)
-            .collect();
-
         Ok(EntryOut::Known(GameOut {
             title: game.title(),
-            accounts,
+            accounts: accounts
+                .belonging_to(game)
+                .iter()
+                .map(AccountOut::new)
+                .collect(),
         }))
     });
 
-    let unlisted = library.unlisted.iter().map(|entry| {
+    let unlisted = accounts.unlisted.iter().map(|entry| {
         serde_json::from_str(entry.expose())
             .map(EntryOut::Unlisted)
             .map_err(Error::Encode)
@@ -231,10 +229,10 @@ mod tests {
         const ENTRY: &str =
             r#"{"title":"Unheard Of","accounts":[{"password":"hunter2","new":[1]}]}"#;
 
-        let library = decode(format!("[{ENTRY}]").as_bytes()).expect("readable");
-        assert!(!format!("{library:?}").contains("hunter2"));
+        let accounts = decode(format!("[{ENTRY}]").as_bytes()).expect("readable");
+        assert!(!format!("{accounts:?}").contains("hunter2"));
 
-        let saved = encode(&library).expect("encode");
+        let saved = encode(&accounts).expect("encode");
         assert!(String::from_utf8_lossy(&saved).contains(ENTRY));
     }
 

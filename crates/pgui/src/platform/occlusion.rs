@@ -5,8 +5,8 @@ use winit::window::Window;
 /// Whether a window in front of `window` hides all of it, such as a game that fills the screen.
 ///
 /// Several windows that only hide it together don't count.
-pub(crate) fn is_covered(window: &Window) -> bool {
-    system::is_covered(window)
+pub(crate) fn is_occluded(window: &Window) -> bool {
+    system::is_occluded(window)
 }
 
 #[cfg(windows)]
@@ -30,7 +30,7 @@ mod system {
     use crate::platform::screen::ScreenRect;
     use crate::platform::win32::handle_of;
 
-    pub(super) fn is_covered(window: &Window) -> bool {
+    pub(super) fn is_occluded(window: &Window) -> bool {
         /// Windows can change places while they are counted, so the search has to end by itself.
         const MOST_WINDOWS: usize = 1000;
 
@@ -99,12 +99,12 @@ mod system {
     }
 }
 
-/// Other systems don't hand out pictures to draw into while nobody would see them.
+/// Other systems tell their windows about it on their own.
 #[cfg(not(windows))]
 mod system {
     use winit::window::Window;
 
-    pub(super) fn is_covered(_window: &Window) -> bool {
+    pub(super) fn is_occluded(_window: &Window) -> bool {
         false
     }
 }

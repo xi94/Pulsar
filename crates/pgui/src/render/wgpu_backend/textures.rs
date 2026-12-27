@@ -1,31 +1,25 @@
-//! Images on the GPU.
+//! Images from the application, copied to the card's memory.
 
+use super::device::Device;
 use crate::graphics::texture::{ImageData, TexelRect};
-
-const LABEL: &str = "pgui texture";
 
 const BYTES_PER_PIXEL: u32 = 4;
 
-/// A texture and what shaders read it through.
-pub(super) struct TextureEntry {
-    texture: wgpu::Texture,
+/// An image that shaders read through its bind group.
+pub(super) struct Texture {
+    handle: wgpu::Texture,
     pub(super) bind_group: wgpu::BindGroup,
 }
 
-impl TextureEntry {
+impl Texture {
     pub(super) fn upload(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        device: &Device,
         layout: &wgpu::BindGroupLayout,
         image: &ImageData,
     ) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(LABEL),
-            size: wgpu::Extent3d {
-                width: image.width,
-                height: image.height,
-                depth_or_array_layers: 1,
-            },
+        let handle = device.handle.create_texture(&wgpu::TextureDescriptor {
+            label: Some("pgui texture"),
+            size: extent(image.width, image.height),
             mip_level_count: 1 + image.smaller.len() as u32,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -36,11 +30,11 @@ impl TextureEntry {
             texture_binding_view_dimension: None,
         });
 
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = handle.create_view(&wgpu::TextureViewDescriptor::default());
 
-        let entry = Self {
-            bind_group: texture_bind_group(device, layout, &view, LABEL),
-            texture,
+        let texture = Self {
+            bind_group: bind_group_of(device, layout, &view),
+            handle,
         };
 
         let levels = std::iter::once(&image.pixels)
@@ -55,49 +49,59 @@ impl TextureEntry {
                 height: (image.height >> level).max(1),
             };
 
-            entry.write(queue, level, region, pixels);
+            texture.write(device, level, region, pixels);
         }
 
-        entry
+        texture
+    }
+
+    /// Replaces the pixels in `region`.
+    pub(super) fn update(&self, device: &Device, region: TexelRect, pixels: &[u8]) {
+        self.write(device, 0, region, pixels);
     }
 
     /// Replaces the pixels in `region` of the copy at `level`, where 0 is the full size.
-    pub(super) fn write(&self, queue: &wgpu::Queue, level: u32, region: TexelRect, pixels: &[u8]) {
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &self.texture,
-                mip_level: level,
-                origin: wgpu::Origin3d {
-                    x: region.x,
-                    y: region.y,
-                    z: 0,
-                },
-                aspect: wgpu::TextureAspect::All,
+    fn write(&self, device: &Device, level: u32, region: TexelRect, pixels: &[u8]) {
+        let place = wgpu::TexelCopyTextureInfo {
+            texture: &self.handle,
+            mip_level: level,
+            origin: wgpu::Origin3d {
+                x: region.x,
+                y: region.y,
+                z: 0,
             },
-            pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(region.width * BYTES_PER_PIXEL),
-                rows_per_image: Some(region.height),
-            },
-            wgpu::Extent3d {
-                width: region.width,
-                height: region.height,
-                depth_or_array_layers: 1,
-            },
-        );
+            aspect: wgpu::TextureAspect::All,
+        };
+
+        let layout = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(region.width * BYTES_PER_PIXEL),
+            rows_per_image: Some(region.height),
+        };
+
+        device
+            .queue
+            .write_texture(place, pixels, layout, extent(region.width, region.height));
     }
 }
 
-/// A bind group exposing `view` as group 1.
-pub(super) fn texture_bind_group(
-    device: &wgpu::Device,
+/// The size of a flat image.
+pub(super) fn extent(width: u32, height: u32) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
+/// What shaders read `view` through.
+pub(super) fn bind_group_of(
+    device: &Device,
     layout: &wgpu::BindGroupLayout,
     view: &wgpu::TextureView,
-    label: &str,
 ) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
+    device.handle.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("pgui image"),
         layout,
         entries: &[wgpu::BindGroupEntry {
             binding: 0,

@@ -1,4 +1,4 @@
-//! Writes the commands of a frame.
+//! Draws a frame.
 
 use std::rc::Rc;
 
@@ -7,24 +7,49 @@ use ash::vk;
 
 use super::commands::{Commands, Start, Use};
 use super::device::Device;
-use super::memory::{Image, Uniform, Uniforms};
+use super::memory::{Image, List, Uniform, Uniforms};
 use super::pipelines::{EFFECT, IMAGE, Pipelines, SAMPLER, VIEWPORT};
 use super::targets::Targets;
-use crate::graphics::draw_list::{DrawCommand, ShaderKind};
+use crate::graphics::draw_list::Vertex;
 use crate::render::backend::TextureSlots;
+use crate::render::frame::Frame;
 use crate::render::plan::{
-    Blur, BlurImage, BlurShader, EffectUniform, FrameSize, Scissor, Step, ViewportUniform,
-    blur_plan, scissor_for, steps,
+    Blur, BlurImage, BlurShader, Draw, FrameSize, Picture, Scissor, Step, ViewportUniform, steps,
 };
-use crate::render::renderer::Frame;
-use crate::weather::WeatherKind;
+use crate::weather::{Particle, WeatherKind};
 
-/// The geometry of a frame, already in the card's reach. A list that was never filled is empty.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Geometry {
-    pub(super) vertices: Option<vk::Buffer>,
-    pub(super) indices: Option<vk::Buffer>,
-    pub(super) particles: Option<vk::Buffer>,
+/// What a frame is drawn from, in the card's reach.
+pub(super) struct FrameData {
+    vertices: List<Vertex>,
+    indices: List<u32>,
+    particles: List<Particle>,
+    uniforms: Uniforms,
+}
+
+impl FrameData {
+    pub(super) fn new() -> Self {
+        Self {
+            vertices: List::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+            indices: List::new(vk::BufferUsageFlags::INDEX_BUFFER),
+            particles: List::new(vk::BufferUsageFlags::VERTEX_BUFFER),
+            uniforms: Uniforms::new(),
+        }
+    }
+
+    /// Takes over what is new in `frame`. The card has to be done with the frame before.
+    pub(super) fn upload(&mut self, device: &Rc<Device>, frame: &Frame<'_>) -> VkResult<()> {
+        if !frame.only_weather_moved {
+            self.vertices.write(device, frame.draw_list.vertices())?;
+            self.indices.write(device, frame.draw_list.indices())?;
+        }
+
+        if let Some((_, particles)) = frame.weather {
+            self.particles.write(device, particles)?;
+        }
+
+        self.uniforms.clear();
+        Ok(())
+    }
 }
 
 /// Everything that drawing a frame takes.
@@ -34,25 +59,24 @@ pub(super) struct FramePainter<'a> {
     pub(super) pipelines: &'a Pipelines,
     pub(super) textures: &'a TextureSlots<Image>,
     pub(super) targets: &'a Targets,
-    pub(super) uniforms: &'a mut Uniforms,
-    pub(super) geometry: Geometry,
+    pub(super) data: &'a mut FrameData,
     pub(super) size: FrameSize,
 }
 
 impl FramePainter<'_> {
-    /// Draws `frame` into the image with several samples per pixel, over the colour `behind`.
-    pub(super) fn paint(&mut self, frame: &Frame<'_>, behind: [f32; 4]) -> VkResult<()> {
+    /// Draws `frame` into the image with several samples per pixel.
+    pub(super) fn paint(&mut self, frame: &Frame<'_>) -> VkResult<()> {
         let canvas = &self.targets.multisampled;
 
         self.commands
             .change_use(canvas.handle, Use::Forgotten, Use::Target);
 
         self.bind_shared_data()?;
-        self.begin_shapes(Start::Color(behind));
+        self.begin_shapes(Start::Color(frame.clear_color.to_floats()));
 
-        for step in steps(frame.draw_list, self.size) {
+        for step in steps(frame.draw_list, self.size, frame.backdrop) {
             match step {
-                Step::Draw(command) => self.draw(command, frame)?,
+                Step::Draw(draw) => self.draw(draw)?,
                 Step::Blur(blur) => {
                     self.commands.end_drawing();
                     self.blur(blur)?;
@@ -74,7 +98,7 @@ impl FramePainter<'_> {
     /// Hands over what stays the same for the whole frame.
     fn bind_shared_data(&mut self) -> VkResult<()> {
         let viewport = ViewportUniform::of(self.size);
-        let viewport = self.uniforms.push(self.device, &viewport)?;
+        let viewport = self.data.uniforms.push(self.device, &viewport)?;
         self.bind_uniform(VIEWPORT, viewport);
 
         let sampler = [vk::DescriptorImageInfo::default().sampler(self.pipelines.sampler)];
@@ -90,17 +114,16 @@ impl FramePainter<'_> {
 
     /// Starts or continues drawing the interface's shapes.
     fn begin_shapes(&self, start: Start) {
-        let whole = scissor_for(self.size, None);
-
         self.commands
-            .begin_drawing(&self.targets.multisampled, whole, start);
+            .begin_drawing(&self.targets.multisampled, Scissor::whole(self.size), start);
 
         self.bind_shapes();
     }
 
+    /// Makes everything ready for drawing the interface's shapes.
     fn bind_shapes(&self) {
-        let (Some(vertices), Some(indices)) = (self.geometry.vertices, self.geometry.indices)
-        else {
+        let (vertices, indices) = (self.data.vertices.buffer(), self.data.indices.buffer());
+        let (Some(vertices), Some(indices)) = (vertices, indices) else {
             return;
         };
 
@@ -113,47 +136,35 @@ impl FramePainter<'_> {
         }
     }
 
-    fn draw(&mut self, command: &DrawCommand, frame: &Frame<'_>) -> VkResult<()> {
-        let image = match command.shader {
-            ShaderKind::Textured => {
-                let Some(texture) = command.texture.and_then(|id| self.textures.get(id)) else {
+    fn draw(&mut self, draw: Draw) -> VkResult<()> {
+        match draw.picture {
+            Picture::None => {}
+            Picture::Blurred(image) => self.bind_image(self.targets.image(image)),
+            Picture::Texture(id) => {
+                let Some(texture) = self.textures.get(id) else {
                     return Ok(());
                 };
 
-                Some(texture)
+                self.bind_image(texture);
             }
-            ShaderKind::BackdropBlur => {
-                let plan = blur_plan(self.size, command.rounded_box.edge_width);
-                Some(self.targets.image(plan.result()))
-            }
-            _ => None,
-        };
-
-        let scissor = scissor_for(self.size, command.clip);
-        if scissor.width == 0 || scissor.height == 0 {
-            return Ok(());
         }
 
-        if let Some(image) = image {
-            self.bind_image(image);
-        }
-
-        if let Some(effect) = EffectUniform::of(command, self.size, frame.backdrop) {
-            let effect = self.uniforms.push(self.device, &effect)?;
+        if let Some(effect) = &draw.effect {
+            let effect = self.data.uniforms.push(self.device, effect)?;
             self.bind_uniform(EFFECT, effect);
         }
 
-        self.commands.scissor_to(scissor);
-        self.bind_pipeline(self.pipelines.of(command.shader));
+        self.commands.scissor_to(draw.scissor);
+        self.bind_pipeline(self.pipelines.of(draw.shader));
 
-        // SAFETY: Everything the shaders read is bound, and the indices were uploaded with the draw
-        // list this command is from.
+        // SAFETY: Everything the shaders read is bound, and the indices were uploaded with the list
+        // that this is a part of.
         unsafe {
             self.device.handle.cmd_draw_indexed(
                 self.commands.buffer,
-                command.index_count,
+                draw.index_count,
                 1,
-                command.index_offset,
+                draw.first_index,
                 0,
                 0,
             );
@@ -165,11 +176,11 @@ impl FramePainter<'_> {
     fn draw_weather(&self, kind: WeatherKind, count: u32) {
         const CORNERS: u32 = 4;
 
-        let Some(particles) = self.geometry.particles.filter(|_| count > 0) else {
+        let Some(particles) = self.data.particles.buffer() else {
             return;
         };
 
-        self.commands.scissor_to(scissor_for(self.size, None));
+        self.commands.scissor_to(Scissor::whole(self.size));
         self.bind_pipeline(self.pipelines.weather(kind));
 
         let (device, commands) = (&self.device.handle, self.commands.buffer);
@@ -200,8 +211,7 @@ impl FramePainter<'_> {
                 BlurShader::Blur => self.pipelines.blur,
             };
 
-            let effect = EffectUniform::blur_pass(pass);
-            let effect = self.uniforms.push(self.device, &effect)?;
+            let effect = self.data.uniforms.push(self.device, &pass.effect)?;
 
             self.bind_uniform(EFFECT, effect);
             self.bind_image(self.targets.image(pass.source));

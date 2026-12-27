@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use super::{END_OF_TEXT_CELL, EditState, PADDING, TextEdit};
 use crate::Vec2;
 use crate::style::TextStyle;
-use crate::style::visuals::FieldLook;
+use crate::ui::visuals::FieldLook;
 use crate::ui::{Response, Sense, Ui, Widget};
 
 /// The current step of the sample.

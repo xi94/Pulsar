@@ -7,7 +7,7 @@ use std::time::Duration;
 use crate::input::Key;
 use crate::overlays::{Popup, tooltip};
 use crate::style::TextStyle;
-use crate::ui::fuse::Fuse;
+use crate::ui::countdown::Countdown;
 use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
 use crate::widgets::{ColorSwatch, Separator, TextEdit};
 use crate::{Color, Gradient, Rect, Vec2};
@@ -155,8 +155,7 @@ impl Hsv {
     const GREY: f32 = 0.0001;
 
     fn from_color(color: Color) -> Self {
-        let [red, green, blue] =
-            [color.r, color.g, color.b].map(|channel| f32::from(channel) / 255.0);
+        let [red, green, blue, _] = color.to_floats();
 
         let value = red.max(green).max(blue);
         let spread = value - red.min(green).min(blue);
@@ -583,7 +582,7 @@ impl Picker {
         let refused = ui.make_id("refused");
         let takes_shortcuts = ui.ctx().focused().is_none();
 
-        let glyph = if Fuse::remaining(ui, copied, FEEDBACK).is_some() {
+        let glyph = if Countdown::remaining(ui, copied, FEEDBACK).is_some() {
             Glyph::Done
         } else {
             Glyph::Copy
@@ -596,11 +595,11 @@ impl Picker {
         if copy.clicked() || copies {
             let text = format!("#{}", hex_digits(self.color));
             ui.ctx_mut().clipboard().set_text(&text);
-            Fuse::light(ui, copied);
-            Fuse::put_out(ui, refused);
+            Countdown::start(ui, copied);
+            Countdown::stop(ui, refused);
         }
 
-        let glyph = if Fuse::remaining(ui, refused, FEEDBACK).is_some() {
+        let glyph = if Countdown::remaining(ui, refused, FEEDBACK).is_some() {
             Glyph::Refused
         } else {
             Glyph::Paste
@@ -617,8 +616,8 @@ impl Picker {
                 self.edited = None;
                 self.set_color(color);
             } else {
-                Fuse::light(ui, refused);
-                Fuse::put_out(ui, copied);
+                Countdown::start(ui, refused);
+                Countdown::stop(ui, copied);
             }
         }
     }

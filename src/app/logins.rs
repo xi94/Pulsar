@@ -7,9 +7,8 @@ use riot_client::{Credentials, Error, Login, Options, Outcome, Timeline};
 use zeroize::Zeroizing;
 
 use super::{Pulsar, unix_now};
-use crate::accounts::AccountId;
 use crate::accounts::games::Game;
-use crate::accounts::library::Library;
+use crate::accounts::{AccountId, Accounts};
 use crate::demo::Rehearsal;
 use crate::logging::masked;
 use crate::screens::login_card::{LoginState, LoginView};
@@ -177,22 +176,22 @@ impl Logins {
 
     /// Prepares for the accounts to go away while the vault is locked. A login that is going on
     /// keeps going, since the user has already asked for it.
-    pub(super) fn hide_accounts(&mut self, library: &Library) {
+    pub(super) fn hide_accounts(&mut self, accounts: &Accounts) {
         if self.queued.take().is_some() || self.running().is_none() {
             self.shown = None;
         }
 
         if let Some(current) = self.running() {
             let id = current.target.account;
-            current.account_while_locked = library
+            current.account_while_locked = accounts
                 .home_of(id)
-                .zip(library.get(id))
+                .zip(accounts.get(id))
                 .map(|(home, account)| (home, account.username.clone()));
         }
     }
 
     /// Finds the account of the current login again in a vault that was just opened.
-    pub(super) fn find_account_again(&mut self, library: &Library) {
+    pub(super) fn find_account_again(&mut self, accounts: &Accounts) {
         let Some(current) = &mut self.current else {
             return;
         };
@@ -201,7 +200,7 @@ impl Logins {
             .account_while_locked
             .take()
             .and_then(|(home, username)| {
-                library
+                accounts
                     .belonging_to(home)
                     .iter()
                     .find(|account| account.username == username)
@@ -220,7 +219,7 @@ impl Logins {
 impl Pulsar {
     /// Logs in with an account, and shows how that goes.
     pub(super) fn log_in(&mut self, ctx: &mut Context, target: Target) {
-        if self.vault.key.is_none() || self.vault.library.get(target.account).is_none() {
+        if self.vault.key.is_none() || self.vault.accounts.get(target.account).is_none() {
             return;
         }
 
@@ -242,7 +241,7 @@ impl Pulsar {
     }
 
     fn start_login(&mut self, target: Target) {
-        let Some(account) = self.vault.library.get(target.account) else {
+        let Some(account) = self.vault.accounts.get(target.account) else {
             self.logins.leave();
             return;
         };
@@ -327,7 +326,7 @@ impl Pulsar {
 
         match current.work.poll() {
             Some(Outcome::Succeeded { .. }) => {
-                if let Some(account) = self.vault.library.get_mut(target.account) {
+                if let Some(account) = self.vault.accounts.get_mut(target.account) {
                     account.last_played[target.game.index()] = ended_at;
                 }
 
@@ -344,12 +343,11 @@ impl Pulsar {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accounts::Secret;
     use crate::accounts::games::GameSet;
-    use crate::accounts::library::AccountDetails;
+    use crate::accounts::{AccountDetails, Secret};
 
-    fn library_with(usernames: &[&str]) -> Library {
-        let mut library = Library::default();
+    fn accounts_with(usernames: &[&str]) -> Accounts {
+        let mut accounts = Accounts::default();
 
         for username in usernames {
             let details = AccountDetails {
@@ -361,15 +359,15 @@ mod tests {
                 shown_in: GameSet::default(),
             };
 
-            library.add(Game::League, details).expect("there is room");
+            accounts.add(Game::League, details).expect("there is room");
         }
 
-        library
+        accounts
     }
 
-    fn target(library: &Library, row: usize) -> Target {
+    fn target(accounts: &Accounts, row: usize) -> Target {
         Target {
-            account: library.belonging_to(Game::League)[row].id,
+            account: accounts.belonging_to(Game::League)[row].id,
             game: Game::League,
         }
     }
@@ -386,8 +384,8 @@ mod tests {
 
     #[test]
     fn another_login_waits_until_the_first_has_stopped() {
-        let library = library_with(&["ada", "grace"]);
-        let (first, second) = (target(&library, 0), target(&library, 1));
+        let accounts = accounts_with(&["ada", "grace"]);
+        let (first, second) = (target(&accounts, 0), target(&accounts, 1));
         let mut logins = Logins::default();
         begin(&mut logins, first);
 
@@ -402,10 +400,10 @@ mod tests {
 
     #[test]
     fn leaving_stops_the_login_and_what_waits_behind_it() {
-        let library = library_with(&["ada", "grace"]);
+        let accounts = accounts_with(&["ada", "grace"]);
         let mut logins = Logins::default();
-        begin(&mut logins, target(&library, 0));
-        logins.request(target(&library, 1));
+        begin(&mut logins, target(&accounts, 0));
+        logins.request(target(&accounts, 1));
 
         logins.leave();
         assert!(!logins.is_card_open());
@@ -417,8 +415,8 @@ mod tests {
 
     #[test]
     fn a_login_that_ended_stays_on_the_card_until_the_user_leaves() {
-        let library = library_with(&["ada"]);
-        let target = target(&library, 0);
+        let accounts = accounts_with(&["ada"]);
+        let target = target(&accounts, 0);
         let mut logins = Logins::default();
         logins.request(target);
         logins.begin(target, Work::Rehearsed(Rehearsal::instant()));
@@ -435,35 +433,35 @@ mod tests {
 
     #[test]
     fn a_login_finds_its_account_again_after_the_vault_was_locked() {
-        let library = library_with(&["ada", "grace"]);
+        let accounts = accounts_with(&["ada", "grace"]);
         let mut logins = Logins::default();
-        begin(&mut logins, target(&library, 1));
-        logins.hide_accounts(&library);
+        begin(&mut logins, target(&accounts, 1));
+        logins.hide_accounts(&accounts);
 
         // The vault is read anew, so the account can have another id.
-        let library = library_with(&["edsger", "ada", "grace"]);
-        logins.find_account_again(&library);
+        let accounts = accounts_with(&["edsger", "ada", "grace"]);
+        logins.find_account_again(&accounts);
 
         let view = logins.view(true).expect("the login goes on");
-        assert_eq!(view.account, target(&library, 2).account);
+        assert_eq!(view.account, target(&accounts, 2).account);
     }
 
     #[test]
     fn a_card_about_a_deleted_account_closes() {
-        let library = library_with(&["ada"]);
+        let accounts = accounts_with(&["ada"]);
         let mut logins = Logins::default();
-        begin(&mut logins, target(&library, 0));
+        begin(&mut logins, target(&accounts, 0));
 
-        logins.hide_accounts(&library);
-        logins.find_account_again(&library_with(&["grace"]));
+        logins.hide_accounts(&accounts);
+        logins.find_account_again(&accounts_with(&["grace"]));
 
         assert!(!logins.is_card_open());
     }
 
     #[test]
     fn a_finished_card_does_not_come_back_after_a_lock() {
-        let library = library_with(&["ada"]);
-        let target = target(&library, 0);
+        let accounts = accounts_with(&["ada"]);
+        let target = target(&accounts, 0);
         let mut logins = Logins::default();
         logins.request(target);
         logins.begin(target, Work::Rehearsed(Rehearsal::instant()));
@@ -471,7 +469,7 @@ mod tests {
             logins.poll();
         }
 
-        logins.hide_accounts(&library);
+        logins.hide_accounts(&accounts);
         assert!(!logins.is_card_open());
     }
 }

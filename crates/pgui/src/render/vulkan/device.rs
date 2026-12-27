@@ -4,7 +4,6 @@ use std::ffi::CStr;
 use std::rc::Rc;
 
 use ash::{khr, vk};
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 
 use crate::error::GraphicsError;
@@ -58,16 +57,14 @@ impl Instance {
         self: &Rc<Self>,
         window: &NativeHandle,
     ) -> Result<WindowSurface, GraphicsError> {
-        let RawWindowHandle::Win32(handle) = window.window_handle()?.as_raw() else {
-            return Err("the window is not a Win32 window".into());
-        };
+        let window = window.win32().ok_or("the window has no handle")?;
 
         // SAFETY: Without a name, the call returns the program itself.
         let program = unsafe { GetModuleHandleW(None)? };
 
         let description = vk::Win32SurfaceCreateInfoKHR::default()
             .hinstance(program.0 as isize)
-            .hwnd(handle.hwnd.get());
+            .hwnd(window.0 as isize);
 
         // SAFETY: The window is alive.
         let surface = unsafe {

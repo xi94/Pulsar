@@ -1,12 +1,12 @@
 //! The interface between the renderer and a graphics API, with the parts that every implementation
 //! shares.
 
-use crate::error::{GraphicsError, Result};
+use crate::error::GraphicsError;
 use crate::graphics::TextureId;
 use crate::graphics::texture::{ImageData, TexelRect};
 use crate::platform::NativeHandle;
+use crate::render::frame::{Frame, FrameStatus};
 use crate::render::plan::FrameSize;
-use crate::render::renderer::{Frame, FrameStatus};
 
 /// Names a window that a renderer draws into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -48,8 +48,9 @@ pub(crate) trait Backend {
     /// Adapts to a new size in physical pixels, which is never empty.
     fn resize(&mut self, surface: SurfaceId, size: FrameSize) -> Result<(), GraphicsError>;
 
-    /// Draws and presents a frame of `size`, the size it was last told. Unless it
-    /// `waits_for_display`, it returns without waiting for the frame to be shown.
+    /// Draws and presents a frame of `size`, the size it was last told, and leaves out what shows
+    /// a texture that is gone. Unless it `waits_for_display`, it returns without waiting for the
+    /// frame to be shown.
     fn render(
         &mut self,
         surface: SurfaceId,
@@ -58,12 +59,19 @@ pub(crate) trait Backend {
         waits_for_display: bool,
     ) -> Result<FrameStatus, GraphicsError>;
 
-    /// Uploads an image whose pixels are known to match its size.
-    fn create_texture(&mut self, image: &ImageData) -> Result<TextureId>;
+    /// The largest width and height that a texture can have.
+    fn max_texture_extent(&self) -> u32;
+
+    /// Uploads an image whose pixels are known to match its size, and which is not too large.
+    fn create_texture(&mut self, image: &ImageData) -> Result<TextureId, GraphicsError>;
 
     fn update_texture(&mut self, id: TextureId, region: TexelRect, pixels: &[u8]);
 
     fn destroy_texture(&mut self, id: TextureId);
+
+    /// The pixels of the last frame in a window, from the top left on.
+    #[cfg(all(test, windows))]
+    fn picture(&mut self, surface: SurfaceId) -> Result<Vec<[u8; 4]>, GraphicsError>;
 }
 
 /// The textures of a backend by their id. The slots of freed textures are used again.

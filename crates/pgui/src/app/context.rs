@@ -15,10 +15,20 @@ use crate::{Flyout, Result};
 pub struct AppContext<'a> {
     pub(super) window: &'a Window,
     pub(super) renderer: &'a mut Renderer,
-    pub(super) waker: &'a Waker,
-    pub(super) tray: &'a mut Tray,
-    pub(super) instance: &'a mut Option<SingleInstance>,
-    pub(super) requests: &'a mut Requests,
+    pub(super) services: &'a mut Services,
+}
+
+/// What an application reaches the same way from all of its windows.
+#[derive(Debug)]
+pub(super) struct Services {
+    pub(super) waker: Waker,
+    pub(super) tray: Tray,
+
+    /// Keeps other copies out, if the application wants to be the only one.
+    pub(super) instance: Option<SingleInstance>,
+
+    /// The application's requests since the last update.
+    pub(super) requests: Requests,
 }
 
 /// Requests from the application to the runtime, which carries them out after the frame.
@@ -98,44 +108,44 @@ impl AppContext<'_> {
     /// Shows the window, in front of the others and with the keyboard focus. It is drawn anew
     /// first, so what it showed before it was hidden is never seen again.
     pub fn show_window(&mut self) {
-        self.requests.window = Some(WindowRequest::Show);
+        self.services.requests.window = Some(WindowRequest::Show);
     }
 
     /// Minimizes the window to the taskbar or the dock.
     pub fn minimize_window(&mut self) {
-        self.requests.window = Some(WindowRequest::Minimize);
+        self.services.requests.window = Some(WindowRequest::Minimize);
     }
 
     /// Takes the window off the screen and out of the taskbar, while the application keeps running.
     /// Make sure that there is a way back to it, such as a [tray icon](AppContext::tray).
     pub fn hide_window(&mut self) {
-        self.requests.window = Some(WindowRequest::Hide);
+        self.services.requests.window = Some(WindowRequest::Hide);
     }
 
     /// Opens a small window outside of the application's own, which
     /// [`App::flyout_ui`](crate::App::flyout_ui) fills. One with the same name is replaced.
     pub fn open_flyout(&mut self, flyout: Flyout) {
-        self.requests.open_flyout(flyout);
+        self.services.requests.open_flyout(flyout);
     }
 
     /// Closes the flyout with this name, if it is open.
     pub fn close_flyout(&mut self, name: &'static str) {
-        self.requests.close_flyout(name);
+        self.services.requests.close_flyout(name);
     }
 
     /// The icon in the notification area or the menu bar.
     pub fn tray(&mut self) -> &mut Tray {
-        self.tray
+        &mut self.services.tray
     }
 
     /// A handle other threads can use to wake the event loop and get
     /// [`App::on_wake`](crate::App::on_wake) called.
     pub fn waker(&self) -> Waker {
-        self.waker.clone()
+        self.services.waker.clone()
     }
 
     /// The graphics API that draws the window. It is not the
-    /// [preferred one](crate::RendererSettings::preferred_api) if that did not start.
+    /// [preferred one](crate::AppOptions::graphics_api) if that did not start.
     pub fn graphics_api(&self) -> GraphicsApi {
         self.renderer.api()
     }
@@ -148,13 +158,13 @@ impl AppContext<'_> {
     /// Lets another copy start, although this one still runs. Call it before starting a program
     /// that takes the place of this one, such as a new version.
     pub fn release_instance(&mut self) {
-        *self.instance = None;
+        self.services.instance = None;
     }
 
     /// Ends the application after this frame, without asking
     /// [`App::on_close_requested`](crate::App::on_close_requested).
     pub fn exit(&mut self) {
-        self.requests.exit = true;
+        self.services.requests.exit = true;
     }
 }
 

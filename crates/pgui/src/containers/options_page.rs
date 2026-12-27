@@ -5,9 +5,9 @@ use std::ops::RangeInclusive;
 
 use crate::containers::ScrollArea;
 use crate::graphics::{DrawSlot, Texture, UvRect};
-use crate::style::{Icon, TextStyle, visuals};
+use crate::style::{Icon, TextStyle};
 use crate::text::search::WordSearch;
-use crate::ui::{Align, Align2, Id, Layout, Painter, Ui};
+use crate::ui::{Align, Align2, Id, Layout, Painter, Ui, visuals};
 use crate::widgets::{
     Button, ColorPicker, Dropdown, FontPicker, Gallery, Label, Link, Segmented, Slider, Stepper,
     Toggle, UndoButton, ValueFormat,

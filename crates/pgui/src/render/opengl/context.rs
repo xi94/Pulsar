@@ -13,6 +13,7 @@ use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::core::{BOOL, Error as WindowsError, PCSTR, Result as WindowsResult, w};
 
 use crate::error::GraphicsError;
+use crate::platform::NativeHandle;
 
 /// The version every function the renderer calls is part of.
 const VERSION: (c_int, c_int) = (3, 3);
@@ -33,11 +34,13 @@ pub(super) struct WindowSurface {
 
 impl WindowSurface {
     /// Gets `window` ready for OpenGL.
-    pub(super) fn of(window: HWND) -> WindowsResult<Self> {
+    pub(super) fn of(window: &NativeHandle) -> Result<Self, GraphicsError> {
+        let window = window.win32().ok_or("the window has no handle")?;
+
         // SAFETY: The window is alive. An invalid one gives an empty handle.
         let handle = unsafe { GetDC(Some(window)) };
         if handle.is_invalid() {
-            return Err(WindowsError::from_thread());
+            return Err(WindowsError::from_thread().into());
         }
 
         let surface = Self { window, handle };

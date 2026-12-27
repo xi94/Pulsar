@@ -6,8 +6,8 @@ use pgui::{Context, ImageStore, InputEvent, Modifiers, RawInput, Waker};
 use riot_client::{Step, StepState, Timeline};
 
 use super::*;
+use crate::accounts::Accounts;
 use crate::accounts::games::GameSet;
-use crate::accounts::library::Library;
 use crate::art::Art;
 use crate::command::FormPlace;
 use crate::demo;
@@ -21,7 +21,7 @@ struct Stage {
     ctx: Context,
     size: Vec2,
     now: Instant,
-    library: Library,
+    accounts: Accounts,
     settings: Settings,
     art: Art,
     commands: Commands,
@@ -29,14 +29,14 @@ struct Stage {
 
 impl Stage {
     fn new(size: Vec2) -> Self {
-        let mut library = Library::default();
-        demo::add_accounts(&mut library, 0);
+        let mut accounts = Accounts::default();
+        demo::add_accounts(&mut accounts, 0);
 
         Self {
             ctx: Context::new(),
             size,
             now: Instant::now(),
-            library,
+            accounts,
             settings: Settings::default(),
             art: ImageStore::new(Waker::noop(), |_| Err("there are no pictures".into())),
             commands: Commands::default(),
@@ -60,7 +60,7 @@ impl Stage {
         };
 
         let view = LibraryView {
-            library: &self.library,
+            accounts: &self.accounts,
             settings: &self.settings,
             art: &self.art,
             game: Game::League,
@@ -78,7 +78,7 @@ impl Stage {
     }
 
     fn first_account(&self) -> AccountId {
-        self.library.visible_in(Game::League)[0].id
+        self.accounts.visible_in(Game::League)[0].id
     }
 }
 
@@ -247,7 +247,7 @@ fn the_locked_menu_hands_the_password_over_once() {
 fn there_is_nothing_to_lock_in_a_locked_vault() {
     let menu = Menu::new(VaultState::Open);
     let library = LibraryView {
-        library: &menu.stage.library,
+        accounts: &menu.stage.accounts,
         settings: &menu.stage.settings,
         art: &menu.stage.art,
         game: Game::League,

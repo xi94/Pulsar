@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use crate::animation::STANDARD_RATE;
 use crate::style::theme::hovered;
-use crate::style::visuals::POPUP_ROUNDNESS;
-use crate::style::{Icon, TextStyle, visuals};
-use crate::ui::{Align2, Context, Id, Painter, Sense, Ui};
+use crate::style::{Icon, TextStyle};
+use crate::ui::visuals::POPUP_ROUNDNESS;
+use crate::ui::{Align2, Context, Id, Painter, Sense, Ui, visuals};
 use crate::widgets::{EDGE_BAR, paint_edge_progress};
 use crate::{Rect, Vec2};
 

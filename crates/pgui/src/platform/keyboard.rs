@@ -21,7 +21,6 @@ pub(crate) fn is_caps_lock_on() -> bool {
 #[cfg(target_os = "macos")]
 pub(crate) fn is_caps_lock_on() -> bool {
     use objc2_app_kit::{NSEvent, NSEventModifierFlags};
-
     NSEvent::modifierFlags_class().contains(NSEventModifierFlags::CapsLock)
 }
 

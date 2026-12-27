@@ -4,13 +4,13 @@ use std::hash::Hash;
 use std::ops::Range;
 
 use super::ModalResponse;
-use crate::containers::{Frame, Margin, ScrollArea};
+use crate::containers::{Frame, ScrollArea};
 use crate::input::{CursorKind, InputEvent, InputState, Key};
-use crate::style::visuals::{self, POPUP_ROUNDNESS};
 use crate::style::{GlassSurface, Icon, TextStyle};
+use crate::ui::visuals::{self, POPUP_ROUNDNESS};
 use crate::ui::{Align, Context, Id, Layer, Layout, Sense, Ui};
 use crate::widgets::{IconButton, Keycaps, Label, ListCursor, TextEdit};
-use crate::{Color, CornerRadii, Rect, Vec2};
+use crate::{Color, CornerRadii, Margin, Rect, Vec2};
 
 /// The opacity a closing palette counts as gone at.
 const HIDDEN: f32 = 0.01;
@@ -396,6 +396,7 @@ impl<'u> PaletteUi<'_, 'u> {
             return false;
         }
 
+        self.ui.ctx_mut().set_text_input(band);
         let has_typed = take_typed(self.ui.input_mut(), query);
         let has_escaped = std::mem::take(&mut self.has_escaped);
         let input = self.ui.input_mut();
@@ -573,11 +574,11 @@ impl PaletteState {
 /// The height of the footer with the line above it.
 fn footer_height(ctx: &Context) -> f32 {
     let keys = Keycaps::new("Esc").style(TextStyle::Secondary);
-
     LINE + keys.size(ctx).y + FOOTER_PADDING.y * 2.0
 }
 
-/// Moves what was typed in this frame to the end of `query`. Returns whether there was anything.
+/// Moves what was typed in this frame to the end of `query`. Returns whether there was anything,
+/// which includes the start of something that an input method puts together.
 fn take_typed(input: &mut InputState, query: &mut String) -> bool {
     let length_before = query.len();
 
@@ -586,10 +587,18 @@ fn take_typed(input: &mut InputState, query: &mut String) -> bool {
             query.push(*character);
             true
         }
+        InputEvent::Committed(text) => {
+            query.push_str(text);
+            true
+        }
         _ => false,
     }) {}
 
-    query.len() > length_before
+    let is_composing = input
+        .events()
+        .any(|event| matches!(event, InputEvent::Composition { text, .. } if !text.is_empty()));
+
+    is_composing || query.len() > length_before
 }
 
 fn show_empty(ui: &mut Ui<'_>, height: f32, text: &str) {
@@ -708,6 +717,28 @@ mod tests {
         window.press(&[]);
         window.frame(vec![InputEvent::Character('b')]);
         assert_eq!((window.page, window.query.as_str()), ("results", "ab"));
+    }
+
+    #[test]
+    fn an_input_method_leads_back_to_the_search_as_well() {
+        let composed = |text: &str| InputEvent::Composition {
+            text: text.into(),
+            clause: text.len()..text.len(),
+        };
+
+        let mut window = Window::new(3);
+        window.page = "actions";
+        window.frame(vec![composed("ㅎ")]);
+        assert_eq!(window.page, "results");
+
+        window.press(&[]);
+        window.frame(vec![composed("하")]);
+        assert_eq!(window.query, "하");
+
+        window.query.clear();
+        window.page = "actions";
+        window.frame(vec![InputEvent::Committed("한".into())]);
+        assert_eq!((window.page, window.query.as_str()), ("results", "한"));
     }
 
     #[test]

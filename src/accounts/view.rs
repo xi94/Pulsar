@@ -2,14 +2,27 @@
 
 use std::cmp::Reverse;
 
+use pgui::choices;
+
 use crate::accounts::games::{Game, RankedGame};
-use crate::accounts::library::Library;
 use crate::accounts::stats::Tier;
-use crate::accounts::{Account, AccountId};
-use crate::settings::AccountSort;
+use crate::accounts::{Account, AccountId, Accounts};
 
 /// Sorts below every account that has a rank.
 const NO_STANDING: i64 = -1;
+
+choices! {
+    /// The order of a game's list.
+    pub(crate) enum AccountSort {
+        #[default]
+        YourOrder = "your_order", "Your order";
+        Rank = "rank", "Rank";
+        LastPlayed = "last_played", "Last played";
+        WinRate = "win_rate", "Win rate";
+        Level = "level", "Level";
+        Name = "name", "Name";
+    }
+}
 
 /// The search and filters of a game's list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,9 +48,9 @@ impl AccountView {
     }
 
     /// The accounts to list for `game`.
-    pub(crate) fn rows<'a>(&self, library: &'a Library, game: Game) -> Vec<&'a Account> {
+    pub(crate) fn rows<'a>(&self, accounts: &'a Accounts, game: Game) -> Vec<&'a Account> {
         let ranked = game.ranked();
-        let mut rows = library.visible_in(game);
+        let mut rows = accounts.visible_in(game);
 
         rows.retain(|account| {
             account.matches(&self.query)
@@ -61,14 +74,14 @@ impl AccountView {
     }
 }
 
-/// The ids of `rows`, for keeping hold of them past the next change to the library.
+/// The ids of `rows`, for keeping hold of them past the next change to the accounts.
 pub(crate) fn ids(rows: &[&Account]) -> Vec<AccountId> {
     rows.iter().map(|account| account.id).collect()
 }
 
 /// The tiers `game`'s accounts have, best first.
-pub(crate) fn tiers_in(library: &Library, game: Game) -> Vec<Tier> {
-    let mut tiers: Vec<Tier> = library
+pub(crate) fn tiers_in(accounts: &Accounts, game: Game) -> Vec<Tier> {
+    let mut tiers: Vec<Tier> = accounts
         .visible_in(game)
         .iter()
         .map(|account| shown_tier(account, game.ranked()))
@@ -80,8 +93,8 @@ pub(crate) fn tiers_in(library: &Library, game: Game) -> Vec<Tier> {
 }
 
 /// The regions `game`'s accounts have, by code.
-pub(crate) fn regions_in(library: &Library, game: Game) -> Vec<String> {
-    let mut regions: Vec<String> = library
+pub(crate) fn regions_in(accounts: &Accounts, game: Game) -> Vec<String> {
+    let mut regions: Vec<String> = accounts
         .visible_in(game)
         .iter()
         .map(|account| account.region.clone())
@@ -126,11 +139,11 @@ fn sort_score(account: &Account, game: Game, ranked: Option<RankedGame>, sort: A
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::accounts::library::AccountDetails;
+    use crate::accounts::AccountDetails;
     use crate::accounts::stats::QueueRank;
 
-    fn sample() -> Library {
-        let mut library = Library::default();
+    fn sample() -> Accounts {
+        let mut accounts = Accounts::default();
         for (name, region, tier, wins) in [
             ("bronze", "EUW", Tier::Bronze, 9),
             ("none", "NA", Tier::Unranked, 0),
@@ -143,8 +156,8 @@ mod tests {
                 ..AccountDetails::default()
             };
 
-            let id = library.add(Game::League, details).expect("room");
-            let stats = &mut library.get_mut(id).expect("added").stats;
+            let id = accounts.add(Game::League, details).expect("room");
+            let stats = &mut accounts.get_mut(id).expect("added").stats;
             stats.fetched_at = 1;
             stats.solo = QueueRank {
                 tier,
@@ -154,11 +167,11 @@ mod tests {
             };
         }
 
-        library
+        accounts
     }
 
-    fn names(library: &Library, view: &AccountView) -> Vec<String> {
-        let rows = view.rows(library, Game::League);
+    fn names(accounts: &Accounts, view: &AccountView) -> Vec<String> {
+        let rows = view.rows(accounts, Game::League);
         rows.iter()
             .map(|account| account.username.clone())
             .collect()
@@ -166,10 +179,10 @@ mod tests {
 
     #[test]
     fn sorting_puts_the_best_first_and_names_from_a_to_z() {
-        let library = sample();
+        let accounts = sample();
         let sorted = |sort| {
             names(
-                &library,
+                &accounts,
                 &AccountView {
                     sort,
                     ..AccountView::default()
@@ -193,25 +206,25 @@ mod tests {
 
     #[test]
     fn filters_narrow_the_list_and_offer_only_what_is_there() {
-        let library = sample();
+        let accounts = sample();
         let mut view = AccountView {
             region: Some("EUW".to_owned()),
             ..AccountView::default()
         };
 
-        assert_eq!(names(&library, &view), ["bronze", "Diamond"]);
+        assert_eq!(names(&accounts, &view), ["bronze", "Diamond"]);
 
         view.tier = Some(Tier::Diamond);
-        assert_eq!(names(&library, &view), ["Diamond"]);
+        assert_eq!(names(&accounts, &view), ["Diamond"]);
         assert!(!view.shows_everything());
 
         view.clear();
-        assert_eq!(names(&library, &view).len(), 3);
+        assert_eq!(names(&accounts, &view).len(), 3);
         assert_eq!(
-            tiers_in(&library, Game::League),
+            tiers_in(&accounts, Game::League),
             [Tier::Diamond, Tier::Bronze, Tier::Unranked]
         );
 
-        assert_eq!(regions_in(&library, Game::League), ["EUW", "NA"]);
+        assert_eq!(regions_in(&accounts, Game::League), ["EUW", "NA"]);
     }
 }

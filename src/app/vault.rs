@@ -8,12 +8,12 @@ use vault::{DataKey, Error, KeyParams};
 use zeroize::Zeroizing;
 
 use super::{Pulsar, unix_now};
-use crate::accounts::library::Library;
-use crate::background::{Background, Progress};
+use crate::accounts::Accounts;
 use crate::demo;
 use crate::screens::lock::{LockProblem, Purpose, SettingsProblem};
 use crate::settings::Settings;
 use crate::storage;
+use crate::worker::{Progress, Worker};
 
 /// The key that the background thread derived from a password.
 pub(super) enum NewKey {
@@ -31,10 +31,10 @@ pub(super) struct Vault {
     pub(super) key: Option<Arc<DataKey>>,
 
     /// Empty while the vault is locked, except for the moment until the lock screen covers it.
-    pub(super) library: Library,
+    pub(super) accounts: Accounts,
 
     /// Turns a password into a key. That is slow on purpose.
-    pub(super) deriving: Option<Background<vault::Result<NewKey>>>,
+    pub(super) deriving: Option<Worker<vault::Result<NewKey>>>,
 }
 
 /// The purpose of the lock screen with settings that did load.
@@ -74,7 +74,7 @@ impl Pulsar {
     }
 
     fn derive(&mut self, work: impl FnOnce() -> vault::Result<NewKey> + Send + 'static) {
-        match Background::start("pulsar-key", self.waker.clone(), work) {
+        match Worker::start("pulsar-key", self.waker.clone(), work) {
             Ok(work) => self.vault.deriving = Some(work),
             Err(error) => {
                 tracing::error!(%error, "could not start the key thread");
@@ -129,17 +129,17 @@ impl Pulsar {
 
     fn open_vault(&mut self, key: DataKey) {
         // An unreadable vault opens empty and is never written, so nothing in it gets lost.
-        self.vault.library = self
+        self.vault.accounts = self
             .saving
             .storage
-            .load_library(&key)
+            .load_accounts(&key)
             .unwrap_or_else(|error| {
                 tracing::error!(
                     error = &error as &dyn std::error::Error,
                     "could not read the vault"
                 );
 
-                Library::default()
+                Accounts::default()
             });
 
         self.enter(key);
@@ -147,7 +147,7 @@ impl Pulsar {
 
     fn create_vault(&mut self, key: DataKey, params: KeyParams) {
         self.settings.master_key = Some(params);
-        self.vault.library = Library::default();
+        self.vault.accounts = Accounts::default();
 
         // The vault can only be opened with what the settings say about its key, so they come
         // first.
@@ -163,16 +163,16 @@ impl Pulsar {
 
     fn enter(&mut self, key: DataKey) {
         self.vault.key = Some(Arc::new(key));
-        self.logins.find_account_again(&self.vault.library);
+        self.logins.find_account_again(&self.vault.accounts);
         self.ranks.check_soon();
         self.last_activity = Instant::now();
         self.lock.leave();
 
-        if self.adds_demo_accounts && demo::add_accounts(&mut self.vault.library, unix_now()) > 0 {
+        if self.adds_demo_accounts && demo::add_accounts(&mut self.vault.accounts, unix_now()) > 0 {
             self.request_save();
         }
 
-        tracing::info!(accounts = self.vault.library.len(), "the vault is open");
+        tracing::info!(accounts = self.vault.accounts.len(), "the vault is open");
     }
 
     fn change_password(&mut self, ctx: &mut Context, params: KeyParams) {
@@ -211,7 +211,7 @@ impl Pulsar {
         ctx.dismiss_toast();
         self.save_everything(ctx);
 
-        self.logins.hide_accounts(&self.vault.library);
+        self.logins.hide_accounts(&self.vault.accounts);
         self.vault.key = None;
         self.shows_settings = false;
         self.screens.account_search.close();
@@ -288,8 +288,8 @@ impl Pulsar {
         }
 
         let is_covered = self.lock.cover() >= 1.0;
-        if self.vault.key.is_none() && is_covered && !self.vault.library.is_empty() {
-            self.vault.library = Library::default();
+        if self.vault.key.is_none() && is_covered && !self.vault.accounts.is_empty() {
+            self.vault.accounts = Accounts::default();
             self.screens.library.reset();
         }
     }

@@ -3,7 +3,7 @@
 use crate::overlays::tooltip;
 use crate::style::Icon;
 use crate::style::theme::hovered;
-use crate::style::visuals::LIFT_STRONG;
+use crate::ui::visuals::LIFT_STRONG;
 use crate::ui::{Id, Response, Sense, Ui, Widget};
 use crate::widgets::button::{ButtonKind, SurfaceLook, paint_surface};
 use crate::widgets::progress::busy_turn;

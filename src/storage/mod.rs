@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use vault::{DataKey, Sealed};
 
-use crate::accounts::library::Library;
+use crate::accounts::Accounts;
 use crate::settings::Settings;
 
 pub(crate) use self::error::{Error, Result};
@@ -179,14 +179,14 @@ impl Storage {
         Ok(())
     }
 
-    /// Decrypts the accounts, or gives an empty library when there is no vault yet. Accounts that
-    /// could not be saved come before the ones on disk.
+    /// Decrypts the accounts. There are none while there is no vault yet. Accounts that could not be
+    /// saved come before the ones on disk.
     ///
     /// # Errors
     ///
     /// Fails when neither the vault nor its backup opens with `key`. The vault is not written
     /// from then on.
-    pub(crate) fn load_library(&mut self, key: &DataKey) -> Result<Library> {
+    pub(crate) fn load_accounts(&mut self, key: &DataKey) -> Result<Accounts> {
         let path = self.vault_path();
         let open = |bytes: &[u8]| {
             let envelope: Envelope =
@@ -200,15 +200,15 @@ impl Storage {
         };
 
         if let Some(unsaved) = &self.unsaved_accounts {
-            return open(&unsaved.text).map(|(library, _)| library);
+            return open(&unsaved.text).map(|(accounts, _)| accounts);
         }
 
         let loaded = load_with_backup(&path, open);
 
         self.vault_is_safe = loaded.is_ok();
-        let (library, fingerprint) = loaded?.unzip();
+        let (accounts, fingerprint) = loaded?.unzip();
         self.saved_accounts = fingerprint;
-        Ok(library.unwrap_or_default())
+        Ok(accounts.unwrap_or_default())
     }
 
     /// Encrypts and saves the accounts. Does nothing when they are as they were last saved. When
@@ -218,14 +218,14 @@ impl Storage {
     ///
     /// Fails with [`Error::SavingPaused`] after the vault or the settings did not load, and when
     /// the file cannot be written.
-    pub(crate) fn save_library(&mut self, library: &Library, key: &DataKey) -> Result<()> {
+    pub(crate) fn save_accounts(&mut self, accounts: &Accounts, key: &DataKey) -> Result<()> {
         if !self.vault_is_safe {
             return Err(Error::SavingPaused {
                 path: self.vault_path(),
             });
         }
 
-        let plain = vault_file::encode(library)?;
+        let plain = vault_file::encode(accounts)?;
         let fingerprint = key.fingerprint(&plain);
         if self.saved_accounts == Some(fingerprint) {
             self.unsaved_accounts = None;

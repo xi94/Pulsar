@@ -2,14 +2,13 @@
 
 use std::hash::Hash;
 
-use crate::containers::{Frame, Margin, ScrollArea};
+use crate::containers::{Frame, ScrollArea};
 use crate::geometry::{fair_shares, lerp};
 use crate::input::{CursorKind, Key};
 use crate::style::GlassSurface;
-use crate::style::visuals;
-use crate::ui::{Id, Layer, Layout, Sense, Ui};
+use crate::ui::{Id, Layer, Layout, Sense, Ui, visuals};
 use crate::widgets::Button;
-use crate::{CornerRadii, Rect, Vec2};
+use crate::{CornerRadii, Margin, Rect, Vec2};
 
 /// The opacity a closing dialog counts as gone at.
 const HIDDEN: f32 = 0.01;

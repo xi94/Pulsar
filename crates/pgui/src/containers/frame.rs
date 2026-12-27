@@ -1,63 +1,8 @@
 //! [`Frame`]: a background and padding around a group of widgets.
 
-use crate::style::{GlassSurface, visuals};
-use crate::ui::{Id, InnerResponse, Layout, Sense, Ui};
-use crate::{Color, CornerRadii, Rect, Vec2};
-
-/// Space around the four sides of something.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-#[expect(
-    missing_docs,
-    reason = "each is the space on the side it is named after"
-)]
-pub struct Margin {
-    pub left: f32,
-    pub right: f32,
-    pub top: f32,
-    pub bottom: f32,
-}
-
-impl Margin {
-    /// The same margin on every side.
-    pub const fn same(amount: f32) -> Self {
-        Self {
-            left: amount,
-            right: amount,
-            top: amount,
-            bottom: amount,
-        }
-    }
-
-    /// `x` on the left and right, `y` on the top and bottom.
-    pub const fn symmetric(x: f32, y: f32) -> Self {
-        Self {
-            left: x,
-            right: x,
-            top: y,
-            bottom: y,
-        }
-    }
-
-    /// The left and the right margin together.
-    pub fn horizontal(self) -> f32 {
-        self.left + self.right
-    }
-
-    /// The top and the bottom margin together.
-    pub fn vertical(self) -> f32 {
-        self.top + self.bottom
-    }
-
-    /// `rect` shrunk by the margin.
-    pub fn shrink(self, rect: Rect) -> Rect {
-        Rect::new(
-            rect.x + self.left,
-            rect.y + self.top,
-            (rect.w - self.horizontal()).max(0.0),
-            (rect.h - self.vertical()).max(0.0),
-        )
-    }
-}
+use crate::style::GlassSurface;
+use crate::ui::{Id, InnerResponse, Layout, Sense, Ui, visuals};
+use crate::{Color, CornerRadii, Margin, Rect, Vec2};
 
 /// The fill of a [`Frame`].
 #[derive(Debug, Clone, Copy, PartialEq)]

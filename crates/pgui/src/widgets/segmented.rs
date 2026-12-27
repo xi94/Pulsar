@@ -4,9 +4,9 @@ use std::hash::Hash;
 
 use crate::geometry::{fair_shares, lerp};
 use crate::overlays::tooltip;
-use crate::style::visuals::{FieldLook, FieldState, HAIR_STRONG, LIFT_STRONG};
-use crate::style::{Icon, TextStyle, visuals};
-use crate::ui::{Align2, Id, Response, Sense, Ui, Widget};
+use crate::style::{Icon, TextStyle};
+use crate::ui::visuals::{FieldLook, FieldState, HAIR_STRONG, LIFT_STRONG};
+use crate::ui::{Align2, Id, Response, Sense, Ui, Widget, visuals};
 use crate::{Rect, Vec2};
 
 const INSET: f32 = 3.0;

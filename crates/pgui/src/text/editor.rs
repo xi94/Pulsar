@@ -4,16 +4,17 @@
 //! field widget converts pointer positions to byte indices and hands them over. Indices are byte
 //! offsets into the UTF-8 text and always sit on a character boundary.
 
+use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use zeroize::{Zeroize as _, Zeroizing};
 
 use crate::input::{Key, Modifiers};
 
-/// Longest text a field accepts unless told otherwise, in bytes.
+/// Longest text a field accepts unless told otherwise, in characters.
 pub(crate) const DEFAULT_MAX_LENGTH: usize = 128;
 
-/// Hard upper limit for [`TextEditor::set_max_length`], in bytes.
+/// Hard upper limit for [`TextEditor::set_max_length`], in characters.
 pub(crate) const MAX_CAPACITY: usize = 512;
 
 /// The largest distance between two clicks of a double click, in logical pixels.
@@ -119,6 +120,16 @@ impl TextRange {
     }
 }
 
+/// Text that an input method is still putting together. It is part of the value already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Composition {
+    /// All of it.
+    pub whole: TextRange,
+
+    /// The part that is being converted, which is empty most of the time.
+    pub clause: TextRange,
+}
+
 /// The relation of the next undo snapshot to the last one: consecutive keystrokes of the same kind
 /// undo together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,6 +229,7 @@ pub(crate) struct TextEditor {
     last_click: Option<(Instant, f32)>,
     double_click: Duration,
     selecting: bool,
+    composition: Option<Composition>,
 
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
@@ -245,6 +257,7 @@ impl Default for TextEditor {
             last_click: None,
             double_click: DEFAULT_DOUBLE_CLICK,
             selecting: false,
+            composition: None,
             undo: Vec::new(),
             redo: Vec::new(),
             group: EditGroup::None,
@@ -298,13 +311,14 @@ impl TextEditor {
     /// Replaces the text, truncating it to the maximum length, and clears the undo history.
     pub(crate) fn set_value(&mut self, value: &str) {
         self.text.zeroize();
-        truncate_to_boundary(value, self.max_length).clone_into(&mut self.text);
+        first_chars(value, self.max_length).clone_into(&mut self.text);
+        self.composition = None;
         self.move_cursor(self.text.len(), false);
         self.undo.clear();
         self.redo.clear();
     }
 
-    /// Limits the text to `max_length` bytes, at most [`MAX_CAPACITY`].
+    /// Limits the text to `max_length` characters, at most [`MAX_CAPACITY`].
     pub(crate) fn set_max_length(&mut self, max_length: usize) {
         self.max_length = max_length.min(MAX_CAPACITY);
     }
@@ -315,7 +329,7 @@ impl TextEditor {
         self.holds_secret = true;
 
         for text in [&mut self.text, target] {
-            make_room(text, self.max_length);
+            make_room(text, self.max_length * char::MAX_LEN_UTF8);
         }
     }
 
@@ -368,6 +382,78 @@ impl TextEditor {
 
         self.remember(EditGroup::Typing);
         self.insert(character.encode_utf8(&mut [0; 4]));
+
+        true
+    }
+
+    /// What an input method is putting together right now.
+    pub(crate) fn composition(&self) -> Option<Composition> {
+        self.composition
+    }
+
+    /// Puts in what an input method has put together so far, of which the bytes in `clause` are
+    /// being converted. It takes the place of the last step, or of the selection at first.
+    ///
+    /// The length limit only counts once the text is final, because what is typed on the way there
+    /// is often longer.
+    pub(crate) fn compose(&mut self, text: &str, clause: Range<usize>) {
+        let composed: String = text
+            .chars()
+            .filter(|character| self.takes(*character))
+            .collect();
+
+        if let Some(before) = self.composition.take() {
+            self.erase(before.whole);
+        } else if !composed.is_empty() {
+            self.remember(EditGroup::Typing);
+            self.erase(self.selection());
+        }
+
+        if composed.is_empty() {
+            self.forget_idle_step();
+            return;
+        }
+
+        let start = self.cursor;
+        let place_of = |index| {
+            let before = text
+                .char_indices()
+                .filter(|(at, character)| *at < index && self.takes(*character));
+
+            start + before.map(|(_, taken)| taken.len_utf8()).sum::<usize>()
+        };
+
+        let clause = TextRange::new(place_of(clause.start), place_of(clause.end));
+        self.text.insert_str(start, &composed);
+        self.collapse_to(clause.end);
+
+        self.composition = Some(Composition {
+            whole: TextRange::new(start, start + composed.len()),
+            clause,
+        });
+    }
+
+    /// Puts in what an input method is done with, in place of what it had put together so far.
+    pub(crate) fn commit(&mut self, text: &str) {
+        self.compose("", 0..0);
+
+        if text.chars().any(|character| self.takes(character)) {
+            self.remember(EditGroup::Typing);
+            self.insert(text);
+        }
+    }
+
+    /// Keeps what an input method has put together so far, as far as there is room for it. Returns
+    /// whether there was anything.
+    pub(crate) fn finish_composition(&mut self) -> bool {
+        let Some(composition) = self.composition.take() else {
+            return false;
+        };
+
+        let whole = composition.whole;
+        let composed = self.text[whole.start..whole.end].to_owned();
+        self.erase(whole);
+        self.insert(&composed);
 
         true
     }
@@ -562,16 +648,14 @@ impl TextEditor {
     fn insert(&mut self, text: &str) {
         self.erase(self.selection());
 
-        let room = self.max_length.saturating_sub(self.text.len());
-        let mut accepted = Zeroizing::new(String::with_capacity(text.len().min(room)));
+        let room = self.max_length.saturating_sub(self.text.chars().count());
+        let mut accepted = Zeroizing::new(String::with_capacity(text.len()));
 
-        for character in text.chars().filter(|character| self.takes(*character)) {
-            if accepted.len() + character.len_utf8() > room {
-                break;
-            }
-
-            accepted.push(character);
-        }
+        accepted.extend(
+            text.chars()
+                .filter(|character| self.takes(*character))
+                .take(room),
+        );
 
         self.text.insert_str(self.cursor, &accepted);
         self.collapse_to(self.cursor + accepted.len());
@@ -594,6 +678,15 @@ impl TextEditor {
         self.undo.push(self.snapshot());
     }
 
+    /// Forgets the last undo step if it would change nothing, such as after a composition that was
+    /// dropped again.
+    fn forget_idle_step(&mut self) {
+        if self.undo.last().is_some_and(|last| last.text == self.text) {
+            self.undo.pop();
+            self.group = EditGroup::None;
+        }
+    }
+
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             text: self.text.clone(),
@@ -605,6 +698,7 @@ impl TextEditor {
     fn restore(&mut self, mut snapshot: Snapshot) {
         self.text.zeroize();
         self.text = std::mem::take(&mut snapshot.text);
+        self.composition = None;
         self.cursor = snapshot.cursor;
         self.anchor = snapshot.anchor;
         self.group = EditGroup::None;
@@ -716,14 +810,11 @@ fn make_room(text: &mut String, length: usize) {
     *text = roomy;
 }
 
-/// The longest prefix of `text` that fits in `max_length` bytes without splitting a character.
-fn truncate_to_boundary(text: &str, max_length: usize) -> &str {
-    let mut end = text.len().min(max_length);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-
-    &text[..end]
+/// The first `count` characters of `text`, or all of it if there are fewer.
+fn first_chars(text: &str, count: usize) -> &str {
+    text.char_indices()
+        .nth(count)
+        .map_or(text, |(end, _)| &text[..end])
 }
 
 #[cfg(test)]
@@ -833,14 +924,121 @@ mod tests {
     }
 
     #[test]
-    fn inserts_stop_at_max_length_without_splitting_characters() {
-        let mut editor = TextEditor::default();
-        editor.set_max_length(3);
-        editor.type_char('a');
-        editor.type_char('é');
-        editor.type_char('b');
+    fn the_length_limit_counts_characters() {
+        for (text, kept) in [("abcd", "abc"), ("aéüb", "aéü"), ("안녕하세요", "안녕하")]
+        {
+            let mut editor = TextEditor::default();
+            editor.set_max_length(3);
+            for character in text.chars() {
+                editor.type_char(character);
+            }
 
-        assert_eq!(editor.value(), "aé");
+            assert_eq!(editor.value(), kept);
+
+            editor.set_value(text);
+            assert_eq!(editor.value(), kept);
+        }
+    }
+
+    #[test]
+    fn composed_text_is_part_of_the_value_until_the_next_step() {
+        let mut editor = typed("ab");
+        editor.press_key(
+            Key::Left,
+            Modifiers::default(),
+            &mut MemoryClipboard::default(),
+        );
+
+        for (step, value) in [("ㅎ", "aㅎb"), ("하", "a하b"), ("한", "a한b")] {
+            editor.compose(step, step.len()..step.len());
+
+            assert_eq!(editor.value(), value);
+            assert_eq!(editor.cursor(), 1 + step.len());
+            assert!(!editor.has_selection());
+        }
+
+        editor.compose("", 0..0);
+        assert_eq!(editor.value(), "ab");
+        assert_eq!(editor.composition(), None);
+
+        editor.commit("한");
+        assert_eq!(editor.value(), "a한b");
+        assert_eq!(editor.cursor(), 1 + "한".len());
+    }
+
+    #[test]
+    fn a_composition_says_which_part_is_being_converted() {
+        const TEXT: &str = "日本語";
+
+        let mut editor = typed("a");
+        editor.compose(TEXT, 3..9);
+
+        let composition = editor.composition().expect("it was just set");
+        assert_eq!(composition.whole, TextRange::new(1, 1 + TEXT.len()));
+        assert_eq!(composition.clause, TextRange::new(4, 10));
+        assert_eq!(editor.cursor(), 10);
+    }
+
+    #[test]
+    fn composed_text_takes_the_place_of_the_selection() {
+        let mut editor = typed("alpha");
+        editor.select_all();
+        editor.compose("に", 3..3);
+        assert_eq!(editor.value(), "に");
+
+        editor.compose("", 0..0);
+        editor.commit("日");
+        assert_eq!(editor.value(), "日");
+
+        assert!(editor.undo());
+        assert_eq!(editor.value(), "alpha");
+    }
+
+    #[test]
+    fn a_whole_word_is_undone_at_once_and_a_dropped_one_is_no_step() {
+        let mut editor = TextEditor::default();
+        for step in ["n", "ni", ""] {
+            editor.compose(step, step.len()..step.len());
+        }
+
+        assert!(!editor.undo());
+
+        for step in ["n", "ni", ""] {
+            editor.compose(step, step.len()..step.len());
+        }
+
+        editor.commit("你");
+        assert!(editor.undo());
+        assert_eq!(editor.value(), "");
+        assert!(!editor.undo());
+    }
+
+    #[test]
+    fn a_finished_composition_stays_as_far_as_it_fits() {
+        let mut editor = typed("a");
+        editor.set_max_length(3);
+        editor.compose("にほん", 0..9);
+        assert_eq!(editor.value(), "aにほん");
+
+        assert!(editor.finish_composition());
+        assert_eq!(editor.value(), "aにほ");
+        assert_eq!(editor.composition(), None);
+        assert!(!editor.finish_composition());
+    }
+
+    #[test]
+    fn a_composition_leaves_out_what_the_field_does_not_take() {
+        let mut editor = typed("1");
+        editor.accepts = |character| character.is_ascii_digit();
+        editor.select_all();
+
+        editor.compose("ㅎ", 3..3);
+        assert_eq!(editor.value(), "1");
+        assert!(editor.has_selection());
+
+        editor.compose("ㅎ2ㅎ3", 7..8);
+        assert_eq!(editor.value(), "23");
+        assert_eq!(editor.cursor(), 2);
     }
 
     #[test]

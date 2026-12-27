@@ -181,7 +181,6 @@ pub(super) fn winged_avatar(view: &LibraryView<'_>, account: &Account, size: f32
 /// The profile picture for the head of a window, beside a few lines of text.
 pub(crate) fn small_winged_avatar(view: &LibraryView<'_>, account: &Account) -> Avatar {
     const SIZE: f32 = 48.0;
-
     winged_avatar(view, account, SIZE).with_ornament_room()
 }
 

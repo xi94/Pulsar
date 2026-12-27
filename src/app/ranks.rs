@@ -73,7 +73,7 @@ impl Pulsar {
         }
 
         self.ranks.next_check = Instant::now() + CHECK_INTERVAL;
-        for lookup in self.vault.library.stale_lookups(unix_now()) {
+        for lookup in self.vault.accounts.stale_lookups(unix_now()) {
             self.ranks.service.request(lookup);
         }
     }
@@ -84,7 +84,7 @@ impl Pulsar {
             return;
         }
 
-        for lookup in self.vault.library.lookups_in(game) {
+        for lookup in self.vault.accounts.lookups_in(game) {
             self.ranks.service.request(lookup);
         }
     }
@@ -100,8 +100,8 @@ impl Pulsar {
         for answer in self.ranks.service.take_answers() {
             match answer.finding {
                 Ok(finding) => {
-                    let library = &mut self.vault.library;
-                    has_news |= library.apply_finding(&answer.lookup, &finding, unix_now());
+                    let accounts = &mut self.vault.accounts;
+                    has_news |= accounts.apply_finding(&answer.lookup, &finding, unix_now());
                 }
                 Err(error) => tracing::warn!(
                     game = ?answer.lookup.game,

@@ -202,7 +202,7 @@ impl Pulsar {
             Command::EditAccount(account) => {
                 self.screens
                     .library
-                    .edit_account(&self.vault.library, account);
+                    .edit_account(&self.vault.accounts, account);
             }
             Command::SaveAccount(account, place) => self.save_account(ctx, *account, place),
             Command::DeleteAccounts(accounts) => self.delete_accounts(ctx, &accounts),
@@ -425,7 +425,7 @@ fn library_view<'a>(
     ranks: &Ranks,
 ) -> LibraryView<'a> {
     LibraryView {
-        library: &vault.library,
+        accounts: &vault.accounts,
         settings,
         art,
         game: settings.game(),

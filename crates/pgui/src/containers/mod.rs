@@ -13,7 +13,7 @@
 mod flyout_panel;
 mod frame;
 mod grid;
-mod options;
+mod options_page;
 mod pages;
 mod panel;
 mod preview;
@@ -22,9 +22,9 @@ mod table;
 mod tiles;
 
 pub use flyout_panel::{FlyoutPanel, FlyoutPanelResponse};
-pub use frame::{Frame, FrameFill, Margin};
+pub use frame::{Frame, FrameFill};
 pub use grid::{Grid, GridLayout};
-pub use options::{OptionRow, OptionSpace, OptionsPage, OptionsUi};
+pub use options_page::{OptionRow, OptionSpace, OptionsPage, OptionsUi};
 pub use pages::Pages;
 pub use panel::{CentralPanel, SidePanel};
 pub use preview::Preview;

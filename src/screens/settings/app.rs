@@ -44,6 +44,11 @@ impl Options<'_, '_> {
     }
 
     fn show_graphics(&mut self, page: &mut OptionsUi<'_>) {
+        // macOS only has its own renderer.
+        if GraphicsApi::ALL.len() == 1 {
+            return;
+        }
+
         let (settings, defaults) = (&mut *self.settings, &self.defaults);
         let (running, wanted) = (self.view.graphics, self.view.wanted_graphics);
         let note = renderer_note(running, wanted, settings.renderer);

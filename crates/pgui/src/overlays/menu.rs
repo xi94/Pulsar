@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use crate::graphics::{Texture, UvRect};
 use crate::style::theme::hovered;
-use crate::style::visuals::{POPUP_ROUNDNESS, POPUP_ROW_LIFT};
 use crate::style::{Icon, TextStyle};
-use crate::ui::fuse::{CONFIRM_LABEL, Fuse};
+use crate::ui::countdown::Countdown;
+use crate::ui::visuals::{POPUP_ROUNDNESS, POPUP_ROW_LIFT};
 use crate::ui::{Align2, Response, Sense, Ui, Widget};
-use crate::widgets::{keycaps_size, paint_keycaps};
+use crate::widgets::{CONFIRM_LABEL, keycaps_size, paint_keycaps};
 use crate::{Color, Vec2};
 
 const MIN_HEIGHT: f32 = 28.0;
@@ -122,17 +122,18 @@ impl MenuItem {
         (INSET * 2.0 + icon + label + shortcut + detail).ceil()
     }
 
-    /// Draws the row. `fuse` is how much time is left to confirm, while the row is armed.
-    fn paint(&self, ui: &mut Ui<'_>, response: &Response, fuse: Option<f32>) {
+    /// Draws the row. `left` is how much of the time to confirm is left, while the row waits
+    /// for that.
+    fn paint(&self, ui: &mut Ui<'_>, response: &Response, left: Option<f32>) {
         const DANGER_SHARE: f32 = 0.13;
         const DISABLED_SHARE: f32 = 0.5;
-        const FUSE_HEIGHT: f32 = 1.5;
+        const BAR_HEIGHT: f32 = 1.5;
 
         let hover = ui.ctx_mut().animate_bool(response.id, response.hovered);
-        let lit = if fuse.is_some() { 1.0 } else { hover };
+        let lit = if left.is_some() { 1.0 } else { hover };
 
         let theme = *ui.theme();
-        let danger = if fuse.is_some() {
+        let danger = if left.is_some() {
             theme.confirm_red()
         } else {
             theme.error
@@ -170,7 +171,7 @@ impl MenuItem {
             }
         }
 
-        let label = if fuse.is_some() {
+        let label = if left.is_some() {
             CONFIRM_LABEL
         } else {
             &self.label
@@ -184,7 +185,7 @@ impl MenuItem {
             label_ink,
         );
 
-        if let Some(left) = fuse {
+        if let Some(left) = left {
             let text = Vec2::new(
                 painter.text_width(TextStyle::Body, label),
                 painter.line_height(TextStyle::Body),
@@ -193,9 +194,9 @@ impl MenuItem {
             let text = Align2::LEFT_CENTER.place(content, text);
             let bar = text
                 .translate(Vec2::new(0.0, text.h))
-                .with_size(text.w * left, FUSE_HEIGHT);
+                .with_size(text.w * left, BAR_HEIGHT);
 
-            painter.rect(bar, FUSE_HEIGHT * 0.5, danger);
+            painter.rect(bar, BAR_HEIGHT * 0.5, danger);
         }
 
         if let Some(shortcut) = &self.shortcut {
@@ -240,16 +241,16 @@ impl Widget for MenuItem {
         };
 
         let id = ui.make_id(("menu_item", &self.label));
-        let fuse_id = id.with("fuse");
+        let countdown = id.with("confirm");
         let mut response = ui.allocate_with_id(id, size, sense);
         response.hovered &= self.enabled;
 
-        let fuse = Fuse::remaining(ui, fuse_id, TIME_TO_CONFIRM);
-        self.paint(ui, &response, fuse);
+        let left = Countdown::remaining(ui, countdown, TIME_TO_CONFIRM);
+        self.paint(ui, &response, left);
 
         if response.clicked() {
-            if self.destructive && fuse.is_none() {
-                Fuse::light(ui, fuse_id);
+            if self.destructive && left.is_none() {
+                Countdown::start(ui, countdown);
                 response.clicked = false;
             } else {
                 ui.ctx_mut().close_popup();

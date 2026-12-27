@@ -48,7 +48,7 @@ pub(super) fn show_accounts(
         ..AccountsPage::default()
     };
 
-    let accounts = view.library.visible_in(view.game);
+    let accounts = view.accounts.visible_in(view.game);
     if accounts.is_empty() {
         page.height = HERO_HEIGHT + show_empty_note(ui);
         return page;
@@ -72,7 +72,7 @@ pub(super) fn show_accounts(
 
     let mut action = None;
     let shown = list.show(ui, &ids, |ui, tile| {
-        let Some(account) = view.library.get(tile.key) else {
+        let Some(account) = view.accounts.get(tile.key) else {
             return;
         };
 

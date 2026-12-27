@@ -58,9 +58,15 @@ cargo run -- --demo
 | `src/command.rs` | Everything a screen can ask for, such as logging in or deleting an account |
 | `src/app` | Carries those commands out and keeps track of what is going on |
 | `src/accounts`, `src/settings`, `src/storage` | The accounts, the settings, and saving both |
+| `src/ranks` | Looking up ranks and levels |
+| `src/setup` | The window that installs and removes Pulsar on Windows |
 | `crates/pgui` | The UI library with its widgets, themes and patterns. It knows nothing about Pulsar |
 | `crates/riot-client` | Signing in to the Riot Client |
 | `crates/vault` | The encryption of the accounts, and the master password |
+| `crates/updater` | Finding, checking and installing new versions |
+| `crates/installer` | Copying Pulsar to its place on Windows, with its shortcuts, and removing it again |
+| `crates/crash-report` | What is written down when Pulsar crashes or hangs |
+| `crates/http-client` | Web requests, for the ranks and the updates |
 
 Common changes:
 

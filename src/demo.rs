@@ -4,10 +4,9 @@ use std::time::{Duration, Instant};
 
 use riot_client::{Error, LeftToUser, Outcome, Step, StepState, Timeline};
 
-use crate::accounts::Secret;
 use crate::accounts::games::{Game, GameSet};
-use crate::accounts::library::{AccountDetails, Library};
 use crate::accounts::stats::{QueueRank, Tier};
+use crate::accounts::{AccountDetails, Accounts, Secret};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
@@ -65,21 +64,21 @@ const fn sample(
     }
 }
 
-/// Adds the accounts that `library` does not have yet. Returns how many there were.
-pub(crate) fn add_accounts(library: &mut Library, now: i64) -> usize {
+/// Adds the ones that `accounts` does not have yet. Returns how many there were.
+pub(crate) fn add_accounts(accounts: &mut Accounts, now: i64) -> usize {
     SAMPLES
         .iter()
         .filter(|sample| {
-            let is_known = library
+            let is_known = accounts
                 .all()
                 .any(|(_, account)| account.riot_id == sample.riot_id);
 
-            !is_known && add(library, sample, now)
+            !is_known && add(accounts, sample, now)
         })
         .count()
 }
 
-fn add(library: &mut Library, sample: &Sample, now: i64) -> bool {
+fn add(accounts: &mut Accounts, sample: &Sample, now: i64) -> bool {
     let (name, tag) = sample
         .riot_id
         .split_once('#')
@@ -94,11 +93,11 @@ fn add(library: &mut Library, sample: &Sample, now: i64) -> bool {
         shown_in: GameSet::default(),
     };
 
-    let Ok(id) = library.add(sample.game, details) else {
+    let Ok(id) = accounts.add(sample.game, details) else {
         return false;
     };
 
-    let Some(account) = library.get_mut(id) else {
+    let Some(account) = accounts.get_mut(id) else {
         return false;
     };
 
@@ -279,11 +278,11 @@ mod tests {
 
     #[test]
     fn the_accounts_are_added_once() {
-        let mut library = Library::default();
+        let mut accounts = Accounts::default();
 
-        assert_eq!(add_accounts(&mut library, 1_000_000), SAMPLES.len());
-        assert_eq!(add_accounts(&mut library, 1_000_000), 0);
-        assert_eq!(library.len(), SAMPLES.len());
+        assert_eq!(add_accounts(&mut accounts, 1_000_000), SAMPLES.len());
+        assert_eq!(add_accounts(&mut accounts, 1_000_000), 0);
+        assert_eq!(accounts.len(), SAMPLES.len());
     }
 
     /// Runs a rehearsal to its end.

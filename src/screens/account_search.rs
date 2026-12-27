@@ -59,7 +59,7 @@ impl Columns {
 
         // As wide as every account needs, so it stays in place while the results change.
         let region = view
-            .library
+            .accounts
             .all()
             .filter(|(_, account)| !account.region.is_empty())
             .map(|(_, account)| Chip::new(&account.region).size(ui.ctx()).x)
@@ -118,7 +118,7 @@ impl AccountSearch {
             .show(ui, self.is_open, |palette| {
                 let found = self
                     .account
-                    .and_then(|id| view.library.get(id).zip(view.library.home_of(id)));
+                    .and_then(|id| view.accounts.get(id).zip(view.accounts.home_of(id)));
 
                 match found {
                     Some((account, home)) => {
@@ -142,7 +142,7 @@ impl AccountSearch {
         palette.search(&mut self.query, "Search all accounts");
 
         let ui = palette.ui();
-        let results = view.library.search(&self.query);
+        let results = view.accounts.search(&self.query);
         let columns = Columns::new(ui, view, &results);
         let height = result_height(ui);
 
@@ -342,15 +342,15 @@ fn show_action(ui: &mut Ui<'_>, view: &LibraryView<'_>, action: Action, color: C
 
 #[cfg(test)]
 mod tests {
-    use crate::accounts::library::{AccountDetails, Library};
+    use crate::accounts::{AccountDetails, Accounts};
 
     use super::*;
 
     fn account(details: AccountDetails) -> Account {
-        let mut library = Library::default();
-        let id = library.add(Game::League, details).expect("there is room");
+        let mut accounts = Accounts::default();
+        let id = accounts.add(Game::League, details).expect("there is room");
 
-        library.get(id).cloned().expect("it was just added")
+        accounts.get(id).cloned().expect("it was just added")
     }
 
     #[test]

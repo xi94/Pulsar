@@ -6,11 +6,11 @@ use bytemuck::Pod;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BIND_CONSTANT_BUFFER, D3D11_BIND_FLAG, D3D11_BUFFER_DESC, D3D11_CPU_ACCESS_WRITE,
     D3D11_MAP_WRITE_DISCARD, D3D11_MAPPED_SUBRESOURCE, D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC,
-    ID3D11Buffer, ID3D11Device, ID3D11DeviceContext,
+    ID3D11Buffer,
 };
 use windows::core::Result as DirectXResult;
 
-use super::created;
+use super::device::{Device, created};
 
 /// One value that shaders read, written anew for every draw that needs it.
 pub(super) struct ConstantBuffer<T> {
@@ -19,7 +19,7 @@ pub(super) struct ConstantBuffer<T> {
 }
 
 impl<T: Pod> ConstantBuffer<T> {
-    pub(super) fn new(device: &ID3D11Device) -> DirectXResult<Self> {
+    pub(super) fn new(device: &Device) -> DirectXResult<Self> {
         const {
             assert!(
                 size_of::<T>().is_multiple_of(16),
@@ -35,8 +35,11 @@ impl<T: Pod> ConstantBuffer<T> {
         };
 
         // SAFETY: The description is copied during the call.
-        let buffer =
-            created(|out| unsafe { device.CreateBuffer(&raw const description, None, out) })?;
+        let buffer = created(|out| unsafe {
+            device
+                .handle
+                .CreateBuffer(&raw const description, None, out)
+        })?;
 
         Ok(Self {
             buffer,
@@ -48,10 +51,10 @@ impl<T: Pod> ConstantBuffer<T> {
         &self.buffer
     }
 
-    pub(super) fn write(&self, context: &ID3D11DeviceContext, value: &T) {
+    pub(super) fn write(&self, device: &Device, value: &T) {
         // SAFETY: The buffer is as large as the value, which is copied during the call.
         unsafe {
-            context.UpdateSubresource(
+            device.context.UpdateSubresource(
                 &self.buffer,
                 0,
                 None,
@@ -63,15 +66,15 @@ impl<T: Pod> ConstantBuffer<T> {
     }
 }
 
-/// A list that is written anew every frame and grows when it has to.
-pub(super) struct DynamicBuffer<T> {
+/// A list that is written anew for every frame and grows when it has to.
+pub(super) struct List<T> {
     buffer: Option<ID3D11Buffer>,
     capacity: usize,
     usage: D3D11_BIND_FLAG,
     items: PhantomData<T>,
 }
 
-impl<T: Pod> DynamicBuffer<T> {
+impl<T: Pod> List<T> {
     pub(super) fn new(usage: D3D11_BIND_FLAG) -> Self {
         Self {
             buffer: None,
@@ -86,12 +89,7 @@ impl<T: Pod> DynamicBuffer<T> {
         self.buffer.as_ref()
     }
 
-    pub(super) fn write(
-        &mut self,
-        device: &ID3D11Device,
-        context: &ID3D11DeviceContext,
-        items: &[T],
-    ) -> DirectXResult<()> {
+    pub(super) fn write(&mut self, device: &Device, items: &[T]) -> DirectXResult<()> {
         if items.is_empty() {
             return Ok(());
         }
@@ -109,16 +107,18 @@ impl<T: Pod> DynamicBuffer<T> {
         // SAFETY: The mapped memory has room for `capacity` items, which is at least as many as
         // there are, and nothing else can see it until it is unmapped.
         unsafe {
-            context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&raw mut mapped))?;
+            device
+                .context
+                .Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&raw mut mapped))?;
             std::ptr::copy_nonoverlapping(items.as_ptr(), mapped.pData.cast(), items.len());
-            context.Unmap(buffer, 0);
+            device.context.Unmap(buffer, 0);
         }
 
         Ok(())
     }
 
-    fn grow(&mut self, device: &ID3D11Device, needed: usize) -> DirectXResult<()> {
-        /// Room for a simple window, so the first frames don't grow the buffer over and over.
+    fn grow(&mut self, device: &Device, needed: usize) -> DirectXResult<()> {
+        /// Room for a simple window, so the first frames don't grow the list over and over.
         const SMALLEST: usize = 1024;
 
         let capacity = needed.next_power_of_two().max(SMALLEST);
@@ -131,8 +131,11 @@ impl<T: Pod> DynamicBuffer<T> {
         };
 
         // SAFETY: The description is copied during the call.
-        let buffer =
-            created(|out| unsafe { device.CreateBuffer(&raw const description, None, out) })?;
+        let buffer = created(|out| unsafe {
+            device
+                .handle
+                .CreateBuffer(&raw const description, None, out)
+        })?;
 
         self.buffer = Some(buffer);
         self.capacity = capacity;
@@ -141,13 +144,13 @@ impl<T: Pod> DynamicBuffer<T> {
     }
 
     /// Has the next draws read their vertices or instances from here.
-    pub(super) fn bind_as_vertices(&self, context: &ID3D11DeviceContext) {
+    pub(super) fn bind_as_vertices(&self, device: &Device) {
         let stride = size_of::<T>() as u32;
         let offset = 0;
 
         // SAFETY: All three pointers are to one element each, as the count says.
         unsafe {
-            context.IASetVertexBuffers(
+            device.context.IASetVertexBuffers(
                 0,
                 1,
                 Some(&raw const self.buffer),

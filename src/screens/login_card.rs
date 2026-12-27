@@ -149,7 +149,7 @@ impl LoginCard {
             .growing()
             .closes_beside(false)
             .show(ui, is_open, |ui| {
-                if let Some(account) = view.library.get(login.account) {
+                if let Some(account) = view.accounts.get(login.account) {
                     show_head(ui, view, login, account);
                     ui.add(Separator::default().spacing(1.0));
                 }

@@ -24,9 +24,10 @@ use serde_json::{Map, Value};
 use vault::KeyParams;
 
 use crate::accounts::games::Game;
+use crate::accounts::view::AccountSort;
 
 pub(crate) use self::banner::{BannerLayout, BannerLook, BannerPosition};
-pub(crate) use self::choices::{AccountSort, Arrangement, PatternPlace, RankBorder, RankEmblem};
+pub(crate) use self::choices::{Arrangement, PatternPlace, RankBorder, RankEmblem};
 pub(crate) use self::custom_themes::{CustomTheme, CustomThemes};
 pub(crate) use self::limits::{
     ANIMATION_SPEED, BANNER_HEIGHT, BANNER_STRENGTH, FONT_SIZE, GLASS_TINT, MIN_WINDOW_SIZE,

@@ -83,7 +83,7 @@ pub use app::{
 pub use choice::Choice;
 pub use color::Color;
 pub use error::{Error, GraphicsError, Result};
-pub use geometry::{CornerRadii, Lerp, Rect, Vec2};
+pub use geometry::{CornerRadii, Lerp, Margin, Rect, Vec2};
 pub use graphics::{
     BackgroundStyle, DrawList, DrawSlot, Gradient, ImageData, MovingImage, Texture, TextureId,
     UvRect,
@@ -95,15 +95,15 @@ pub use input::{
 pub use platform::{
     AppIdentity, Claim, RunningCopy, ScreenPoint, ScreenRect, SingleInstance, Waker, Window, tray,
 };
-pub use render::{GraphicsApi, RendererSettings};
+pub use render::GraphicsApi;
 pub use style::{
     Backdrop, CaretShape, CaretStyle, Glass, GlassSurface, Icon, Motion, Radii, Spacing, Style,
-    TextStyle, Theme, ThemeColor, ThemeFamily, ThemeKind, theme, visuals,
+    TextStyle, Theme, ThemeColor, ThemeFamily, ThemeKind, theme,
 };
-pub use text::{FallbackFace, FontSizes, FontSources, InstalledFont, InstalledFonts};
+pub use text::{FontSizes, InstalledFont, InstalledFonts};
 pub use ui::{
     Align, Align2, Context, Direction, FrameOutput, HitSlot, Id, InnerResponse, Layer, Layout,
     Memory, Painter, Pointing, RawInput, Response, Sense, Side, Ui, ViewportCommand, Widget,
-    WindowState,
+    WindowState, visuals,
 };
 pub use weather::{Weather, WeatherKind};

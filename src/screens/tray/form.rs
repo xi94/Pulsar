@@ -68,7 +68,7 @@ impl TrayForm {
         ui: &mut Ui<'_>,
         view: &LibraryView<'_>,
     ) -> (f32, Option<FormEvent>) {
-        let account = self.0.account.and_then(|id| view.library.get(id));
+        let account = self.0.account.and_then(|id| view.accounts.get(id));
         let layout = FormLayout::narrow(ui);
 
         let mut contents = Contents {

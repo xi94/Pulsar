@@ -8,11 +8,11 @@ use pgui::Waker;
 
 /// Work that runs on another thread while the window keeps drawing.
 #[derive(Debug)]
-pub(crate) struct Background<T> {
+pub(crate) struct Worker<T> {
     result: Receiver<T>,
 }
 
-/// The state of a piece of [`Background`] work.
+/// How far a [`Worker`] is.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Progress<T> {
     Running,
@@ -22,7 +22,7 @@ pub(crate) enum Progress<T> {
     Lost,
 }
 
-impl<T: Send + 'static> Background<T> {
+impl<T: Send + 'static> Worker<T> {
     /// Runs `work` on a thread called `name` and wakes the window once it is done.
     ///
     /// # Errors

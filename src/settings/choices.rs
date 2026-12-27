@@ -32,19 +32,6 @@ choices! {
 }
 
 choices! {
-    /// The order of a game's list.
-    pub(crate) enum AccountSort {
-        #[default]
-        YourOrder = "your_order", "Your order";
-        Rank = "rank", "Rank";
-        LastPlayed = "last_played", "Last played";
-        WinRate = "win_rate", "Win rate";
-        Level = "level", "Level";
-        Name = "name", "Name";
-    }
-}
-
-choices! {
     /// The layout of a game's list.
     pub(crate) enum Arrangement {
         #[default]

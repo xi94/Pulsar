@@ -3,8 +3,8 @@
 use crate::containers::ScrollArea;
 use crate::overlays::Popup;
 use crate::style::TextStyle;
-use crate::style::visuals::HAIR;
 use crate::text::{InstalledFont, InstalledFonts, SampleState};
+use crate::ui::visuals::HAIR;
 use crate::ui::{Align2, Id, Layout, Response, Sense, Ui, Widget};
 use crate::widgets::TextEdit;
 use crate::widgets::picker_button::{PICKER_BUTTON, POPUP_MARGIN, picker_button, picker_width};

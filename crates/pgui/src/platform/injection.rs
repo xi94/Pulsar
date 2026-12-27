@@ -6,7 +6,7 @@
     unsafe_code,
     reason = "Windows only takes this from the program itself"
 )]
-pub(crate) fn keep_out() {
+pub(crate) fn block() {
     use windows::Win32::System::SystemServices::PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY;
     use windows::Win32::System::Threading::{
         ProcessExtensionPointDisablePolicy, SetProcessMitigationPolicy,
@@ -38,7 +38,7 @@ pub(crate) fn keep_out() {
 
 /// The systems without such a switch.
 #[cfg(not(windows))]
-pub(crate) fn keep_out() {}
+pub(crate) fn block() {}
 
 /// The file of a well-known overlay that is loaded into this program.
 #[cfg(windows)]

@@ -12,10 +12,13 @@
 //!   glass.
 
 pub(crate) mod backend;
+mod frame;
 mod pacing;
 pub(crate) mod plan;
 pub(crate) mod renderer;
 
+#[cfg(all(test, windows))]
+mod comparison;
 #[cfg(windows)]
 mod direct3d;
 #[cfg(windows)]
@@ -29,23 +32,27 @@ use crate::error::GraphicsError;
 use crate::render::backend::Backend;
 
 pub(crate) use backend::{SurfaceId, SurfaceTarget};
+pub(crate) use frame::{Frame, FrameStatus};
 pub(crate) use plan::{Backdrop, FrameSize};
-pub(crate) use renderer::{Frame, FrameStatus, Renderer};
-pub use renderer::{GraphicsApi, RendererSettings};
+pub use renderer::GraphicsApi;
+pub(crate) use renderer::Renderer;
 
 /// Shapes are smoothed with this many samples per pixel.
 const MULTISAMPLES: u32 = 4;
+
+/// The number of finished frames that may wait for the display. More would only add to the time
+/// between a click and its effect on the screen.
+const QUEUED_FRAMES: u32 = 1;
 
 /// Starts the backend for `api` with `main` as its first window.
 #[cfg(windows)]
 fn start_backend(
     api: GraphicsApi,
     main: &SurfaceTarget,
-    settings: RendererSettings,
 ) -> Result<Box<dyn Backend>, GraphicsError> {
     Ok(match api {
-        GraphicsApi::Native => Box::new(direct3d::Direct3D::start(main, settings)?),
-        GraphicsApi::Vulkan => Box::new(vulkan::Vulkan::start(main, settings)?),
+        GraphicsApi::Native => Box::new(direct3d::Direct3D::start(main)?),
+        GraphicsApi::Vulkan => Box::new(vulkan::Vulkan::start(main)?),
         GraphicsApi::OpenGl => Box::new(opengl::OpenGl::start(main)?),
     })
 }
@@ -55,8 +62,6 @@ fn start_backend(
 fn start_backend(
     api: GraphicsApi,
     main: &SurfaceTarget,
-    settings: RendererSettings,
 ) -> Result<Box<dyn Backend>, GraphicsError> {
-    let backend = wgpu_backend::WgpuBackend::start(api, main, settings)?;
-    Ok(Box::new(backend))
+    Ok(Box::new(wgpu_backend::Wgpu::start(api, main)?))
 }

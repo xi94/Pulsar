@@ -1,11 +1,11 @@
 //! Longer text with headings and lists.
 
-use crate::containers::{Frame, Margin};
+use crate::containers::Frame;
 use crate::graphics::Gradient;
 use crate::style::TextStyle;
 use crate::ui::{Response, Sense, Ui, Widget};
 use crate::widgets::Label;
-use crate::{Align2, Rect, Vec2};
+use crate::{Align2, Margin, Rect, Vec2};
 
 /// Text with headings and lists, such as what is new in a release.
 ///

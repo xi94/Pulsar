@@ -8,8 +8,8 @@ pub(crate) mod font;
 pub(crate) mod installed;
 pub(crate) mod search;
 
-pub(crate) use font::{EmShare, Font, FontSample, Fonts, SampleState};
-pub use font::{FallbackFace, FontSizes, FontSources};
+pub use font::FontSizes;
+pub(crate) use font::{EmShare, FallbackFace, Font, FontSample, FontSources, Fonts, SampleState};
 pub use installed::{InstalledFont, InstalledFonts};
 
 use crate::graphics::draw_list::DrawList;

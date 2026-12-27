@@ -6,9 +6,9 @@ use pgui::prelude::*;
 
 use super::{LibraryView, standing};
 use crate::accounts::stats::Tier;
-use crate::accounts::view::{AccountView, regions_in, tiers_in};
+use crate::accounts::view::{AccountSort, AccountView, regions_in, tiers_in};
 use crate::command::{Command, Commands};
-use crate::settings::{AccountSort, Arrangement};
+use crate::settings::Arrangement;
 use crate::text::short_relative_time;
 
 pub(super) const HEIGHT: f32 = 32.0;
@@ -37,7 +37,7 @@ pub(super) struct ToolbarResponse {
 /// Shows the toolbar. `catches_typing` sends what is typed anywhere to the search.
 pub(super) fn show(
     ui: &mut Ui<'_>,
-    accounts: &mut AccountView,
+    filters: &mut AccountView,
     view: &LibraryView<'_>,
     catches_typing: bool,
     commands: &mut Commands,
@@ -49,7 +49,7 @@ pub(super) fn show(
     let layout = Layout::right_to_left().with_spacing(BUTTON_GAP);
     let line = ui.available_rect().with_size(ui.available_width(), HEIGHT);
 
-    let least_search_width = search_field(&mut accounts.query)
+    let least_search_width = search_field(&mut filters.query)
         .natural_width(ui)
         .max(SEARCH_MIN);
 
@@ -65,7 +65,7 @@ pub(super) fn show(
     let layout = Layout::left_to_right().with_spacing(CONTROL_GAP);
     let mut controls = ui.child(left, layout);
     let changed = Controls {
-        accounts,
+        filters,
         view,
         ranked,
         ideal_search_width,
@@ -121,7 +121,7 @@ fn show_refresh(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands
     const ICON: f32 = 14.0;
 
     let newest = view.ranked().and_then(|game| {
-        view.library
+        view.accounts
             .visible_in(view.game)
             .iter()
             .map(|account| account.stats.fetched_time(game))
@@ -154,7 +154,7 @@ fn show_refresh(ui: &mut Ui<'_>, view: &LibraryView<'_>, commands: &mut Commands
 
 /// The controls on the left side of the toolbar.
 struct Controls<'a, 'v> {
-    accounts: &'a mut AccountView,
+    filters: &'a mut AccountView,
     view: &'a LibraryView<'v>,
 
     /// The visibility of the rank filter, from 0 to 1.
@@ -167,15 +167,15 @@ struct Controls<'a, 'v> {
 impl Controls<'_, '_> {
     /// Shows them all. Returns whether the search, a filter or the order changed.
     fn show(mut self, ui: &mut Ui<'_>, catches_typing: bool, commands: &mut Commands) -> bool {
-        let regions = regions_in(self.view.library, self.view.game);
+        let regions = regions_in(self.view.accounts, self.view.game);
 
-        let mut tier = self.accounts.tier;
+        let mut tier = self.filters.tier;
         let mut region = regions
             .iter()
-            .find(|&region| self.accounts.region.as_ref() == Some(region))
+            .find(|&region| self.filters.region.as_ref() == Some(region))
             .map(String::as_str);
 
-        let mut sort = self.accounts.sort;
+        let mut sort = self.filters.sort;
 
         let mut changed = self.show_search_and_filters(
             ui,
@@ -199,14 +199,14 @@ impl Controls<'_, '_> {
             commands.push(Command::SetArrangement(arrangement));
         }
 
-        if sort != self.accounts.sort {
+        if sort != self.filters.sort {
             commands.push(Command::SetSort(sort));
             changed = true;
         }
 
-        if tier != self.accounts.tier || region != self.accounts.region.as_deref() {
-            self.accounts.tier = tier;
-            self.accounts.region = region.map(str::to_owned);
+        if tier != self.filters.tier || region != self.filters.region.as_deref() {
+            self.filters.tier = tier;
+            self.filters.region = region.map(str::to_owned);
             changed = true;
         }
 
@@ -222,7 +222,7 @@ impl Controls<'_, '_> {
         (region, regions): (&mut Option<&'r str>, &'r [String]),
         sort: &mut AccountSort,
     ) -> bool {
-        let tiers = tiers_in(self.view.library, self.view.game);
+        let tiers = tiers_in(self.view.accounts, self.view.game);
         let rank_filter = rank_filter(self.view, tier, &tiers);
         let region_filter = region_filter(region, regions);
         let sort_menu = sort_menu(sort);
@@ -238,7 +238,7 @@ impl Controls<'_, '_> {
             rank_width + region_width + sort_width + SWITCH_WIDTH,
         );
 
-        let search = search_field(&mut self.accounts.query)
+        let search = search_field(&mut self.filters.query)
             .catches_typing(catches_typing)
             .width(width)
             .show(ui);

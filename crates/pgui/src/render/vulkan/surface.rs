@@ -11,8 +11,10 @@ use super::queue::Queue;
 use super::targets::Targets;
 use crate::Color;
 use crate::error::GraphicsError;
+use crate::render::QUEUED_FRAMES;
+use crate::render::backend::SurfaceTarget;
+use crate::render::frame::FrameStatus;
 use crate::render::plan::{FrameSize, Scissor};
-use crate::render::renderer::{FrameStatus, RendererSettings};
 
 /// The longest wait for the display in nanoseconds. A window that nobody can see may not get an
 /// image back at all.
@@ -50,6 +52,17 @@ fn offered_formats(window: &WindowSurface, device: &Device) -> VkResult<Vec<vk::
         .collect())
 }
 
+/// What the window allows its images to be right now.
+fn offer_of(window: &WindowSurface, device: &Device) -> VkResult<vk::SurfaceCapabilitiesKHR> {
+    // SAFETY: The card can draw into the window, which is alive.
+    unsafe {
+        window
+            .instance
+            .surfaces
+            .get_physical_device_surface_capabilities(device.card, window.handle)
+    }
+}
+
 /// An image of the window that is ready to be drawn into.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct WindowImage {
@@ -78,8 +91,7 @@ pub(super) struct Surface {
     window: WindowSurface,
     device: Rc<Device>,
     format: vk::Format,
-    settings: RendererSettings,
-    is_transparent: bool,
+    alpha_mode: vk::CompositeAlphaFlagsKHR,
 }
 
 impl Surface {
@@ -87,40 +99,32 @@ impl Surface {
     pub(super) fn open(
         device: &Rc<Device>,
         window: WindowSurface,
-        size: FrameSize,
+        target: &SurfaceTarget,
         format: vk::Format,
-        settings: RendererSettings,
-        is_transparent: bool,
     ) -> Result<Self, GraphicsError> {
         if !offered_formats(&window, device)?.contains(&format) {
             return Err("the window does not offer the pixel format of the main one".into());
         }
 
+        let alpha_mode = if target.is_transparent {
+            transparent_mode(offer_of(&window, device)?.supported_composite_alpha)
+        } else {
+            vk::CompositeAlphaFlagsKHR::OPAQUE
+        };
+
         let mut surface = Self {
-            targets: Targets::new(device, size, format)?,
+            targets: Targets::new(device, target.size, format)?,
             swapchain: None,
             outgrown: None,
             next_image: None,
             window,
             device: Rc::clone(device),
             format,
-            settings,
-            is_transparent,
+            alpha_mode,
         };
 
         surface.swapchain = surface.new_swapchain()?;
         Ok(surface)
-    }
-
-    /// The colour the window is cleared to. Only a transparent one lets something through.
-    pub(super) fn clear_color(&self, color: Color) -> [f32; 4] {
-        let alpha = if self.is_transparent {
-            color.a
-        } else {
-            u8::MAX
-        };
-
-        [color.r, color.g, color.b, alpha].map(|channel| f32::from(channel) / 255.0)
     }
 
     pub(super) fn resize(&mut self, queue: &mut Queue, size: FrameSize) -> VkResult<()> {
@@ -136,15 +140,12 @@ impl Surface {
             self.swapchain = self.new_swapchain()?;
         }
 
-        if self.next_image.is_none() {
-            match self.wait_for_image() {
-                // The window has changed in a way that its images don't fit any more.
-                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                    self.replace_swapchain()?;
-                    self.wait_for_image()?;
-                }
-                other => other?,
-            }
+        if self.next_image.is_none() && !self.wait_for_image()? {
+            self.replace_swapchain()?;
+
+            // While a window is being resized, new images may be too old already. Then there is no
+            // image this time, and the next frame gets newer ones.
+            self.wait_for_image()?;
         }
 
         let (Some(index), Some(swapchain)) = (self.next_image.take(), &self.swapchain) else {
@@ -163,9 +164,12 @@ impl Surface {
     }
 
     /// Asks the display for an image and waits until it has let go of it.
-    fn wait_for_image(&mut self) -> VkResult<()> {
+    ///
+    /// Returns whether the images still fit the window. They don't once it has changed its size,
+    /// for example, and then it takes no more of them.
+    fn wait_for_image(&mut self) -> VkResult<bool> {
         let Some(swapchain) = &self.swapchain else {
-            return Ok(());
+            return Ok(true);
         };
 
         let device = &self.device;
@@ -185,7 +189,8 @@ impl Surface {
 
         let index = match index {
             Ok((index, _)) => index,
-            Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => return Ok(()),
+            Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => return Ok(true),
+            Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(false),
             Err(error) => return Err(error),
         };
 
@@ -193,12 +198,12 @@ impl Surface {
         unsafe { device.handle.wait_for_fences(&fences, true, u64::MAX)? };
 
         self.next_image = Some(index);
-        Ok(())
+        Ok(true)
     }
 
     /// Copies the finished frame to the window's image, with the samples of every pixel averaged.
     /// Where the window has already grown past the picture, `behind` shows.
-    pub(super) fn copy_frame_to(&self, image: WindowImage, commands: &Commands, behind: [f32; 4]) {
+    pub(super) fn copy_frame_to(&self, image: WindowImage, commands: &Commands, behind: Color) {
         let frame = &self.targets.multisampled;
 
         let shared = Scissor {
@@ -212,7 +217,7 @@ impl Surface {
         commands.change_use(image.handle, Use::Forgotten, Use::Destination);
 
         if (shared.width, shared.height) != (image.width, image.height) {
-            commands.clear(image.handle, behind);
+            commands.clear(image.handle, behind.to_floats());
             commands.change_use(image.handle, Use::Destination, Use::Destination);
         }
 
@@ -257,7 +262,7 @@ impl Surface {
         self.outgrown = None;
 
         // The frame is on its way, so images that don't fit any more only matter to the next one.
-        if waits_for_display && self.wait_for_image() == Err(vk::Result::ERROR_OUT_OF_DATE_KHR) {
+        if waits_for_display && !self.wait_for_image()? {
             self.replace_swapchain()?;
         }
 
@@ -269,24 +274,19 @@ impl Surface {
         self.device.wait_until_idle();
 
         let new = self.new_swapchain()?;
-        self.outgrown = std::mem::replace(&mut self.swapchain, new);
         self.next_image = None;
+
+        // A window that had no area until now still shows the images from before that.
+        if let Some(old) = std::mem::replace(&mut self.swapchain, new) {
+            self.outgrown = Some(old);
+        }
 
         Ok(())
     }
 
     /// Images that fit the window, or `None` if it has no area.
     fn new_swapchain(&self) -> VkResult<Option<Swapchain>> {
-        let surfaces = &self.window.instance.surfaces;
-        let (card, window) = (self.device.card, self.window.handle);
-
-        // SAFETY: The card can draw into the window, which is alive.
-        let (offer, modes) = unsafe {
-            (
-                surfaces.get_physical_device_surface_capabilities(card, window)?,
-                surfaces.get_physical_device_surface_present_modes(card, window)?,
-            )
-        };
+        let offer = offer_of(&self.window, &self.device)?;
 
         let extent = offer.current_extent;
         if extent.width == 0 || extent.height == 0 {
@@ -299,14 +299,15 @@ impl Surface {
         };
 
         // One image is shown while the others are drawn.
-        let images = (self.settings.frame_latency + 1)
+        let images = (QUEUED_FRAMES + 1)
             .max(offer.min_image_count)
             .min(most_images);
 
-        let old = self.swapchain.as_ref().map(|swapchain| swapchain.handle);
+        // The window has to know which images the new ones replace.
+        let old = self.swapchain.as_ref().or(self.outgrown.as_ref());
 
         let description = vk::SwapchainCreateInfoKHR::default()
-            .surface(window)
+            .surface(self.window.handle)
             .min_image_count(images)
             .image_format(self.format)
             .image_color_space(vk::ColorSpaceKHR::SRGB_NONLINEAR)
@@ -315,37 +316,31 @@ impl Surface {
             .image_usage(vk::ImageUsageFlags::TRANSFER_DST)
             .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
             .pre_transform(offer.current_transform)
-            .composite_alpha(self.alpha_mode(offer.supported_composite_alpha))
-            .present_mode(self.present_mode(&modes))
+            .composite_alpha(self.alpha_mode)
+            // Shows every frame, one after the other. No other mode is there with every driver.
+            .present_mode(vk::PresentModeKHR::FIFO)
             .clipped(true)
-            .old_swapchain(old.unwrap_or_default());
+            .old_swapchain(old.map_or_else(vk::SwapchainKHR::null, |old| old.handle));
 
         Swapchain::new(&self.device, &description).map(Some)
     }
+}
 
-    /// How the desktop's compositor treats the alpha of the window. Frames hold colours that are
-    /// multiplied with it already.
-    fn alpha_mode(&self, offered: vk::CompositeAlphaFlagsKHR) -> vk::CompositeAlphaFlagsKHR {
-        let transparent = [
-            vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED,
-            vk::CompositeAlphaFlagsKHR::INHERIT,
-        ];
+/// How the desktop's compositor treats the alpha of a transparent window. Frames hold colours that
+/// are multiplied with it already.
+fn transparent_mode(offered: vk::CompositeAlphaFlagsKHR) -> vk::CompositeAlphaFlagsKHR {
+    let transparent = [
+        vk::CompositeAlphaFlagsKHR::PRE_MULTIPLIED,
+        vk::CompositeAlphaFlagsKHR::INHERIT,
+    ];
 
-        transparent
-            .into_iter()
-            .find(|&mode| self.is_transparent && offered.contains(mode))
-            .unwrap_or(vk::CompositeAlphaFlagsKHR::OPAQUE)
-    }
-
-    /// How frames wait for the display. Every driver can show them one after the other.
-    fn present_mode(&self, offered: &[vk::PresentModeKHR]) -> vk::PresentModeKHR {
-        let without_waiting = [vk::PresentModeKHR::IMMEDIATE, vk::PresentModeKHR::MAILBOX];
-
-        without_waiting
-            .into_iter()
-            .find(|mode| !self.settings.vsync && offered.contains(mode))
-            .unwrap_or(vk::PresentModeKHR::FIFO)
-    }
+    transparent
+        .into_iter()
+        .find(|&mode| offered.contains(mode))
+        .unwrap_or_else(|| {
+            tracing::warn!("the driver has no transparent windows, so this one will be opaque");
+            vk::CompositeAlphaFlagsKHR::OPAQUE
+        })
 }
 
 /// The images that a window shows in turn.

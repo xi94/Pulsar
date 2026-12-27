@@ -215,7 +215,7 @@ impl Pulsar {
     fn game_menu(&self, game: Game, accounts: &mut Vec<Target>) -> TrayMenuItem {
         let mut items = Vec::new();
 
-        for account in self.vault.library.visible_in(game) {
+        for account in self.vault.accounts.visible_in(game) {
             items.push(TrayMenuItem::Action {
                 id: FIRST_ACCOUNT_ITEM + accounts.len() as u32,
                 label: account.username.clone(),

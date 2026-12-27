@@ -2,15 +2,14 @@
 
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_APPEND_ALIGNED_ELEMENT, D3D11_INPUT_ELEMENT_DESC, D3D11_INPUT_PER_INSTANCE_DATA,
-    D3D11_INPUT_PER_VERTEX_DATA, ID3D11Device, ID3D11DeviceContext, ID3D11InputLayout,
-    ID3D11PixelShader, ID3D11VertexShader,
+    D3D11_INPUT_PER_VERTEX_DATA, ID3D11InputLayout, ID3D11PixelShader, ID3D11VertexShader,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_R32G32_FLOAT,
 };
 use windows::core::{PCSTR, Result as DirectXResult, s};
 
-use super::created;
+use super::device::{Device, created};
 use crate::graphics::draw_list::ShaderKind;
 use crate::weather::WeatherKind;
 
@@ -46,11 +45,11 @@ pub(super) struct Geometry {
 }
 
 impl Geometry {
-    pub(super) fn bind(&self, context: &ID3D11DeviceContext) {
+    pub(super) fn bind(&self, device: &Device) {
         // SAFETY: Both belong to the device of the context, which keeps them alive.
         unsafe {
-            context.IASetInputLayout(self.layout.as_ref());
-            context.VSSetShader(&self.vertex_shader, None);
+            device.context.IASetInputLayout(self.layout.as_ref());
+            device.context.VSSetShader(&self.vertex_shader, None);
         }
     }
 }
@@ -62,11 +61,11 @@ pub(super) struct Program {
 }
 
 impl Program {
-    pub(super) fn bind(&self, context: &ID3D11DeviceContext) {
-        self.geometry.bind(context);
+    pub(super) fn bind(&self, device: &Device) {
+        self.geometry.bind(device);
 
         // SAFETY: The shader belongs to the device of the context, which keeps it alive.
-        unsafe { context.PSSetShader(&self.pixel_shader, None) };
+        unsafe { device.context.PSSetShader(&self.pixel_shader, None) };
     }
 }
 
@@ -90,7 +89,7 @@ pub(super) struct Shaders {
 }
 
 impl Shaders {
-    pub(super) fn new(device: &ID3D11Device) -> DirectXResult<Self> {
+    pub(super) fn new(device: &Device) -> DirectXResult<Self> {
         let particles = geometry(
             device,
             compiled!("vs_particle"),
@@ -153,12 +152,13 @@ enum Rate {
 }
 
 fn geometry(
-    device: &ID3D11Device,
+    device: &Device,
     code: &[u8],
     input: Option<(&Attributes, Rate)>,
 ) -> DirectXResult<Geometry> {
     // SAFETY: The code is a whole compiled shader, which the call copies.
-    let vertex_shader = created(|out| unsafe { device.CreateVertexShader(code, None, out) })?;
+    let vertex_shader =
+        created(|out| unsafe { device.handle.CreateVertexShader(code, None, out) })?;
 
     let layout = input
         .map(|(attributes, rate)| input_layout(device, code, attributes, rate))
@@ -171,7 +171,7 @@ fn geometry(
 }
 
 fn input_layout(
-    device: &ID3D11Device,
+    device: &Device,
     code: &[u8],
     attributes: &Attributes,
     rate: Rate,
@@ -195,10 +195,10 @@ fn input_layout(
         .collect();
 
     // SAFETY: The names are string literals, and everything is copied during the call.
-    created(|out| unsafe { device.CreateInputLayout(&elements, code, out) })
+    created(|out| unsafe { device.handle.CreateInputLayout(&elements, code, out) })
 }
 
-fn pixel_shader(device: &ID3D11Device, code: &[u8]) -> DirectXResult<ID3D11PixelShader> {
+fn pixel_shader(device: &Device, code: &[u8]) -> DirectXResult<ID3D11PixelShader> {
     // SAFETY: The code is a whole compiled shader, which the call copies.
-    created(|out| unsafe { device.CreatePixelShader(code, None, out) })
+    created(|out| unsafe { device.handle.CreatePixelShader(code, None, out) })
 }

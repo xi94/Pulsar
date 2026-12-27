@@ -6,7 +6,6 @@
 
 mod icons;
 pub mod theme;
-pub mod visuals;
 
 pub use icons::Icon;
 pub use theme::{Theme, ThemeColor, ThemeFamily, ThemeKind};
