@@ -77,7 +77,7 @@ pub(super) fn show(
         let edit = ui.cut(Side::Right, EDIT_SIZE);
         ui.cut(Side::Right, EDIT_GAP);
 
-        show_picture(ui, view, account, hover);
+        show_picture(ui, view, account);
         ui.add_space(GAP);
         let mut action = show_text(ui, view, account);
 
@@ -104,14 +104,11 @@ fn login_button() -> IconButton {
         .tooltip("Log in")
 }
 
-fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account, hover: f32) {
+fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     let place = ui.cut(Side::Left, picture_width(view));
 
     if view.frames_ranks() {
-        let avatar = standing::winged_avatar(view, account, WINGED_PICTURE)
-            .with_ornament_room()
-            .opened(hover);
-
+        let avatar = standing::winged_avatar(view, account, WINGED_PICTURE).with_ornament_room();
         let size = avatar.size();
         ui.put(place.centered(size.x, size.y), avatar);
         return;

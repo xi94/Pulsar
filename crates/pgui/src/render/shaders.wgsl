@@ -26,12 +26,14 @@ struct VertexInput {
     @location(0) position: vec2f,
     @location(1) uv: vec2f,
     @location(2) color: vec4f,
+    @location(3) cover: vec2f,
 };
 
 struct VertexOutput {
     @builtin(position) position: vec4f,
     @location(0) uv: vec2f,
     @location(1) color: vec4f,
+    @location(2) cover: vec2f,
 };
 
 // Vertices arrive in logical pixels with y growing downwards.
@@ -42,17 +44,23 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     output.position = vec4f(ndc, 0.0, 1.0);
     output.uv = input.uv;
     output.color = input.color;
+    output.cover = input.cover;
     return output;
+}
+
+// The opacity of a shape at this pixel, which its edges may only touch.
+fn shape_opacity(input: VertexOutput) -> f32 {
+    return input.color.a * saturate(min(input.cover.x, input.cover.y));
 }
 
 @fragment
 fn fs_solid(input: VertexOutput) -> @location(0) vec4f {
-    return input.color;
+    return vec4f(input.color.rgb, shape_opacity(input));
 }
 
 @fragment
 fn fs_textured(input: VertexOutput) -> @location(0) vec4f {
-    return textureSample(image, image_sampler, input.uv) * input.color;
+    return textureSample(image, image_sampler, input.uv) * vec4f(input.color.rgb, shape_opacity(input));
 }
 
 // ---- Weather ---------------------------------------------------------------------------------------
@@ -171,7 +179,7 @@ fn fs_color_picker(input: VertexOutput) -> @location(0) vec4f {
 
     // A little noise hides the steps between the colors that a screen can show.
     rgb += (pixel_noise(input.position.xy) - 0.5) / 255.0;
-    return vec4f(saturate(rgb), input.color.a);
+    return vec4f(saturate(rgb), shape_opacity(input));
 }
 
 // ---- Backdrop patterns -----------------------------------------------------------------------------
@@ -522,7 +530,7 @@ fn fs_backdrop(input: VertexOutput) -> @location(0) vec4f {
     rgb = mix(rgb, ink, pattern * pattern_strength(style) * shown);
     rgb += (pixel_noise(input.position.xy) - 0.5) * (10.5 / 255.0) * grain;
 
-    return vec4f(saturate(rgb), input.color.a);
+    return vec4f(saturate(rgb), shape_opacity(input));
 }
 
 // ---- Frosted glass ---------------------------------------------------------------------------------
@@ -554,7 +562,7 @@ fn fs_backdrop_blur(input: VertexOutput) -> @location(0) vec4f {
     var rgb = sample_blurred(input.position.xy / effect.a.xy, effect.a.zw);
     let luma = dot(rgb, vec3f(0.299, 0.587, 0.114));
     rgb = mix(vec3f(luma), rgb, 1.15) + (pixel_noise(input.position.xy) - 0.5) * (4.0 / 255.0);
-    return vec4f(saturate(rgb), input.color.a);
+    return vec4f(saturate(rgb), shape_opacity(input));
 }
 
 // Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
@@ -645,7 +653,7 @@ fn fs_liquid_glass(input: VertexOutput) -> @location(0) vec4f {
 
     rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
 
-    return vec4f(saturate(rgb), input.color.a);
+    return vec4f(saturate(rgb), shape_opacity(input));
 }
 
 // ---- Fullscreen passes: the blur chain and the final copy to the window --------------------------

@@ -15,6 +15,7 @@ layout(location = 4) in vec4 in_color;
 out vec2 pixel_uv;
 out vec4 pixel_color;
 out vec2 pixel_shape;
+out vec2 pixel_cover;
 
 void main()
 {
@@ -27,4 +28,5 @@ void main()
     pixel_uv = place;
     pixel_color = in_color;
     pixel_shape = in_shape;
+    pixel_cover = vec2(1.0);
 }

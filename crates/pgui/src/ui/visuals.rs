@@ -22,6 +22,9 @@ pub const LIFT: f32 = 0.04;
 /// The fill of a chosen row or pressed control.
 pub const LIFT_STRONG: f32 = 0.08;
 
+/// The strength of the hairline around a control under the pointer.
+const HAIR_HOVERED: f32 = 0.3;
+
 /// The strength of the accent tint on a set filter or chosen control.
 pub const ACCENT_TINT: f32 = 0.14;
 
@@ -33,26 +36,27 @@ pub const POPUP_ROW_LIFT: f32 = 26.0 / 255.0;
 
 /// Draws the surface of a quiet toolbar control.
 ///
-/// It is a pane of glass with a soft shadow and a hairline edge, which fills with the control
-/// colour as `lit` goes from 0 to 1.
+/// It is a pane of glass with a soft shadow and a hairline edge. As `lit` goes from 0 to 1 it gets a
+/// thin veil and a firmer edge, and what is behind the glass still shows through.
 pub fn quiet_surface(painter: &mut Painter<'_>, rect: Rect, radius: f32, lit: f32) {
     let theme = *painter.theme();
     let radii = painter.radii(radius);
+    let hair = lerp(HAIR_STRONG, HAIR_HOVERED, lit);
 
     painter.control_shadow(rect, radius, 1.0);
     painter.glass(rect, radii, GlassSurface::Soft);
-    painter.rect_with_radii(rect, radii, theme.control.faded_by(lit));
-    painter.glass_edge(rect, radii, theme.tint(HAIR_STRONG), lit);
+    painter.rect_with_radii(rect, radii, theme.tint(LIFT_STRONG * lit));
+    painter.glass_edge(rect, radii, theme.tint(hair), lit);
 }
 
 /// The look of a [`field_surface`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FieldLook {
-    /// A solid field with a firm edge, for forms.
+    /// A field with a firm edge, for forms.
     #[default]
     Strong,
 
-    /// A solid field with a faint edge, for controls that sit inside settings rows.
+    /// A field with a faint edge, for controls that sit inside settings rows.
     Quiet,
 
     /// Glass over a soft shadow, for search fields in a toolbar.
@@ -80,7 +84,6 @@ pub fn field_surface(
     look: FieldLook,
     state: FieldState,
 ) {
-    const HAIR_HOVERED: f32 = 0.3;
     const FOCUS_RING: f32 = 1.5;
     const GLOW: (f32, f32) = (8.0, 0.24);
     const QUIET_RING_SHARE: f32 = 0.6;
@@ -111,7 +114,7 @@ pub fn field_surface(
         painter.control_shadow(rect, radius, 1.0);
         painter.glass(rect, radii, GlassSurface::Soft);
     } else {
-        painter.rect_with_radii(rect, radii, theme.field);
+        painter.rect_with_radii(rect, radii, painter.on_glass(theme.field));
     }
 
     let ring = ring.faded_by(ring_share);
@@ -167,7 +170,7 @@ pub fn footer(painter: &mut Painter<'_>, band: Rect, radii: CornerRadii) {
     const DEPTH: f32 = 0.6;
 
     let theme = *painter.theme();
-    painter.rect_with_radii(band, radii, theme.field.faded_by(DEPTH));
+    painter.rect_with_radii(band, radii, painter.on_glass(theme.field).faded_by(DEPTH));
     painter.hline(band.x, band.right(), band.y, theme.separator);
 }
 

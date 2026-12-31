@@ -27,6 +27,7 @@ const VERTEX: &Attributes = &[
     (s!("POSITION"), DXGI_FORMAT_R32G32_FLOAT),
     (s!("TEXCOORD"), DXGI_FORMAT_R32G32_FLOAT),
     (s!("COLOR"), DXGI_FORMAT_R8G8B8A8_UNORM),
+    (s!("COVER"), DXGI_FORMAT_R32G32_FLOAT),
 ];
 
 const PARTICLE: &Attributes = &[

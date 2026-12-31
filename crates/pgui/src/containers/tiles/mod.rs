@@ -17,11 +17,15 @@ use crate::geometry::lerp;
 use crate::input::{CursorKind, Key};
 use crate::style::{GlassSurface, Radii, Theme};
 use crate::ui::visuals::{HAIR, HAIR_STRONG, LIFT};
-use crate::ui::{Highlight, Id, Layout, Painter, Response, Sense, Ui};
+use crate::ui::{Highlight, Id, Layer, Layout, Painter, Response, Sense, Ui};
 use crate::{Margin, Rect, Vec2};
 
 const DRAG_THRESHOLD: f32 = 4.0;
-const LIFT_GROWTH: f32 = 0.015;
+
+/// The growth of a tile that is picked up. Rows are so wide that a little of it goes a long way.
+const CARD_GROWTH: f32 = 0.035;
+const ROW_GROWTH: f32 = 0.015;
+
 const ROW_RADIUS: f32 = 3.0;
 
 const AUTO_SCROLL_ZONE: f32 = 34.0;
@@ -68,6 +72,13 @@ impl Shape {
         match self {
             Self::Cards(_) => radii.card,
             Self::Rows { .. } => ROW_RADIUS,
+        }
+    }
+
+    fn growth(self) -> f32 {
+        match self {
+            Self::Cards(_) => CARD_GROWTH,
+            Self::Rows { .. } => ROW_GROWTH,
         }
     }
 }
@@ -520,8 +531,8 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         touched
     }
 
-    /// Shows lifted tiles above the rest. Their shadows come first, so none falls across another
-    /// lifted tile.
+    /// Shows lifted tiles above everything else in the window, so that they stay whole when they are
+    /// dragged out of the list. Their shadows come first, so none falls across another lifted tile.
     fn show_raised(
         &mut self,
         ui: &mut Ui<'_>,
@@ -530,22 +541,41 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         raised: &[PlacedTile<T>],
         add: &mut impl FnMut(&mut Ui<'_>, &Tile<T>),
     ) {
+        if raised.is_empty() {
+            return;
+        }
+
         let lift = state.tiles.lift;
-        let scale = 1.0 + LIFT_GROWTH * lift;
+        let scale = 1.0 + self.shape.growth() * lift;
         let radius = self.shape.radius(&ui.style().radii);
+        let is_dragging = state.tiles.drag.is_some();
 
-        for tile in raised {
-            let lifted = tile.rect.scale_from_center(scale);
-            ui.painter().lifted_shadow(lifted, radius, lift);
-        }
+        // The list cuts a tile off again bit by bit as it comes down.
+        let window = ui.ctx().screen_rect();
+        let clip = lerp(ui.clip_rect(), window, lift);
 
-        for tile in raised {
-            let mut lifted = ui.child(tile.rect, Layout::top_down());
+        let layer = ui.layer().max(Layer::Popup);
+        ui.on_layer(layer, ui.id(), window, |ui| {
+            ui.set_clip_rect(clip);
 
-            lifted.zoomed(scale, |ui| {
-                self.show_tile(ui, state, id, tile, add);
-            });
-        }
+            // The wheel still has to find the list below.
+            if is_dragging {
+                ui.put_out_of_reach();
+            }
+
+            for tile in raised {
+                let lifted = tile.rect.scale_from_center(scale);
+                ui.painter().lifted_shadow(lifted, radius, lift);
+            }
+
+            for tile in raised {
+                let mut lifted = ui.child(tile.rect, Layout::top_down());
+
+                lifted.zoomed(scale, |ui| {
+                    self.show_tile(ui, state, id, tile, add);
+                });
+            }
+        });
     }
 
     fn show_tile(

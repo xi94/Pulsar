@@ -15,12 +15,14 @@ struct VertexInput {
     float2 position : POSITION;
     float2 uv : TEXCOORD0;
     float4 color : COLOR0;
+    float2 cover : COVER0;
 };
 
 struct PixelInput {
     float4 position : SV_POSITION;
     float2 uv : TEXCOORD0;
     float4 color : COLOR0;
+    float2 cover : COVER0;
 };
 
 PixelInput vs_main(VertexInput input)
@@ -31,17 +33,24 @@ PixelInput vs_main(VertexInput input)
     output.position = float4(ndc, 0.0, 1.0);
     output.uv = input.uv;
     output.color = input.color;
+    output.cover = input.cover;
     return output;
+}
+
+// The opacity of a shape at this pixel, which its edges may only touch.
+float shape_opacity(PixelInput input)
+{
+    return input.color.a * saturate(min(input.cover.x, input.cover.y));
 }
 
 float4 ps_solid(PixelInput input) : SV_TARGET
 {
-    return input.color;
+    return float4(input.color.rgb, shape_opacity(input));
 }
 
 float4 ps_textured(PixelInput input) : SV_TARGET
 {
-    return image.Sample(image_sampler, input.uv) * input.color;
+    return image.Sample(image_sampler, input.uv) * float4(input.color.rgb, shape_opacity(input));
 }
 
 float rounded_box_distance(float2 p, float2 half_size, float radius)
@@ -103,7 +112,7 @@ float4 ps_color_picker(PixelInput input) : SV_TARGET
 
     // A little noise hides the steps between the colors that a screen can show.
     rgb += (pixel_noise(input.position.xy) - 0.5) / 255.0;
-    return float4(saturate(rgb), input.color.a);
+    return float4(saturate(rgb), shape_opacity(input));
 }
 
 cbuffer BackdropConstants : register(b1) {
@@ -475,7 +484,7 @@ float4 backdrop_color(PixelInput input)
     rgb = lerp(rgb, ink, pattern * backdrop_pattern_strength[style] * shown);
     rgb += (pixel_noise(input.position.xy) - 0.5) * (10.5 / 255.0) * backdrop_grain;
 
-    return float4(saturate(rgb), input.color.a);
+    return float4(saturate(rgb), shape_opacity(input));
 }
 
 float4 ps_backdrop(PixelInput input) : SV_TARGET
@@ -522,7 +531,7 @@ float4 ps_backdrop_blur(PixelInput input) : SV_TARGET
     float3 rgb = sample_blurred(input.position.xy / blur_target_size);
     float luma = dot(rgb, float3(0.299, 0.587, 0.114));
     rgb = lerp(float3(luma, luma, luma), rgb, 1.15) + (pixel_noise(input.position.xy) - 0.5) * (4.0 / 255.0);
-    return float4(saturate(rgb), input.color.a);
+    return float4(saturate(rgb), shape_opacity(input));
 }
 
 // Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
@@ -602,7 +611,7 @@ float4 ps_liquid_glass(PixelInput input) : SV_TARGET
 
     rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
 
-    return float4(saturate(rgb), input.color.a);
+    return float4(saturate(rgb), shape_opacity(input));
 }
 
 // Weather. Every particle is an instance made of a strip with four corners.

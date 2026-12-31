@@ -3,6 +3,7 @@
 out vec2 pixel_uv;
 out vec4 pixel_color;
 out vec2 pixel_shape;
+out vec2 pixel_cover;
 
 void main()
 {
@@ -11,4 +12,5 @@ void main()
     pixel_uv = uv;
     pixel_color = vec4(1.0);
     pixel_shape = vec2(0.0);
+    pixel_cover = vec2(1.0);
 }

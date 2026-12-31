@@ -72,6 +72,7 @@ impl Shapes {
             float_attribute(gl, 0, 2, STRIDE, offset_of!(Vertex, position));
             float_attribute(gl, 1, 2, STRIDE, offset_of!(Vertex, uv));
             color_attribute(gl, 2, STRIDE, offset_of!(Vertex, color));
+            float_attribute(gl, 3, 2, STRIDE, offset_of!(Vertex, cover));
 
             Ok(Self { array, vertices })
         }

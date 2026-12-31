@@ -48,6 +48,99 @@ fn every_kind_of_glass_has_its_own_shader() {
     assert_eq!(count(&liquid, ShaderKind::LiquidGlass), 2);
 }
 
+/// The opacity of what a text field in a form is filled with, on glass of `kind`.
+fn field_opacity(kind: GlassKind) -> u32 {
+    /// Glyphs and lines are not what the field is filled with.
+    const LARGE: f32 = 20.0;
+
+    let mut ctx = Context::new();
+    ctx.style_mut().glass.kind = kind;
+
+    let input = RawInput {
+        screen_size: SCREEN,
+        ..RawInput::default()
+    };
+
+    ctx.run(input, |ui| {
+        ui.text_edit(&mut String::new());
+    });
+
+    let list = ctx.draw_list();
+    let solid = list
+        .commands()
+        .iter()
+        .filter(|command| command.shader == ShaderKind::Solid);
+
+    solid
+        .flat_map(|command| {
+            let first = command.index_offset as usize;
+            &list.indices()[first..first + command.index_count as usize]
+        })
+        .collect::<Vec<_>>()
+        .chunks(3)
+        .filter_map(|triangle| {
+            let corners = [0, 1, 2].map(|corner| list.vertices()[*triangle[corner] as usize]);
+            let heights = corners.map(|corner| corner.position[1]);
+            let height = heights.into_iter().fold(f32::MIN, f32::max)
+                - heights.into_iter().fold(f32::MAX, f32::min);
+
+            (height > LARGE).then_some(corners[0].color >> 24)
+        })
+        .max()
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_window_shows_through_a_dialog() {
+    const FRAMES: u32 = 20;
+    const FAINT: u32 = 64;
+    const CLEAR: u32 = 180;
+
+    for (kind, shader) in [
+        (GlassKind::Frosted, ShaderKind::BackdropBlur),
+        (GlassKind::Liquid, ShaderKind::LiquidGlass),
+    ] {
+        let mut ctx = Context::new();
+        ctx.style_mut().glass.kind = kind;
+
+        let start = Instant::now();
+        for frame in 0..FRAMES {
+            let input = RawInput {
+                screen_size: SCREEN,
+                time: start + Duration::from_millis(100) * frame,
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                Modal::new().show(ui, true, |ui| ui.label("In front"));
+            });
+        }
+
+        let list = ctx.draw_list();
+        let commands = list.commands();
+        let opacity_of = |command: usize| {
+            let first = commands[command].index_offset as usize;
+            list.vertices()[list.indices()[first] as usize].color >> 24
+        };
+
+        let behind = commands
+            .iter()
+            .position(|command| command.shader == ShaderKind::BackdropBlur)
+            .expect("a dialog blurs the window");
+
+        let sheet = commands
+            .iter()
+            .rposition(|command| command.shader == shader)
+            .expect("a dialog is made of glass");
+
+        // The glass has nothing to show if the window is already gone behind it.
+        let blur_of = |command: usize| commands[command].rounded_box.edge_width;
+        assert!(blur_of(behind) < blur_of(sheet), "{kind:?}");
+        assert!(opacity_of(behind + 1) < FAINT, "{kind:?}");
+        assert!(opacity_of(sheet + 1) < CLEAR, "{kind:?}");
+    }
+}
+
 /// Shows `list` with two tiles, and drags the first one until it is all the way up.
 fn drag_a_tile(kind: GlassKind, list: impl Fn() -> TileList<'static, u8>) -> Context {
     const START: Vec2 = Vec2::new(50.0, 30.0);
@@ -137,7 +230,7 @@ fn what_is_dragged_stays_glass() {
 }
 
 #[test]
-fn liquid_glass_has_no_shadow_inside() {
+fn glass_has_no_shadow_inside() {
     let area = Rect::new(100.0, 100.0, 120.0, 60.0);
 
     let shadows_inside = |kind| {
@@ -164,6 +257,70 @@ fn liquid_glass_has_no_shadow_inside() {
             .count()
     };
 
-    assert_eq!(shadows_inside(GlassKind::Frosted), 1);
+    assert_eq!(shadows_inside(GlassKind::Off), 1);
+    assert_eq!(shadows_inside(GlassKind::Frosted), 0);
     assert_eq!(shadows_inside(GlassKind::Liquid), 0);
+}
+
+/// Shows what `add` adds in the corner of the window, with the pointer on it for a while.
+fn hover_over(kind: GlassKind, add: impl Fn(&mut Ui<'_>)) -> Context {
+    const INSIDE: Vec2 = Vec2::new(20.0, 16.0);
+
+    let mut ctx = Context::new();
+    ctx.style_mut().glass.kind = kind;
+
+    let mut time = Instant::now();
+    let mut frame = |events| {
+        time += Duration::from_millis(100);
+        let input = RawInput {
+            screen_size: SCREEN,
+            events,
+            time,
+            ..RawInput::default()
+        };
+
+        ctx.run(input, &add);
+    };
+
+    frame(vec![]);
+    frame(vec![InputEvent::PointerMove { position: INSIDE }]);
+    for _ in 0..10 {
+        frame(vec![]);
+    }
+
+    ctx
+}
+
+#[test]
+fn a_toolbar_control_stays_glass_under_the_pointer() {
+    let dropdown = |ui: &mut Ui<'_>| {
+        ui.dropdown(&mut 1, [(1, "One"), (2, "Two")]);
+    };
+
+    let button = |ui: &mut Ui<'_>| {
+        ui.add(Button::new("Clear").kind(ButtonKind::Quiet));
+    };
+
+    for kind in [GlassKind::Frosted, GlassKind::Liquid] {
+        let shown = [
+            ("dropdown", hover_over(kind, dropdown)),
+            ("button", hover_over(kind, button)),
+        ];
+
+        for (name, ctx) in shown {
+            let cover = cover_of_last_glass(&ctx);
+            assert!(
+                cover.is_some_and(|cover| (1..200).contains(&cover)),
+                "{kind:?} {name}: {cover:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_text_field_lets_the_glass_show_through() {
+    assert_eq!(field_opacity(GlassKind::Off), 255);
+
+    let liquid = field_opacity(GlassKind::Liquid);
+    assert!(liquid > 0 && liquid < 160, "{liquid}");
 }

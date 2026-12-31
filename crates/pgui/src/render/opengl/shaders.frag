@@ -8,6 +8,9 @@ in vec4 pixel_color;
 // Only particles fill this in. For them, pixel_uv is the place across and along the particle.
 in vec2 pixel_shape;
 
+// How much two opposite edges leave of this pixel. The lower one counts.
+in vec2 pixel_cover;
+
 out vec4 out_color;
 
 uniform sampler2D image;
@@ -649,4 +652,5 @@ vec4 ps_rain()
 void main()
 {
     out_color = PS_MAIN();
+    out_color.a *= saturate(min(pixel_cover.x, pixel_cover.y));
 }

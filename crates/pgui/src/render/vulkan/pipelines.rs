@@ -45,10 +45,11 @@ enum Input {
 /// One value of a vertex or particle: its place in memory and its format.
 type Attribute = (usize, vk::Format);
 
-const VERTEX: [Attribute; 3] = [
+const VERTEX: [Attribute; 4] = [
     (offset_of!(Vertex, position), vk::Format::R32G32_SFLOAT),
     (offset_of!(Vertex, uv), vk::Format::R32G32_SFLOAT),
     (offset_of!(Vertex, color), vk::Format::R8G8B8A8_UNORM),
+    (offset_of!(Vertex, cover), vk::Format::R32G32_SFLOAT),
 ];
 
 const PARTICLE: [Attribute; 5] = [

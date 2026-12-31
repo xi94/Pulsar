@@ -328,6 +328,9 @@ pub enum GlassSurface {
     /// Whatever the pointer drags. It covers text and pictures, and still has to look like glass.
     Held,
 
+    /// Text fields and the like that sit on another glass surface and let it show through.
+    Inlay,
+
     /// The window behind a modal.
     Backdrop,
 }
@@ -336,22 +339,22 @@ impl GlassSurface {
     /// Blur as a Gaussian sigma in logical pixels, at the reference blur setting.
     pub(crate) fn spread(self) -> f32 {
         match self {
-            Self::Soft => 4.0,
+            Self::Soft | Self::Inlay | Self::Backdrop => 4.0,
             Self::Menu => 6.0,
             Self::Card | Self::Panel | Self::Sheet => 9.0,
             Self::Held => 12.0,
-            Self::Backdrop => 14.0,
         }
     }
 
     /// The tint's opacity at the default tint setting.
     pub(crate) fn tint(self) -> f32 {
         match self {
-            Self::Soft | Self::Panel => 0.64,
-            Self::Card => 0.5,
-            Self::Menu => 0.94,
-            Self::Sheet => 0.9,
-            Self::Held => 0.66,
+            Self::Soft | Self::Panel => 0.58,
+            Self::Card => 0.45,
+            Self::Menu => 0.9,
+            Self::Sheet => 0.62,
+            Self::Held => 0.6,
+            Self::Inlay => 0.64,
             Self::Backdrop => 0.0,
         }
     }
@@ -359,11 +362,12 @@ impl GlassSurface {
     /// The same for liquid glass, which lets more colour through.
     fn liquid_tint(self) -> f32 {
         match self {
-            Self::Soft | Self::Card => 0.12,
-            Self::Panel => 0.16,
-            Self::Menu => 0.66,
-            Self::Sheet => 0.56,
-            Self::Held => 0.34,
+            Self::Soft | Self::Card => 0.24,
+            Self::Panel => 0.28,
+            Self::Menu => 0.72,
+            Self::Sheet => 0.48,
+            Self::Held => 0.42,
+            Self::Inlay => 0.58,
             Self::Backdrop => 0.0,
         }
     }
@@ -372,10 +376,10 @@ impl GlassSurface {
     /// surfaces look thicker.
     fn rim_depth(self) -> f32 {
         match self {
-            Self::Soft => 11.5,
-            Self::Card | Self::Menu | Self::Held => 16.5,
-            Self::Panel => 18.5,
-            Self::Sheet | Self::Backdrop => 23.0,
+            Self::Soft | Self::Inlay => 13.5,
+            Self::Card | Self::Menu | Self::Held => 22.0,
+            Self::Panel => 24.0,
+            Self::Sheet | Self::Backdrop => 29.0,
         }
     }
 
@@ -494,13 +498,14 @@ impl Default for CaretStyle {
 mod tests {
     use super::*;
 
-    const SURFACES: [GlassSurface; 6] = [
+    const SURFACES: [GlassSurface; 7] = [
         GlassSurface::Soft,
         GlassSurface::Card,
         GlassSurface::Menu,
         GlassSurface::Panel,
         GlassSurface::Sheet,
         GlassSurface::Held,
+        GlassSurface::Inlay,
     ];
 
     fn glass(kind: GlassKind, tint: f32) -> Glass {

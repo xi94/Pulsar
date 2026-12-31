@@ -71,9 +71,10 @@ pub struct Ui<'a> {
     /// Contents that are on their way out keep their look but no longer react.
     inert: bool,
 
-    /// Whether this is drawn at another size than it is laid out at. The pointer cannot reach it
-    /// then, as it would find things where nobody sees them.
-    is_scaled: bool,
+    /// Whether the pointer goes through to what is underneath. That is for what is drawn at another
+    /// size than it is laid out at, where it would find things that nobody sees, and for what it
+    /// drags along.
+    is_out_of_reach: bool,
 
     opacity: f32,
 
@@ -126,7 +127,7 @@ impl<'a> Ui<'a> {
             used: None,
             enabled: true,
             inert: false,
-            is_scaled: false,
+            is_out_of_reach: false,
             opacity: 1.0,
             auto_base: id,
             auto_ids: 0,
@@ -427,7 +428,7 @@ impl<'a> Ui<'a> {
 
     /// The part of `rect` where the pointer finds it.
     fn reachable(&self, rect: Rect) -> Rect {
-        if self.is_scaled {
+        if self.is_out_of_reach {
             Rect::ZERO
         } else {
             rect.intersect(self.clip)
@@ -508,7 +509,7 @@ impl<'a> Ui<'a> {
             used: None,
             enabled: self.enabled,
             inert: self.inert,
-            is_scaled: self.is_scaled,
+            is_out_of_reach: self.is_out_of_reach,
             opacity: self.opacity,
             auto_base,
             auto_ids: 0,
@@ -540,6 +541,11 @@ impl<'a> Ui<'a> {
         inner
     }
 
+    /// Lets the pointer through to what is underneath, for something that hangs on the pointer.
+    pub(crate) fn put_out_of_reach(&mut self) {
+        self.is_out_of_reach = true;
+    }
+
     /// Runs `add` in a child with room for `size`, which is drawn smaller or larger so that it is
     /// as wide as `area`. Only for things that nobody can click, since presses are not scaled.
     pub(crate) fn scaled_into(&mut self, area: Rect, size: Vec2, add: impl FnOnce(&mut Ui<'_>)) {
@@ -556,7 +562,7 @@ impl<'a> Ui<'a> {
         child.clip = room;
         child.set_clip_rect(room);
         child.set_inert(true);
-        child.is_scaled = true;
+        child.is_out_of_reach = true;
         add(&mut child);
         drop(child);
 
@@ -1352,7 +1358,7 @@ impl<'a> Ui<'a> {
         let mut child = Ui::new(self.ctx, id, layer, region, screen, Layout::top_down());
         child.opacity = self.opacity;
         child.inert = self.inert;
-        child.is_scaled = self.is_scaled;
+        child.is_out_of_reach = self.is_out_of_reach;
         add(&mut child)
     }
 

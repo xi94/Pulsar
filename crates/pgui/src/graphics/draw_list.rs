@@ -28,6 +28,13 @@ const COVERING_ALPHA: u8 = 96;
 /// Pattern swatches smuggle their pattern number through the u coordinate in steps of this size.
 const SWATCH_CODE: f32 = 8192.0;
 
+/// How far the geometry of a round shape goes past its edges, in physical pixels. All samples of a
+/// pixel that the edge touches have to lie within, or some would count as empty.
+const EDGE_REACH: f32 = 1.25;
+
+/// The cover of everything without an edge that fades.
+const FULL_COVER: [f32; 2] = [1.0, 1.0];
+
 /// One vertex as the GPU reads it: a logical-pixel position, a texture coordinate and an RGBA
 /// colour.
 #[repr(C)]
@@ -40,6 +47,10 @@ pub struct Vertex {
 
     /// Colour packed by [`Color::to_packed`].
     pub color: u32,
+
+    /// How much two opposite edges leave of the pixel here. The lower one counts, from 0 to 1.
+    /// Values beyond that let shaders find the exact place of the edge in between.
+    pub cover: [f32; 2],
 }
 
 /// Which fragment shader a command uses. The renderer has one pipeline per kind.
@@ -1398,11 +1409,16 @@ impl DrawList {
     }
 
     fn push_vertex(&mut self, point: Vec2, uv: [f32; 2], color: u32) {
+        self.push_covered_vertex(point, uv, color, FULL_COVER);
+    }
+
+    fn push_covered_vertex(&mut self, point: Vec2, uv: [f32; 2], color: u32, cover: [f32; 2]) {
         let position = self.transform.point(point);
         self.vertices.push(Vertex {
             position: [position.x, position.y],
             uv,
             color,
+            cover,
         });
     }
 
@@ -1463,6 +1479,13 @@ impl DrawList {
         }
     }
 
+    /// The size of a physical pixel, in the units that shapes are given in.
+    fn pixel(&self) -> f32 {
+        const SMALLEST_SCALE: f32 = 0.01;
+        1.0 / (self.pixel_scale * self.transform.factor).max(SMALLEST_SCALE)
+    }
+
+    /// A fan around the centre, and a band around it that fades out over the pixel on the edge.
     fn push_rounded_fan(
         &mut self,
         rect: Rect,
@@ -1470,63 +1493,127 @@ impl DrawList {
         uv: UvRect,
         color_at: impl Fn(Vec2) -> u32,
     ) {
-        let largest = rect.w.min(rect.h) * 0.5;
-        let radii = radii.to_array().map(|radius| radius.min(largest));
+        let pixel = self.pixel();
+        let shorter_side = rect.w.min(rect.h);
+        let strength = (shorter_side / pixel).min(1.0);
+        if strength <= 0.0 {
+            return;
+        }
 
-        let center_vertex = self.vertices.len() as u32;
+        // The band reaches past the shape, where a gradient has no colour of its own.
+        let color_near = |point: Vec2| {
+            let inside = Vec2::new(
+                point.x.clamp(rect.x, rect.right()),
+                point.y.clamp(rect.y, rect.bottom()),
+            );
+
+            faded(color_at(inside), strength)
+        };
+
+        let reach = EDGE_REACH * pixel;
+        let inner = reach.min(shorter_side * 0.5);
+        let cover_at = |inset: f32| [cover_of(inset / pixel, strength), 1.0];
+
+        let middle = self.vertices.len() as u32;
         let center = rect.center();
-        self.push_vertex(center, uv.at(rect, center), color_at(center));
+        self.push_covered_vertex(
+            center,
+            uv.at(rect, center),
+            color_near(center),
+            cover_at(inner),
+        );
 
-        for point in rounded_points(rect, radii) {
-            self.push_vertex(point, uv.at(rect, point), color_at(point));
-        }
-
-        let count = ROUNDED_POINT_COUNT as u32;
-        for index in 0..count {
-            self.indices.extend_from_slice(&[
-                center_vertex,
-                center_vertex + 1 + index,
-                center_vertex + 1 + (index + 1) % count,
-            ]);
-        }
-    }
-
-    /// The band between a rounded rectangle and the same shape inset by `thickness`.
-    fn push_rounded_ring(&mut self, rect: Rect, radii: CornerRadii, thickness: f32, color: u32) {
-        let inner = rect.inset(thickness);
-        let outer_largest = rect.w.min(rect.h) * 0.5;
-        let inner_largest = (inner.w.min(inner.h) * 0.5).max(0.0);
-
-        let outer_radii = radii.to_array().map(|radius| radius.min(outer_largest));
-        let inner_radii = radii
-            .to_array()
-            .map(|radius| (radius - thickness).clamp(0.0, inner_largest));
-
-        let first = self.vertices.len() as u32;
-
-        for (bounds, radii) in [(rect, outer_radii), (inner, inner_radii)] {
-            for point in rounded_points(bounds, radii) {
-                self.push_vertex(point, [0.0, 0.0], color);
+        for inset in [inner, -reach] {
+            for point in rounded_points(rect, radii, inset) {
+                let color = color_near(point);
+                self.push_covered_vertex(point, uv.at(rect, point), color, cover_at(inset));
             }
         }
 
+        let first = middle + 1;
         let count = ROUNDED_POINT_COUNT as u32;
         for index in 0..count {
             let next = (index + 1) % count;
+            self.indices
+                .extend_from_slice(&[middle, first + index, first + next]);
+        }
+
+        self.push_band(first + count, first);
+    }
+
+    /// The band between a rounded rectangle and the same shape inset by `thickness`. Both of its
+    /// edges fade out over a pixel.
+    fn push_rounded_ring(&mut self, rect: Rect, radii: CornerRadii, thickness: f32, color: u32) {
+        let pixel = self.pixel();
+        let strength = (thickness / pixel).min(1.0);
+        if strength <= 0.0 {
+            return;
+        }
+
+        let reach = EDGE_REACH * pixel;
+        let inner = (thickness + reach).min(rect.w.min(rect.h) * 0.5);
+        let color = faded(color, strength);
+
+        let first = self.vertices.len() as u32;
+        for inset in [-reach, inner] {
+            let cover = [inset, thickness - inset].map(|inside| cover_of(inside / pixel, strength));
+            for point in rounded_points(rect, radii, inset) {
+                self.push_covered_vertex(point, [0.0, 0.0], color, cover);
+            }
+        }
+
+        self.push_band(first, first + ROUNDED_POINT_COUNT as u32);
+    }
+
+    /// Fills the space between two rings of points around a rounded rectangle, given by their first
+    /// vertices.
+    fn push_band(&mut self, outer: u32, inner: u32) {
+        let count = ROUNDED_POINT_COUNT as u32;
+
+        for index in 0..count {
+            let next = (index + 1) % count;
             self.indices.extend_from_slice(&[
-                first + index,
-                first + next,
-                first + count + index,
-                first + next,
-                first + count + next,
-                first + count + index,
+                outer + index,
+                outer + next,
+                inner + index,
+                outer + next,
+                inner + next,
+                inner + index,
             ]);
         }
     }
 }
 
-/// The points around a rounded rectangle, clockwise from the top-left corner's leftmost point.
-fn rounded_points(bounds: Rect, radii: [f32; 4]) -> [Vec2; ROUNDED_POINT_COUNT] {
+/// How much an edge leaves of a pixel whose middle is `inside` pixels from it. What is thinner than a
+/// pixel is only drawn at `strength`, so it has to reach that sooner.
+fn cover_of(inside: f32, strength: f32) -> f32 {
+    (inside + 0.5) / strength
+}
+
+/// A packed colour at `strength`, from 0 to 1.
+fn faded(color: u32, strength: f32) -> u32 {
+    const ALPHA_SHIFT: u32 = 24;
+    const CHANNELS: u32 = (1 << ALPHA_SHIFT) - 1;
+
+    let alpha = (color >> ALPHA_SHIFT) as f32 * strength;
+    (color & CHANNELS) | ((alpha.round() as u32) << ALPHA_SHIFT)
+}
+
+/// The points around a rounded rectangle that is `inset` on every side, clockwise from the top-left
+/// corner's leftmost point. A negative inset grows it. Square corners stay square.
+fn rounded_points(rect: Rect, radii: CornerRadii, inset: f32) -> [Vec2; ROUNDED_POINT_COUNT] {
+    let largest = rect.w.min(rect.h) * 0.5;
+    let inset = inset.min(largest);
+    let bounds = rect.inset(inset);
+
+    let radii = radii.to_array().map(|radius| {
+        if radius > 0.0 {
+            (radius.min(largest) - inset).max(0.0)
+        } else {
+            0.0
+        }
+    });
+
     let [top_left, top_right, bottom_right, bottom_left] = radii;
     let centers = [
         Vec2::new(bounds.x + top_left, bounds.y + top_left),
@@ -1876,9 +1963,135 @@ mod tests {
             );
         });
 
-        assert_eq!(rounded.vertices().len(), ROUNDED_POINT_COUNT + 1);
-        assert_eq!(rounded.indices().len(), ROUNDED_POINT_COUNT * 3);
+        assert_eq!(rounded.vertices().len(), ROUNDED_POINT_COUNT * 2 + 1);
+        assert_eq!(rounded.indices().len(), ROUNDED_POINT_COUNT * (3 + 6));
         assert_eq!(square.vertices().len(), 4);
+    }
+
+    /// The opacity of a pixel as the renderers draw it, given by its middle. Every triangle counts
+    /// for as many samples as it covers, with the colour that it has in the middle of the pixel.
+    fn opacity_at(list: &DrawList, middle: Vec2, pixel: f32) -> f32 {
+        const SAMPLES: [Vec2; 4] = [
+            Vec2::new(-0.125, -0.375),
+            Vec2::new(0.375, -0.125),
+            Vec2::new(-0.375, 0.125),
+            Vec2::new(0.125, 0.375),
+        ];
+
+        let cross =
+            |a: Vec2, b: Vec2, c: Vec2| (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+        let drawn: f32 = list
+            .indices()
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|triangle| {
+                let corners = triangle.map(|index| list.vertices()[index as usize]);
+                let [a, b, c] =
+                    corners.map(|vertex| Vec2::new(vertex.position[0], vertex.position[1]));
+
+                let area = cross(a, b, c);
+                if area == 0.0 {
+                    return 0.0;
+                }
+
+                let shares_at = |point: Vec2| {
+                    [cross(b, c, point), cross(c, a, point), cross(a, b, point)]
+                        .map(|part| part / area)
+                };
+
+                let covered = SAMPLES
+                    .iter()
+                    .filter(|&&sample| {
+                        let shares = shares_at(middle + sample * pixel);
+                        shares.iter().all(|&share| share >= 0.0)
+                    })
+                    .count();
+
+                let shares = shares_at(middle);
+                let cover = [0, 1].map(|edge| -> f32 {
+                    (0..3)
+                        .map(|corner| shares[corner] * corners[corner].cover[edge])
+                        .sum()
+                });
+
+                let opacity: f32 = (0..3)
+                    .map(|corner| shares[corner] * (corners[corner].color >> 24) as f32 / 255.0)
+                    .sum();
+
+                opacity * cover[0].min(cover[1]).clamp(0.0, 1.0) * covered as f32
+            })
+            .sum();
+
+        drawn / SAMPLES.len() as f32
+    }
+
+    /// Compares the top left corner of a shape with `expected`, which gets the distance from the
+    /// round edge, in pixels. It is negative outside.
+    fn check_corner(draw: impl Fn(&mut DrawList, Rect, f32), expected: impl Fn(f32) -> f32) {
+        const RADIUS: f32 = 4.0;
+        const SIDE: f32 = 40.0;
+        const TOLERANCE: f32 = 0.05;
+
+        for scale in [1.0, 1.25, 2.0] {
+            let pixel = 1.0 / scale;
+            let list = finished(|list| {
+                list.set_pixel_scale(scale);
+                draw(
+                    list,
+                    Rect::new(0.0, 0.0, SIDE * pixel, SIDE * pixel),
+                    RADIUS * pixel,
+                );
+            });
+
+            for (row, column) in (0..8).flat_map(|row| (0..8).map(move |column| (row, column))) {
+                let middle = Vec2::new(column as f32 + 0.5, row as f32 + 0.5);
+                let inside = if middle.x < RADIUS && middle.y < RADIUS {
+                    RADIUS - middle.distance(Vec2::new(RADIUS, RADIUS))
+                } else {
+                    middle.x.min(middle.y)
+                };
+
+                let drawn = opacity_at(&list, middle * pixel, pixel);
+                let wanted = expected(inside);
+                assert!(
+                    (drawn - wanted).abs() < TOLERANCE,
+                    "{drawn} instead of {wanted} at {column}, {row} with a scale of {scale}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_round_corner_covers_every_pixel_as_much_as_it_should() {
+        check_corner(
+            |list, rect, radius| {
+                list.add_rounded_rect(rect, CornerRadii::all(radius), Color::WHITE);
+            },
+            |inside| (inside + 0.5).clamp(0.0, 1.0),
+        );
+    }
+
+    #[test]
+    fn a_line_around_a_corner_has_no_gaps() {
+        for thickness in [1.0, 2.0] {
+            check_corner(
+                |list, rect, radius| {
+                    let thickness = thickness / list.pixel_scale();
+                    list.add_rounded_outline(
+                        rect,
+                        CornerRadii::all(radius),
+                        thickness,
+                        Color::WHITE,
+                    );
+                },
+                |inside| {
+                    let from_line = (inside - thickness * 0.5).abs();
+                    (thickness * 0.5 + 0.5 - from_line).clamp(0.0, 1.0)
+                },
+            );
+        }
     }
 
     #[test]

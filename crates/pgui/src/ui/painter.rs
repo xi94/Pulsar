@@ -351,8 +351,8 @@ impl<'a> Painter<'a> {
     }
 
     fn dropped_shadow(&mut self, rect: Rect, radius: f32, drop: f32, blur: f32, share: f32) {
-        // Liquid glass is so clear that a shadow underneath it looks like dirt.
-        if self.style().glass.kind == GlassKind::Liquid {
+        // A shadow underneath glass shows through it and looks like dirt.
+        if self.style().glass.kind != GlassKind::Off {
             self.shadow_around(rect, radius, drop, blur, share);
             return;
         }
@@ -509,7 +509,8 @@ impl<'a> Painter<'a> {
 
     /// Dims and blurs everything behind a dialog, by `amount`.
     pub fn dialog_backdrop(&mut self, rect: Rect, amount: f32) {
-        const BLURRED_SCRIM_SHARE: f32 = 0.5;
+        /// The dialog is glass as well, and shows nothing if all that is behind it is dark.
+        const BLURRED_SCRIM_SHARE: f32 = 0.32;
 
         let glass = self.style().glass;
         let scrim = self.theme().scrim;
@@ -538,6 +539,12 @@ impl<'a> Painter<'a> {
     pub fn glass_tint(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
         let opacity = self.style().glass.opacity(surface);
         self.tint_glass(rect, radii, opacity);
+    }
+
+    /// `color` as the fill of something that sits on a glass surface, such as a text field, so that
+    /// the glass shows through. It stays solid while glass is turned off.
+    pub fn on_glass(&self, color: Color) -> Color {
+        color.faded_by(self.style().glass.opacity(GlassSurface::Inlay))
     }
 
     /// A card whose glass gets as dense as that of anything else that is held, on its way up.

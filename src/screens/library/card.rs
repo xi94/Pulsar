@@ -98,7 +98,7 @@ pub(super) fn show(
         .with_spacing(0.0);
 
     ui.overlay(margin, layout, |ui| {
-        show_picture(ui, view, account, hover);
+        show_picture(ui, view, account);
         show_name(ui, view, account);
         ui.add_space(NAME_GAP);
         show_details(ui, view, account, Align::Center);
@@ -173,7 +173,7 @@ pub(super) fn show_edit_button(ui: &mut Ui<'_>, shown: f32) -> Option<AccountAct
     .inner
 }
 
-fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account, hover: f32) {
+fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) {
     let stage = stage(view);
     let size = Vec2::new(ui.available_width(), stage.height);
     let layout = Layout::top_down().with_cross_align(Align::Center);
@@ -182,7 +182,7 @@ fn show_picture(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account, hove
         ui.add_space(stage.picture_top);
 
         if view.ranked().is_some() {
-            ui.add(standing::winged_avatar(view, account, stage.picture).opened(hover));
+            ui.add(standing::winged_avatar(view, account, stage.picture));
         } else if let Some(icon) = game_icon(view, stage.picture) {
             ui.add(icon);
         }
