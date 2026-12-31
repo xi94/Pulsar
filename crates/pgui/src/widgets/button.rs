@@ -374,28 +374,35 @@ impl Widget for Button {
         content.split_right(metrics.padding_right);
         content = content.centered(content_width.min(content.w), rect.h);
 
-        let mut painter = ui.painter();
-        let ink = paint_surface(&mut painter, rect, look);
+        let scale = if self.enabled {
+            ui.press_scale(&response)
+        } else {
+            1.0
+        };
 
-        if let Some(leading) = self.leading {
-            let glyph = content.split_left(leading_width);
-            paint_leading(&mut painter, leading, glyph, metrics.icon, ink);
-        }
+        ui.painter().scaled(rect.center(), scale, |painter| {
+            let ink = paint_surface(painter, rect, look);
 
-        if self.trailing_chevron {
-            let chevron = content.split_right(metrics.icon_gap + CHEVRON.x);
-            let area = Rect::new(
-                chevron.right() - CHEVRON.x,
-                rect.center().y - CHEVRON.y * 0.5,
-                CHEVRON.x,
-                CHEVRON.y,
-            );
+            if let Some(leading) = self.leading {
+                let glyph = content.split_left(leading_width);
+                paint_leading(painter, leading, glyph, metrics.icon, ink);
+            }
 
-            let ink = ink.faded_by(CHEVRON_SHARE);
-            painter.chevron(area, Pointing::Down, CHEVRON_STROKE, ink);
-        }
+            if self.trailing_chevron {
+                let chevron = content.split_right(metrics.icon_gap + CHEVRON.x);
+                let area = Rect::new(
+                    chevron.right() - CHEVRON.x,
+                    rect.center().y - CHEVRON.y * 0.5,
+                    CHEVRON.x,
+                    CHEVRON.y,
+                );
 
-        painter.text_in(content, Align2::LEFT_CENTER, text_style, &self.label, ink);
+                let ink = ink.faded_by(CHEVRON_SHARE);
+                painter.chevron(area, Pointing::Down, CHEVRON_STROKE, ink);
+            }
+
+            painter.text_in(content, Align2::LEFT_CENTER, text_style, &self.label, ink);
+        });
 
         response
     }

@@ -1233,6 +1233,39 @@ impl<'a> Ui<'a> {
         result
     }
 
+    /// The size to draw a pressed widget at, where 1 is its full size.
+    ///
+    /// Buttons give way a little while they are held, so that a press is felt. Everything gives way
+    /// by the same distance, however large it is.
+    ///
+    /// ```
+    /// # use pgui::prelude::*;
+    /// fn swatch(ui: &mut Ui<'_>, color: Color) -> Response {
+    ///     let response = ui.allocate(Vec2::new(32.0, 32.0), Sense::CLICK);
+    ///     let scale = ui.press_scale(&response);
+    ///
+    ///     let middle = response.rect.center();
+    ///     ui.painter().scaled(middle, scale, |painter| {
+    ///         painter.rect(response.rect, 6.0, color);
+    ///     });
+    ///
+    ///     response
+    /// }
+    /// ```
+    pub fn press_scale(&mut self, response: &Response) -> f32 {
+        /// The distance that the ends of a widget move, both together.
+        const DEPTH: f32 = 3.0;
+
+        /// The most that a small widget shrinks, as a share of its size.
+        const MOST: f32 = 0.07;
+
+        let id = response.id.with("press");
+        let held = self.ctx_mut().animate_bool(id, response.is_pointer_down_on);
+
+        let length = response.rect.w.max(response.rect.h).max(1.0);
+        1.0 - (DEPTH / length).min(MOST) * held
+    }
+
     /// Grows and fades the contents in when the window has just opened.
     ///
     /// ```

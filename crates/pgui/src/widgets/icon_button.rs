@@ -4,10 +4,10 @@ use crate::overlays::tooltip;
 use crate::style::Icon;
 use crate::style::theme::hovered;
 use crate::ui::visuals::LIFT_STRONG;
-use crate::ui::{Id, Response, Sense, Ui, Widget};
+use crate::ui::{Id, Painter, Response, Sense, Ui, Widget};
 use crate::widgets::button::{ButtonKind, SurfaceLook, paint_surface};
 use crate::widgets::progress::busy_turn;
-use crate::{Color, Vec2};
+use crate::{Color, Rect, Vec2};
 
 /// A square button that shows only an icon.
 ///
@@ -146,6 +146,44 @@ impl IconButton {
     }
 }
 
+impl IconButton {
+    /// Draws what is behind the icon, and returns the colour of the icon.
+    fn paint_surface(
+        &self,
+        painter: &mut Painter<'_>,
+        rect: Rect,
+        radius: f32,
+        hover: f32,
+        selected: f32,
+    ) -> Color {
+        let theme = *painter.theme();
+
+        if let Some(fill) = self.fill {
+            painter.rect(rect, radius, fill.mix(hovered(fill), hover));
+            return theme.contrasting_text(fill);
+        }
+
+        // A bare icon only gets a faint lift, lighter than the ghost button's control fill.
+        if self.kind == ButtonKind::Ghost && self.enabled {
+            painter.rect(rect, radius, theme.tint(LIFT_STRONG * hover.max(selected)));
+
+            let resting = self.tint.unwrap_or(theme.text_dim);
+            return resting.mix(theme.text, hover.max(selected));
+        }
+
+        let look = SurfaceLook {
+            kind: self.kind,
+            radius,
+            enabled: self.enabled,
+            hover,
+            selected,
+        };
+
+        let ink = paint_surface(painter, rect, look);
+        self.tint.unwrap_or(ink)
+    }
+}
+
 impl Widget for IconButton {
     fn ui(self, ui: &mut Ui<'_>) -> Response {
         let spacing = ui.style().spacing;
@@ -173,40 +211,23 @@ impl Widget for IconButton {
         let busy = ui.ctx_mut().animate_bool(id.with("busy"), self.busy);
 
         let rect = response.rect;
-        let mut painter = ui.painter();
-        let theme = *painter.theme();
-
-        let ink = if let Some(fill) = self.fill {
-            painter.rect(rect, radius, fill.mix(hovered(fill), hover));
-            theme.contrasting_text(fill)
-        } else if self.kind == ButtonKind::Ghost && self.enabled {
-            // A bare icon only gets a faint lift, lighter than the ghost button's control fill.
-            painter.rect(rect, radius, theme.tint(LIFT_STRONG * hover.max(selected)));
-
-            let resting = self.tint.unwrap_or(theme.text_dim);
-            resting.mix(theme.text, hover.max(selected))
+        let scale = if self.enabled {
+            ui.press_scale(&response)
         } else {
-            let look = SurfaceLook {
-                kind: self.kind,
-                radius,
-                enabled: self.enabled,
-                hover,
-                selected,
+            1.0
+        };
+
+        ui.painter().scaled(rect.center(), scale, |painter| {
+            let ink = self.paint_surface(painter, rect, radius, hover, selected);
+            let icon = rect.centered(icon_size, icon_size);
+            let ink = if self.fill.is_none() {
+                ink.mix(painter.accent(), busy)
+            } else {
+                ink
             };
 
-            let ink = paint_surface(&mut painter, rect, look);
-
-            self.tint.unwrap_or(ink)
-        };
-
-        let icon = rect.centered(icon_size, icon_size);
-        let ink = if self.fill.is_none() {
-            ink.mix(painter.accent(), busy)
-        } else {
-            ink
-        };
-
-        painter.rotated_icon(icon, self.icon, turns + self.turned, ink);
+            painter.rotated_icon(icon, self.icon, turns + self.turned, ink);
+        });
 
         if let Some(text) = &self.tooltip {
             tooltip(ui, &response, text);
