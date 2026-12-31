@@ -4,6 +4,7 @@ use pgui::prelude::*;
 
 use super::standing::{self, EMBLEM_GAP, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
+use crate::accounts::decay::Decay;
 use crate::accounts::games::RankedGame;
 use crate::accounts::{Account, Standing};
 use crate::screens::account_name::name_parts;
@@ -100,7 +101,7 @@ pub(super) fn show(
         show_picture(ui, view, account);
         show_name(ui, view, account);
         ui.add_space(NAME_GAP);
-        ui.add(details(view, account).align(Align::Center));
+        show_details(ui, view, account, Align::Center);
 
         if let Some(game) = view.ranked() {
             ui.add_space(RANK_GAP);
@@ -204,20 +205,47 @@ pub(super) fn shown_name(view: &LibraryView<'_>, account: &Account) -> Vec<Label
     name_parts(name, tag, TextStyle::Body)
 }
 
-/// The note of an account and when it was played last.
-pub(super) fn details(view: &LibraryView<'_>, account: &Account) -> Label {
-    let played = account.last_played_in(view.game).map_or_else(
-        || "Never played here".to_owned(),
-        |when| relative_time(when, view.now),
-    );
+/// Shows the note of an account and when it was played last, or that its rank is about to decay.
+pub(super) fn show_details(
+    ui: &mut Ui<'_>,
+    view: &LibraryView<'_>,
+    account: &Account,
+    align: Align,
+) {
+    let secondary = |text: String| Label::new(text).style(TextStyle::Secondary);
 
-    let text = if account.note.is_empty() {
-        played
+    let note = if account.note.is_empty() {
+        String::new()
     } else {
-        format!("{} · {played}", account.note)
+        format!("{} · ", account.note)
     };
 
-    Label::new(text).style(TextStyle::Secondary).dim()
+    let note = secondary(note).dim();
+    let played = account
+        .last_played_in(view.game)
+        .map(|when| relative_time(when, view.now));
+
+    let Some(decay) = view.decay_of(account) else {
+        let played = played.unwrap_or_else(|| "Never played here".to_owned());
+        ui.add(TextLine::new([note, secondary(played).dim()]).align(align));
+        return;
+    };
+
+    let warning = secondary(decay.label()).color(ui.theme().caution());
+    let line = ui.add(TextLine::new([note, warning]).align(align));
+
+    let mut hint = decay_hint(view, account, decay);
+    if let Some(played) = played {
+        hint = format!("Last played {played}. {hint}");
+    }
+
+    line.on_hover_text(ui, &hint);
+}
+
+/// What puts the decay of an account's rank off, or what it costs.
+pub(super) fn decay_hint(view: &LibraryView<'_>, account: &Account, decay: Decay) -> String {
+    view.ranked()
+        .map_or_default(|game| decay.hint(game, account.stats.main_rank(game).tier))
 }
 
 /// The rank, or what is missing to look it up.

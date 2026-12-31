@@ -2,9 +2,10 @@
 
 use pgui::prelude::*;
 
-use super::card::{EDIT_SIZE, show_edit_button, show_not_found, shown_name};
+use super::card::{EDIT_SIZE, decay_hint, show_edit_button, show_not_found, shown_name};
 use super::standing::{self, EMBLEM_BOX, LINE_GAP, RankSize};
 use super::{AccountAction, LibraryView, game_icon};
+use crate::accounts::decay::Decay;
 use crate::accounts::games::RankedGame;
 use crate::accounts::view::AccountSort;
 use crate::accounts::{Account, Standing};
@@ -77,8 +78,9 @@ fn region_width(ui: &Ui<'_>) -> f32 {
 
 fn played_width(ui: &Ui<'_>) -> f32 {
     longest_relative_times()
-        .iter()
-        .map(|text| ui.ctx().text_width(TextStyle::Secondary, text))
+        .into_iter()
+        .chain(Decay::labels())
+        .map(|text| ui.ctx().text_width(TextStyle::Secondary, &text))
         .fold(
             ui.ctx().text_width(TextStyle::Caption, "LAST PLAYED"),
             f32::max,
@@ -225,5 +227,21 @@ fn show_last_played(ui: &mut Ui<'_>, view: &LibraryView<'_>, account: &Account) 
         None => Label::new("Never").faint(),
     };
 
-    ui.add(label.style(TextStyle::Secondary));
+    let label = label.style(TextStyle::Secondary);
+    let Some(decay) = view.decay_of(account) else {
+        ui.add(label);
+        return;
+    };
+
+    let styles = [TextStyle::Secondary, TextStyle::Secondary];
+    ui.text_block(ui.available_width(), &styles, LINE_GAP, |ui| {
+        ui.add(label);
+
+        let warning = Label::new(decay.label())
+            .style(TextStyle::Secondary)
+            .color(ui.theme().caution());
+
+        let hint = decay_hint(view, account, decay);
+        ui.add(warning).on_hover_text(ui, &hint);
+    });
 }

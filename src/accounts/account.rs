@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+use crate::accounts::decay::Decay;
 use crate::accounts::games::{GAME_COUNT, Game, GameSet, RankedGame};
 use crate::accounts::region;
 use crate::accounts::stats::{AccountStats, RiotId, Tier};
@@ -167,6 +168,15 @@ impl Account {
         } else {
             Standing::LookingUp
         }
+    }
+
+    /// How the account's rank in `game` decays, if that is worth a warning.
+    pub(crate) fn decay(&self, game: RankedGame, now: i64) -> Option<Decay> {
+        if self.standing(game) != Standing::Ranked {
+            return None;
+        }
+
+        Decay::at(self.stats.safe_until(game), now)
     }
 
     /// The tier `game` shows, which is unranked for as long as nothing better is known.

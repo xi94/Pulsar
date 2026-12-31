@@ -19,6 +19,7 @@ pub(crate) use self::standing::{
     avatar, compact_rank_width, plain_avatar, show_compact_rank, show_small_rank,
     small_winged_avatar, tier_ringed_avatar,
 };
+use crate::accounts::decay::Decay;
 use crate::accounts::games::{Game, GameSet, RankedGame};
 use crate::accounts::view::{self, AccountSort, AccountView, regions_in, tiers_in};
 use crate::accounts::{Account, AccountId, Accounts};
@@ -71,6 +72,15 @@ impl LibraryView<'_> {
         } else {
             0
         }
+    }
+
+    /// How the account's rank decays, if that is worth a warning and the user wants to hear it.
+    fn decay_of(&self, account: &Account) -> Option<Decay> {
+        if !self.settings.look_up_ranks || !self.settings.warn_about_decay {
+            return None;
+        }
+
+        account.decay(self.ranked()?, self.now)
     }
 
     /// Whether profile pictures are framed by their rank. There are no frames for Valorant's.

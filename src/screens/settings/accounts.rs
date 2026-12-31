@@ -106,6 +106,17 @@ impl Options<'_, '_> {
             .shown(settings.look_up_ranks);
 
         page.toggle(levels, &mut settings.show_levels, defaults.show_levels);
+
+        let decay = OptionRow::new("Decay warnings")
+            .description("Estimates when Diamond and higher start losing LP.")
+            .keywords("decay inactive inactivity days lose lp points master challenger rank")
+            .shown(settings.look_up_ranks);
+
+        page.toggle(
+            decay,
+            &mut settings.warn_about_decay,
+            defaults.warn_about_decay,
+        );
     }
 
     fn show_login(&mut self, page: &mut OptionsUi<'_>) {

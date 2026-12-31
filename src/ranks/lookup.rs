@@ -67,7 +67,7 @@ impl Accounts {
 
         for &id in &concerned {
             if let Some(account) = self.get_mut(id) {
-                note(&mut account.stats, lookup.game, finding, now);
+                note(account, lookup.game, finding, now);
             }
         }
 
@@ -139,8 +139,8 @@ fn is_fresh(stats: &AccountStats, game: RankedGame, now: i64) -> bool {
 
 /// Replaces what is known about `game`. Valorant is looked up on its own, so neither touches the
 /// other.
-fn note(stats: &mut AccountStats, game: RankedGame, finding: &Finding, now: i64) {
-    let found = match finding {
+fn note(account: &mut Account, game: RankedGame, finding: &Finding, now: i64) {
+    let mut found = match finding {
         Finding::Player(found) => AccountStats {
             valorant: ValorantStats {
                 fetched_at: now,
@@ -164,20 +164,24 @@ fn note(stats: &mut AccountStats, game: RankedGame, finding: &Finding, now: i64)
     };
 
     if game == RankedGame::Valorant {
-        stats.valorant = found.valorant;
-    } else {
-        *stats = AccountStats {
-            valorant: std::mem::take(&mut stats.valorant),
-            ..found
-        };
+        account.stats.valorant = found.valorant;
+        return;
     }
+
+    found.follow_decay(&account.stats, |game| account.last_played_in(game), now);
+    account.stats = AccountStats {
+        valorant: std::mem::take(&mut account.stats.valorant),
+        ..found
+    };
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::accounts::AccountDetails;
+    use crate::accounts::decay::Decay;
     use crate::accounts::games::GameSet;
+    use crate::accounts::stats::Tier;
 
     const NOW: i64 = 1_800_000_000;
 
@@ -254,6 +258,43 @@ mod tests {
 
         assert!(!accounts.apply_finding(&league, &player(1), NOW));
         assert!(accounts.apply_finding(&lookups[0], &player(1), NOW));
+    }
+
+    #[test]
+    fn lookups_follow_how_long_a_rank_is_safe() {
+        const DAY: i64 = 24 * 60 * 60;
+
+        let diamond = |games| {
+            let mut stats = AccountStats::default();
+            stats.solo.tier = Tier::Diamond;
+            stats.solo.division = 2;
+            stats.solo.wins = games;
+            Finding::Player(Box::new(stats))
+        };
+
+        let mut accounts = Accounts::default();
+        let id = accounts
+            .add(Game::League, details("Ada#EUW", "EUW", &[Game::League]))
+            .expect("there is room");
+
+        let account = accounts.get_mut(id).expect("it was added");
+        account.last_played[Game::League.index()] = NOW - 25 * DAY;
+
+        let lookup = accounts.stale_lookups(NOW).remove(0);
+        let decay_at = |accounts: &Accounts, now| {
+            let account = accounts.get(id).expect("it was added");
+            account.decay(RankedGame::League, now)
+        };
+
+        accounts.apply_finding(&lookup, &diamond(80), NOW);
+        assert_eq!(decay_at(&accounts, NOW), Some(Decay::Ahead { days: 3 }));
+
+        accounts.apply_finding(&lookup, &diamond(81), NOW + DAY);
+        assert_eq!(decay_at(&accounts, NOW + DAY), None);
+        assert_eq!(
+            decay_at(&accounts, NOW + 6 * DAY),
+            Some(Decay::Ahead { days: 4 })
+        );
     }
 
     #[test]

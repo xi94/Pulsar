@@ -2,6 +2,7 @@
 
 mod account;
 mod collection;
+pub(crate) mod decay;
 pub(crate) mod draft;
 pub(crate) mod games;
 pub(crate) mod region;

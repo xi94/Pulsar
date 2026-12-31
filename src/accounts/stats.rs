@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::accounts::games::RankedGame;
+use crate::accounts::decay::{self, Before};
+use crate::accounts::games::{Game, RankedGame};
 
 const NAME_MAX_CHARACTERS: usize = 16;
 const TAG_MAX_CHARACTERS: usize = 5;
@@ -263,11 +264,17 @@ pub(crate) struct AccountStats {
     /// League's solo queue.
     pub(crate) solo: QueueRank,
 
+    /// When the solo queue rank starts to decay by estimate, in Unix seconds, or 0 for never.
+    pub(crate) solo_safe_until: i64,
+
     /// League's flex queue.
     pub(crate) flex: QueueRank,
 
     /// Teamfight Tactics.
     pub(crate) tft: QueueRank,
+
+    /// When the Teamfight Tactics rank starts to decay, as in `solo_safe_until`.
+    pub(crate) tft_safe_until: i64,
 
     /// Teamfight Tactics in pairs.
     pub(crate) double_up: QueueRank,
@@ -335,6 +342,41 @@ impl AccountStats {
             RankedGame::Tactics => &self.tft,
             RankedGame::Valorant => &self.valorant.rank,
         }
+    }
+
+    /// When the main rank in `game` starts to decay by estimate, in Unix seconds, or 0 for never.
+    pub(crate) fn safe_until(&self, game: RankedGame) -> i64 {
+        match game {
+            RankedGame::League => self.solo_safe_until,
+            RankedGame::Tactics => self.tft_safe_until,
+            RankedGame::Valorant => 0,
+        }
+    }
+
+    /// Estimates anew when the ranks start to decay, given the stats from `before`.
+    pub(crate) fn follow_decay(
+        &mut self,
+        before: &Self,
+        last_played: impl Fn(Game) -> Option<i64>,
+        now: i64,
+    ) {
+        let estimate = |stats: &Self, ranked, game| {
+            let before = Before {
+                rank: before.main_rank(ranked),
+                safe_until: before.safe_until(ranked),
+            };
+
+            decay::safe_until(
+                ranked,
+                before,
+                stats.main_rank(ranked),
+                last_played(game),
+                now,
+            )
+        };
+
+        self.solo_safe_until = estimate(self, RankedGame::League, Game::League);
+        self.tft_safe_until = estimate(self, RankedGame::Tactics, Game::Tactics);
     }
 }
 

@@ -177,6 +177,9 @@ pub(crate) struct Settings {
     /// Whether the levels of accounts are shown.
     pub(crate) show_levels: bool,
 
+    /// Whether accounts say when their rank is about to decay.
+    pub(crate) warn_about_decay: bool,
+
     /// The order of a game's list.
     #[serde(with = "format::choice")]
     pub(crate) account_sort: AccountSort,
@@ -317,6 +320,7 @@ impl Default for Settings {
             rank_border: RankBorder::Wings,
             rank_emblem: RankEmblem::Classic,
             show_levels: true,
+            warn_about_decay: true,
             account_sort: AccountSort::YourOrder,
             arrangement: Arrangement::Cards,
             riot_client_path: String::new(),

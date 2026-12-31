@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use riot_client::{Error, LeftToUser, Outcome, Step, StepState, Timeline};
 
 use crate::accounts::games::{Game, GameSet};
-use crate::accounts::stats::{QueueRank, Tier};
+use crate::accounts::stats::{AccountStats, QueueRank, Tier};
 use crate::accounts::{AccountDetails, Accounts, Secret};
 
 const MINUTE: i64 = 60;
@@ -32,7 +32,7 @@ const SAMPLES: [Sample; 14] = [
     sample(Game::League, "Quiet Comet#4412", "EUW", "Ranked duo", Some((Tier::Platinum, 1, 12, 96, 88)), 233, Some(26 * HOUR)),
     sample(Game::League, "Low Orbit#NA1", "NA", "Practice", Some((Tier::Gold, 3, 47, 40, 44)), 118, Some(4 * DAY)),
     sample(Game::League, "Halcyon#0007", "EUNE", "", None, 31, None),
-    sample(Game::League, "Red Giant#KR9", "KR", "Friends only", Some((Tier::Master, 1, 318, 301, 262)), 655, Some(12 * MINUTE)),
+    sample(Game::League, "Red Giant#KR9", "KR", "Friends only", Some((Tier::Master, 1, 318, 301, 262)), 655, Some(11 * DAY)),
     sample(Game::League, "Parallax#EUW2", "EUW", "Smurf", Some((Tier::Silver, 1, 88, 22, 17)), 64, Some(12 * DAY)),
     sample(Game::League, "Event Horizon#1999", "NA", "", Some((Tier::Bronze, 2, 5, 14, 19)), 47, Some(7 * HOUR)),
     sample(Game::League, "Kuiper#BELT", "OCE", "Tournament", Some((Tier::Emerald, 4, 0, 150, 141)), 301, Some(30 * HOUR)),
@@ -101,9 +101,8 @@ fn add(accounts: &mut Accounts, sample: &Sample, now: i64) -> bool {
         return false;
     };
 
-    if let Some(ago) = sample.played {
-        account.last_played[sample.game.index()] = now - ago;
-    }
+    let last_played = sample.played.map(|ago| now - ago);
+    account.last_played[sample.game.index()] = last_played.unwrap_or(0);
 
     let rank = sample.rank.map_or_else(QueueRank::default, |rank| {
         let (tier, division, lp, wins, losses) = rank;
@@ -131,6 +130,10 @@ fn add(accounts: &mut Accounts, sample: &Sample, now: i64) -> bool {
     } else {
         account.stats.solo = rank;
     }
+
+    account
+        .stats
+        .follow_decay(&AccountStats::default(), |_| last_played, now);
 
     true
 }
