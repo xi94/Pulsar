@@ -26,6 +26,18 @@ pub struct AvatarOrnament {
     pub below: f32,
 }
 
+impl AvatarOrnament {
+    /// The ornament while it is spread by `amount`, from 0 to 1.
+    fn opened(self, amount: f32) -> Self {
+        const GROWTH: f32 = 0.07;
+
+        Self {
+            width: self.width * (1.0 + GROWTH * amount),
+            ..self
+        }
+    }
+}
+
 /// A round picture of a person, with an optional badge, ring or ornament around it.
 ///
 /// Rings, badges and ornaments reach past the size of the avatar, so leave some room for them.
@@ -55,6 +67,7 @@ pub struct Avatar {
     ring: Option<Color>,
     ornament: Option<AvatarOrnament>,
     has_ornament_room: bool,
+    opened: f32,
     badge: Option<String>,
     is_framed: bool,
 }
@@ -69,6 +82,7 @@ impl Avatar {
             ring: None,
             ornament: None,
             has_ornament_room: false,
+            opened: 0.0,
             badge: None,
             is_framed: false,
         }
@@ -96,6 +110,15 @@ impl Avatar {
     /// Takes up the ornament's size as well, so that the two are centred as one.
     pub fn with_ornament_room(mut self) -> Self {
         self.has_ornament_room = true;
+        self
+    }
+
+    /// Spreads the ornament a little, from 0 for its usual size to 1.
+    ///
+    /// Pass how lit the card around the avatar is, and its wings open under the pointer. The avatar
+    /// takes up the same space either way.
+    pub fn opened(mut self, amount: f32) -> Self {
+        self.opened = amount;
         self
     }
 
@@ -144,8 +167,10 @@ impl Widget for Avatar {
             .painter()
             .snapped(face.translate(response.rect.origin() - room.origin()));
 
+        let ornament = self.ornament.map(|ornament| ornament.opened(self.opened));
+
         let mut painter = ui.painter();
-        if let Some(ornament) = self.ornament {
+        if let Some(ornament) = ornament {
             let area = ornament_area(face, ornament);
             painter.glow_backing(area, ornament.picture.id, 1.0, UvRect::FULL);
         }
@@ -173,7 +198,7 @@ impl Widget for Avatar {
             }
         });
 
-        if let Some(ornament) = self.ornament {
+        if let Some(ornament) = ornament {
             paint_ornament(&mut painter, face, ornament);
         }
 
@@ -317,6 +342,44 @@ mod tests {
                 assert!(alone.luminance() < theme.window.luminance(), "{kind:?}");
             }
         }
+    }
+
+    #[test]
+    fn an_opened_ornament_spreads_without_taking_more_room() {
+        let ornament = AvatarOrnament {
+            picture: Texture {
+                id: TextureId::from_raw(0),
+                width: 200,
+                height: 100,
+            },
+            width: 2.0,
+            center: 0.5,
+            above: 0.5,
+            below: 0.5,
+        };
+
+        let avatar = Avatar::new(None, 40.0)
+            .ornament(ornament)
+            .with_ornament_room();
+
+        let opened = avatar.clone().opened(1.0);
+        assert_eq!(opened.size(), avatar.size());
+
+        let right_edge = |avatar: Avatar| {
+            let mut ctx = Context::new();
+            ctx.run(RawInput::default(), |ui| {
+                ui.add(avatar);
+            });
+
+            // The ornament is the last thing it draws.
+            let vertices = ctx.draw_list().vertices();
+            let ornament = &vertices[vertices.len() - 4..];
+            ornament
+                .iter()
+                .fold(0.0, |right: f32, vertex| right.max(vertex.position[0]))
+        };
+
+        assert!(right_edge(opened) > right_edge(avatar) + 1.0);
     }
 
     #[test]
