@@ -36,7 +36,7 @@ pub(crate) fn of(settings: &Settings) -> Style {
         accent: settings.accent.into(),
         corner_roundness: settings.roundness,
         glass: Glass {
-            enabled: settings.glass,
+            kind: settings.glass,
             tint: settings.glass_tint,
             blur: settings.glass_blur,
         },

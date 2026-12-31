@@ -640,7 +640,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
 
                 painter.glass_tint(tile, radii, GlassSurface::Card);
                 painter.rect(tile, radius, lifted);
-                painter.outline(tile, radius, 1.0, theme.tint(hair));
+                painter.glass_edge(tile, radii, theme.tint(hair), hover);
             }
 
             Shape::Rows { .. } => {

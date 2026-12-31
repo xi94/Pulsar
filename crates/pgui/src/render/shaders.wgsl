@@ -13,6 +13,7 @@ struct Viewport {
 struct Effect {
     a: vec4f,
     b: vec4f,
+    c: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> viewport: Viewport;
@@ -552,6 +553,68 @@ fn fs_backdrop_blur(input: VertexOutput) -> @location(0) vec4f {
     var rgb = sample_blurred(input.position.xy / effect.a.xy, effect.a.zw);
     let luma = dot(rgb, vec3f(0.299, 0.587, 0.114));
     rgb = mix(vec3f(luma), rgb, 1.15) + (pixel_noise(input.position.xy) - 0.5) * (4.0 / 255.0);
+    return vec4f(saturate(rgb), input.color.a);
+}
+
+// Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
+// and the colours part a little on the way. The middle is flat and stays clear.
+//
+// effect.a as above, effect.b = (width, height, depth, tone) and effect.c = the corner radii, clockwise
+// from the top left, all in physical pixels
+@fragment
+fn fs_liquid_glass(input: VertexOutput) -> @location(0) vec4f {
+    const MAX_PULL = 2.6;
+    const MAX_PULL_SHARE = 0.9;
+    const DISPERSION = 0.07;
+    const SATURATION = 1.5;
+    const RIM_LIGHT = 0.032;
+    const RIM_GLINT = 0.112;
+    const LIGHT = vec2f(0.55, 0.835);
+
+    let size = effect.b.xy;
+    let depth = effect.b.z;
+    let tone = effect.b.w;
+
+    let local = (input.uv - 0.5) * size;
+    let half_size = size * 0.5;
+    let shorter_half = min(half_size.x, half_size.y);
+
+    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim is as round
+    // as it is wide, even in a sharp corner.
+    let left = select(effect.c.w, effect.c.x, local.y < 0.0);
+    let right = select(effect.c.z, effect.c.y, local.y < 0.0);
+    let corner = select(right, left, local.x < 0.0);
+    let bend = min(max(corner, depth), shorter_half);
+    let outward = max(abs(local) - half_size + bend, vec2f(0.0));
+    let reach = length(outward);
+    let normal = outward / max(reach, 0.0001) * sign(local);
+    let edge = saturate(1.0 + (min(reach, bend) - bend - 0.5) / depth);
+
+    // The surface falls off like a quarter of a circle. It ends half a pixel early, because the very
+    // end is so steep that the smallest rounding would move the picture by several pixels.
+    let slope = 1.0 - sqrt(max(1.0 - edge * edge, 0.0));
+    let pull = -normal * slope * min(depth * MAX_PULL, shorter_half * MAX_PULL_SHARE);
+
+    let pixel = input.position.xy;
+    let red = sample_blurred((pixel + pull * (1.0 - DISPERSION)) / effect.a.xy, effect.a.zw).r;
+    let green = sample_blurred((pixel + pull) / effect.a.xy, effect.a.zw).g;
+    let blue = sample_blurred((pixel + pull * (1.0 + DISPERSION)) / effect.a.xy, effect.a.zw).b;
+
+    var rgb = vec3f(red, green, blue);
+    let luma = dot(rgb, vec3f(0.299, 0.587, 0.114));
+    rgb = saturate(mix(vec3f(luma), rgb, SATURATION));
+
+    // Darkens what is bright for light text, or brightens what is dark for dark text.
+    if (tone >= 0.0) {
+        rgb = rgb / (1.0 + tone * luma);
+    } else {
+        rgb = 1.0 - (1.0 - rgb) / (1.0 - tone * (1.0 - luma));
+    }
+
+    let facing = dot(normal, LIGHT);
+    rgb += slope * (RIM_LIGHT + RIM_GLINT * facing * facing);
+    rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
+
     return vec4f(saturate(rgb), input.color.a);
 }
 

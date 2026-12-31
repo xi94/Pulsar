@@ -397,6 +397,21 @@ impl CornerRadii {
         }
     }
 
+    /// The radii of a line this far around something that has these. Sharp corners stay sharp.
+    #[must_use]
+    pub fn outset(self, distance: f32) -> Self {
+        let around = |radius: f32| {
+            if radius > 0.0 { radius + distance } else { 0.0 }
+        };
+
+        Self {
+            top_left: around(self.top_left),
+            top_right: around(self.top_right),
+            bottom_right: around(self.bottom_right),
+            bottom_left: around(self.bottom_left),
+        }
+    }
+
     /// Whether no corner is rounded.
     pub fn is_square(self) -> bool {
         self.top_left <= 0.0

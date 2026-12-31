@@ -6,7 +6,7 @@
 
 use crate::color::to_alpha;
 use crate::geometry::lerp;
-use crate::style::GlassSurface;
+use crate::style::{GlassKind, GlassSurface};
 use crate::ui::Painter;
 use crate::{Color, CornerRadii, Gradient, Rect, Vec2};
 
@@ -42,7 +42,7 @@ pub fn quiet_surface(painter: &mut Painter<'_>, rect: Rect, radius: f32, lit: f3
     painter.control_shadow(rect, radius, 1.0);
     painter.glass(rect, radii, GlassSurface::Soft);
     painter.rect_with_radii(rect, radii, theme.control.faded_by(lit));
-    painter.outline_with_radii(rect, radii, 1.0, theme.tint(HAIR_STRONG));
+    painter.glass_edge(rect, radii, theme.tint(HAIR_STRONG), lit);
 }
 
 /// The look of a [`field_surface`].
@@ -114,11 +114,18 @@ pub fn field_surface(
         painter.rect_with_radii(rect, radii, theme.field);
     }
 
-    let edge = theme
-        .tint(hair)
-        .mix_with_alpha(ring.faded_by(ring_share), lit);
+    let ring = ring.faded_by(ring_share);
+    let ring_width = lerp(1.0, ring_width, lit);
 
-    painter.outline_with_radii(rect, radii, lerp(1.0, ring_width, lit), edge);
+    // The light on liquid glass is no line that could turn into the ring, so the ring covers it.
+    if look == FieldLook::Toolbar && painter.style().glass.kind == GlassKind::Liquid {
+        painter.glass_edge(rect, radii, ring, state.hover);
+        painter.outline_with_radii(rect, radii, ring_width, ring.faded_by(lit));
+        return;
+    }
+
+    let edge = theme.tint(hair).mix_with_alpha(ring, lit);
+    painter.outline_with_radii(rect, radii, ring_width, edge);
 }
 
 /// A card: glass that lets the most of the background through, and a hairline that firms on hover.
@@ -135,7 +142,12 @@ pub fn card_face(painter: &mut Painter<'_>, rect: Rect, radius: f32, hover: f32)
     let radii = painter.radii(radius);
 
     painter.glass_tint(rect, radii, GlassSurface::Card);
-    painter.outline_with_radii(rect, radii, 1.0, theme.tint(lerp(HAIR, HAIR_STRONG, hover)));
+    painter.glass_edge(
+        rect,
+        radii,
+        theme.tint(lerp(HAIR, HAIR_STRONG, hover)),
+        hover,
+    );
 }
 
 /// A menu, dropdown list or popup: a shadow, blurred glass and a framed edge.

@@ -12,7 +12,7 @@ use std::f32::consts::{SQRT_2, TAU};
 use crate::color::to_alpha;
 use crate::geometry::CornerRadii;
 use crate::graphics::{BackgroundStyle, DrawList, Gradient, TextureId, UvRect};
-use crate::style::{Glass, GlassSurface, Icon, Style, TextStyle, Theme};
+use crate::style::{GlassKind, GlassSurface, Icon, Style, TextStyle, Theme};
 use crate::text::FontSample;
 use crate::ui::context::PaintParts;
 use crate::ui::{Align2, Context, Layer, visuals};
@@ -341,6 +341,14 @@ impl<'a> Painter<'a> {
     }
 
     fn dropped_shadow(&mut self, rect: Rect, radius: f32, drop: f32, blur: f32, share: f32) {
+        // Clear glass shows the shadow underneath it, where a full one looks like dirt.
+        const SHARE_UNDER_LIQUID: f32 = 0.4;
+
+        let share = match self.style().glass.kind {
+            GlassKind::Liquid => share * SHARE_UNDER_LIQUID,
+            GlassKind::Off | GlassKind::Frosted => share,
+        };
+
         let shadow = self.theme().shadow.with_alpha(to_alpha(share));
         self.shadow(rect.translate(Vec2::new(0.0, drop)), radius, blur, shadow);
     }
@@ -394,8 +402,8 @@ impl<'a> Painter<'a> {
 
     // ---- Glass ----------------------------------------------------------------------------------
 
-    /// A frosted-glass surface: what is behind it, blurred, under a tint of the popup colour. Falls
-    /// back to a solid surface when glass is off or unsupported.
+    /// A glass surface: what is behind it, blurred, under a tint of the popup colour. It is solid
+    /// while glass is turned off.
     pub fn glass(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
         self.glass_blur(rect, radii, surface);
         self.glass_tint(rect, radii, surface);
@@ -410,8 +418,13 @@ impl<'a> Painter<'a> {
         let corner = radii.top_left.max(radii.top_right);
 
         self.glass(rect, radii, surface);
-        self.hline(rect.x + corner, rect.right() - corner, rect.y + 1.0, SHINE);
-        self.outline_with_radii(rect, radii, 1.0, border);
+
+        // The edge of liquid glass catches the light by itself.
+        if self.style().glass.kind != GlassKind::Liquid {
+            self.hline(rect.x + corner, rect.right() - corner, rect.y + 1.0, SHINE);
+        }
+
+        self.glass_edge(rect, radii, border, 0.0);
     }
 
     /// A small glass control with a thin rim, brighter the more it is `lit`.
@@ -427,7 +440,66 @@ impl<'a> Painter<'a> {
 
         self.glass(rect, radii, GlassSurface::Soft);
         self.rect_with_radii(rect, radii, text.faded_by(visuals::POPUP_ROW_LIFT * lit));
-        self.outline_with_radii(rect, radii, 1.0, rim);
+        self.glass_edge(rect, radii, rim, lit);
+    }
+
+    /// The edge of a glass surface: a thin `line`, or the light that liquid glass catches at two of
+    /// its corners. That light gets brighter the more the surface is `lit`.
+    pub fn glass_edge(&mut self, rect: Rect, radii: CornerRadii, line: Color, lit: f32) {
+        if self.style().glass.kind == GlassKind::Liquid {
+            self.lit_edge(rect, radii, lit);
+        } else {
+            self.outline_with_radii(rect, radii, 1.0, line);
+        }
+    }
+
+    /// Light that falls on the edge of liquid glass from the top left, and leaves it at the bottom
+    /// right.
+    fn lit_edge(&mut self, rect: Rect, radii: CornerRadii, lit: f32) {
+        const THICKNESS: f32 = 1.2;
+
+        /// How bright the edge is away from the light and right in it. White needs more to show on
+        /// a light theme.
+        const ON_DARK: (f32, f32) = (0.1, 0.62);
+        const ON_LIGHT: (f32, f32) = (0.45, 1.0);
+
+        /// How much brighter both get when the surface is lit.
+        const LIFT: (f32, f32) = (0.1, 0.2);
+
+        /// How closely the light gathers at the corners.
+        const FALLOFF: f32 = 1.6;
+
+        /// How bright the corner is where the light leaves, next to the one it falls on.
+        const FAR_SHARE: f32 = 0.62;
+
+        /// The line around the glass on light themes, where white light alone has no contrast.
+        const CONTOUR: f32 = 0.14;
+
+        let theme = *self.theme();
+        let (faint, bright) = if theme.is_light() { ON_LIGHT } else { ON_DARK };
+
+        let white = |share: f32| Color::WHITE.with_alpha(to_alpha(share.min(1.0)));
+        let faint = self.fade(white(faint + LIFT.0 * lit));
+        let bright = self.fade(white(bright + LIFT.1 * lit));
+
+        if theme.is_light() {
+            let around = rect.outset(1.0);
+            self.outline_with_radii(around, radii.outset(1.0), 1.0, theme.tint(CONTOUR));
+        }
+
+        self.list()
+            .add_shaded_outline(rect, radii, THICKNESS, |place| {
+                // From -1 at the top left to 1 at the bottom right.
+                let along = place.x + place.y - 1.0;
+                let share = along.abs().min(1.0).powf(FALLOFF);
+                let share = if along > 0.0 {
+                    share * FAR_SHARE
+                } else {
+                    share
+                };
+
+                faint.mix_with_alpha(bright, share)
+            });
     }
 
     /// Dims and blurs everything behind a dialog, by `amount`.
@@ -438,7 +510,7 @@ impl<'a> Painter<'a> {
         let scrim = self.theme().scrim;
         let share = if glass.blurs() {
             let alpha = to_alpha(self.opacity * amount);
-            let spread = GlassSurface::Backdrop.spread() * glass.blur_scale();
+            let spread = glass.spread(GlassSurface::Backdrop);
             self.list()
                 .add_blurred_backdrop(rect, CornerRadii::SQUARE, spread, alpha);
 
@@ -454,26 +526,28 @@ impl<'a> Painter<'a> {
     /// comes on top.
     pub fn glass_blur(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
         let glass = self.style().glass;
-        if glass.blurs() {
-            let alpha = to_alpha(self.opacity);
-            self.list().add_blurred_backdrop(
-                rect,
-                radii,
-                surface.spread() * glass.blur_scale(),
-                alpha,
-            );
+        let alpha = to_alpha(self.opacity);
+
+        match glass.kind {
+            GlassKind::Off => {}
+
+            GlassKind::Frosted => {
+                if glass.blurs() {
+                    self.list()
+                        .add_blurred_backdrop(rect, radii, glass.spread(surface), alpha);
+                }
+            }
+
+            GlassKind::Liquid => {
+                let lens = glass.lens(surface, self.theme().is_light());
+                self.list().add_liquid_glass(rect, radii, lens, alpha);
+            }
         }
     }
 
     /// Tints a glass surface. It is solid while glass is turned off.
     pub fn glass_tint(&mut self, rect: Rect, radii: CornerRadii, surface: GlassSurface) {
-        let glass = self.style().glass;
-        let alpha = if glass.enabled {
-            glass_tint_alpha(surface, glass.tint.clamp(0.0, 1.0))
-        } else {
-            255
-        };
-
+        let alpha = to_alpha(self.style().glass.opacity(surface));
         let color = self.theme().popup.with_alpha(alpha);
         self.rect_with_radii(rect, radii, color);
     }
@@ -1076,12 +1150,6 @@ fn glyph_stroke(size: f32) -> f32 {
     const MIN: f32 = 1.25;
 
     (size * SHARE).max(MIN)
-}
-
-/// The tint opacity of a glass `surface` at the user's `tint` setting.
-fn glass_tint_alpha(surface: GlassSurface, tint: f32) -> u8 {
-    let clear = (1.0 - surface.tint()) * (1.0 - tint) / (1.0 - Glass::DESIGNED_TINT);
-    to_alpha((1.0 - clear).clamp(0.0, 1.0))
 }
 
 impl std::fmt::Debug for Painter<'_> {

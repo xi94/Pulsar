@@ -6,12 +6,13 @@
 //! one. The renderer then uploads both buffers once and issues one indexed draw per command.
 //!
 //! Rounded shapes are tessellated into triangle fans and smoothed by the renderer's 4×
-//! multisampling. Soft shadows and frosted glass are evaluated per pixel by dedicated shaders
+//! multisampling. Soft shadows and glass are evaluated per pixel by dedicated shaders
 //! instead, because no amount of tessellation produces a Gaussian edge.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
+use crate::geometry::lerp;
 use crate::graphics::texture::TextureId;
 use crate::{Color, CornerRadii, Rect, Vec2, choices};
 
@@ -63,13 +64,16 @@ pub enum ShaderKind {
 
     /// A blurred copy of everything drawn so far, clipped to a rounded rectangle: frosted glass.
     BackdropBlur,
+
+    /// The same with a rim that bends the picture and catches the light: liquid glass.
+    LiquidGlass,
 }
 
 impl ShaderKind {
     /// Whether commands of this kind carry [`RoundedBoxParams`] that must match for two commands to
     /// merge.
     fn uses_rounded_box(self) -> bool {
-        matches!(self, Self::Shadow | Self::BackdropBlur)
+        matches!(self, Self::Shadow | Self::BackdropBlur | Self::LiquidGlass)
     }
 }
 
@@ -107,13 +111,49 @@ impl BackgroundStyle {
     }
 }
 
+/// What liquid glass does to the picture behind it.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Lens {
+    /// The blur as a Gaussian sigma in logical pixels.
+    pub spread: f32,
+
+    /// The width of the rim that bends the picture, in logical pixels.
+    pub depth: f32,
+
+    /// How much the glass evens out what is behind it, so that text on it stays readable. Above 0
+    /// it darkens what is bright, for light text, and below 0 it brightens what is dark. It has to
+    /// be greater than -1.
+    pub tone: f32,
+}
+
+/// The outline of a [`Lens`], as large as it is in the window.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct LensShape {
+    /// The radius of every corner, clockwise from the top left.
+    pub radii: [f32; 4],
+
+    /// The width of the rim that bends the picture.
+    pub depth: f32,
+
+    /// The [tone](Lens::tone) of the lens.
+    pub tone: f32,
+}
+
+impl LensShape {
+    const NONE: Self = Self {
+        radii: [0.0; 4],
+        depth: 0.0,
+        tone: 0.0,
+    };
+}
+
 /// Per-command parameters for the shadow, glass and backdrop shaders.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RoundedBoxParams {
-    /// Width of the quad the shadow is drawn on, including its blur.
+    /// Width of the quad the shadow is drawn on, including its blur, or of the liquid glass.
     pub quad_width: f32,
 
-    /// Height of the quad the shadow is drawn on, including its blur.
+    /// Height of the quad the shadow is drawn on, including its blur, or of the liquid glass.
     pub quad_height: f32,
 
     /// Corner radius of the shape casting the shadow.
@@ -134,6 +174,9 @@ pub struct RoundedBoxParams {
     /// Whether this is a sample of a pattern, which looks the same whatever size the window's own
     /// pattern has.
     pub is_swatch: bool,
+
+    /// The lens of liquid glass.
+    pub lens: LensShape,
 }
 
 impl RoundedBoxParams {
@@ -147,6 +190,7 @@ impl RoundedBoxParams {
             backdrop_scale: scale,
             pattern_shown,
             is_swatch: false,
+            lens: LensShape::NONE,
         }
     }
 
@@ -910,7 +954,30 @@ impl DrawList {
         }
 
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
-        self.push_rounded_ring(rect, radii, thickness, color.to_packed());
+        self.push_rounded_ring(rect, radii, thickness, 1, |_| color.to_packed());
+    }
+
+    /// A rounded outline drawn inside `rect` whose colour changes on the way round. `color_at` gets
+    /// a place from (0, 0) at the top left to (1, 1) at the bottom right.
+    pub fn add_shaded_outline(
+        &mut self,
+        rect: Rect,
+        radii: CornerRadii,
+        thickness: f32,
+        color_at: impl Fn(Vec2) -> Color,
+    ) {
+        /// The colour blends evenly along each piece of a side, so there have to be a few of them.
+        const PIECES: usize = 12;
+
+        if thickness <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
+            return;
+        }
+
+        self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
+        self.push_rounded_ring(rect, radii, thickness, PIECES, |point| {
+            let place = Vec2::new((point.x - rect.x) / rect.w, (point.y - rect.y) / rect.h);
+            color_at(place).to_packed()
+        });
     }
 
     /// Dashes just inside the edge of a rounded rectangle, stretched slightly so a whole number of
@@ -1169,6 +1236,39 @@ impl DrawList {
         self.push_rounded(rect, radii, UvRect::FULL, tint.to_packed());
     }
 
+    /// Liquid glass: a copy of everything drawn so far, seen through a `lens` of this shape.
+    pub fn add_liquid_glass(&mut self, rect: Rect, radii: CornerRadii, lens: Lens, alpha: u8) {
+        /// The most of a pane that its rim takes on each side. Some of the middle has to stay.
+        const MAX_RIM_SHARE: f32 = 0.45;
+
+        let shorter_side = rect.w.min(rect.h);
+        if alpha == 0 || lens.depth <= 0.0 || shorter_side <= 0.0 {
+            return;
+        }
+
+        let scale = self.transform.factor;
+        let shape = LensShape {
+            radii: radii
+                .to_array()
+                .map(|radius| radius.min(shorter_side * 0.5) * scale),
+            depth: lens.depth.min(shorter_side * MAX_RIM_SHARE) * scale,
+            tone: lens.tone,
+        };
+
+        let params = RoundedBoxParams {
+            quad_width: rect.w * scale,
+            quad_height: rect.h * scale,
+            edge_width: lens.spread,
+            lens: shape,
+            ..RoundedBoxParams::default()
+        };
+
+        let tint = Color::rgba(255, 255, 255, alpha);
+        self.note_cover(rect, tint);
+        self.target(ShaderKind::LiquidGlass, None, params);
+        self.push_rounded(rect, radii, UvRect::FULL, tint.to_packed());
+    }
+
     /// The saturation and value square of a colour picker for `hue_degrees`.
     pub fn add_color_picker_square(
         &mut self,
@@ -1395,21 +1495,13 @@ impl DrawList {
         color_at: impl Fn(Vec2) -> u32,
     ) {
         let largest = rect.w.min(rect.h) * 0.5;
-        let radius = radii.to_array().map(|radius| radius.min(largest));
-        let centers = [
-            Vec2::new(rect.x + radius[0], rect.y + radius[0]),
-            Vec2::new(rect.right() - radius[1], rect.y + radius[1]),
-            Vec2::new(rect.right() - radius[2], rect.bottom() - radius[2]),
-            Vec2::new(rect.x + radius[3], rect.bottom() - radius[3]),
-        ];
+        let radii = radii.to_array().map(|radius| radius.min(largest));
 
         let center_vertex = self.vertices.len() as u32;
         let center = rect.center();
         self.push_vertex(center, uv.at(rect, center), color_at(center));
 
-        for (index, direction) in corner_arc_directions().iter().enumerate() {
-            let corner = index / POINTS_PER_CORNER;
-            let point = centers[corner] + *direction * radius[corner];
+        for point in rounded_points(rect, radii) {
             self.push_vertex(point, uv.at(rect, point), color_at(point));
         }
 
@@ -1423,41 +1515,47 @@ impl DrawList {
         }
     }
 
-    /// The band between a rounded rectangle and the same shape inset by `thickness`.
-    fn push_rounded_ring(&mut self, rect: Rect, radii: CornerRadii, thickness: f32, color: u32) {
+    /// The band between a rounded rectangle and the same shape inset by `thickness`. Its straight
+    /// sides are made of `pieces` each.
+    fn push_rounded_ring(
+        &mut self,
+        rect: Rect,
+        radii: CornerRadii,
+        thickness: f32,
+        pieces: usize,
+        color_at: impl Fn(Vec2) -> u32,
+    ) {
         let inner = rect.inset(thickness);
         let outer_largest = rect.w.min(rect.h) * 0.5;
         let inner_largest = (inner.w.min(inner.h) * 0.5).max(0.0);
-        let corners = radii.to_array();
+
+        let outer_radii = radii.to_array().map(|radius| radius.min(outer_largest));
+        let inner_radii = radii
+            .to_array()
+            .map(|radius| (radius - thickness).clamp(0.0, inner_largest));
+
         let first = self.vertices.len() as u32;
 
-        for (bounds, outer) in [(rect, true), (inner, false)] {
-            for (index, direction) in corner_arc_directions().iter().enumerate() {
-                let corner = index / POINTS_PER_CORNER;
-                let radius = if outer {
-                    corners[corner].min(outer_largest)
-                } else {
-                    (corners[corner] - thickness).clamp(0.0, inner_largest)
-                };
+        for (bounds, radii) in [(rect, outer_radii), (inner, inner_radii)] {
+            let points = rounded_points(bounds, radii);
 
-                let center = Vec2::new(
-                    if corner == 0 || corner == 3 {
-                        bounds.x + radius
-                    } else {
-                        bounds.right() - radius
-                    },
-                    if corner < 2 {
-                        bounds.y + radius
-                    } else {
-                        bounds.bottom() - radius
-                    },
-                );
+            for (index, &point) in points.iter().enumerate() {
+                self.push_vertex(point, [0.0, 0.0], color_at(point));
 
-                self.push_vertex(center + *direction * radius, [0.0, 0.0], color);
+                let ends_corner = (index + 1).is_multiple_of(POINTS_PER_CORNER);
+                if !ends_corner {
+                    continue;
+                }
+
+                let next = points[(index + 1) % ROUNDED_POINT_COUNT];
+                for piece in 1..pieces {
+                    let point = lerp(point, next, piece as f32 / pieces as f32);
+                    self.push_vertex(point, [0.0, 0.0], color_at(point));
+                }
             }
         }
 
-        let count = ROUNDED_POINT_COUNT as u32;
+        let count = (ROUNDED_POINT_COUNT + 4 * (pieces - 1)) as u32;
         for index in 0..count {
             let next = (index + 1) % count;
             self.indices.extend_from_slice(&[
@@ -1470,6 +1568,26 @@ impl DrawList {
             ]);
         }
     }
+}
+
+/// The points around a rounded rectangle, clockwise from the top-left corner's leftmost point.
+fn rounded_points(bounds: Rect, radii: [f32; 4]) -> [Vec2; ROUNDED_POINT_COUNT] {
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let centers = [
+        Vec2::new(bounds.x + top_left, bounds.y + top_left),
+        Vec2::new(bounds.right() - top_right, bounds.y + top_right),
+        Vec2::new(
+            bounds.right() - bottom_right,
+            bounds.bottom() - bottom_right,
+        ),
+        Vec2::new(bounds.x + bottom_left, bounds.bottom() - bottom_left),
+    ];
+
+    let directions = corner_arc_directions();
+    std::array::from_fn(|index| {
+        let corner = index / POINTS_PER_CORNER;
+        centers[corner] + directions[index] * radii[corner]
+    })
 }
 
 /// Unit vectors around a rounded rectangle, clockwise from the top-left corner's leftmost point.
@@ -1704,6 +1822,88 @@ mod tests {
         });
 
         assert_eq!(list.commands().len(), 2);
+    }
+
+    #[test]
+    fn panes_of_liquid_glass_only_merge_when_they_are_equally_large() {
+        let lens = Lens {
+            spread: 3.0,
+            depth: 20.0,
+            tone: 0.0,
+        };
+
+        let list = finished(|list| {
+            for area in [
+                Rect::new(0.0, 0.0, 200.0, 100.0),
+                Rect::new(220.0, 0.0, 200.0, 100.0),
+                Rect::new(0.0, 120.0, 300.0, 100.0),
+            ] {
+                list.add_liquid_glass(area, CornerRadii::all(8.0), lens, 255);
+            }
+        });
+
+        let depths: Vec<_> = list
+            .commands()
+            .iter()
+            .map(|command| command.rounded_box.lens.depth)
+            .collect();
+
+        assert_eq!(depths, [20.0, 20.0]);
+    }
+
+    #[test]
+    fn a_lens_fits_into_a_small_pane_and_grows_with_it() {
+        let lens = Lens {
+            spread: 3.0,
+            depth: 20.0,
+            tone: 0.0,
+        };
+
+        let list = finished(|list| {
+            list.push_scale(Vec2::ZERO, 2.0);
+            list.add_liquid_glass(
+                Rect::new(0.0, 0.0, 80.0, 20.0),
+                CornerRadii::all(50.0),
+                lens,
+                255,
+            );
+
+            list.pop_scale();
+        });
+
+        let params = list.commands()[0].rounded_box;
+
+        assert_eq!((params.quad_width, params.quad_height), (160.0, 40.0));
+        assert_eq!(params.lens.radii, [20.0; 4]);
+        assert!(params.lens.depth < 20.0, "both rims have room");
+    }
+
+    #[test]
+    fn a_shaded_outline_changes_its_color_along_the_sides() {
+        let area = Rect::new(10.0, 20.0, 100.0, 50.0);
+
+        let list = finished(|list| {
+            list.add_shaded_outline(area, CornerRadii::SQUARE, 1.0, |place| {
+                let is_middle = (place.x - 0.5).abs() < 0.01;
+                if is_middle {
+                    Color::WHITE
+                } else {
+                    Color::BLACK
+                }
+            });
+        });
+
+        let color_at = |x: f32, y: f32| {
+            let mut corners = list.vertices().iter();
+            corners
+                .find(|vertex| vertex.position == [x, y])
+                .map(|vertex| vertex.color)
+        };
+
+        assert_eq!(color_at(10.0, 20.0), Some(Color::BLACK.to_packed()));
+        assert_eq!(color_at(60.0, 20.0), Some(Color::WHITE.to_packed()));
+        assert_eq!(color_at(60.0, 70.0), Some(Color::WHITE.to_packed()));
+        assert_eq!(color_at(110.0, 70.0), Some(Color::BLACK.to_packed()));
     }
 
     #[test]

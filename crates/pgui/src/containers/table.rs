@@ -267,7 +267,7 @@ where
             let radii = painter.radii(radius);
 
             painter.glass(frame, radii, GlassSurface::Card);
-            painter.outline(frame, radius, 1.0, theme.tint(HAIR));
+            painter.glass_edge(frame, radii, theme.tint(HAIR), 0.0);
         });
 
         ui.advance_past(page);

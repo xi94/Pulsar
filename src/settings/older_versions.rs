@@ -1,6 +1,6 @@
 //! Bringing settings up to date that an older version of Pulsar wrote.
 
-use pgui::{BackgroundStyle, Choice as _, ThemeKind};
+use pgui::{BackgroundStyle, Choice as _, GlassKind, ThemeKind};
 use serde_json::{Map, Value};
 
 use super::{CustomTheme, Rgba, Weather, WeatherLook};
@@ -44,6 +44,12 @@ fn migrate_switches(values: &mut Map<String, Value>) {
         values
             .entry("weather")
             .or_insert_with(|| Value::from(Weather::Snow.id()));
+    }
+
+    if values.remove("glass") == Some(Value::Bool(false)) {
+        values
+            .entry("glass_style")
+            .or_insert_with(|| Value::from(GlassKind::Off.id()));
     }
 }
 
@@ -176,6 +182,22 @@ mod tests {
 
         let other_theme = read(r#"{"theme": "nord", "accent_color": [203, 166, 247, 255]}"#);
         assert_eq!(other_theme.accent, FORMER_DARK_ACCENTS[0]);
+    }
+
+    #[test]
+    fn the_former_switch_for_glass_still_counts() {
+        let glass = |json: &str| read(json).glass;
+
+        assert_eq!(glass(r#"{"glass": false}"#), GlassKind::Off);
+        assert_eq!(glass(r#"{"glass": true}"#), GlassKind::Frosted);
+        assert_eq!(glass("{}"), GlassKind::Frosted);
+
+        let newer_value_wins = glass(r#"{"glass": false, "glass_style": "liquid"}"#);
+        assert_eq!(newer_value_wins, GlassKind::Liquid);
+
+        let saved = serde_json::to_value(read(r#"{"glass": false}"#)).expect("encode");
+        assert_eq!(saved["glass_style"], "off");
+        assert!(saved.get("glass").is_none(), "it is saved as a choice");
     }
 
     #[test]

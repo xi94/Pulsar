@@ -167,6 +167,7 @@ pub(super) struct Pipelines {
     shadow: wgpu::RenderPipeline,
     backdrop: wgpu::RenderPipeline,
     backdrop_blur: wgpu::RenderPipeline,
+    liquid_glass: wgpu::RenderPipeline,
 
     snow: wgpu::RenderPipeline,
     rain: wgpu::RenderPipeline,
@@ -217,6 +218,7 @@ impl Pipelines {
             shadow: pipeline(shape("fs_shadow")),
             backdrop: pipeline(shape("fs_backdrop")),
             backdrop_blur: pipeline(shape("fs_backdrop_blur")),
+            liquid_glass: pipeline(shape("fs_liquid_glass")),
 
             snow: pipeline(weather("fs_snow")),
             rain: pipeline(weather("fs_rain")),
@@ -239,6 +241,7 @@ impl Pipelines {
             ShaderKind::Shadow => &self.shadow,
             ShaderKind::Backdrop => &self.backdrop,
             ShaderKind::BackdropBlur => &self.backdrop_blur,
+            ShaderKind::LiquidGlass => &self.liquid_glass,
         }
     }
 

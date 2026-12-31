@@ -120,6 +120,7 @@ pub(super) struct Pipelines {
     shadow: vk::Pipeline,
     backdrop: vk::Pipeline,
     backdrop_blur: vk::Pipeline,
+    liquid_glass: vk::Pipeline,
 
     snow: vk::Pipeline,
     rain: vk::Pipeline,
@@ -161,6 +162,7 @@ impl Pipelines {
             shadow: pipeline(shape(c"fs_shadow"))?,
             backdrop: pipeline(shape(c"fs_backdrop"))?,
             backdrop_blur: pipeline(shape(c"fs_backdrop_blur"))?,
+            liquid_glass: pipeline(shape(c"fs_liquid_glass"))?,
 
             snow: pipeline(weather(c"fs_snow"))?,
             rain: pipeline(weather(c"fs_rain"))?,
@@ -189,6 +191,7 @@ impl Pipelines {
             ShaderKind::Shadow => self.shadow,
             ShaderKind::Backdrop => self.backdrop,
             ShaderKind::BackdropBlur => self.backdrop_blur,
+            ShaderKind::LiquidGlass => self.liquid_glass,
         }
     }
 
@@ -209,6 +212,7 @@ impl Drop for Pipelines {
             self.shadow,
             self.backdrop,
             self.backdrop_blur,
+            self.liquid_glass,
             self.snow,
             self.rain,
             self.halve,

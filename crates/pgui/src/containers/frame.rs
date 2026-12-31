@@ -245,7 +245,7 @@ impl Frame {
                 let theme = *painter.theme();
                 let radii = painter.radii(radius);
                 painter.glass(rect, radii, surface);
-                painter.outline_with_radii(rect, radii, 1.0, theme.tint(visuals::HAIR));
+                painter.glass_edge(rect, radii, theme.tint(visuals::HAIR), 0.0);
             }
             FrameFill::Popup => visuals::popup_surface(painter, rect, radius, 1.0),
             FrameFill::Rail => {

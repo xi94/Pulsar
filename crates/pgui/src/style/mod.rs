@@ -10,7 +10,8 @@ pub mod theme;
 pub use icons::Icon;
 pub use theme::{Theme, ThemeColor, ThemeFamily, ThemeKind};
 
-use crate::graphics::BackgroundStyle;
+use crate::geometry::lerp;
+use crate::graphics::{BackgroundStyle, Lens};
 use crate::text::{Font, FontSizes, Fonts};
 use crate::weather::Weather;
 use crate::{Color, choices};
@@ -24,7 +25,7 @@ pub struct Style {
     /// The user's corner preference: 0 is square, 1 the designed radius, up to about 1.5.
     pub corner_roundness: f32,
 
-    /// Frosted glass.
+    /// The glass of cards, menus and dialogs.
     pub glass: Glass,
 
     /// Animation.
@@ -209,11 +210,37 @@ impl Default for Backdrop {
     }
 }
 
-/// The look of frosted glass, by the user's preferences.
+choices! {
+    /// What the glass of cards, menus, dialogs and toolbar buttons is like.
+    pub enum GlassKind {
+        /// No glass. Every surface is solid.
+        Off = "off", "Off";
+
+        /// Blurs what is behind it, under an even tint.
+        #[default]
+        Frosted = "frosted", "Frosted";
+
+        /// Clear in the middle. Its rim bends what is behind it like a lens and catches the light.
+        Liquid = "liquid", "Liquid";
+    }
+}
+
+/// The look of glass, by the user's preferences.
+///
+/// ```
+/// use pgui::prelude::*;
+///
+/// let mut style = Style::default();
+/// style.glass.kind = GlassKind::Liquid;
+///
+/// // Clearer than usual, and with a stronger blur.
+/// style.glass.tint = 0.4;
+/// style.glass.blur = 0.6;
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glass {
-    /// Draws every surface solid while it is off.
-    pub enabled: bool,
+    /// Whether there is any glass, and which.
+    pub kind: GlassKind,
 
     /// The opacity of surfaces, from 0 (clear) to 1 (solid).
     pub tint: f32,
@@ -225,7 +252,7 @@ pub struct Glass {
 impl Default for Glass {
     fn default() -> Self {
         Self {
-            enabled: true,
+            kind: GlassKind::default(),
             tint: Self::DESIGNED_TINT,
             blur: 0.3,
         }
@@ -239,13 +266,57 @@ impl Glass {
     /// Whether surfaces blur what is behind them. A blur too weak to see is not worth its cost.
     pub fn blurs(&self) -> bool {
         const FAINTEST_BLUR: f32 = 0.001;
-        self.enabled && self.blur > FAINTEST_BLUR
+        self.kind != GlassKind::Off && self.blur > FAINTEST_BLUR
     }
 
-    /// The scale for each surface's own blur, which is designed for a setting of one half.
-    pub(crate) fn blur_scale(&self) -> f32 {
+    /// The blur behind `surface` as a Gaussian sigma in logical pixels.
+    pub(crate) fn spread(&self, surface: GlassSurface) -> f32 {
+        // Each surface has a blur of its own, which is designed for a setting of one half.
         const DESIGNED_FOR: f32 = 0.5;
-        self.blur.max(0.0) / DESIGNED_FOR
+        surface.spread() * self.blur.max(0.0) / DESIGNED_FOR
+    }
+
+    /// The opacity of the tint on `surface`, from 0 to 1.
+    pub(crate) fn opacity(&self, surface: GlassSurface) -> f32 {
+        let tint = self.tint.clamp(0.0, 1.0);
+
+        match self.kind {
+            GlassKind::Off => 1.0,
+
+            GlassKind::Frosted => {
+                let clear = (1.0 - surface.tint()) * (1.0 - tint) / (1.0 - Self::DESIGNED_TINT);
+                (1.0 - clear).clamp(0.0, 1.0)
+            }
+
+            // Liquid glass starts out so clear that a single straight line would reach the end long
+            // before the setting does.
+            GlassKind::Liquid if tint < Self::DESIGNED_TINT => {
+                surface.liquid_tint() * tint / Self::DESIGNED_TINT
+            }
+
+            GlassKind::Liquid => {
+                let rest = (tint - Self::DESIGNED_TINT) / (1.0 - Self::DESIGNED_TINT);
+                lerp(surface.liquid_tint(), 1.0, rest)
+            }
+        }
+    }
+
+    /// The lens of `surface` when it is liquid glass, under light or under dark text.
+    pub(crate) fn lens(&self, surface: GlassSurface, has_dark_text: bool) -> Lens {
+        /// A lens has to stay clear, or nobody sees it bend anything.
+        const SPREAD_SHARE: f32 = 0.32;
+
+        /// Even the clearest glass smooths what it bends.
+        const MIN_SPREAD: f32 = 0.8;
+
+        const DARKENING: f32 = 0.65;
+        const LIGHTENING: f32 = -0.8;
+
+        Lens {
+            spread: (self.spread(surface) * SPREAD_SHARE).max(MIN_SPREAD),
+            depth: surface.rim_depth(),
+            tone: if has_dark_text { LIGHTENING } else { DARKENING },
+        }
     }
 }
 
@@ -295,6 +366,28 @@ impl GlassSurface {
             Self::Menu => 0.94,
             Self::Sheet => 0.9,
             Self::Backdrop => 0.0,
+        }
+    }
+
+    /// The same for liquid glass, which lets more colour through.
+    fn liquid_tint(self) -> f32 {
+        match self {
+            Self::Soft | Self::Card => 0.23,
+            Self::Panel => 0.31,
+            Self::Menu => 0.49,
+            Self::Sheet => 0.51,
+            Self::Backdrop => 0.0,
+        }
+    }
+
+    /// The width of the rim that bends the picture in liquid glass, in logical pixels. Larger
+    /// surfaces look thicker.
+    fn rim_depth(self) -> f32 {
+        match self {
+            Self::Soft => 17.6,
+            Self::Card | Self::Menu => 25.6,
+            Self::Panel => 28.8,
+            Self::Sheet | Self::Backdrop => 35.2,
         }
     }
 }
@@ -386,6 +479,57 @@ impl Default for CaretStyle {
             blink: true,
             trail: 0.5,
             color: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SURFACES: [GlassSurface; 5] = [
+        GlassSurface::Soft,
+        GlassSurface::Card,
+        GlassSurface::Menu,
+        GlassSurface::Panel,
+        GlassSurface::Sheet,
+    ];
+
+    fn glass(kind: GlassKind, tint: f32) -> Glass {
+        Glass {
+            kind,
+            tint,
+            ..Glass::default()
+        }
+    }
+
+    #[test]
+    fn surfaces_are_solid_without_glass() {
+        for surface in SURFACES {
+            assert_eq!(glass(GlassKind::Off, 0.0).opacity(surface), 1.0);
+        }
+
+        assert!(!glass(GlassKind::Off, 0.5).blurs());
+    }
+
+    #[test]
+    fn liquid_glass_is_clearer_and_the_tint_moves_it_all_the_way() {
+        for surface in SURFACES {
+            let usual = |kind| {
+                Glass {
+                    kind,
+                    ..Glass::default()
+                }
+                .opacity(surface)
+            };
+
+            assert!(usual(GlassKind::Liquid) < usual(GlassKind::Frosted));
+
+            let steps = [0.0, 0.2, 0.4, Glass::DESIGNED_TINT, 0.8, 1.0]
+                .map(|tint| glass(GlassKind::Liquid, tint).opacity(surface));
+
+            assert!(steps.is_sorted_by(|less, more| less < more), "{steps:?}");
+            assert_eq!((steps[0], steps[5]), (0.0, 1.0));
         }
     }
 }

@@ -86,8 +86,8 @@ pub use color::Color;
 pub use error::{Error, GraphicsError, Result};
 pub use geometry::{CornerRadii, Lerp, Margin, Rect, Vec2};
 pub use graphics::{
-    BackgroundStyle, DrawList, DrawSlot, Gradient, ImageData, MovingImage, Texture, TextureId,
-    UvRect,
+    BackgroundStyle, DrawList, DrawSlot, Gradient, ImageData, Lens, MovingImage, ShaderKind,
+    Texture, TextureId, UvRect,
 };
 pub use input::{
     CursorKind, InputEvent, InputState, Key, Modifiers, PointerPress, PointerState, WheelInput,
@@ -99,8 +99,8 @@ pub use platform::{
 };
 pub use render::GraphicsApi;
 pub use style::{
-    Backdrop, CaretShape, CaretStyle, Glass, GlassSurface, Icon, Motion, Radii, Spacing, Style,
-    TextStyle, Theme, ThemeColor, ThemeFamily, ThemeKind, theme,
+    Backdrop, CaretShape, CaretStyle, Glass, GlassKind, GlassSurface, Icon, Motion, Radii, Spacing,
+    Style, TextStyle, Theme, ThemeColor, ThemeFamily, ThemeKind, theme,
 };
 pub use text::{FontSizes, InstalledFont, InstalledFonts};
 pub use ui::{

@@ -472,6 +472,12 @@ vec4 ps_backdrop()
 layout(std140) uniform BlurConstants {
     vec2 target_size;
     vec2 texel_step;
+
+    // Only for liquid glass, in physical pixels. The radii go clockwise from the top left.
+    vec2 lens_size;
+    float lens_depth;
+    float lens_tone;
+    vec4 lens_radii;
 } blur;
 
 // Reads the blurred level as a cubic B-spline in four bilinear taps. Plain bilinear stretched over
@@ -495,12 +501,68 @@ vec3 sample_blurred(vec2 uv)
            (texture(image, vec2(t0.x, t1.y)).rgb * g0.x + texture(image, t1).rgb * g1.x) * g1.y;
 }
 
+// The blurred picture at a pixel that is counted from the top left.
+vec3 blurred_at(vec2 pixel)
+{
+    return sample_blurred(vec2(pixel.x, blur.target_size.y - pixel.y) / blur.target_size);
+}
+
 vec4 ps_backdrop_blur()
 {
-    vec2 uv = vec2(gl_FragCoord.x, blur.target_size.y - gl_FragCoord.y) / blur.target_size;
-    vec3 rgb = sample_blurred(uv);
+    vec3 rgb = blurred_at(gl_FragCoord.xy);
     float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
     rgb = mix(vec3(luma), rgb, 1.15) + (pixel_noise(gl_FragCoord.xy) - 0.5) * (4.0 / 255.0);
+    return vec4(saturate(rgb), pixel_color.a);
+}
+
+// Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
+// and the colours part a little on the way. The middle is flat and stays clear.
+vec4 ps_liquid_glass()
+{
+    const float max_pull = 2.6;
+    const float max_pull_share = 0.9;
+    const float dispersion = 0.07;
+    const float saturation = 1.5;
+    const float rim_light = 0.032;
+    const float rim_glint = 0.112;
+    const vec2 light = vec2(0.55, 0.835);
+
+    vec2 local = (pixel_uv - 0.5) * blur.lens_size;
+    vec2 half_size = blur.lens_size * 0.5;
+    float shorter_half = min(half_size.x, half_size.y);
+
+    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim is as round
+    // as it is wide, even in a sharp corner.
+    float corner = local.x < 0.0 ? (local.y < 0.0 ? blur.lens_radii.x : blur.lens_radii.w)
+                                 : (local.y < 0.0 ? blur.lens_radii.y : blur.lens_radii.z);
+    float bend = min(max(corner, blur.lens_depth), shorter_half);
+    vec2 outward = max(abs(local) - half_size + bend, 0.0);
+    float reach = length(outward);
+    vec2 normal = outward / max(reach, 0.0001) * sign(local);
+    float edge = saturate(1.0 + (min(reach, bend) - bend - 0.5) / blur.lens_depth);
+
+    // The surface falls off like a quarter of a circle. It ends half a pixel early, because the very
+    // end is so steep that the smallest rounding would move the picture by several pixels.
+    float slope = 1.0 - sqrt(max(1.0 - edge * edge, 0.0));
+    vec2 pull = -normal * slope * min(blur.lens_depth * max_pull, shorter_half * max_pull_share);
+
+    vec2 pixel = gl_FragCoord.xy;
+    vec3 rgb;
+    rgb.r = blurred_at(pixel + pull * (1.0 - dispersion)).r;
+    rgb.g = blurred_at(pixel + pull).g;
+    rgb.b = blurred_at(pixel + pull * (1.0 + dispersion)).b;
+
+    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+    rgb = saturate(mix(vec3(luma), rgb, saturation));
+
+    // Darkens what is bright for light text, or brightens what is dark for dark text.
+    rgb = blur.lens_tone >= 0.0 ? rgb / (1.0 + blur.lens_tone * luma)
+                                : 1.0 - (1.0 - rgb) / (1.0 - blur.lens_tone * (1.0 - luma));
+
+    float facing = dot(normal, light);
+    rgb += slope * (rim_light + rim_glint * facing * facing);
+    rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
+
     return vec4(saturate(rgb), pixel_color.a);
 }
 

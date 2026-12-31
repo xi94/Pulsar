@@ -12,7 +12,7 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::window::WindowId;
 
 use crate::graphics::{
-    BackgroundStyle, DrawList, Gradient, ImageData, Texture, TextureHost, TextureId, UvRect,
+    BackgroundStyle, DrawList, Gradient, ImageData, Lens, Texture, TextureHost, TextureId, UvRect,
 };
 use crate::platform::{Window, WindowOptions};
 use crate::render::{Backdrop, Frame, FrameSize, GraphicsApi, Renderer, SurfaceId, SurfaceTarget};
@@ -105,6 +105,9 @@ fn scenes(images: Images, scale: f32) -> Vec<Scene> {
         Scene::new("shapes", scale, draw_shapes),
         Scene::new("images", scale, |list| draw_images(list, images)),
         Scene::new("glass", scale, |list| draw_glass(list, images)),
+        Scene::new("liquid glass", scale, |list| {
+            draw_liquid_glass(list, images);
+        }),
     ];
 
     scenes.extend(BackgroundStyle::ALL.iter().map(|&style| Scene {
@@ -242,6 +245,45 @@ fn draw_glass(list: &mut DrawList, images: Images) {
     list.add_rounded_rect(label, corners, Color::rgb(250, 90, 90));
 
     list.add_blurred_backdrop(Rect::new(-30.0, 170.0, 400.0, 110.0), corners, 18.0, 255);
+}
+
+/// Draws liquid glass for light and for dark text, as small as a button, with corners that all differ
+/// and with the light on its edge.
+fn draw_liquid_glass(list: &mut DrawList, images: Images) {
+    let photo = Rect::new(40.0, 20.0, 240.0, 200.0);
+    list.add_image(
+        photo,
+        images.photo.id,
+        Color::WHITE,
+        CornerRadii::SQUARE,
+        UvRect::FULL,
+    );
+
+    let darkening = Lens {
+        spread: 1.5,
+        depth: 26.0,
+        tone: 0.65,
+    };
+
+    let lightening = Lens {
+        tone: -0.8,
+        ..darkening
+    };
+
+    let corners = CornerRadii::new(0.0, 6.0, 14.0, 30.0);
+    list.add_liquid_glass(Rect::new(20.0, 30.0, 130.0, 110.0), corners, darkening, 255);
+    list.add_liquid_glass(
+        Rect::new(170.0, 30.0, 130.0, 110.0),
+        corners,
+        lightening,
+        220,
+    );
+
+    let button = Rect::new(60.0, 160.0, 110.0, 32.0);
+    list.add_liquid_glass(button, CornerRadii::all(6.0), darkening, 255);
+    list.add_shaded_outline(button, CornerRadii::all(6.0), 1.2, |place| {
+        Color::rgba(255, 255, 255, (place.x * 200.0) as u8)
+    });
 }
 
 /// A finished frame.

@@ -18,7 +18,7 @@ mod weather;
 
 use std::collections::BTreeMap;
 
-use pgui::{BackgroundStyle, CaretShape, GraphicsApi, ThemeKind};
+use pgui::{BackgroundStyle, CaretShape, GlassKind, GraphicsApi, ThemeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use vault::KeyParams;
@@ -116,8 +116,9 @@ pub(crate) struct Settings {
     #[serde(rename = "rain_look")]
     pub(crate) rain: WeatherLook,
 
-    /// Whether panels let the background shine through.
-    pub(crate) glass: bool,
+    /// The glass that panels are made of, if any.
+    #[serde(rename = "glass_style", with = "format::choice")]
+    pub(crate) glass: GlassKind,
 
     /// The strength of the blur behind glass, from 0 to 1.
     pub(crate) glass_blur: f32,
@@ -298,7 +299,7 @@ impl Default for Settings {
             weather: Weather::Off,
             snow: WeatherLook::SNOW,
             rain: WeatherLook::RAIN,
-            glass: true,
+            glass: GlassKind::default(),
             glass_blur: 0.3,
             glass_tint: 0.64,
             animations: true,
@@ -441,7 +442,7 @@ mod tests {
 
     #[test]
     fn a_value_of_the_wrong_type_makes_the_file_unreadable() {
-        assert!(Settings::from_json(br#"{"glass": "yes"}"#).is_err());
+        assert!(Settings::from_json(br#"{"glass_blur": "strong"}"#).is_err());
         assert!(Settings::from_json(b"[]").is_err());
         assert!(Settings::from_json(br#"{"master_password": {"enabled": true}}"#).is_err());
     }

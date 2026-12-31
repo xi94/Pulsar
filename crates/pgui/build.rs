@@ -33,13 +33,14 @@ mod direct3d {
 
     const VERTEX_SHADERS: [&str; 3] = ["vs_main", "vs_particle", "vs_fullscreen"];
 
-    const PIXEL_SHADERS: [&str; 11] = [
+    const PIXEL_SHADERS: [&str; 12] = [
         "ps_solid",
         "ps_textured",
         "ps_color_picker",
         "ps_shadow",
         "ps_backdrop",
         "ps_backdrop_blur",
+        "ps_liquid_glass",
         "ps_snow",
         "ps_rain",
         "ps_resolve",

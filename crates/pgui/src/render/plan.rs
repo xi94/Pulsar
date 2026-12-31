@@ -400,6 +400,11 @@ impl Draw {
                 let effect = EffectUniform::glass(size, plan);
                 (Picture::Blurred(plan.result()), Some(effect))
             }
+            ShaderKind::LiquidGlass => {
+                let plan = blur_plan(size, params.edge_width);
+                let effect = EffectUniform::liquid_glass(size, plan, params);
+                (Picture::Blurred(plan.result()), Some(effect))
+            }
         };
 
         let scissor = Scissor::inside(command.clip, size);
@@ -461,8 +466,12 @@ pub(crate) fn steps(
 
 /// The blur of `command`, if it is a piece of glass.
 fn glass_plan(command: &DrawCommand, size: FrameSize) -> Option<BlurPlan> {
-    (command.shader == ShaderKind::BackdropBlur)
-        .then(|| blur_plan(size, command.rounded_box.edge_width))
+    let is_glass = matches!(
+        command.shader,
+        ShaderKind::BackdropBlur | ShaderKind::LiquidGlass
+    );
+
+    is_glass.then(|| blur_plan(size, command.rounded_box.edge_width))
 }
 
 /// The blur behind all the glass that `commands` start with, as long as it blurs like `plan`.
@@ -511,17 +520,20 @@ impl ViewportUniform {
     }
 }
 
-/// The second uniform block: two vectors whose meaning depends on the shader reading them.
+/// The second uniform block: three vectors whose meaning depends on the shader reading them.
 ///
 /// - Shadow: `a = (quad width, quad height, corner radius, blur)`, `b = (line width, 0, 0, 0)`.
 /// - Backdrop: `a = (target width, target height, intensity, style)`, `b = (pattern scale, light,
 ///   grain, shrink)`.
 /// - Glass and blur passes: `a = (target width, target height, step x, step y)`.
+/// - Liquid glass: `a` as above, `b = (width, height, depth, tone)`, `c` = the corner radii,
+///   clockwise from the top left. Its lengths are in physical pixels.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Pod, Zeroable)]
 pub(crate) struct EffectUniform {
     a: [f32; 4],
     b: [f32; 4],
+    c: [f32; 4],
 }
 
 impl EffectUniform {
@@ -534,6 +546,7 @@ impl EffectUniform {
                 params.edge_width,
             ],
             b: [params.line_width, 0.0, 0.0, 0.0],
+            ..Self::default()
         }
     }
 
@@ -553,6 +566,7 @@ impl EffectUniform {
                 backdrop.grain,
                 params.backdrop_scale,
             ],
+            ..Self::default()
         }
     }
 
@@ -566,7 +580,23 @@ impl EffectUniform {
                 1.0 / width as f32,
                 1.0 / height as f32,
             ],
-            b: [0.0; 4],
+            ..Self::default()
+        }
+    }
+
+    fn liquid_glass(size: FrameSize, plan: BlurPlan, params: RoundedBoxParams) -> Self {
+        let scale = size.pixel_scale();
+        let lens = params.lens;
+
+        Self {
+            b: [
+                params.quad_width * scale,
+                params.quad_height * scale,
+                lens.depth * scale,
+                lens.tone,
+            ],
+            c: lens.radii.map(|radius| radius * scale),
+            ..Self::glass(size, plan)
         }
     }
 
@@ -574,7 +604,7 @@ impl EffectUniform {
     fn blur_pass([across, down]: [f32; 2]) -> Self {
         Self {
             a: [0.0, 0.0, across, down],
-            b: [0.0; 4],
+            ..Self::default()
         }
     }
 }
@@ -582,7 +612,7 @@ impl EffectUniform {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::graphics::{Gradient, UvRect};
+    use crate::graphics::{Gradient, Lens, UvRect};
     use crate::{Choice, Color, CornerRadii, Vec2};
 
     fn size(physical_width: u32, physical_height: u32, scale: f32) -> FrameSize {
@@ -863,6 +893,47 @@ mod tests {
         );
     }
 
+    /// Liquid glass that blurs by 3 pixels and bends the outer 10.
+    const LENS: Lens = Lens {
+        spread: 3.0,
+        depth: 10.0,
+        tone: 0.5,
+    };
+
+    #[test]
+    fn liquid_glass_of_any_size_shares_a_blur() {
+        let frame = size(800, 600, 1.0);
+        let small = Rect::new(100.0, 100.0, 50.0, 50.0);
+        let large = Rect::new(300.0, 100.0, 200.0, 150.0);
+
+        let mut list = DrawList::default();
+        list.add_liquid_glass(small, CornerRadii::default(), LENS, 255);
+        list.add_liquid_glass(large, CornerRadii::default(), LENS, 255);
+        list.finish();
+
+        let steps: Vec<_> = steps(&list, frame, Backdrop::default()).collect();
+        let blur = Blur::behind(small.union(large), blur_plan(frame, LENS.spread), frame)
+            .expect("glass in the frame");
+
+        assert_eq!(steps[0], Step::Blur(blur));
+        assert!(matches!(steps[1..], [Step::Draw(_), Step::Draw(_)]));
+    }
+
+    #[test]
+    fn the_shader_of_liquid_glass_gets_physical_pixels() {
+        let area = Rect::new(100.0, 100.0, 200.0, 100.0);
+        let corners = CornerRadii::new(1.0, 2.0, 3.0, 4.0);
+
+        let draws = draws(size(1600, 1200, 2.0), |list| {
+            list.add_liquid_glass(area, corners, LENS, 255);
+        });
+
+        let effect = draws[0].effect.expect("values for the shader");
+
+        assert_eq!(effect.b, [400.0, 200.0, 20.0, LENS.tone]);
+        assert_eq!(effect.c, [2.0, 4.0, 6.0, 8.0]);
+    }
+
     #[test]
     fn a_blur_leaves_out_what_no_glass_shows() {
         let frame = size(1600, 1000, 2.0);
@@ -929,6 +1000,6 @@ mod tests {
     #[test]
     fn uniform_blocks_match_the_shader_layout() {
         assert_eq!(size_of::<ViewportUniform>(), 16);
-        assert_eq!(size_of::<EffectUniform>(), 32);
+        assert_eq!(size_of::<EffectUniform>(), 48);
     }
 }

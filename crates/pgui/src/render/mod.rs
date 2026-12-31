@@ -8,8 +8,7 @@
 //! - Curves are tessellated and smoothed by 4× multisampling.
 //! - Colours blend in gamma space on a surface without sRGB conversion, which is what design tools
 //!   show.
-//! - Frosted glass comes from a half-size blur chain. It is only built in frames that contain
-//!   glass.
+//! - Glass comes from a half-size blur chain. It is only built in frames that contain glass.
 
 pub(crate) mod backend;
 mod frame;

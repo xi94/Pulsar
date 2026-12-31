@@ -164,8 +164,9 @@ fn show_options(page: &mut OptionsUi<'_>, theme: &ShownTheme<'_>) {
     page.color(row, &mut accent, true);
 
     page.group("Glass");
-    let glass = OptionRow::new("Glass").description("Lets the background shine through.");
-    page.toggle(glass, &mut true, true);
+    let kind = page.ui().style().glass.kind;
+    let glass = OptionRow::new("Glass style").description("What cards and menus are made of.");
+    page.choice(glass, &mut { kind }, kind, GlassKind::ALL);
 
     let blur = OptionRow::new("Blur").detail();
     page.slider(blur, Slider::new(&mut { STRENGTH }, 0.0..=1.0), STRENGTH);

@@ -18,8 +18,8 @@ pub use crate::widgets::{
 };
 pub use crate::{
     Align, Align2, App, AppContext, AppOptions, BackgroundStyle, CaretShape, Choice, Color,
-    Context, CornerRadii, CursorKind, Direction, Flyout, Glass, GlassSurface, Gradient, Icon, Id,
-    InputEvent, Key, Layer, Layout, Margin, Modifiers, Painter, Pointing, Rect, Response, Sense,
-    Side, Style, TextStyle, Texture, TextureId, Theme, ThemeColor, ThemeFamily, ThemeKind, Ui,
-    UvRect, Vec2, ViewportCommand, Widget, visuals,
+    Context, CornerRadii, CursorKind, Direction, Flyout, Glass, GlassKind, GlassSurface, Gradient,
+    Icon, Id, InputEvent, Key, Layer, Layout, Margin, Modifiers, Painter, Pointing, Rect, Response,
+    Sense, Side, Style, TextStyle, Texture, TextureId, Theme, ThemeColor, ThemeFamily, ThemeKind,
+    Ui, UvRect, Vec2, ViewportCommand, Widget, visuals,
 };

@@ -79,6 +79,7 @@ pub(super) struct Shaders {
     shadow: ID3D11PixelShader,
     backdrop: ID3D11PixelShader,
     backdrop_blur: ID3D11PixelShader,
+    liquid_glass: ID3D11PixelShader,
 
     snow: Program,
     rain: Program,
@@ -114,6 +115,7 @@ impl Shaders {
             shadow: pixel_shader(device, compiled!("ps_shadow"))?,
             backdrop: pixel_shader(device, compiled!("ps_backdrop"))?,
             backdrop_blur: pixel_shader(device, compiled!("ps_backdrop_blur"))?,
+            liquid_glass: pixel_shader(device, compiled!("ps_liquid_glass"))?,
 
             snow: program(&particles, compiled!("ps_snow"))?,
             rain: program(&particles, compiled!("ps_rain"))?,
@@ -133,6 +135,7 @@ impl Shaders {
             ShaderKind::Shadow => &self.shadow,
             ShaderKind::Backdrop => &self.backdrop,
             ShaderKind::BackdropBlur => &self.backdrop_blur,
+            ShaderKind::LiquidGlass => &self.liquid_glass,
         }
     }
 

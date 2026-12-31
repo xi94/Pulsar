@@ -27,6 +27,7 @@ pub(super) struct Programs {
     shadow: glow::Program,
     backdrop: glow::Program,
     backdrop_blur: glow::Program,
+    liquid_glass: glow::Program,
 
     snow: glow::Program,
     rain: glow::Program,
@@ -48,6 +49,7 @@ impl Programs {
             shadow: compile(SHAPE, "ps_shadow")?,
             backdrop: compile(SHAPE, "ps_backdrop")?,
             backdrop_blur: compile(SHAPE, "ps_backdrop_blur")?,
+            liquid_glass: compile(SHAPE, "ps_liquid_glass")?,
 
             snow: compile(PARTICLE, "ps_snow")?,
             rain: compile(PARTICLE, "ps_rain")?,
@@ -65,6 +67,7 @@ impl Programs {
             ShaderKind::Shadow => self.shadow,
             ShaderKind::Backdrop => self.backdrop,
             ShaderKind::BackdropBlur => self.backdrop_blur,
+            ShaderKind::LiquidGlass => self.liquid_glass,
         }
     }
 

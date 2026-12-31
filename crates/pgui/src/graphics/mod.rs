@@ -6,7 +6,7 @@ pub(crate) mod image;
 pub(crate) mod moving;
 pub(crate) mod texture;
 
-pub use draw_list::{BackgroundStyle, DrawList, DrawSlot, Gradient, UvRect};
+pub use draw_list::{BackgroundStyle, DrawList, DrawSlot, Gradient, Lens, ShaderKind, UvRect};
 #[cfg(test)]
 pub(crate) use moving::MovingFrame;
 pub use moving::MovingImage;

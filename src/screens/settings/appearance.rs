@@ -210,24 +210,28 @@ impl Options<'_, '_> {
 
     fn show_effects(&mut self, page: &mut OptionsUi<'_>) {
         const DEMO_HEIGHT: f32 = 92.0;
-        const TOGGLE: Vec2 = Vec2::new(36.0, 20.0);
+        const CHOICE_HEIGHT: f32 = 32.0;
 
         let library = &self.view.library;
         let (settings, defaults) = (&mut *self.settings, &self.defaults);
 
         page.group("Glass");
-        let glass = OptionRow::new("Frosted glass")
-            .description("Blurs what sits behind cards, menus and popups.")
-            .keywords("blur popups menus translucent transparent acrylic vibrancy frost")
-            .control(TOGGLE)
+
+        let choice = Segmented::new(&mut settings.glass, GlassKind::ALL).natural_width(page.ui());
+        let glass = OptionRow::new("Glass style")
+            .description("What cards, menus and popups are made of.")
+            .keywords("blur frosted liquid lens translucent transparent acrylic vibrancy")
+            .control(Vec2::new(choice.min(page.width()), CHOICE_HEIGHT))
             .block(DEMO_HEIGHT);
+
+        let has_glass = settings.glass != GlassKind::Off;
 
         page.setting(
             glass,
             &mut settings.glass,
             &defaults.glass,
             |space, glass| {
-                space.control(|ui| ui.add(Toggle::new(glass)));
+                space.control(|ui| ui.add(Segmented::new(glass, GlassKind::ALL)));
                 space.block(|ui| show_glass_sample(ui, library, *glass));
             },
         );
@@ -235,7 +239,7 @@ impl Options<'_, '_> {
         let blur = OptionRow::new("Blur")
             .keywords("glass frost strength")
             .detail()
-            .shown(settings.glass);
+            .shown(has_glass);
 
         page.slider(
             blur,
@@ -246,7 +250,7 @@ impl Options<'_, '_> {
         let tint = OptionRow::new("Tint")
             .keywords("glass popups menus opacity darkness transparency see through")
             .detail()
-            .shown(settings.glass);
+            .shown(has_glass);
 
         page.slider(
             tint,
@@ -352,7 +356,7 @@ fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: 
 }
 
 /// A pane of glass in front of the banner.
-fn show_glass_sample(ui: &mut Ui<'_>, view: &LibraryView<'_>, is_on: bool) {
+fn show_glass_sample(ui: &mut Ui<'_>, view: &LibraryView<'_>, kind: GlassKind) {
     const PANE_SHARE: f32 = 0.62;
     const PANE_HEIGHT: f32 = 52.0;
 
@@ -372,11 +376,12 @@ fn show_glass_sample(ui: &mut Ui<'_>, view: &LibraryView<'_>, is_on: bool) {
             let card = Frame::card().margin(Margin::default()).size(pane);
 
             card.show(ui, |ui| {
-                ui.centered_block("texts", 0.0, centered, |ui| {
-                    ui.strong("Frosted glass");
-
-                    let state = if is_on { "on" } else { "off" };
-                    ui.add(Label::new(state).style(TextStyle::Secondary).dim());
+                ui.centered_block("text", 0.0, centered, |ui| {
+                    ui.strong(match kind {
+                        GlassKind::Off => "No glass",
+                        GlassKind::Frosted => "Frosted glass",
+                        GlassKind::Liquid => "Liquid glass",
+                    });
                 });
             });
         });
