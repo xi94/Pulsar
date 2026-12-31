@@ -14,6 +14,7 @@ struct Effect {
     a: vec4f,
     b: vec4f,
     c: vec4f,
+    d: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> viewport: Viewport;
@@ -557,42 +558,56 @@ fn fs_backdrop_blur(input: VertexOutput) -> @location(0) vec4f {
 }
 
 // Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
-// and the colours part a little on the way. The middle is flat and stays clear.
+// and the colours part a little on the way. The very edge catches the light at two corners, in the
+// colours of what is behind it. The middle is flat and stays clear.
 //
 // effect.a as above, effect.b = (width, height, depth, tone) and effect.c = the corner radii, clockwise
-// from the top left, all in physical pixels
+// from the top left, all in physical pixels. effect.d.x is how many of them make a logical one.
 @fragment
 fn fs_liquid_glass(input: VertexOutput) -> @location(0) vec4f {
-    const MAX_PULL = 2.6;
+    const MAX_PULL = 2.2;
     const MAX_PULL_SHARE = 0.9;
-    const DISPERSION = 0.07;
-    const SATURATION = 1.5;
-    const RIM_LIGHT = 0.032;
-    const RIM_GLINT = 0.112;
+    const DISPERSION = 0.05;
+    const STRONG_SATURATION = 1.7;
+    const PALE_SATURATION = 0.7;
+    const RIM_LIGHT = 0.9;
+    const LINE_WIDTH = 1.2;
+    const LINE_WHITE = 0.1;
+    const LINE_COLOR = 0.95;
+    const LINE_FALLOFF = 1.6;
+    const LINE_FAR_SHARE = 0.62;
     const LIGHT = vec2f(0.55, 0.835);
 
     let size = effect.b.xy;
     let depth = effect.b.z;
     let tone = effect.b.w;
+    let scale = effect.d.x;
 
     let local = (input.uv - 0.5) * size;
     let half_size = size * 0.5;
     let shorter_half = min(half_size.x, half_size.y);
 
-    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim is as round
-    // as it is wide, even in a sharp corner.
+    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim has the shape
+    // of the real corner at the edge and gets rounder further in, so nothing of the corner is left out
+    // and there is no crease on the diagonal.
     let left = select(effect.c.w, effect.c.x, local.y < 0.0);
     let right = select(effect.c.z, effect.c.y, local.y < 0.0);
     let corner = select(right, left, local.x < 0.0);
     let bend = min(max(corner, depth), shorter_half);
-    let outward = max(abs(local) - half_size + bend, vec2f(0.0));
-    let reach = length(outward);
-    let normal = outward / max(reach, 0.0001) * sign(local);
-    let edge = saturate(1.0 + (min(reach, bend) - bend - 0.5) / depth);
+    let outward = max(abs(local) - half_size + bend, vec2f(0.0)) / bend;
+    let normal = outward / max(length(outward), 0.0001) * sign(local);
 
-    // The surface falls off like a quarter of a circle. It ends half a pixel early, because the very
-    // end is so steep that the smallest rounding would move the picture by several pixels.
-    let slope = 1.0 - sqrt(max(1.0 - edge * edge, 0.0));
+    // Where the real corner crosses the diagonal. A square one does so at 1.
+    let crossing = 1.0 - (1.0 - sqrt(0.5)) * min(corner / bend, 1.0);
+    let crossing_squared = crossing * crossing;
+    let squareness = (2.0 * crossing_squared - 1.0) / (crossing_squared * crossing_squared);
+
+    let squared = outward * outward;
+    let reach = sqrt(saturate(squared.x + squared.y - squareness * squared.x * squared.y));
+    let edge = saturate(1.0 + (reach - 1.0) * bend / depth);
+
+    // The rim starts so gently that nobody sees where.
+    let slope = edge * edge * edge;
     let pull = -normal * slope * min(depth * MAX_PULL, shorter_half * MAX_PULL_SHARE);
 
     let pixel = input.position.xy;
@@ -600,9 +615,13 @@ fn fs_liquid_glass(input: VertexOutput) -> @location(0) vec4f {
     let green = sample_blurred((pixel + pull) / effect.a.xy, effect.a.zw).g;
     let blue = sample_blurred((pixel + pull * (1.0 + DISPERSION)) / effect.a.xy, effect.a.zw).b;
 
+    // Strong colours get stronger. Pale ones lose what is left of theirs, or cream would turn brown
+    // once it is darkened.
     var rgb = vec3f(red, green, blue);
     let luma = dot(rgb, vec3f(0.299, 0.587, 0.114));
-    rgb = saturate(mix(vec3f(luma), rgb, SATURATION));
+    let chroma = max(red, max(green, blue)) - min(red, min(green, blue));
+    let saturation = mix(PALE_SATURATION, STRONG_SATURATION, saturate(chroma * 2.5));
+    rgb = saturate(mix(vec3f(luma), rgb, saturation));
 
     // Darkens what is bright for light text, or brightens what is dark for dark text.
     if (tone >= 0.0) {
@@ -611,8 +630,19 @@ fn fs_liquid_glass(input: VertexOutput) -> @location(0) vec4f {
         rgb = 1.0 - (1.0 - rgb) / (1.0 - tone * (1.0 - luma));
     }
 
+    // Black and white stay as they are, so there is no haze where nothing is behind the glass.
     let facing = dot(normal, LIGHT);
-    rgb += slope * (RIM_LIGHT + RIM_GLINT * facing * facing);
+    rgb += rgb * (1.0 - rgb) * slope * RIM_LIGHT * (0.35 + 0.65 * facing * facing);
+
+    // The lit line follows the real corners. The light falls on the top left one, and leaves at the
+    // bottom right.
+    let beyond = abs(local) - half_size + corner;
+    let inside = corner - length(max(beyond, vec2f(0.0))) - min(max(beyond.x, beyond.y), 0.0);
+    let along = input.uv.x + input.uv.y - 1.0;
+    let glint = pow(min(abs(along), 1.0), LINE_FALLOFF) * select(1.0, LINE_FAR_SHARE, along > 0.0);
+    let strength = saturate(LINE_WIDTH * scale - inside) * (0.25 + 0.75 * glint);
+    rgb += strength * (LINE_WHITE + LINE_COLOR * sample_blurred(pixel / effect.a.xy, effect.a.zw));
+
     rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
 
     return vec4f(saturate(rgb), input.color.a);

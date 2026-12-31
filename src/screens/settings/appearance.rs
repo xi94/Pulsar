@@ -63,7 +63,7 @@ impl Options<'_, '_> {
             .description("Every theme comes in both.")
             .keywords("dark light theme bright night day");
 
-        page.choice(
+        page.pick(
             mode,
             &mut is_light,
             false,
@@ -210,30 +210,25 @@ impl Options<'_, '_> {
 
     fn show_effects(&mut self, page: &mut OptionsUi<'_>) {
         const DEMO_HEIGHT: f32 = 92.0;
-        const CHOICE_HEIGHT: f32 = 32.0;
 
         let library = &self.view.library;
         let (settings, defaults) = (&mut *self.settings, &self.defaults);
 
         page.group("Glass");
 
-        let choice = Segmented::new(&mut settings.glass, GlassKind::ALL).natural_width(page.ui());
         let glass = OptionRow::new("Glass style")
             .description("What cards, menus and popups are made of.")
             .keywords("blur frosted liquid lens translucent transparent acrylic vibrancy")
-            .control(Vec2::new(choice.min(page.width()), CHOICE_HEIGHT))
             .block(DEMO_HEIGHT);
 
         let has_glass = settings.glass != GlassKind::Off;
 
-        page.setting(
+        page.pick_with_sample(
             glass,
             &mut settings.glass,
-            &defaults.glass,
-            |space, glass| {
-                space.control(|ui| ui.add(Segmented::new(glass, GlassKind::ALL)));
-                space.block(|ui| show_glass_sample(ui, library, *glass));
-            },
+            defaults.glass,
+            GlassKind::ALL,
+            |ui, glass| show_glass_sample(ui, library, glass),
         );
 
         let blur = OptionRow::new("Blur")
@@ -316,42 +311,20 @@ fn show_font_size(
     }
 }
 
-/// The shape of the cursor beside a field that shows it at work, or above it in a narrow window.
+/// The shape of the cursor above a field that shows it at work.
 fn show_cursor_style(page: &mut OptionsUi<'_>, shape: &mut CaretShape, default: CaretShape) {
     const SAMPLE: Vec2 = Vec2::new(220.0, 34.0);
-    const GAP: f32 = 14.0;
-    const CHOICE_HEIGHT: f32 = 32.0;
     const TEXT: &str = "Hamsters Love Fika";
-
-    let choice = Segmented::new(shape, CaretShape::ALL).natural_width(page.ui());
-    let sample = CaretSample::new(TEXT, SAMPLE).natural_width(page.ui());
-    let sample = Vec2::new(sample.max(SAMPLE.x), SAMPLE.y);
-    let is_side_by_side = choice + GAP + sample.x <= page.width();
-    let height = if is_side_by_side {
-        SAMPLE.y
-    } else {
-        CHOICE_HEIGHT + GAP + SAMPLE.y
-    };
 
     let row = OptionRow::new("Cursor style")
         .keywords("caret text typing shape bar beam line block underline")
-        .block(height);
+        .block(SAMPLE.y);
 
-    page.setting(row, shape, &default, |space, shape| {
-        space.block(|ui| {
-            let layout = if is_side_by_side {
-                Layout::left_to_right()
-            } else {
-                Layout::top_down()
-            };
+    page.pick_with_sample(row, shape, default, CaretShape::ALL, |ui, _| {
+        let natural = CaretSample::new(TEXT, SAMPLE).natural_width(ui);
+        let width = natural.max(SAMPLE.x).min(ui.available_width());
 
-            ui.with_layout(layout.with_spacing(GAP), |ui| {
-                ui.add(Segmented::new(shape, CaretShape::ALL));
-
-                let width = ui.available_width().min(sample.x);
-                ui.add(CaretSample::new(TEXT, Vec2::new(width, sample.y)));
-            });
-        });
+        ui.add(CaretSample::new(TEXT, Vec2::new(width, SAMPLE.y)));
     });
 }
 

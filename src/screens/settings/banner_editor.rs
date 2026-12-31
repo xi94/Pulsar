@@ -233,9 +233,11 @@ fn show_switch(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
     }
 }
 
-/// The ready-made layouts, none of which is marked once the user changed something themselves.
+/// The ready-made layouts. The list says so once the user changed something themselves.
 fn show_layouts(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
-    const GROUP_GAP: f32 = 6.0;
+    const HEIGHT: f32 = 32.0;
+    const WIDTH: f32 = 150.0;
+    const CHANGED: &str = "Custom";
 
     let before = settings.banner_look(game).layout();
     let mut layout = before;
@@ -243,9 +245,21 @@ fn show_layouts(ui: &mut Ui<'_>, game: Game, settings: &mut Settings) {
         .iter()
         .map(|&layout| (Some(layout), layout.label()));
 
-    ui.add_space(GROUP_GAP);
-    ui.add(Label::new("Layout").style(TextStyle::SecondaryStrong));
-    ui.add(Segmented::new(&mut layout, options).fill_width());
+    ui.row(HEIGHT, |ui| {
+        ui.add(Label::new("Layout").style(TextStyle::SecondaryStrong));
+
+        ui.with_layout(Layout::right_to_left(), |ui| {
+            let mut dropdown = Dropdown::new(&mut layout, options)
+                .width(WIDTH)
+                .height(HEIGHT);
+
+            if before.is_none() {
+                dropdown = dropdown.value_text(CHANGED);
+            }
+
+            ui.add(dropdown);
+        });
+    });
 
     if let Some(layout) = layout.filter(|_| layout != before) {
         settings.set_banner_look(game, BannerLook::of(layout));

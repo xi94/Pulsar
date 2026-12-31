@@ -39,6 +39,11 @@ const MAX_DIFFERENT: f32 = 0.01;
 /// where edges meet, and even the smallest pattern covers far more pixels.
 const MAX_STRAYS: usize = 20;
 
+/// The scene with nearly square liquid glass, the glass in it and the width of its rim.
+const LIQUID_CORNERS: &str = "the corners of liquid glass";
+const CORNERS_GLASS: Rect = Rect::new(100.0, 60.0, 120.0, 120.0);
+const CORNERS_DEPTH: f32 = 16.0;
+
 struct Scene {
     name: String,
     list: DrawList,
@@ -108,6 +113,7 @@ fn scenes(images: Images, scale: f32) -> Vec<Scene> {
         Scene::new("liquid glass", scale, |list| {
             draw_liquid_glass(list, images);
         }),
+        Scene::new(LIQUID_CORNERS, scale, draw_liquid_corners),
     ];
 
     scenes.extend(BackgroundStyle::ALL.iter().map(|&style| Scene {
@@ -247,8 +253,8 @@ fn draw_glass(list: &mut DrawList, images: Images) {
     list.add_blurred_backdrop(Rect::new(-30.0, 170.0, 400.0, 110.0), corners, 18.0, 255);
 }
 
-/// Draws liquid glass for light and for dark text, as small as a button, with corners that all differ
-/// and with the light on its edge.
+/// Draws liquid glass for light and for dark text, as small as a button, and with corners that all
+/// differ.
 fn draw_liquid_glass(list: &mut DrawList, images: Images) {
     let photo = Rect::new(40.0, 20.0, 240.0, 200.0);
     list.add_image(
@@ -262,7 +268,7 @@ fn draw_liquid_glass(list: &mut DrawList, images: Images) {
     let darkening = Lens {
         spread: 1.5,
         depth: 26.0,
-        tone: 0.65,
+        tone: 1.1,
     };
 
     let lightening = Lens {
@@ -281,9 +287,26 @@ fn draw_liquid_glass(list: &mut DrawList, images: Images) {
 
     let button = Rect::new(60.0, 160.0, 110.0, 32.0);
     list.add_liquid_glass(button, CornerRadii::all(6.0), darkening, 255);
-    list.add_shaded_outline(button, CornerRadii::all(6.0), 1.2, |place| {
-        Color::rgba(255, 255, 255, (place.x * 200.0) as u8)
-    });
+}
+
+/// Draws nearly square liquid glass over a background that gets brighter from its left edge to its
+/// right one.
+fn draw_liquid_corners(list: &mut DrawList) {
+    let brighter = Gradient {
+        top_left: Color::BLACK,
+        top_right: Color::WHITE,
+        bottom_left: Color::BLACK,
+        bottom_right: Color::WHITE,
+    };
+
+    let lens = Lens {
+        spread: 4.0,
+        depth: CORNERS_DEPTH,
+        tone: 0.0,
+    };
+
+    list.add_gradient(CORNERS_GLASS, brighter);
+    list.add_liquid_glass(CORNERS_GLASS, CornerRadii::all(4.0), lens, 255);
 }
 
 /// A finished frame.
@@ -423,6 +446,43 @@ impl Drawing {
         differences
     }
 
+    /// The renderers that leave a flat spot in a sharp corner of liquid glass. That happens when the
+    /// lens only bends up to an arc inside of the corner.
+    fn flat_corners(&self) -> Vec<String> {
+        /// How far the two pixels that are compared are from both edges of the glass.
+        const NEAR: f32 = 2.0;
+        const FAR: f32 = 4.0;
+
+        /// Closer to the edges, a lens shows more of the opposite side.
+        const LEAST_CHANGE: i32 = 5;
+
+        let corners = self.pictures.iter().filter(|(scene, _)| {
+            let (name, _) = scene.rsplit_once(" at ").expect("a scale");
+            name == LIQUID_CORNERS
+        });
+
+        corners
+            .filter_map(|(scene, picture)| {
+                let scale = picture.width as f32 / SCENE.x;
+                let green_at = |x: f32, y: f32| {
+                    let (x, y) = ((x * scale) as usize, (y * scale) as usize);
+                    i32::from(picture.pixels[y * picture.width + x][1])
+                };
+
+                // The light on the rim is as strong in one corner as in the opposite one, so it
+                // makes no difference here.
+                let contrast = |inset: f32| {
+                    let area = CORNERS_GLASS.inset(inset);
+                    green_at(area.right(), area.y) - green_at(area.x, area.bottom())
+                };
+
+                let (near, far) = (contrast(NEAR), contrast(FAR));
+                let is_flat = near + LEAST_CHANGE > far;
+                is_flat.then(|| format!("{} {scene}: {far}, then {near}", self.api.name()))
+            })
+            .collect()
+    }
+
     fn blank_pictures(&self) -> Vec<String> {
         self.pictures
             .iter()
@@ -497,6 +557,7 @@ impl ApplicationHandler for Comparison {
 
         for (index, drawing) in drawings.iter().enumerate() {
             self.problems.extend(drawing.blank_pictures());
+            self.problems.extend(drawing.flat_corners());
 
             for other in &drawings[index + 1..] {
                 self.problems.extend(drawing.differences(other));

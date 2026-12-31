@@ -527,13 +527,15 @@ impl ViewportUniform {
 ///   grain, shrink)`.
 /// - Glass and blur passes: `a = (target width, target height, step x, step y)`.
 /// - Liquid glass: `a` as above, `b = (width, height, depth, tone)`, `c` = the corner radii,
-///   clockwise from the top left. Its lengths are in physical pixels.
+///   clockwise from the top left. Its lengths are in physical pixels, and `d.x` is how many of them
+///   make a logical one.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Pod, Zeroable)]
 pub(crate) struct EffectUniform {
     a: [f32; 4],
     b: [f32; 4],
     c: [f32; 4],
+    d: [f32; 4],
 }
 
 impl EffectUniform {
@@ -596,6 +598,7 @@ impl EffectUniform {
                 lens.tone,
             ],
             c: lens.radii.map(|radius| radius * scale),
+            d: [scale, 0.0, 0.0, 0.0],
             ..Self::glass(size, plan)
         }
     }
@@ -932,6 +935,7 @@ mod tests {
 
         assert_eq!(effect.b, [400.0, 200.0, 20.0, LENS.tone]);
         assert_eq!(effect.c, [2.0, 4.0, 6.0, 8.0]);
+        assert_eq!(effect.d[0], 2.0);
     }
 
     #[test]
@@ -1000,6 +1004,6 @@ mod tests {
     #[test]
     fn uniform_blocks_match_the_shader_layout() {
         assert_eq!(size_of::<ViewportUniform>(), 16);
-        assert_eq!(size_of::<EffectUniform>(), 48);
+        assert_eq!(size_of::<EffectUniform>(), 64);
     }
 }

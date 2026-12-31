@@ -374,9 +374,12 @@ impl<'a, T: Copy + Eq + Hash + 'static> Rail<'a, T> {
             ui.painter()
         };
 
-        let surface = painter.theme().popup.faded_by(lift);
-        painter.panel_shadow(tile, self.size.radius, lift);
-        painter.rect(tile, self.size.radius, surface);
+        painter.lifted_shadow(tile, self.size.radius, lift);
+        painter.faded(lift, |painter| {
+            let radii = painter.radii(self.size.radius);
+            painter.glass(tile, radii, GlassSurface::Held);
+        });
+
         self.paint_tile(&mut painter, tile, item, hover);
     }
 }

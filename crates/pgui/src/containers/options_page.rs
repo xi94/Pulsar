@@ -11,7 +11,7 @@ use crate::text::search::WordSearch;
 use crate::ui::{Align, Align2, Id, Layout, Painter, Ui, visuals};
 use crate::widgets::{
     Button, ColorPicker, Dropdown, FontPicker, Gallery, Label, Link, SLIDER_HEIGHT, STEPPER_HEIGHT,
-    Segmented, Slider, Stepper, Toggle, UndoButton,
+    Slider, Stepper, Toggle, UndoButton,
 };
 use crate::{Color, Rect, Vec2};
 
@@ -554,27 +554,6 @@ impl<'u> OptionsUi<'u> {
         }
     }
 
-    /// One of a few, all of them in view.
-    pub fn choice<T: PartialEq + Copy>(
-        &mut self,
-        row: OptionRow,
-        value: &mut T,
-        default: T,
-        options: impl IntoIterator<Item = impl SelectOption<T>>,
-    ) {
-        let options: Vec<_> = options.into_iter().map(SelectOption::into_parts).collect();
-
-        let mut picked = *value;
-        let natural = Segmented::new(&mut picked, options.clone()).natural_width(&self.ui);
-
-        let width = natural.min(self.width() - row.indent());
-        let row = row.control(Vec2::new(width, CHOICE_HEIGHT));
-
-        self.setting(row, value, &default, |space, value| {
-            space.control(|ui| ui.add(Segmented::new(value, options)));
-        });
-    }
-
     /// A number that is changed one step at a time, or typed.
     pub fn stepper<N: Number>(&mut self, row: OptionRow, mut stepper: Stepper<'_, N>, default: N) {
         let size = Vec2::new(stepper.natural_width(&self.ui), STEPPER_HEIGHT);
@@ -589,13 +568,47 @@ impl<'u> OptionsUi<'u> {
         }
     }
 
-    /// One of several, picked from a list in a popup.
+    /// One of several, picked from a list that folds out.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn mode_option(page: &mut OptionsUi<'_>, is_light: &mut bool) {
+    ///     let modes = [(false, "Dark"), (true, "Light")];
+    ///     page.pick(OptionRow::new("Mode"), is_light, false, modes);
+    /// }
+    /// ```
     pub fn pick<T: PartialEq + Copy>(
         &mut self,
         row: OptionRow,
         value: &mut T,
         default: T,
         options: impl IntoIterator<Item = impl SelectOption<T>>,
+    ) {
+        self.pick_with_sample(row, value, default, options, |_, _| {});
+    }
+
+    /// The same with a sample of the picked option below. The row needs a
+    /// [block](OptionRow::block) for it.
+    ///
+    /// ```
+    /// use pgui::prelude::*;
+    ///
+    /// fn cursor_option(page: &mut OptionsUi<'_>, shape: &mut CaretShape) {
+    ///     let row = OptionRow::new("Cursor").block(34.0);
+    ///
+    ///     page.pick_with_sample(row, shape, CaretShape::Bar, CaretShape::ALL, |ui, _| {
+    ///         ui.add(CaretSample::new("Some text", ui.available_size()));
+    ///     });
+    /// }
+    /// ```
+    pub fn pick_with_sample<T: PartialEq + Copy>(
+        &mut self,
+        row: OptionRow,
+        value: &mut T,
+        default: T,
+        options: impl IntoIterator<Item = impl SelectOption<T>>,
+        sample: impl FnOnce(&mut Ui<'_>, T),
     ) {
         let options: Vec<_> = options.into_iter().map(SelectOption::into_parts).collect();
 
@@ -606,6 +619,7 @@ impl<'u> OptionsUi<'u> {
         self.setting(row.control(size), value, &default, |space, value| {
             let dropdown = Dropdown::new(value, options).width(size.x).height(size.y);
             space.control(|ui| ui.add(dropdown));
+            space.block(|ui| sample(ui, *value));
         });
     }
 

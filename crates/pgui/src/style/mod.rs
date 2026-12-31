@@ -300,24 +300,6 @@ impl Glass {
             }
         }
     }
-
-    /// The lens of `surface` when it is liquid glass, under light or under dark text.
-    pub(crate) fn lens(&self, surface: GlassSurface, has_dark_text: bool) -> Lens {
-        /// A lens has to stay clear, or nobody sees it bend anything.
-        const SPREAD_SHARE: f32 = 0.32;
-
-        /// Even the clearest glass smooths what it bends.
-        const MIN_SPREAD: f32 = 0.8;
-
-        const DARKENING: f32 = 0.65;
-        const LIGHTENING: f32 = -0.8;
-
-        Lens {
-            spread: (self.spread(surface) * SPREAD_SHARE).max(MIN_SPREAD),
-            depth: surface.rim_depth(),
-            tone: if has_dark_text { LIGHTENING } else { DARKENING },
-        }
-    }
 }
 
 /// A kind of glass surface.
@@ -343,6 +325,9 @@ pub enum GlassSurface {
     /// Dialogs and sheets.
     Sheet,
 
+    /// Whatever the pointer drags. It covers text and pictures, and still has to look like glass.
+    Held,
+
     /// The window behind a modal.
     Backdrop,
 }
@@ -354,6 +339,7 @@ impl GlassSurface {
             Self::Soft => 4.0,
             Self::Menu => 6.0,
             Self::Card | Self::Panel | Self::Sheet => 9.0,
+            Self::Held => 12.0,
             Self::Backdrop => 14.0,
         }
     }
@@ -365,6 +351,7 @@ impl GlassSurface {
             Self::Card => 0.5,
             Self::Menu => 0.94,
             Self::Sheet => 0.9,
+            Self::Held => 0.66,
             Self::Backdrop => 0.0,
         }
     }
@@ -372,10 +359,11 @@ impl GlassSurface {
     /// The same for liquid glass, which lets more colour through.
     fn liquid_tint(self) -> f32 {
         match self {
-            Self::Soft | Self::Card => 0.23,
-            Self::Panel => 0.31,
-            Self::Menu => 0.49,
-            Self::Sheet => 0.51,
+            Self::Soft | Self::Card => 0.12,
+            Self::Panel => 0.16,
+            Self::Menu => 0.66,
+            Self::Sheet => 0.56,
+            Self::Held => 0.34,
             Self::Backdrop => 0.0,
         }
     }
@@ -384,10 +372,29 @@ impl GlassSurface {
     /// surfaces look thicker.
     fn rim_depth(self) -> f32 {
         match self {
-            Self::Soft => 17.6,
-            Self::Card | Self::Menu => 25.6,
-            Self::Panel => 28.8,
-            Self::Sheet | Self::Backdrop => 35.2,
+            Self::Soft => 11.5,
+            Self::Card | Self::Menu | Self::Held => 16.5,
+            Self::Panel => 18.5,
+            Self::Sheet | Self::Backdrop => 23.0,
+        }
+    }
+
+    /// The lens of this surface when it is liquid glass that blurs by `spread`, under light or under
+    /// dark text.
+    pub(crate) fn lens(self, spread: f32, has_dark_text: bool) -> Lens {
+        /// A lens has to stay clearer than frosted glass, or nobody sees it bend anything.
+        const SPREAD_SHARE: f32 = 0.8;
+
+        /// Even the clearest glass smooths what it bends.
+        const MIN_SPREAD: f32 = 0.8;
+
+        const DARKENING: f32 = 1.1;
+        const LIGHTENING: f32 = -0.8;
+
+        Lens {
+            spread: (spread * SPREAD_SHARE).max(MIN_SPREAD),
+            depth: self.rim_depth(),
+            tone: if has_dark_text { LIGHTENING } else { DARKENING },
         }
     }
 }
@@ -487,12 +494,13 @@ impl Default for CaretStyle {
 mod tests {
     use super::*;
 
-    const SURFACES: [GlassSurface; 5] = [
+    const SURFACES: [GlassSurface; 6] = [
         GlassSurface::Soft,
         GlassSurface::Card,
         GlassSurface::Menu,
         GlassSurface::Panel,
         GlassSurface::Sheet,
+        GlassSurface::Held,
     ];
 
     fn glass(kind: GlassKind, tint: f32) -> Glass {

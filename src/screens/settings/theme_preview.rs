@@ -154,7 +154,7 @@ fn show_options(page: &mut OptionsUi<'_>, theme: &ShownTheme<'_>) {
     page.group("Colors");
     let modes = [(false, "Dark"), (true, "Light")];
     let mode = OptionRow::new("Mode").description("Every theme comes in both.");
-    page.choice(mode, &mut { theme.is_light }, theme.is_light, modes);
+    page.pick(mode, &mut { theme.is_light }, theme.is_light, modes);
 
     let row = OptionRow::new("Theme").description("The colors of all of Pulsar.");
     page.pick(row, &mut 0, 0, [(0, theme.name.to_owned())]);
@@ -166,7 +166,7 @@ fn show_options(page: &mut OptionsUi<'_>, theme: &ShownTheme<'_>) {
     page.group("Glass");
     let kind = page.ui().style().glass.kind;
     let glass = OptionRow::new("Glass style").description("What cards and menus are made of.");
-    page.choice(glass, &mut { kind }, kind, GlassKind::ALL);
+    page.pick(glass, &mut { kind }, kind, GlassKind::ALL);
 
     let blur = OptionRow::new("Blur").detail();
     page.slider(blur, Slider::new(&mut { STRENGTH }, 0.0..=1.0), STRENGTH);

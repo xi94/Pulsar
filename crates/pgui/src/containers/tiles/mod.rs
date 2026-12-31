@@ -13,6 +13,7 @@ use crate::animation::{MAX_ENTRANCE_STEP, STANDARD_SECONDS, ease_out_cubic};
 use crate::color::to_alpha;
 use crate::containers::scroll_area::ScrollView;
 use crate::containers::{Grid, GridLayout, ScrollArea};
+use crate::geometry::lerp;
 use crate::input::{CursorKind, Key};
 use crate::style::{GlassSurface, Radii, Theme};
 use crate::ui::visuals::{HAIR, HAIR_STRONG, LIFT};
@@ -535,19 +536,13 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
 
         for tile in raised {
             let lifted = tile.rect.scale_from_center(scale);
-            ui.painter().popup_shadow(lifted, radius, lift);
+            ui.painter().lifted_shadow(lifted, radius, lift);
         }
 
         for tile in raised {
             let mut lifted = ui.child(tile.rect, Layout::top_down());
 
             lifted.zoomed(scale, |ui| {
-                if !self.shape.is_rows() {
-                    let mut painter = ui.painter();
-                    let radii = painter.radii(radius);
-                    painter.glass_blur(tile.rect, radii, GlassSurface::Card);
-                }
-
                 self.show_tile(ui, state, id, tile, add);
             });
         }
@@ -582,11 +577,7 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
             .ctx_mut()
             .animate_bool(tile_id, is_lit && !placed.is_raised);
 
-        let lift = if placed.is_raised {
-            state.tiles.lift
-        } else {
-            0.0
-        };
+        let lift = placed.is_raised.then_some(state.tiles.lift);
 
         let mut inside = ui.child(placed.rect, Layout::top_down());
         inside.multiply_opacity(placed.opacity);
@@ -628,24 +619,32 @@ impl<'a, T: Copy + Eq + Hash + 'static> TileList<'a, T> {
         }
     }
 
-    fn paint_face(&self, painter: &mut Painter<'_>, tile: Rect, hover: f32, lift: f32) {
+    /// Draws the surface of a tile, and its `lift` if it is above the others. What is behind a card
+    /// that is not has been blurred already.
+    fn paint_face(&self, painter: &mut Painter<'_>, tile: Rect, hover: f32, lift: Option<f32>) {
         let theme: Theme = *painter.theme();
-        let lifted = theme.popup.faded_by(lift);
 
         match self.shape {
             Shape::Cards(_) => {
                 let radius = painter.style().radii.card;
                 let radii = painter.radii(radius);
-                let hair = HAIR + (HAIR_STRONG - HAIR) * hover;
+                let lit = hover.max(lift.unwrap_or(0.0));
 
-                painter.glass_tint(tile, radii, GlassSurface::Card);
-                painter.rect(tile, radius, lifted);
-                painter.glass_edge(tile, radii, theme.tint(hair), hover);
+                match lift {
+                    Some(lift) => painter.lifted_card(tile, radii, lift),
+                    None => painter.glass_tint(tile, radii, GlassSurface::Card),
+                }
+
+                painter.glass_edge(tile, radii, theme.tint(lerp(HAIR, HAIR_STRONG, lit)), lit);
             }
 
             Shape::Rows { .. } => {
-                painter.rect(tile, ROW_RADIUS, lifted);
-                painter.outline(tile, ROW_RADIUS, 1.0, theme.border.faded_by(lift));
+                painter.faded(lift.unwrap_or(0.0), |painter| {
+                    let radii = painter.radii(ROW_RADIUS);
+                    painter.glass(tile, radii, GlassSurface::Held);
+                    painter.glass_edge(tile, radii, theme.border, 0.0);
+                });
+
                 painter.rect(tile, ROW_RADIUS, theme.tint(LIFT * hover));
             }
         }

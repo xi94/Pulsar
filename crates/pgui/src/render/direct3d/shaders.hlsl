@@ -492,6 +492,8 @@ cbuffer BlurConstants : register(b1) {
     float lens_depth;
     float lens_tone;
     float4 lens_radii;
+    // The number of physical pixels in a logical one.
+    float lens_scale;
 };
 
 // Reads the blurred level as a cubic B-spline in four bilinear taps. Plain bilinear stretched over
@@ -524,34 +526,47 @@ float4 ps_backdrop_blur(PixelInput input) : SV_TARGET
 }
 
 // Liquid glass. Its rim works like a lens: it shows what is further inside, more so towards the edge,
-// and the colours part a little on the way. The middle is flat and stays clear.
+// and the colours part a little on the way. The very edge catches the light at two corners, in the
+// colours of what is behind it. The middle is flat and stays clear.
 float4 ps_liquid_glass(PixelInput input) : SV_TARGET
 {
-    const float max_pull = 2.6;
+    const float max_pull = 2.2;
     const float max_pull_share = 0.9;
-    const float dispersion = 0.07;
-    const float saturation = 1.5;
-    const float rim_light = 0.032;
-    const float rim_glint = 0.112;
+    const float dispersion = 0.05;
+    const float strong_saturation = 1.7;
+    const float pale_saturation = 0.7;
+    const float rim_light = 0.9;
+    const float line_width = 1.2;
+    const float line_white = 0.1;
+    const float line_color = 0.95;
+    const float line_falloff = 1.6;
+    const float line_far_share = 0.62;
     const float2 light = float2(0.55, 0.835);
 
     float2 local = (input.uv - 0.5) * lens_size;
     float2 half_size = lens_size * 0.5;
     float shorter_half = min(half_size.x, half_size.y);
 
-    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim is as round
-    // as it is wide, even in a sharp corner.
+    // How far this pixel is into the rim, from 0 in the middle to 1 at the edge. The rim has the shape
+    // of the real corner at the edge and gets rounder further in, so nothing of the corner is left out
+    // and there is no crease on the diagonal.
     float corner = local.x < 0.0 ? (local.y < 0.0 ? lens_radii.x : lens_radii.w)
                                  : (local.y < 0.0 ? lens_radii.y : lens_radii.z);
     float bend = min(max(corner, lens_depth), shorter_half);
-    float2 outward = max(abs(local) - half_size + bend, 0.0);
-    float reach = length(outward);
-    float2 normal = outward / max(reach, 0.0001) * sign(local);
-    float edge = saturate(1.0 + (min(reach, bend) - bend - 0.5) / lens_depth);
+    float2 outward = max(abs(local) - half_size + bend, 0.0) / bend;
+    float2 normal = outward / max(length(outward), 0.0001) * sign(local);
 
-    // The surface falls off like a quarter of a circle. It ends half a pixel early, because the very
-    // end is so steep that the smallest rounding would move the picture by several pixels.
-    float slope = 1.0 - sqrt(max(1.0 - edge * edge, 0.0));
+    // Where the real corner crosses the diagonal. A square one does so at 1.
+    float crossing = 1.0 - (1.0 - sqrt(0.5)) * min(corner / bend, 1.0);
+    float crossing_squared = crossing * crossing;
+    float squareness = (2.0 * crossing_squared - 1.0) / (crossing_squared * crossing_squared);
+
+    float2 squared = outward * outward;
+    float reach = sqrt(saturate(squared.x + squared.y - squareness * squared.x * squared.y));
+    float edge = saturate(1.0 + (reach - 1.0) * bend / lens_depth);
+
+    // The rim starts so gently that nobody sees where.
+    float slope = edge * edge * edge;
     float2 pull = -normal * slope * min(lens_depth * max_pull, shorter_half * max_pull_share);
 
     float2 pixel = input.position.xy;
@@ -560,15 +575,31 @@ float4 ps_liquid_glass(PixelInput input) : SV_TARGET
     rgb.g = sample_blurred((pixel + pull) / blur_target_size).g;
     rgb.b = sample_blurred((pixel + pull * (1.0 + dispersion)) / blur_target_size).b;
 
-    float luma = dot(rgb, float3(0.299, 0.587, 0.114));
+    // Strong colours get stronger. Pale ones lose what is left of theirs, or cream would turn brown
+    // once it is darkened.
+    const float3 luma_weights = float3(0.299, 0.587, 0.114);
+    float luma = dot(rgb, luma_weights);
+    float chroma = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
+    float saturation = lerp(pale_saturation, strong_saturation, saturate(chroma * 2.5));
     rgb = saturate(lerp(float3(luma, luma, luma), rgb, saturation));
 
     // Darkens what is bright for light text, or brightens what is dark for dark text.
     rgb = lens_tone >= 0.0 ? rgb / (1.0 + lens_tone * luma)
-                           : 1.0 - (1.0 - rgb) / (1.0 - lens_tone * (1.0 - luma));
+                      : 1.0 - (1.0 - rgb) / (1.0 - lens_tone * (1.0 - luma));
 
+    // Black and white stay as they are, so there is no haze where nothing is behind the glass.
     float facing = dot(normal, light);
-    rgb += slope * (rim_light + rim_glint * facing * facing);
+    rgb += rgb * (1.0 - rgb) * slope * rim_light * (0.35 + 0.65 * facing * facing);
+
+    // The lit line follows the real corners. The light falls on the top left one, and leaves at the
+    // bottom right.
+    float2 beyond = abs(local) - half_size + corner;
+    float inside = corner - length(max(beyond, 0.0)) - min(max(beyond.x, beyond.y), 0.0);
+    float along = input.uv.x + input.uv.y - 1.0;
+    float glint = pow(min(abs(along), 1.0), line_falloff) * (along > 0.0 ? line_far_share : 1.0);
+    float strength = saturate(line_width * lens_scale - inside) * (0.25 + 0.75 * glint);
+    rgb += strength * (line_white + line_color * sample_blurred(pixel / blur_target_size));
+
     rgb += (pixel_noise(pixel) - 0.5) * (3.0 / 255.0);
 
     return float4(saturate(rgb), input.color.a);

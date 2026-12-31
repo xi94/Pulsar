@@ -25,7 +25,7 @@ impl Options<'_, '_> {
         let closing = OptionRow::new("When closing")
             .keywords("close tray minimize quit exit background system hide");
 
-        page.choice(
+        page.pick(
             closing,
             &mut settings.close_to_tray,
             defaults.close_to_tray,
@@ -58,7 +58,7 @@ impl Options<'_, '_> {
             .description(note)
             .keywords("graphics gpu direct3d directx vulkan metal opengl driver");
 
-        page.choice(
+        page.pick(
             renderer,
             &mut settings.renderer,
             defaults.renderer,
@@ -126,7 +126,7 @@ fn show_startup(
         "startup boot sign in login launch automatically autostart run minimized tray open hidden",
     );
 
-    page.choice(
+    page.pick(
         row,
         &mut picked,
         Startup::Off,

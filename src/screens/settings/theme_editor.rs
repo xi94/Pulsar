@@ -321,17 +321,17 @@ impl Draft {
         }
     }
 
-    /// Shows the switches for the previewed page and the theme's mode.
+    /// Shows the lists for the previewed page and the theme's mode.
     fn show_scene_and_mode(&mut self, ui: &mut Ui<'_>, width: f32) {
         let modes = [(false, "Dark"), (true, "Light")];
         let across = Layout::left_to_right();
 
         ui.allocate_ui(Vec2::new(width, FIELD_HEIGHT), across, |ui| {
             let scenes = PreviewScene::ALL;
-            ui.add(Segmented::new(&mut self.preview.scene, scenes));
+            ui.add(Dropdown::new(&mut self.preview.scene, scenes).name("Preview"));
 
             ui.with_layout(Layout::right_to_left(), |ui| {
-                ui.add(Segmented::new(&mut self.is_light, modes));
+                ui.add(Dropdown::new(&mut self.is_light, modes).name("Mode"));
             });
         });
     }

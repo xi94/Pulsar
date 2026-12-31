@@ -65,7 +65,7 @@ impl Options<'_, '_> {
             .detail()
             .shown(has_pattern);
 
-        page.choice(
+        page.pick(
             place,
             &mut settings.pattern_place,
             defaults.pattern_place,
@@ -136,7 +136,7 @@ impl Options<'_, '_> {
                 "snow rain winter snowfall rainfall storm blizzard seasonal christmas effect",
             );
 
-        page.choice(
+        page.pick(
             weather,
             &mut settings.weather,
             defaults.weather,

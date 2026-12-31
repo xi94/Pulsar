@@ -12,7 +12,6 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
-use crate::geometry::lerp;
 use crate::graphics::texture::TextureId;
 use crate::{Color, CornerRadii, Rect, Vec2, choices};
 
@@ -954,30 +953,7 @@ impl DrawList {
         }
 
         self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
-        self.push_rounded_ring(rect, radii, thickness, 1, |_| color.to_packed());
-    }
-
-    /// A rounded outline drawn inside `rect` whose colour changes on the way round. `color_at` gets
-    /// a place from (0, 0) at the top left to (1, 1) at the bottom right.
-    pub fn add_shaded_outline(
-        &mut self,
-        rect: Rect,
-        radii: CornerRadii,
-        thickness: f32,
-        color_at: impl Fn(Vec2) -> Color,
-    ) {
-        /// The colour blends evenly along each piece of a side, so there have to be a few of them.
-        const PIECES: usize = 12;
-
-        if thickness <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
-            return;
-        }
-
-        self.target(ShaderKind::Solid, None, RoundedBoxParams::default());
-        self.push_rounded_ring(rect, radii, thickness, PIECES, |point| {
-            let place = Vec2::new((point.x - rect.x) / rect.w, (point.y - rect.y) / rect.h);
-            color_at(place).to_packed()
-        });
+        self.push_rounded_ring(rect, radii, thickness, color.to_packed());
     }
 
     /// Dashes just inside the edge of a rounded rectangle, stretched slightly so a whole number of
@@ -1515,16 +1491,8 @@ impl DrawList {
         }
     }
 
-    /// The band between a rounded rectangle and the same shape inset by `thickness`. Its straight
-    /// sides are made of `pieces` each.
-    fn push_rounded_ring(
-        &mut self,
-        rect: Rect,
-        radii: CornerRadii,
-        thickness: f32,
-        pieces: usize,
-        color_at: impl Fn(Vec2) -> u32,
-    ) {
+    /// The band between a rounded rectangle and the same shape inset by `thickness`.
+    fn push_rounded_ring(&mut self, rect: Rect, radii: CornerRadii, thickness: f32, color: u32) {
         let inner = rect.inset(thickness);
         let outer_largest = rect.w.min(rect.h) * 0.5;
         let inner_largest = (inner.w.min(inner.h) * 0.5).max(0.0);
@@ -1537,25 +1505,12 @@ impl DrawList {
         let first = self.vertices.len() as u32;
 
         for (bounds, radii) in [(rect, outer_radii), (inner, inner_radii)] {
-            let points = rounded_points(bounds, radii);
-
-            for (index, &point) in points.iter().enumerate() {
-                self.push_vertex(point, [0.0, 0.0], color_at(point));
-
-                let ends_corner = (index + 1).is_multiple_of(POINTS_PER_CORNER);
-                if !ends_corner {
-                    continue;
-                }
-
-                let next = points[(index + 1) % ROUNDED_POINT_COUNT];
-                for piece in 1..pieces {
-                    let point = lerp(point, next, piece as f32 / pieces as f32);
-                    self.push_vertex(point, [0.0, 0.0], color_at(point));
-                }
+            for point in rounded_points(bounds, radii) {
+                self.push_vertex(point, [0.0, 0.0], color);
             }
         }
 
-        let count = (ROUNDED_POINT_COUNT + 4 * (pieces - 1)) as u32;
+        let count = ROUNDED_POINT_COUNT as u32;
         for index in 0..count {
             let next = (index + 1) % count;
             self.indices.extend_from_slice(&[
@@ -1876,34 +1831,6 @@ mod tests {
         assert_eq!((params.quad_width, params.quad_height), (160.0, 40.0));
         assert_eq!(params.lens.radii, [20.0; 4]);
         assert!(params.lens.depth < 20.0, "both rims have room");
-    }
-
-    #[test]
-    fn a_shaded_outline_changes_its_color_along_the_sides() {
-        let area = Rect::new(10.0, 20.0, 100.0, 50.0);
-
-        let list = finished(|list| {
-            list.add_shaded_outline(area, CornerRadii::SQUARE, 1.0, |place| {
-                let is_middle = (place.x - 0.5).abs() < 0.01;
-                if is_middle {
-                    Color::WHITE
-                } else {
-                    Color::BLACK
-                }
-            });
-        });
-
-        let color_at = |x: f32, y: f32| {
-            let mut corners = list.vertices().iter();
-            corners
-                .find(|vertex| vertex.position == [x, y])
-                .map(|vertex| vertex.color)
-        };
-
-        assert_eq!(color_at(10.0, 20.0), Some(Color::BLACK.to_packed()));
-        assert_eq!(color_at(60.0, 20.0), Some(Color::WHITE.to_packed()));
-        assert_eq!(color_at(60.0, 70.0), Some(Color::WHITE.to_packed()));
-        assert_eq!(color_at(110.0, 70.0), Some(Color::BLACK.to_packed()));
     }
 
     #[test]
