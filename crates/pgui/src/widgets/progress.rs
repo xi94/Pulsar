@@ -231,10 +231,12 @@ fn paint_sheen(painter: &mut Painter<'_>, fill: Rect, seconds: f32) {
     );
 }
 
-/// A thin square-ended bar that shows how full something is, in a colour of its own.
+/// A thin square-ended bar that shows how full something is, in a colour of its own. When that
+/// changes, it glides to the new fraction.
 #[derive(Debug, Clone, Copy)]
 #[must_use = "add it with `ui.add(...)`"]
 pub struct Meter {
+    id_salt: Id,
     fraction: f32,
     size: Vec2,
     color: Color,
@@ -242,8 +244,10 @@ pub struct Meter {
 
 impl Meter {
     /// A meter filled to `fraction`, 0 to 1, in `color`.
+    #[track_caller]
     pub fn new(fraction: f32, size: Vec2, color: Color) -> Self {
         Self {
+            id_salt: Id::of_caller(),
             fraction: fraction.clamp(0.0, 1.0),
             size,
             color,
@@ -257,9 +261,12 @@ impl Widget for Meter {
         const GLOW_BLUR: f32 = 8.0;
         const GLOW_ALPHA: u8 = 60;
 
+        let id = ui.widget_id("meter", self.id_salt);
+        let fraction = ui.ctx_mut().animate(id, self.fraction);
+
         let response = ui.allocate(self.size, Sense::DISPLAY);
         let track = response.rect;
-        let fill = track.with_size(ui.ctx().snap(track.w * self.fraction), track.h);
+        let fill = track.with_size(ui.ctx().snap(track.w * fraction), track.h);
 
         let mut painter = ui.painter();
         let track_color = painter.theme().tint(TRACK_TINT);
@@ -302,5 +309,46 @@ impl Ui<'_> {
     /// ```
     pub fn spinner(&mut self) -> Response {
         self.add(Spinner::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::{Context, RawInput};
+
+    #[test]
+    fn a_meter_glides_to_another_fraction() {
+        const SIZE: Vec2 = Vec2::new(200.0, 2.0);
+
+        let mut ctx = Context::new();
+        let mut time = Instant::now();
+
+        // The right end of the fill, which is the last thing the meter draws.
+        let mut filled_to = |fraction: f32| {
+            time += Duration::from_millis(16);
+            let input = RawInput {
+                time,
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                ui.add(Meter::new(fraction, SIZE, Color::WHITE));
+            });
+
+            let vertices = ctx.draw_list().vertices();
+            let fill = &vertices[vertices.len() - 4..];
+            fill.iter()
+                .fold(0.0, |right: f32, vertex| right.max(vertex.position[0]))
+        };
+
+        let low = filled_to(0.2);
+        let gliding = filled_to(0.8);
+        let high = (0..60).fold(gliding, |_, _| filled_to(0.8));
+
+        assert!(low < gliding && gliding < high, "{low}, {gliding}, {high}");
+        assert!((high - low - SIZE.x * 0.6).abs() < 1.5, "{low}, {high}");
     }
 }
