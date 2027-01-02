@@ -308,6 +308,14 @@ impl UvRect {
         }
     }
 
+    /// What `part` shows of this picture when it fills `whole`.
+    pub(crate) fn part(self, part: Rect, whole: Rect) -> Self {
+        let [u0, v0] = self.at(whole, part.origin());
+        let [u1, v1] = self.at(whole, Vec2::new(part.right(), part.bottom()));
+
+        Self { u0, v0, u1, v1 }
+    }
+
     fn at(self, rect: Rect, point: Vec2) -> [f32; 2] {
         [
             self.u0 + (self.u1 - self.u0) * (point.x - rect.x) / rect.w,

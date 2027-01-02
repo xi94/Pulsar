@@ -90,54 +90,90 @@ fn field_opacity(kind: GlassKind) -> u32 {
         .unwrap_or_default()
 }
 
-#[test]
-fn the_window_shows_through_a_dialog() {
+/// The blur of a piece of glass, and the strength of the colour on it from 0 (clear) to 255 (solid).
+#[derive(Debug)]
+struct Pane {
+    blur: f32,
+    cover: u32,
+}
+
+/// The window behind an open dialog, and the dialog itself.
+fn panes_of_a_dialog(kind: GlassKind) -> (Pane, Pane) {
     const FRAMES: u32 = 20;
-    const FAINT: u32 = 64;
-    const CLEAR: u32 = 180;
 
-    for (kind, shader) in [
-        (GlassKind::Frosted, ShaderKind::BackdropBlur),
-        (GlassKind::Liquid, ShaderKind::LiquidGlass),
-    ] {
-        let mut ctx = Context::new();
-        ctx.style_mut().glass.kind = kind;
+    let sheet_shader = match kind {
+        GlassKind::Liquid => ShaderKind::LiquidGlass,
+        GlassKind::Frosted | GlassKind::Off => ShaderKind::BackdropBlur,
+    };
 
-        let start = Instant::now();
-        for frame in 0..FRAMES {
-            let input = RawInput {
-                screen_size: SCREEN,
-                time: start + Duration::from_millis(100) * frame,
-                ..RawInput::default()
-            };
+    let mut ctx = Context::new();
+    ctx.style_mut().glass.kind = kind;
 
-            ctx.run(input, |ui| {
-                Modal::new().show(ui, true, |ui| ui.label("In front"));
-            });
-        }
-
-        let list = ctx.draw_list();
-        let commands = list.commands();
-        let opacity_of = |command: usize| {
-            let first = commands[command].index_offset as usize;
-            list.vertices()[list.indices()[first] as usize].color >> 24
+    let start = Instant::now();
+    for frame in 0..FRAMES {
+        let input = RawInput {
+            screen_size: SCREEN,
+            time: start + Duration::from_millis(100) * frame,
+            ..RawInput::default()
         };
 
-        let behind = commands
-            .iter()
-            .position(|command| command.shader == ShaderKind::BackdropBlur)
-            .expect("a dialog blurs the window");
+        ctx.run(input, |ui| {
+            Modal::new().show(ui, true, |ui| ui.label("In front"));
+        });
+    }
 
-        let sheet = commands
-            .iter()
-            .rposition(|command| command.shader == shader)
-            .expect("a dialog is made of glass");
+    let list = ctx.draw_list();
+    let commands = list.commands();
+
+    // The colour comes right after the glass that it covers.
+    let pane_at = |glass: usize| {
+        let first = commands[glass + 1].index_offset as usize;
+
+        Pane {
+            blur: commands[glass].rounded_box.edge_width,
+            cover: list.vertices()[list.indices()[first] as usize].color >> 24,
+        }
+    };
+
+    let behind = commands
+        .iter()
+        .position(|command| command.shader == ShaderKind::BackdropBlur)
+        .expect("a dialog blurs the window");
+
+    let sheet = commands
+        .iter()
+        .rposition(|command| command.shader == sheet_shader)
+        .expect("a dialog is made of glass");
+
+    (pane_at(behind), pane_at(sheet))
+}
+
+#[test]
+fn the_window_shows_through_a_dialog() {
+    const FAINT: u32 = 64;
+    const CLEAR: u32 = 215;
+
+    for kind in [GlassKind::Frosted, GlassKind::Liquid] {
+        let (behind, sheet) = panes_of_a_dialog(kind);
 
         // The glass has nothing to show if the window is already gone behind it.
-        let blur_of = |command: usize| commands[command].rounded_box.edge_width;
-        assert!(blur_of(behind) < blur_of(sheet), "{kind:?}");
-        assert!(opacity_of(behind + 1) < FAINT, "{kind:?}");
-        assert!(opacity_of(sheet + 1) < CLEAR, "{kind:?}");
+        assert!(behind.blur < sheet.blur, "{kind:?}");
+        assert!(behind.cover < FAINT, "{kind:?}");
+        assert!(sheet.cover < CLEAR, "{kind:?}");
+    }
+}
+
+#[test]
+fn nobody_can_read_what_is_behind_a_dialog() {
+    /// Letters are about this high, and a blur as wide as that leaves only their colour.
+    const LETTER: f32 = 11.0;
+    const READABLE: u32 = 165;
+
+    for kind in [GlassKind::Frosted, GlassKind::Liquid] {
+        let (_, sheet) = panes_of_a_dialog(kind);
+
+        assert!(sheet.blur >= LETTER, "{kind:?}: {sheet:?}");
+        assert!(sheet.cover >= READABLE, "{kind:?}: {sheet:?}");
     }
 }
 

@@ -306,8 +306,8 @@ impl Glass {
 ///
 /// Each blurs and tints by its own amount, and the glass settings move them all together. Small
 /// surfaces over text stay light, and cards let the most of the background through. Menus cover
-/// controls that must not shine through, sheets are nearly opaque so long lists stay readable, and
-/// the window behind a modal blurs most.
+/// controls that must not shine through. Sheets are full of text, so they blur the most and let only
+/// colours through. The window behind a modal blurs just enough to step back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GlassSurface {
     /// Small controls: fields, quiet buttons, dropdowns.
@@ -341,8 +341,9 @@ impl GlassSurface {
         match self {
             Self::Soft | Self::Inlay | Self::Backdrop => 4.0,
             Self::Menu => 6.0,
-            Self::Card | Self::Panel | Self::Sheet => 9.0,
+            Self::Card | Self::Panel => 9.0,
             Self::Held => 12.0,
+            Self::Sheet => 24.0,
         }
     }
 
@@ -352,7 +353,7 @@ impl GlassSurface {
             Self::Soft | Self::Panel => 0.58,
             Self::Card => 0.45,
             Self::Menu => 0.9,
-            Self::Sheet => 0.62,
+            Self::Sheet => 0.78,
             Self::Held => 0.6,
             Self::Inlay => 0.64,
             Self::Backdrop => 0.0,
@@ -365,7 +366,7 @@ impl GlassSurface {
             Self::Soft | Self::Card => 0.24,
             Self::Panel => 0.28,
             Self::Menu => 0.72,
-            Self::Sheet => 0.48,
+            Self::Sheet => 0.68,
             Self::Held => 0.42,
             Self::Inlay => 0.58,
             Self::Backdrop => 0.0,

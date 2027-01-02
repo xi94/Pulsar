@@ -1138,6 +1138,30 @@ impl<'a> Painter<'a> {
         Rect::new(list.snap(rect.x), list.snap(rect.y), rect.w, rect.h)
     }
 
+    /// The strip of `whole` between two shares of its width and two of its height. Strips meet
+    /// between two pixels, because a seam in the middle of one shows as a faint line.
+    pub(crate) fn strip_of(&mut self, whole: Rect, across: (f32, f32), down: (f32, f32)) -> Rect {
+        let list = self.list();
+
+        // The outer edges stay where they are, so that the strips fill all of it.
+        let cut = |start: f32, length: f32, share: f32| {
+            if share > 0.0 && share < 1.0 {
+                list.snap(start + length * share)
+            } else {
+                start + length * share
+            }
+        };
+
+        let (left, right) = (
+            cut(whole.x, whole.w, across.0),
+            cut(whole.x, whole.w, across.1),
+        );
+
+        let (top, bottom) = (cut(whole.y, whole.h, down.0), cut(whole.y, whole.h, down.1));
+
+        Rect::new(left, top, right - left, bottom - top)
+    }
+
     /// The outline of a circle, drawn with a line `thickness` wide.
     pub fn ring(&mut self, center: Vec2, radius: f32, thickness: f32, color: Color) {
         let color = self.fade(color);

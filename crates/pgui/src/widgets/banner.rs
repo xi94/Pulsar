@@ -1,7 +1,6 @@
 //! A picture along the top of a panel, with text over it.
 
 use crate::color::to_alpha;
-use crate::geometry::lerp;
 use crate::graphics::{Gradient, Texture, UvRect};
 use crate::ui::{Id, Layout, Painter, Ui};
 use crate::{Color, CornerRadii, Rect, Vec2};
@@ -102,19 +101,8 @@ impl Banner {
                 let ((left, at_left), (right, at_right)) = (column[0], column[1]);
                 let ((top, at_top), (bottom, at_bottom)) = (row[0], row[1]);
 
-                let cell = Rect::new(
-                    area.x + area.w * left,
-                    area.y + area.h * top,
-                    area.w * (right - left),
-                    area.h * (bottom - top),
-                );
-
-                let uv = UvRect {
-                    u0: lerp(crop.u0, crop.u1, left),
-                    v0: lerp(crop.v0, crop.v1, top),
-                    u1: lerp(crop.u0, crop.u1, right),
-                    v1: lerp(crop.v0, crop.v1, bottom),
-                };
+                let cell = painter.strip_of(area, (left, right), (top, bottom));
+                let uv = crop.part(cell, area);
 
                 let tint = |across: f32, down: f32| {
                     Color::WHITE.with_alpha(to_alpha(opacity * across * down))
@@ -130,6 +118,60 @@ impl Banner {
                 let radii = self.radii.for_part(cell, area);
                 painter.shaded_image(cell, picture.id, radii, uv, shade);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graphics::{ShaderKind, TextureId};
+    use crate::{Context, RawInput};
+
+    #[test]
+    fn the_strips_of_the_picture_meet_between_two_pixels() {
+        /// Fading starts in the middle of a pixel at this height.
+        const AREA: Rect = Rect::new(0.0, 0.0, 361.0, 208.0);
+
+        let picture = Texture {
+            id: TextureId::from_raw(0),
+            width: 800,
+            height: 400,
+        };
+
+        for banner in [
+            Banner::new(Some(picture)),
+            Banner::new(Some(picture)).fading_left(),
+        ] {
+            let mut ctx = Context::new();
+            let input = RawInput {
+                screen_size: Vec2::new(AREA.w, AREA.h),
+                ..RawInput::default()
+            };
+
+            ctx.run(input, |ui| {
+                banner.paint(&mut ui.painter(), AREA, picture, 1.0);
+            });
+
+            let list = ctx.draw_list();
+            let strips = list
+                .commands()
+                .iter()
+                .filter(|command| command.shader == ShaderKind::Textured);
+
+            let mut corners = 0;
+            for strip in strips {
+                let first = strip.index_offset as usize;
+                let indices = &list.indices()[first..first + strip.index_count as usize];
+
+                for &index in indices {
+                    let [x, y] = list.vertices()[index as usize].position;
+                    assert_eq!((x.fract(), y.fract()), (0.0, 0.0));
+                    corners += 1;
+                }
+            }
+
+            assert_ne!(corners, 0);
         }
     }
 }

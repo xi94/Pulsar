@@ -421,7 +421,7 @@ impl Cell {
     }
 }
 
-fn cells(shown: Shown, radii: CornerRadii) -> Vec<Cell> {
+fn cells(painter: &mut Painter<'_>, shown: Shown, radii: CornerRadii) -> Vec<Cell> {
     let (look, area) = (shown.look, shown.area);
     let columns = cuts(look.fade_left, look.fade_right);
     let rows = cuts(look.fade_top, look.fade_bottom);
@@ -432,12 +432,7 @@ fn cells(shown: Shown, radii: CornerRadii) -> Vec<Cell> {
             let (left, right) = (column[0], column[1]);
             let (top, bottom) = (row[0], row[1]);
 
-            let rect = Rect::new(
-                area.x + area.w * left,
-                area.y + area.h * top,
-                area.w * (right - left),
-                area.h * (bottom - top),
-            );
+            let rect = painter.strip_of(area, (left, right), (top, bottom));
 
             cells.push(Cell {
                 rect,
@@ -469,7 +464,7 @@ fn hide_pattern(
     let start = Vec2::new(shown.area.x, shown.area.y);
 
     painter.clipped(shown.area, |painter| {
-        for cell in cells(shown, corners) {
+        for cell in cells(painter, shown, corners) {
             let cover = cell.shade(window, |x, y| amount * shown.look.pattern_cover_at(x, y));
             painter.cover_pattern(cell.rect, cell.radii, cover, start, window_scale);
         }
@@ -485,14 +480,9 @@ fn paint_art(painter: &mut Painter<'_>, corners: CornerRadii, shown: Shown, opac
     let crop = UvRect::cover_focused(area.w / area.h.max(1.0), picture.aspect(), shown.focus);
 
     painter.clipped(area, |painter| {
-        for cell in cells(shown, corners) {
+        for cell in cells(painter, shown, corners) {
             let shade = cell.shade(Color::WHITE, |x, y| opacity * shown.look.mask_at(x, y));
-            let uv = UvRect {
-                u0: lerp(crop.u0, crop.u1, cell.left),
-                v0: lerp(crop.v0, crop.v1, cell.top),
-                u1: lerp(crop.u0, crop.u1, cell.right),
-                v1: lerp(crop.v0, crop.v1, cell.bottom),
-            };
+            let uv = crop.part(cell.rect, area);
 
             painter.shaded_image(cell.rect, picture.id, cell.radii, uv, shade);
         }
